@@ -55,3 +55,27 @@ same checklist in SvelteKit and decide on evidence.
 
 Real UI, sync service, moderation, admission, anything beyond one page and a few
 endpoints.
+
+## Progress (2026-12-16)
+
+Scaffold: `/home/user/Projects/yapchat-spike` (Astro 5.18 SSR, Node adapter,
+`@atproto/oauth-client-node` 0.6, `@atproto/lex` 0.8, `@atproto/lex-space` 0.1).
+It has the metadata and JWKS endpoints, login + callback routes, in-memory
+state/session stores, `l.record`/`l.space` declarations for a `com.yapchat.*`
+space, and a `/space` page that opens the first space, authorizes, reads writers
+and records, and writes one post. `astro check`: 0 errors.
+
+Lessons so far:
+- pnpm 11: build-script approvals live in `pnpm-workspace.yaml`
+  (`allowBuilds`), not package.json (`pnpm approve-builds --all` writes it).
+- `astro check` needs TypeScript 6.x; TS 7 (the native compiler) lacks the API.
+- `l.record(key, nsid, validator)` and `l.space(key, spaceType, collections)`.
+- The localhost OAuth exception is a *public* client (`http://localhost` with no
+  port, path `/`); a ported `http://127.0.0.1:4321` client is rejected
+  ("URL must use the https: protocol"). A confidential client needs an HTTPS
+  origin in development too - a tunnel or local TLS.
+- `JoseKey.generate(['ES256'], kid)` is the quick way to get a keyset.
+
+Blocked on: an HTTPS dev origin (the DNS resolver in this environment could not
+resolve a trycloudflare name at the time), and a real test account + space for
+the sign-in/read/write checks.
