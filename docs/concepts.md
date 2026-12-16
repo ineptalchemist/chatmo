@@ -1,0 +1,78 @@
+# Concepts
+
+Status: draft
+
+Yapchat is built on atproto spaces. These are the pieces, in the order they nest.
+
+## The five layers
+
+```
+identities   alice (did:plc:...), the yapchat community (did:plc:...)
+   |
+servers      bsky.social / blacksky / northsky (PDS hosts); a space host
+   |
+storage      alice's space repo on her PDS, bob's on his, the authority's own
+   |
+spaces       the access boundary: (authority DID, space type NSID, space key)
+   |
+groups       optional: a DID that owns roles, membership and many spaces
+```
+
+- **PDS (Personal Data Server)**: stores an account's repos and blobs and
+  signs its commits. Bluesky, Blacksky and Northsky are PDS *hosts* - servers,
+  not spaces.
+- **Space**: an authorization and sync boundary identified by
+  `(authority, type, key)`. It is not a server: each member's records live in
+  their own repo on their own PDS, and the space is the shared rule over them.
+  Every record belongs to exactly one space.
+- **Space repo**: one user's records within one space, stored on that user's
+  PDS.
+- **Space host**: the service answering for a space - issuing credentials,
+  keeping the writer set, routing notifications. Often the authority's PDS.
+- **Space authority**: the DID at the root of a space, deciding who is admitted.
+- **Group**: a DID that collectively owns spaces and formalizes membership,
+  roles, invites and moderation. A group always has at least `meta/self` and
+  `members/self` spaces. Yapchat's first version does not need one - a plain
+  `memberspace` under a community authority DID is enough.
+
+## Access control
+
+Reading a space needs a **space credential**:
+
+1. the app asks the member's PDS for a **delegation token**
+   (`com.atproto.space.getDelegationToken`) - single-use, 60 s;
+2. the app exchanges it (and optionally a client attestation) at the space host
+   (`com.atproto.space.authorizeSpaceSync`) for a **space credential** - about
+   10 minutes, bound to a P-256 key, renewable.
+
+The authority decides whether to issue. Membership is binary; apps layer roles
+on top.
+
+## Addressing
+
+`at:space/{authority}/{spaceType}/{skey}/{author}/{collection}/{rkey}`
+
+## Sync
+
+There is no relay or firehose for space data. A writer's PDS notifies the space
+host, the host notifies registered sync services, and each sync service pulls
+records from the writers' PDSes with a credential. Tooling:
+`@atproto/lex-space` (SpaceClient, SpaceReader) and the Go service
+`jetstream-spaces` (one Jetstream-shaped stream with a `space` field).
+
+## What "private" means here
+
+Access control, not confidentiality. No end-to-end encryption: the space host,
+each member's PDS, and any admitted app can read the data. Yapchat uses
+"members-only" or "exclusive" for this, and "private" only where encryption
+would be the point.
+
+## Sources (read 2026-12-16)
+
+- https://atproto.com/specs/space
+- https://atproto.com/guides/spaces
+- https://atproto.com/guides/spaces-data
+- https://atproto.com/guides/space-sync
+- https://atproto.com/guides/moderating-spaces
+- https://github.com/bluesky-social/proposals/blob/main/0016-permissioned-data/README.md
+- https://atproto.com/blog/the-spaces-public-beta-is-now-live

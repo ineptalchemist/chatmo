@@ -1,0 +1,21 @@
+name: Design entry
+description: A design question or proposal for docs/
+labels: ["design"]
+body:
+  - type: textarea
+    id: question
+    attributes:
+      label: The question
+      description: What are we deciding, and what are the options?
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Evidence so far
+      description: Sources (with dates), experiments, or constraints.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options: [spaces, groups, app, stories, messaging, deployment, lexicons, other]

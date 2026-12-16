@@ -1,0 +1,30 @@
+# dependencies
+node_modules/
+.pnpm-store/
+
+# build output
+dist/
+build/
+.svelte-kit/
+result/
+
+# environment and secrets - never commit
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+credentials.json
+
+# local dev data
+data/
+*.sqlite
+*.sqlite-journal
+
+# editors
+.DS_Store
+.idea/
+.vscode/
+
+# nix
+.direnv/
