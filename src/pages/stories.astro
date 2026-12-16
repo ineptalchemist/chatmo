@@ -1,0 +1,42 @@
+---
+import { listStories, createStory } from '../server/space';
+
+const did = Astro.cookies.get('did')?.value;
+if (!did) return Astro.redirect('/');
+let error: string | null = null;
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  const file = form.get('image');
+  if (file instanceof File && file.size > 0) {
+    try {
+      await createStory(did, new Uint8Array(await file.arrayBuffer()), file.type || 'image/jpeg', String(form.get('text') ?? ''));
+      return Astro.redirect('/stories');
+    } catch (e) { error = (e as Error).message; }
+  } else error = 'Pick an image first.';
+}
+const active = await listStories(did);
+---
+
+<html lang="en">
+  <head><meta charset="utf-8" /><title>yapchat - stories</title></head>
+  <body>
+    <h1>Stories (24 hours)</h1>
+    {error && <p role="alert">{error}</p>}
+    <form method="POST" enctype="multipart/form-data">
+      <input type="file" name="image" accept="image/jpeg,image/png,image/webp" required />
+      <input name="text" placeholder="caption (optional)" />
+      <button type="submit">Post story</button>
+    </form>
+    <h2>Active</h2>
+    {active.length === 0 && <p>No active stories.</p>}
+    <ul>
+      {active.map((s) => (
+        <li>
+          {s.text && <p>{s.text}</p>}
+          <small>{s.repo} · expires {s.expiresAt}</small>
+        </li>
+      ))}
+    </ul>
+    <p><a href="/">Home</a></p>
+  </body>
+</html>

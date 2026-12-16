@@ -1,0 +1,30 @@
+---
+const did = Astro.cookies.get('did')?.value;
+---
+
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>yapchat</title>
+  </head>
+  <body>
+    <h1>yapchat</h1>
+    <p>A local community on the Atmosphere.</p>
+    {!did && (
+      <form method="POST" action="/login">
+        <input name="handle" placeholder="you.bsky.social" aria-label="Atmosphere handle" />
+        <button type="submit">Sign in</button>
+      </form>
+    )}
+    {did && (
+      <ul>
+        <li><a href="/feed">Feed</a></li>
+        <li><a href="/stories">Stories</a></li>
+        <li><a href="/members">Members</a></li>
+        <li><a href="/post">New post</a></li>
+      </ul>
+    )}
+    <p><small>Signed in: {did ?? 'no'}</small></p>
+  </body>
+</html>

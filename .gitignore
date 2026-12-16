@@ -28,3 +28,6 @@ data/
 
 # nix
 .direnv/
+.dev-keys/
+.astro/
+e2e-*.png

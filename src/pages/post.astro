@@ -1,0 +1,31 @@
+---
+import { createPost } from '../server/space';
+
+const did = Astro.cookies.get('did')?.value;
+if (!did) return Astro.redirect('/');
+let error: string | null = null;
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  const text = String(form.get('text') ?? '').trim();
+  if (!text) error = 'Write something first.';
+  else {
+    try {
+      await createPost(did, text);
+      return Astro.redirect('/feed');
+    } catch (e) { error = (e as Error).message; }
+  }
+}
+---
+
+<html lang="en">
+  <head><meta charset="utf-8" /><title>yapchat - new post</title></head>
+  <body>
+    <h1>New post</h1>
+    {error && <p role="alert">{error}</p>}
+    <form method="POST">
+      <textarea name="text" rows="5" cols="60" maxlength="3000" required></textarea>
+      <button type="submit">Post</button>
+    </form>
+    <p><a href="/feed">Feed</a></p>
+  </body>
+</html>

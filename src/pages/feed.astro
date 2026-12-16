@@ -1,0 +1,24 @@
+---
+import { listFeed } from '../server/space';
+
+const did = Astro.cookies.get('did')?.value;
+if (!did) return Astro.redirect('/');
+const items = await listFeed(did);
+---
+
+<html lang="en">
+  <head><meta charset="utf-8" /><title>yapchat - feed</title></head>
+  <body>
+    <h1>Feed</h1>
+    {items.length === 0 && <p>Nothing here yet. <a href="/post">Write the first post.</a></p>}
+    <ul>
+      {items.map((i) => (
+        <li>
+          <p>{i.text}</p>
+          <small>{i.repo} · {i.createdAt}</small>
+        </li>
+      ))}
+    </ul>
+    <p><a href="/">Home</a> · <a href="/post">New post</a></p>
+  </body>
+</html>

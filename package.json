@@ -1,0 +1,30 @@
+{
+  "name": "yapchat",
+  "private": true,
+  "type": "module",
+  "version": "0.0.0",
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "start": "node ./dist/server/entry.mjs",
+    "check": "astro check",
+    "pds": "node scripts/local-pds.mjs",
+    "e2e": "node scripts/e2e-signin.mjs"
+  },
+  "dependencies": {
+    "@astrojs/node": "^9.5.5",
+    "@atproto-labs/did-resolver": "^0.4.1",
+    "@atproto/jwk-jose": "^0.3.0",
+    "@atproto/lex": "^0.8.3",
+    "@atproto/lex-space": "^0.1.2",
+    "@atproto/oauth-client-node": "^0.6.0",
+    "astro": "^5.18.2"
+  },
+  "devDependencies": {
+    "@astrojs/check": "^0.9.0",
+    "@atproto/dev-env": "^0.9.1",
+    "@types/node": "^22.20.8",
+    "playwright": "^1.66.0",
+    "typescript": "~6.0.3"
+  }
+}
