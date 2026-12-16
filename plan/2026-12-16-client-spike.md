@@ -1,0 +1,57 @@
+# 2026-12-16 - confidential-client spike (Astro first)
+
+Status: open
+
+## Question
+
+Can Astro host yapchat's confidential (BFF) OAuth client - sign-in, the space
+credential dance, a space read and write - without leaking credentials to the
+browser? If it fights, does SvelteKit do better on the same checklist?
+
+## Setup
+
+- Dev shell with node and pnpm (`nix shell nixpkgs#nodejs_22 nixpkgs#pnpm` in this
+  NixOS environment). A throwaway project outside this repo.
+- Astro with SSR (`output: 'server'`) and the Node adapter.
+- atproto OAuth loopback client: `client_id` is
+  `http://127.0.0.1:4321/client-metadata.json` served by the dev server, with the
+  callback `http://127.0.0.1:4321/oauth/callback` (the localhost exception in the
+  OAuth spec).
+- `@atproto/oauth-client-node`, `@atproto/lex`, `@atproto/lex-space`.
+- Test material: a test account (spaces-enabled PDS) plus a test space, or an
+  existing small space the account can read.
+
+## Checklist
+
+1. Sign in with a handle; the callback establishes a server-side session.
+2. From the server session: `getDelegationToken` at the member's PDS, then
+   `authorizeSpaceSync` at the space host; hold the space credential server-side
+   and renew it once before expiry.
+3. Read: list one space's records for one member repo, and fetch one blob.
+4. Write: create one record in the space.
+5. Leak check: the browser never receives the OAuth session tokens, the
+   delegation token, or the space credential (inspect devtools, page source and
+   response headers).
+
+## What it tells us
+
+- Whether Astro's server endpoints/middleware fit a confidential client, and
+  whether server-only modules stay server-only.
+- Whether the atproto SDKs work under the Node adapter (fetch/runtime
+  assumptions).
+- The real friction: client metadata, session storage, credential renewal, and
+  what the PDS consent screen shows for space scopes.
+- A measured time cost for the credential dance, sharpening the prototype
+  estimate.
+- How much the ecosystem-example gap matters (SvelteKit: group-host console,
+  Grain, pdsls; Astro: little for atproto OAuth).
+
+## Decision criteria
+
+Steps 1-5 working in about a day -> Astro. Fighting the framework -> run the
+same checklist in SvelteKit and decide on evidence.
+
+## Out of scope
+
+Real UI, sync service, moderation, admission, anything beyond one page and a few
+endpoints.
