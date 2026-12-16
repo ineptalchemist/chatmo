@@ -81,3 +81,23 @@ v1 assumes "your friends host the server, you trust your friends, and everything
 shared is meant for the invited circle." The architecture should not block
 stronger models later (self-hosting, encryption, collective key control) - the
 expansion options are tracked in open-questions.
+
+## D11 - Keep record payloads opaque
+
+Even though space data is unencrypted today, records are designed so an
+application can later encrypt payloads without changing the addressing or the
+space structure: the record key and any routing metadata stay in plaintext
+Lexicon fields, while the content a member shares lives in one clearly marked
+payload field (a string of ciphertext when encryption is on, structured JSON
+when it is off). The app decrypts at the edge.
+
+Why: spaces provide access control, not confidentiality; app-level encryption
+is the only path to confidentiality from the host, and it is incompatible with
+server-side search, indexing and moderation of payloads. Keeping payloads in
+one field means turning it on later is a per-space policy, not a rewrite.
+
+Cost accepted: the server cannot search or moderate inside payloads when a space
+opts into encryption.
+
+Revisit when: a space wants encryption, or search inside content becomes more
+important than the trust model.
