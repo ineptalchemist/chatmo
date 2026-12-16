@@ -79,3 +79,17 @@ Lessons so far:
 Blocked on: an HTTPS dev origin (the DNS resolver in this environment could not
 resolve a trycloudflare name at the time), and a real test account + space for
 the sign-in/read/write checks.
+
+## HTTPS dev origin (2026-12-16, second attempt)
+
+Local TLS instead of a public tunnel (better: the dev server is not exposed):
+`mkcert -install` created a local CA (browsers trust it; the system store is
+not supported on this NixOS setup, so the root CA at
+~/.local/share/mkcert/rootCA.pem may need importing manually), and a cert for
+localhost/127.0.0.1/::1 lives at ~/.local/share/yapchat-dev-cert/.
+
+Blocking detail: a confidential client's client_id must be https with NO port,
+while the redirect_uri only has to share the origin. Without a port the dev
+server would need port 443, which this user cannot bind (ip_unprivileged_port_start).
+Options: a tunnel domain (443), a self-hosted reverse proxy on 443, or a
+capability to bind low ports.
