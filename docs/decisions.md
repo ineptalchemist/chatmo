@@ -101,3 +101,14 @@ opts into encryption.
 
 Revisit when: a space wants encryption, or search inside content becomes more
 important than the trust model.
+
+## D12 - Client framework: Astro
+
+The spike ran the whole confidential-client checklist in Astro 5 (SSR, Node
+adapter) against a local PDS: sign-in, space credential, read, write, and no
+credential in the browser. The atproto work lives in framework-agnostic
+libraries, and Astro's server endpoints host it cleanly; the local Astro dev
+environment also already exists.
+
+Revisit when: the app needs a component model Astro fights, or an atproto
+example ecosystem matters more than the local setup.

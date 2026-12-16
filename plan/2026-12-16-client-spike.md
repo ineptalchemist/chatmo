@@ -93,3 +93,35 @@ while the redirect_uri only has to share the origin. Without a port the dev
 server would need port 443, which this user cannot bind (ip_unprivileged_port_start).
 Options: a tunnel domain (443), a self-hosted reverse proxy on 443, or a
 capability to bind low ports.
+
+## Result (2026-12-16, end to end)
+
+The checklist passed against a local PDS (`scripts/local-pds.mjs` in the spike
+checkout: `@atproto/dev-env` TestPds + TestPlc, no database) driven by a headless
+Chromium (Playwright):
+
+1. Sign in: the web app redirects to the PDS authorize page; the consent screen
+   shows the space scopes ("Spaces: All spaces on the network - Read/Manage").
+2. Space credential: obtained server-side through lex-space (`authorize()`).
+3. Read: the writer set and the account's own records come back from the space.
+4. Write: `space.create()` returned an `at:space/.../com.yapchat.post/...` URI,
+   and a later request read it back.
+5. Leak check: the browser only ever receives rendered HTML and a `did` cookie;
+   the keyset, session tokens, delegation token and space credential stay in the
+   server process.
+
+Lessons (beyond the earlier ones):
+- Dev needs an HTTPS origin with no port: `https://yapchat.localtest.me` (resolves
+  to 127.0.0.1) on port 443 with an mkcert cert; `https://localhost` is rejected
+  as a loopback host ("URL must not use a loopback host").
+- Astro's `server.https` is ignored by the dev server; put it in `vite.server.https`.
+- A space type's declaration is resolved from its NSID's domain over the network,
+  so an unowned NSID (`com.yapchat.community`) fails with `invalid_scope`. Use
+  wildcard/colllection scopes until the real domain publishes lexicons.
+- The PDS caches client metadata: restart it after changing scopes.
+- The consent page gates Authorize on a trust checkbox.
+- The local PDS fixture needs `didPlcUrl` (else it registers in the real
+  plc.directory), node 24 (AsyncDisposableStack), and NODE_EXTRA_CA_CERTS for the
+  mkcert CA.
+
+Verdict: Astro is a viable platform for the confidential-client architecture.
