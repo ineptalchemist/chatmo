@@ -3,7 +3,7 @@ import { sessionStore } from '../server/stores';
 
 const did = Astro.cookies.get('did')?.value;
 if (!did) return Astro.redirect('/');
-const sessions = [...sessionStore.map.keys()];
+const sessions = sessionStore.keys();
 ---
 
 <html lang="en">

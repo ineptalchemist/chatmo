@@ -1,10 +1,20 @@
 // The confidential OAuth client. Server-only: it holds the client keyset and
 // the session store; nothing here may be imported by a browser bundle.
 import { NodeOAuthClient } from '@atproto/oauth-client-node';
-import { createDidResolver } from '@atproto-labs/did-resolver';
+import { createDidResolver, type AtprotoDidResolver } from '@atproto-labs/did-resolver';
 import { JoseKey } from '@atproto/jwk-jose';
-import { CLIENT_ID, DEV_PLC_URL, ORIGIN, REDIRECT_URI, SCOPE, loadClientJwk, saveDevClientJwk } from './config';
-import { sessionStore, stateStore } from './stores';
+import { loadConfig, loadClientJwk, saveDevClientJwk, type AppConfig } from './config';
+import { sessionStore, stateStore, type MemoryStore } from './stores';
+import type { NodeSavedSession, NodeSavedState } from '@atproto/oauth-client-node';
+
+export interface OAuthClientDeps {
+  config?: AppConfig;
+  keyset?: JoseKey[];
+  stateStore?: MemoryStore<NodeSavedState>;
+  sessionStore?: MemoryStore<NodeSavedSession>;
+  didResolver?: AtprotoDidResolver;
+  fetch?: typeof fetch;
+}
 
 let cached: Promise<NodeOAuthClient> | undefined;
 
@@ -14,36 +24,51 @@ async function keyset(): Promise<JoseKey[]> {
   if (!jwk) {
     const key = await JoseKey.generate(['ES256'], kid);
     jwk = key.jwk;
-    saveDevClientJwk(jwk);
+    await saveDevClientJwk(jwk);
   }
   return [await JoseKey.fromImportable(jwk as never, kid)];
 }
 
-export function oauthClient(): Promise<NodeOAuthClient> {
-  cached ??= (async () => new NodeOAuthClient({
+export async function createOAuthClient(deps: OAuthClientDeps = {}): Promise<NodeOAuthClient> {
+  const config = deps.config ?? loadConfig();
+  const didResolver = deps.didResolver
+    ?? (config.devPlcUrl
+      ? createDidResolver({ plcDirectoryUrl: config.devPlcUrl, allowHttp: true })
+      : undefined);
+  return new NodeOAuthClient({
     clientMetadata: {
-      client_id: CLIENT_ID,
+      client_id: config.clientId,
       client_name: 'yapchat',
-      client_uri: ORIGIN,
-      redirect_uris: [REDIRECT_URI],
+      client_uri: config.origin,
+      redirect_uris: [config.redirectUri],
       grant_types: ['authorization_code', 'refresh_token'],
-      scope: SCOPE,
+      scope: config.scope,
       response_types: ['code'],
       application_type: 'web',
       token_endpoint_auth_method: 'private_key_jwt',
       token_endpoint_auth_signing_alg: 'ES256',
       dpop_bound_access_tokens: true,
-      jwks_uri: `${ORIGIN}/jwks.json`,
+      jwks_uri: `${config.origin}/jwks.json`,
     },
-    keyset: await keyset(),
-    stateStore,
-    sessionStore,
-    ...(DEV_PLC_URL
+    keyset: deps.keyset ?? await keyset(),
+    stateStore: deps.stateStore ?? stateStore,
+    sessionStore: deps.sessionStore ?? sessionStore,
+    ...(deps.fetch ? { fetch: deps.fetch } : {}),
+    ...(didResolver ? { didResolver } : {}),
+    ...(config.devPlcUrl
       ? {
-          didResolver: createDidResolver({ plcDirectoryUrl: DEV_PLC_URL, allowHttp: true }),
           allowHttp: true, // the local PDS fixture speaks plain http
         }
       : {}),
-  }))();
+  });
+}
+
+export function oauthClient(): Promise<NodeOAuthClient> {
+  if (!cached) {
+    cached = createOAuthClient().catch((err) => {
+      cached = undefined;
+      throw err;
+    });
+  }
   return cached;
 }
