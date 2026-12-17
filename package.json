@@ -9,6 +9,8 @@
     "build": "astro build",
     "start": "node ./dist/server/entry.mjs",
     "check": "astro check",
+    "lex:build": "lex build --lexicons ./lexicons --out ./src/lexicons --import-ext .ts --index-file --clear",
+    "test:lex": "node --test src/server/lexicons.test.ts",
     "pds": "node scripts/local-pds.mjs",
     "e2e": "node scripts/e2e-signin.mjs"
   },

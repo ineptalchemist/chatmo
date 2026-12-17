@@ -1,0 +1,15 @@
+{
+  "lexicon": 1,
+  "id": "com.yapchat.community",
+  "defs": {
+    "main": {
+      "type": "space",
+      "key": "literal:self",
+      "collections": [
+        "com.yapchat.post",
+        "com.yapchat.story",
+        "com.yapchat.member"
+      ]
+    }
+  }
+}
