@@ -4,3 +4,8 @@ allowBuilds:
   esbuild: true
   protobufjs: true
   sharp: true
+# Transitive packages pinned past known advisories (pnpm audit). Each is a
+# semver-major bump of a deep dependency; the e2e run verifies nothing broke.
+overrides:
+  minimatch@<11.0.8: ^11.0.8
+  css-what@<8.1.0: ^8.1.0

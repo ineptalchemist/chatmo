@@ -42,11 +42,15 @@ nix shell nixpkgs#nodejs_22 nixpkgs#pnpm --command pnpm audit --prod
 ## Current audit state (2026-12-17)
 
 After upgrading Astro to 7.5.2 / @astrojs/node 11.2.1 (the 5.x line had a
-critical RCE advisory among others): 0 critical, 1 high, 5 moderate, 1 low.
+critical RCE advisory among others) and adding pnpm overrides for two deep
+transitives (`minimatch` >= 11.0.8, `css-what` >= 8.1.0 - see
+`pnpm-workspace.yaml`; the e2e run verified them): 0 critical, 1 high, 1 low.
 
 The remaining high is **zod** in the atproto SDKs' own dependency tree
 (`@atproto/oauth-client-node` -> ... -> zod 3.x). Forcing zod 4 would break
-those packages' validation, so it waits for an upstream release.
+those packages' validation, so it waits for an upstream release. The low is
+**esbuild**, patched at 0.28.1, reached through the pnpm toolchain itself, and
+only exploitable when running its dev server on Windows - not our usage.
 
 ## The rules that keep it true
 
