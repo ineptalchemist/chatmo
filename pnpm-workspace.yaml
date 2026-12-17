@@ -4,6 +4,16 @@ allowBuilds:
   esbuild: true
   protobufjs: true
   sharp: true
+# Known advisories that CI's `pnpm audit --prod` must ignore (reviewed in
+# docs/security.md, review by 2027-03-17):
+# - GHSA-mrhx-c7xc-m3w5: zod <4.6.6 (high) via @atproto/*; a zod 4 override
+#   breaks the SDKs, waiting on upstream.
+# - GHSA-g7r4-m6w7-qqqr: esbuild <0.28.1 (low) via astro > vite; Windows dev
+#   server only, not our usage.
+auditConfig:
+  ignoreGhsas:
+    - GHSA-mrhx-c7xc-m3w5
+    - GHSA-g7r4-m6w7-qqqr
 # Transitive packages pinned past known advisories (pnpm audit). Each is a
 # semver-major bump of a deep dependency; the e2e run verifies nothing broke.
 overrides:

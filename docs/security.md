@@ -52,6 +52,14 @@ those packages' validation, so it waits for an upstream release. The low is
 **esbuild**, patched at 0.28.1, reached through the pnpm toolchain itself, and
 only exploitable when running its dev server on Windows - not our usage.
 
+Both advisories are ignored in `pnpm-workspace.yaml` via
+`auditConfig.ignoreGhsas` (`GHSA-mrhx-c7xc-m3w5`, `GHSA-g7r4-m6w7-qqqr`), so
+`pnpm audit --prod` in CI and locally exits green until they are fixable. The
+ignore list is not a fix: re-check the advisories when `@atproto/*` or
+`astro > vite` release updates, and review by **2027-03-17**. The gitleaks job
+no longer uploads `results.sarif` - gitleaks `detect` does not write that file,
+so the upload step was dead.
+
 ## The rules that keep it true
 
 - No secret ever enters the repo: client keys, tokens and space credentials
