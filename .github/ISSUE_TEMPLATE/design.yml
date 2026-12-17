@@ -1,6 +1,6 @@
 name: Design entry
 description: A design question or proposal for docs/
-labels: ["design"]
+labels: ["type/design"]
 body:
   - type: textarea
     id: question

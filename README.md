@@ -9,7 +9,8 @@ access-controlled sibling of the public AT Protocol network - rather than on a
 public repo. Space data is not rebroadcast by relays, so what is posted here
 stays here: only members of the space can fetch it.
 
-**Status: sketch.** No code yet. The design lives in `docs/`.
+**Status: skeleton.** The Astro app in `src/` renders; the design in `docs/`
+still leads, and `docs/shape.md` maps how the code is laid out.
 
 ## Why spaces
 
@@ -25,14 +26,20 @@ Yapchat is a private clubhouse, not a sealed envelope.
 
 ## Layout
 
-- `docs/` - the reference layer: concepts, architecture, UX, stories, open questions.
+- `src/` - the Astro app: `pages/` is the HTTP surface, `server/` holds every
+  module that touches a credential (see `docs/shape.md`).
+- `scripts/` - local tooling: the dev environment, the PDS fixture, the e2e flow.
+- `docs/` - the reference layer: concepts, architecture, shape, UX, stories, open questions.
 - `plan/` - working notes and sketches, indexed by `plan/README.md`.
-- `lexicons/` - the Lexicon schemas the app defines (empty until the design settles).
+- `lexicons/` - published Lexicon JSON (empty until the domain exists).
 
 ## Development
 
-No toolchain yet. The intended stack is a TypeScript web app using the
-`@atproto/lex` and `@atproto/lex-space` SDKs, with a spaces-enabled PDS as the
-space authority for development.
+The stack is TypeScript on Astro, using the `@atproto/lex` and
+`@atproto/lex-space` SDKs, with a spaces-enabled PDS as the space authority
+for development. After `pnpm install`, `pnpm check` type-checks the app.
+
+The dev setup (local PDS fixture, certificates, why the server listens on 443)
+is in `docs/development.md`; how the code is organized is in `docs/shape.md`.
 
 See `AGENTS.md` for how to work on this repository.
