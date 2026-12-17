@@ -27,11 +27,12 @@ jobs:
       - name: gitleaks
         run: |
           version=8.30.0
-          base=https://github.com/gitleaks/gitleaks/releases/download/v$version
-          curl -fsSLo gitleaks.tgz "$base/gitleaks_${version}_linux_x64.tar.gz"
+          asset="gitleaks_${version}_linux_x64.tar.gz"
+          base="https://github.com/gitleaks/gitleaks/releases/download/v${version}"
+          curl -fsSLo "$asset" "$base/$asset"
           curl -fsSLo checksums "$base/gitleaks_${version}_checksums.txt"
-          grep " linux_x64.tar.gz$" checksums | sha256sum -c -
-          tar -xzf gitleaks.tgz gitleaks
+          grep -F "  $asset" checksums | sha256sum -c -
+          tar -xzf "$asset" gitleaks
           ./gitleaks detect --source . --redact --exit-code 1
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: failure()
@@ -45,6 +46,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
@@ -57,4 +60,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
       - uses: raven-actions/actionlint@b2c081142d48083ced1b35912160cab58b91b816 # v2

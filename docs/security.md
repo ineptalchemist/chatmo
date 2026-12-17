@@ -18,13 +18,17 @@ security issue publicly.
 | `security.yml` | secrets | **gitleaks** over full git history: committed keys, tokens, passwords |
 | `security.yml` | dependencies | **pnpm audit --prod**: known vulnerabilities in shipped dependencies |
 | `security.yml` | actions | **actionlint**: malformed or unsafe workflow syntax |
-| `codeql.yml` | analyze | GitHub **CodeQL** (javascript-typescript, security-and-quality) |
 | `dependabot.yml` | - | weekly grouped PRs for npm, GitHub Actions and devcontainers |
 
-Every workflow runs `step-security/harden-runner` (egress monitoring), declares
-minimal `permissions:` (`contents: read` unless a job needs more), sets
-`persist-credentials: false` on checkout, and pins each action to a commit SHA
-with its tag in a comment (Dependabot updates the pins).
+CodeQL is not run right now: code scanning is not enabled for this private
+repository. Restore a `codeql.yml` workflow (javascript-typescript,
+security-and-quality, with a concurrency group) if the repo becomes public or
+GitHub Code Security is enabled.
+
+`ci.yml` runs `step-security/harden-runner` (egress monitoring). Every workflow
+declares minimal `permissions:` (`contents: read` unless a job needs more),
+sets `persist-credentials: false` on checkout, and pins each action to a commit
+SHA with its tag in a comment (Dependabot updates the pins).
 
 ## Local equivalents
 
