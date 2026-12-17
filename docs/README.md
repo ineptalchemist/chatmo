@@ -1,11 +1,13 @@
 # Docs
 
-The reference layer for yapchat. Start with concepts, then architecture.
+The reference layer for yapchat. Start with concepts, then architecture and shape.
 
 | Page | What's in it |
 |---|---|
 | [concepts.md](concepts.md) | The atproto data model: PDSes, spaces, groups, accounts |
 | [architecture.md](architecture.md) | The system: web app, space authority, sync, deployment |
+| [shape.md](shape.md) | The repository outline: modules, where a change goes, flows |
+| [development.md](development.md) | Running the dev environment (the netns, the fixture, the e2e) |
 | [ux.md](ux.md) | What a member sees: sign-in, feed, nothing escaping to Bluesky |
 | [stories.md](stories.md) | 24-hour stories: lexicon sketch, expiry strategy |
 | [decisions.md](decisions.md) | Settled v1 choices, each with a revisit trigger |

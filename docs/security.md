@@ -1,0 +1,54 @@
+# Security
+
+Status: current
+
+What protects this repository, and how to check it locally.
+
+## Policy
+
+`SECURITY.md` at the root: private vulnerability reporting through GitHub, and
+what is in scope (credential leaks, non-member access, injection). Never file a
+security issue publicly.
+
+## In CI
+
+| Workflow | Job | What it catches |
+|---|---|---|
+| `ci.yml` | check | typecheck (`astro check`) - the app must compile clean |
+| `security.yml` | secrets | **gitleaks** over full git history: committed keys, tokens, passwords |
+| `security.yml` | dependencies | **pnpm audit --prod**: known vulnerabilities in shipped dependencies |
+| `security.yml` | actions | **actionlint**: malformed or unsafe workflow syntax |
+| `codeql.yml` | analyze | GitHub **CodeQL** (javascript-typescript, security-and-quality) |
+| `dependabot.yml` | - | weekly grouped PRs for npm, GitHub Actions and devcontainers |
+
+Every workflow runs `step-security/harden-runner` (egress monitoring), declares
+minimal `permissions:` (`contents: read` unless a job needs more), sets
+`persist-credentials: false` on checkout, and pins each action to a commit SHA
+with its tag in a comment (Dependabot updates the pins).
+
+## Local equivalents
+
+```sh
+nix shell nixpkgs#gitleaks  --command gitleaks git --redact .
+nix shell nixpkgs#zizmor    --command zizmor .github/workflows
+nix shell nixpkgs#actionlint --command actionlint
+nix shell nixpkgs#nodejs_22 nixpkgs#pnpm --command pnpm audit --prod
+```
+
+## Current audit state (2026-12-17)
+
+After upgrading Astro to 7.5.2 / @astrojs/node 11.2.1 (the 5.x line had a
+critical RCE advisory among others): 0 critical, 1 high, 5 moderate, 1 low.
+
+The remaining high is **zod** in the atproto SDKs' own dependency tree
+(`@atproto/oauth-client-node` -> ... -> zod 3.x). Forcing zod 4 would break
+those packages' validation, so it waits for an upstream release.
+
+## The rules that keep it true
+
+- No secret ever enters the repo: client keys, tokens and space credentials
+  live in the environment (`.env.example` names them, `.gitignore` excludes
+  `.env`, `.dev-keys/`).
+- A credential never leaves `src/server/` (see `docs/shape.md`).
+- Spaces give access control, not confidentiality - say "members-only", not
+  "private" (see `docs/concepts.md`).
