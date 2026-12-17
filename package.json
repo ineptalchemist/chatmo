@@ -24,7 +24,7 @@
   "devDependencies": {
     "@astrojs/check": "^0.9.0",
     "@atproto/dev-env": "^0.9.1",
-    "@types/node": "^22.20.8",
+    "@types/node": "^24.0.0",
     "playwright": "^1.66.0",
     "typescript": "~6.0.3"
   }

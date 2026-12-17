@@ -7,7 +7,7 @@
 # sysctl is local to the namespace and disappears with the process.
 #
 # Requirements: unprivileged user namespaces (unshare -r works). No root.
-# Usage: YAPCHAT_DEV_CERT_DIR=... scripts/dev-netns.sh [--e2e]
+# Usage: nix develop -c scripts/dev-netns.sh [--e2e]
 set -euo pipefail
 cd "$(dirname "$0")/.."
 

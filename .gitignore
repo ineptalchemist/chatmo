@@ -6,6 +6,7 @@ node_modules/
 dist/
 build/
 .svelte-kit/
+result
 result/
 
 # environment and secrets - never commit

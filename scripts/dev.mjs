@@ -48,8 +48,9 @@ function ready(port, host = '127.0.0.1', timeoutMs = 60000) {
 }
 
 // 1. the local PDS+PLC fixture
-// @atproto/dev-env needs Node >= 24 (AsyncDisposableStack); the app does not.
-const pdsNode = process.env.YAPCHAT_PDS_NODE ?? 'node';
+// @atproto/dev-env needs Node >= 24 (AsyncDisposableStack); the devShell is
+// Node 24, so the fixture uses this process's own binary.
+const pdsNode = process.env.YAPCHAT_PDS_NODE ?? process.execPath;
 const pds = start(pdsNode, ['scripts/local-pds.mjs'], {
   capture: true,
   env: ca ? { NODE_EXTRA_CA_CERTS: ca } : {},
