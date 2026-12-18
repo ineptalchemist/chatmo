@@ -5,7 +5,7 @@ import PostCard from '../components/PostCard.astro';
 import StoryRing from '../components/StoryRing.astro';
 import { resolveViewer } from '../server/space-view';
 
-const session = await resolveViewer(Astro.cookies.get('did')?.value);
+const session = await resolveViewer(Astro.cookies.get('sid')?.value);
 if (!session) return Astro.redirect('/');
 const items = await session.view.listFeed(session.did);
 const stories = await session.view.listStories(session.did);

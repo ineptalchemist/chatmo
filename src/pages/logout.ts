@@ -1,0 +1,32 @@
+import type { APIRoute } from 'astro';
+import { oauthClient } from '../server/oauth';
+import { loadConfig } from '../server/config';
+import {
+  SESSION_COOKIE,
+  countAppSessionsForDid,
+  destroyAppSession,
+  sessionCookieDeleteOptions,
+} from '../server/session';
+
+// Sign out this browser: drop its app session row and clear the cookie. Only
+// revoke the member's OAuth grant when no other app session remains for that
+// DID, so signing out on one device does not disconnect the others.
+export const POST: APIRoute = async ({ cookies }) => {
+  const sid = cookies.get(SESSION_COOKIE)?.value;
+  if (sid) {
+    const did = await destroyAppSession(sid);
+    if (did && (await countAppSessionsForDid(did)) === 0) {
+      try {
+        const client = await oauthClient();
+        await client.revoke(did as never);
+      } catch {
+        // The local session is gone; a failed or already-revoked grant must
+        // not stop the sign-out redirect.
+      }
+    }
+  }
+  const origin = loadConfig().origin;
+  cookies.delete(SESSION_COOKIE, sessionCookieDeleteOptions(origin));
+  cookies.delete('did', { path: '/' });
+  return Response.redirect(origin + '/', 302);
+};

@@ -38,6 +38,35 @@ test('signed-out visit redirects to /', async ({ page }) => {
   await expect(page.locator('form[action="/login"]')).toBeVisible();
 });
 
+test('a raw did cookie does not authenticate', async ({ page, context }) => {
+  const did = process.env.YAPCHAT_E2E_DID;
+  if (!did) throw new Error('YAPCHAT_E2E_DID is not set: globalSetup did not run');
+  await context.addCookies([{ name: 'did', value: did, url: ORIGIN }]);
+  await page.goto('/feed');
+  await expect(page).toHaveURL(`${ORIGIN}/`);
+  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+});
+
+test('an unknown sid cookie does not authenticate', async ({ page, context }) => {
+  await context.addCookies([{ name: 'sid', value: 'not-a-real-session', url: ORIGIN }]);
+  await page.goto('/feed');
+  await expect(page).toHaveURL(`${ORIGIN}/`);
+  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+});
+
+test('sign-out ends the session', async ({ page, context }) => {
+  await signIn(page);
+  await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await expect(page).toHaveURL(`${ORIGIN}/`);
+  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+  const cookies = await context.cookies();
+  expect(cookies.find((cookie) => cookie.name === 'sid')).toBeUndefined();
+  await page.goto('/feed');
+  await expect(page).toHaveURL(`${ORIGIN}/`);
+  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+});
+
 test('sign-in lands on the feed', async ({ page }) => {
   await signIn(page);
   // The OAuth callback lands on the signed-in home; its Feed link opens the

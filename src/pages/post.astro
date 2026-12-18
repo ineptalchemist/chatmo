@@ -3,7 +3,7 @@ import Base from '../layouts/Base.astro';
 import Alert from '../components/Alert.astro';
 import { resolveViewer } from '../server/space-view';
 
-const session = await resolveViewer(Astro.cookies.get('did')?.value);
+const session = await resolveViewer(Astro.cookies.get('sid')?.value);
 if (!session) return Astro.redirect('/');
 const { did, view } = session;
 let error: string | null = null;

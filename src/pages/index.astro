@@ -2,7 +2,7 @@
 import Base from '../layouts/Base.astro';
 import { resolveViewer } from '../server/space-view';
 
-const session = await resolveViewer(Astro.cookies.get('did')?.value);
+const session = await resolveViewer(Astro.cookies.get('sid')?.value);
 const did = session?.did;
 ---
 

@@ -4,7 +4,7 @@ import EmptyState from '../components/EmptyState.astro';
 import MemberList from '../components/MemberList.astro';
 import { resolveViewer } from '../server/space-view';
 
-const session = await resolveViewer(Astro.cookies.get('did')?.value);
+const session = await resolveViewer(Astro.cookies.get('sid')?.value);
 if (!session) return Astro.redirect('/');
 const members = await session.view.listMembers(session.did);
 ---

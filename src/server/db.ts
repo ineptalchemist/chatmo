@@ -1,0 +1,63 @@
+// Persistent local state (app sessions and OAuth state/sessions) in the
+// built-in SQLite module. Opened lazily so fake mode, the gallery and unit
+// tests that never touch auth do not create a database on disk.
+import { DatabaseSync } from 'node:sqlite';
+import { chmodSync, existsSync, mkdirSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+
+const SCHEMA = `
+  CREATE TABLE IF NOT EXISTS app_session (
+    id_hash TEXT PRIMARY KEY,
+    did TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    expires_at INTEGER NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS oauth_state (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL,
+    expires_at INTEGER NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS oauth_session (
+    sub TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+  );
+`;
+
+export function dataDir(env: NodeJS.ProcessEnv = process.env): string {
+  return resolve(env.YAPCHAT_DATA_DIR ?? 'data');
+}
+
+export function databaseFile(env: NodeJS.ProcessEnv = process.env): string {
+  return join(dataDir(env), 'yapchat.sqlite');
+}
+
+// Open (or create) a database file with the schema applied. The directory is
+// created 0700 and the file is restricted to 0600; WAL keeps concurrent reads
+// from blocking on writes.
+export function openDatabase(file: string = databaseFile()): DatabaseSync {
+  const dir = dirname(file);
+  if (!existsSync(dir)) mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const db = new DatabaseSync(file);
+  chmodSync(file, 0o600);
+  db.exec('PRAGMA journal_mode = WAL');
+  db.exec('PRAGMA busy_timeout = 5000');
+  db.exec(SCHEMA);
+  // Prune expired OAuth state on startup.
+  db.prepare('DELETE FROM oauth_state WHERE expires_at <= ?').run(Date.now());
+  return db;
+}
+
+let shared: DatabaseSync | undefined;
+
+export function getDatabase(): DatabaseSync {
+  if (!shared) shared = openDatabase();
+  return shared;
+}
+
+// Close the process-wide database handle. Tests use this to reopen a file and
+// check persistence; production keeps the handle for the process lifetime.
+export function closeDatabase(): void {
+  if (!shared) return;
+  shared.close();
+  shared = undefined;
+}

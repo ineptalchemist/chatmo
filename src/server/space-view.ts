@@ -1,8 +1,12 @@
 // The view pages render from. Pages depend on the SpaceView interface, not on
 // OAuth or a PDS. In development `YAPCHAT_DATA=fake` swaps in an in-memory
 // fixture implementation; production builds compile that branch away.
+import { isExpectedSessionError } from '@atproto/oauth-client-node';
 import { createSpaceService } from './space';
 import { encodeStoryPayload } from './payload';
+import { oauthClient } from './oauth';
+import { destroyAppSession, resolveAppSession } from './session';
+import { sessionStore } from './stores';
 
 export type Did = `did:${string}:${string}`;
 
@@ -199,13 +203,31 @@ export interface ViewerSession {
   view: SpaceView;
 }
 
-// In fake mode there is no OAuth login, so a missing `did` cookie is treated as
-// the fixture viewer. Otherwise a missing cookie means signed out.
-export async function resolveViewer(cookieDid: string | undefined): Promise<ViewerSession | null> {
+// In fake mode there is no OAuth login, so a missing `sid` cookie is treated as
+// the fixture viewer. Otherwise the cookie holds an opaque session id that
+// maps to a DID through the session store (never a DID itself). A session
+// whose stored OAuth grant is missing or revoked is treated as signed out.
+export async function resolveViewer(cookieSid: string | undefined): Promise<ViewerSession | null> {
   if (FAKE_ENABLED) {
     const { fakeSpaceView, fakeViewerDid } = await import('./fake-space');
-    return { did: cookieDid || fakeViewerDid, view: fakeSpaceView };
+    return { did: cookieSid || fakeViewerDid, view: fakeSpaceView };
   }
-  if (!cookieDid) return null;
-  return { did: cookieDid, view: await getSpaceView() };
+  if (!cookieSid) return null;
+  const did = await resolveAppSession(cookieSid);
+  if (!did) return null;
+  if (!(await sessionStore.get(did))) {
+    await destroyAppSession(cookieSid);
+    return null;
+  }
+  try {
+    const client = await oauthClient();
+    await client.restore(did as Did);
+  } catch (err) {
+    if (isExpectedSessionError(err)) {
+      await destroyAppSession(cookieSid);
+      return null;
+    }
+    throw err;
+  }
+  return { did, view: await getSpaceView() };
 }

@@ -20,9 +20,12 @@ const links = [
   <div class="brand-row">
     <a class="brand" href="/">yapchat</a>
     {did && (
-      <span class="who">
+      <div class="who">
         <DidBadge did={did} truncate />
-      </span>
+        <form method="POST" action="/logout" class="sign-out-form">
+          <button type="submit" class="nav-link sign-out">Sign out</button>
+        </form>
+      </div>
     )}
   </div>
   {did && (
@@ -67,7 +70,23 @@ const links = [
   }
 
   .who {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
     min-width: 0;
+  }
+
+  .sign-out-form {
+    margin: 0;
+  }
+
+  .sign-out {
+    background: none;
+    border: 0;
+    cursor: pointer;
+    font-family: inherit;
+    line-height: inherit;
   }
 
   .nav-list {

@@ -1,17 +1,17 @@
 // The confidential OAuth client. Server-only: it holds the client keyset and
 // the session store; nothing here may be imported by a browser bundle.
-import { NodeOAuthClient } from '@atproto/oauth-client-node';
+import { NodeOAuthClient, requestLocalLock } from '@atproto/oauth-client-node';
 import { createDidResolver, type AtprotoDidResolver } from '@atproto-labs/did-resolver';
 import { JoseKey } from '@atproto/jwk-jose';
 import { loadConfig, loadClientJwk, saveDevClientJwk, type AppConfig } from './config';
-import { sessionStore, stateStore, type MemoryStore } from './stores';
+import { sessionStore, stateStore, type Store } from './stores';
 import type { NodeSavedSession, NodeSavedState } from '@atproto/oauth-client-node';
 
 export interface OAuthClientDeps {
   config?: AppConfig;
   keyset?: JoseKey[];
-  stateStore?: MemoryStore<NodeSavedState>;
-  sessionStore?: MemoryStore<NodeSavedSession>;
+  stateStore?: Store<NodeSavedState>;
+  sessionStore?: Store<NodeSavedSession>;
   didResolver?: AtprotoDidResolver;
   fetch?: typeof fetch;
 }
@@ -53,6 +53,7 @@ export async function createOAuthClient(deps: OAuthClientDeps = {}): Promise<Nod
     keyset: deps.keyset ?? await keyset(),
     stateStore: deps.stateStore ?? stateStore,
     sessionStore: deps.sessionStore ?? sessionStore,
+    requestLock: requestLocalLock,
     ...(deps.fetch ? { fetch: deps.fetch } : {}),
     ...(didResolver ? { didResolver } : {}),
     ...(config.devPlcUrl
