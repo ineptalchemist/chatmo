@@ -11,8 +11,14 @@ import { SpaceClient, listSpaces } from '@atproto/lex-space';
 import { createDidResolver, type AtprotoDidResolver } from '@atproto-labs/did-resolver';
 import type { NodeOAuthClient } from '@atproto/oauth-client-node';
 import { oauthClient } from './oauth';
-import { communitySpace, media, post, profile, story } from './lexicons';
+import { communitySpace, media, member, post, profile, story } from './lexicons';
 import { loadConfig } from './config';
+import {
+  assertAllowlisted,
+  buildMemberRoster,
+  decodeMemberRecord,
+  type RosterRecord,
+} from './members';
 import { filterActiveStories } from './feed';
 import {
   buildProfileMap,
@@ -131,6 +137,41 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
     }
     return writers;
   }
+
+  // The roster is the space authority's com.yapchat.member records in the
+  // space. Role comes from the record; write capability from the writer set,
+  // when readable. Missing space or roster yields an empty roster.
+  async function readRoster(space: SpaceClient<typeof communitySpace>): Promise<SpaceMember[]> {
+    let writers: Did[] = [];
+    try {
+      writers = await collectWriters(space);
+    } catch {
+      /* writer set unavailable; roster entries still list as read-only */
+    }
+    const records: RosterRecord[] = [];
+    try {
+      for await (const r of space.listAll(member.$type, { repo: space.ref.spaceDid })) {
+        if (!r.valid) continue;
+        const decoded = decodeMemberRecord(r.value);
+        if (decoded) records.push(decoded);
+      }
+    } catch {
+      /* authority repo has no roster yet */
+    }
+    return buildMemberRoster(records, writers);
+  }
+
+  // Write allowlist: the DID must appear in the community roster. While the
+  // roster is empty, the space authority (whoever created the space) may still
+  // write so the space can be bootstrapped; everyone else is refused.
+  async function assertWriteAllowed(
+    space: SpaceClient<typeof communitySpace>,
+    did: string,
+  ): Promise<void> {
+    const roster = await readRoster(space);
+    assertAllowlisted(roster, did, space.ref.spaceDid);
+  }
+
 
   async function collectPosts(
     space: SpaceClient<typeof communitySpace>,
@@ -261,6 +302,7 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
     const opened = await openCommunitySpace(did);
     if (!opened) throw new Error('no community space');
     const { space } = opened;
+    await assertWriteAllowed(space, did);
     await space.authorize();
     return space.create(post.build({
       payload,
@@ -275,6 +317,7 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
     const opened = await openCommunitySpace(did);
     if (!opened) throw new Error('no community space');
     const { space } = opened;
+    await assertWriteAllowed(space, did);
     await space.authorize();
     let targetRecord;
     try {
@@ -344,6 +387,7 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
     const opened = await openCommunitySpace(did);
     if (!opened) throw new Error('no community space');
     const { space, lexClient } = opened;
+    await assertWriteAllowed(space, did);
     await space.authorize();
     const blob = await lexClient.uploadBlob(image, { encoding: mime as `${string}/${string}` });
     const now = new Date();
@@ -383,6 +427,7 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
     const opened = await openCommunitySpace(did);
     if (!opened) throw new Error('no community space');
     const { space, lexClient } = opened;
+    await assertWriteAllowed(space, did);
     await space.authorize();
     const blobs = [];
     for (const upload of uploads) {
@@ -424,6 +469,7 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
     const opened = await openCommunitySpace(did);
     if (!opened) throw new Error('no community space');
     const { space, lexClient } = opened;
+    await assertWriteAllowed(space, did);
     await space.authorize();
     let avatarBlob;
     if (avatar) {
@@ -500,21 +546,12 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
     return space.uri;
   }
 
-  // The writer set is readable by any member with a space credential, unlike
-  // the authority-only memberspace policy listing. It omits read-only members
-  // and cannot tell their grants, so each writer is reported as read+write.
+  // The roster is read from the authority's com.yapchat.member records. If
+  // there is no space or no roster to read, return an empty list.
   async function listMembers(did: string): Promise<SpaceMember[]> {
     const opened = await openCommunitySpace(did);
     if (!opened) return [];
-    const { space } = opened;
-    const members: SpaceMember[] = [];
-    for await (const w of space.writers()) {
-      if (w.$type === 'com.atproto.space.defs#repoWrite') {
-        members.push({ did: w.repo, read: true, write: true });
-      }
-    }
-    members.sort((a, b) => a.did.localeCompare(b.did));
-    return members;
+    return readRoster(opened.space);
   }
 
   async function getBlob(did: string, repo: string, cid: string) {

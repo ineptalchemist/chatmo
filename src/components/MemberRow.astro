@@ -5,17 +5,36 @@ interface Props {
   did: string;
   read: boolean;
   write: boolean;
+  role?: string;
 }
 
-const { did, read, write } = Astro.props;
+const { did, read, write, role } = Astro.props;
 
-const role = read && write ? 'Writer' : read ? 'Reader' : 'No access';
-const roleClass = read && write ? 'writer' : 'muted-role';
+function roleLabel(value: string): string {
+  if (value === 'admin') return 'Admin';
+  if (value === 'member') return 'Member';
+  return value.charAt(0).toUpperCase() + value.slice(1);
+}
+
+const label = role
+  ? roleLabel(role)
+  : read && write
+    ? 'Writer'
+    : read
+      ? 'Reader'
+      : 'No access';
+const roleClass = role
+  ? role === 'admin'
+    ? 'admin'
+    : 'member'
+  : read && write
+    ? 'writer'
+    : 'muted-role';
 ---
 
 <li class="member-row">
   <DidBadge did={did} truncate={false} />
-  <span class:list={['role', roleClass]}>{role}</span>
+  <span class:list={['role', roleClass]}>{label}</span>
 </li>
 
 <style>
@@ -42,11 +61,13 @@ const roleClass = read && write ? 'writer' : 'muted-role';
     line-height: 1.3;
   }
 
+  .role.admin,
   .role.writer {
     background: var(--accent);
     color: var(--accent-ink);
   }
 
+  .role.member,
   .role.muted-role {
     border: var(--border-width) solid var(--border-strong);
     color: var(--muted);

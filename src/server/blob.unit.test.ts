@@ -56,7 +56,7 @@ describe('fake SpaceView blobs', () => {
   });
 
   it('createStory validates, stores and returns a resolvable blob ref', async () => {
-    const did = 'did:plc:storyblobtest1234567890';
+    const did = carol;
     const bytes = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
     const written = await fakeSpaceView.createStory(did, bytes, 'image/png', 'A blob story');
     const rkey = written.uri.split('/').pop();
@@ -81,7 +81,7 @@ describe('fake SpaceView blobs', () => {
   });
 
   it('stores media and profile uploads with CIDs that resolve through getBlob', async () => {
-    const did = 'did:plc:uploadblobtest1234567890';
+    const did = carol;
     const image = new Uint8Array([1, 2, 3, 4]);
     const avatar = new Uint8Array([9, 8, 7, 6]);
 

@@ -11,7 +11,7 @@ const { members } = Astro.props;
 
 <ul class="member-list">
   {members.map((member) => (
-    <MemberRow did={member.did} read={member.read} write={member.write} />
+    <MemberRow did={member.did} read={member.read} write={member.write} role={member.role} />
   ))}
 </ul>
 

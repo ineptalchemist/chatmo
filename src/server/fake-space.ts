@@ -32,6 +32,7 @@ import {
   encodeProfilePayload,
 } from './payload';
 import { buildProfileMap, mergeTimeline, toListResult, withAuthor } from './list';
+import { assertAllowlisted } from './members';
 
 interface SpaceFixture {
   viewerDid: string;
@@ -162,6 +163,7 @@ function resolveReplyTarget(target: ReplyTarget): { parent: StrongRef; root: Str
 async function createReply(did: string, text: string, target: ReplyTarget) {
   const payload = encodePostPayload({ text });
   const cleaned = decodePostPayload(payload);
+  assertAllowlisted(members, did);
   const { root, parent } = resolveReplyTarget(target);
   const rkey = `fakepost${++postSeq}`;
   const out = fakeWrite('com.yapchat.post', did, rkey);
@@ -197,6 +199,7 @@ export const fakeSpaceView: SpaceView = {
 
   async createPost(did, text) {
     const cleaned = decodePostPayload(encodePostPayload({ text }));
+    assertAllowlisted(members, did);
     const rkey = `fakepost${++postSeq}`;
     const out = fakeWrite('com.yapchat.post', did, rkey);
     posts.push({
@@ -230,6 +233,7 @@ export const fakeSpaceView: SpaceView = {
   async createStory(did, image, mime, caption) {
     const payload = validateStoryUpload(image, mime, caption);
     const cleaned = decodeStoryPayload(payload);
+    assertAllowlisted(members, did);
     const imageRef = await storeFakeBlob(did, image, mime);
     const rkey = `fakestory${++storySeq}`;
     const now = new Date();
@@ -248,6 +252,7 @@ export const fakeSpaceView: SpaceView = {
     validateMediaUploads(uploads);
     const payload = encodeMediaPayload({ caption, alt }, uploads.length);
     const decoded = decodeMediaPayload(payload, uploads.length);
+    assertAllowlisted(members, did);
     const blobs: BlobRefView[] = [];
     for (const upload of uploads) {
       blobs.push(await storeFakeBlob(did, upload.data, upload.mime));
@@ -277,6 +282,7 @@ export const fakeSpaceView: SpaceView = {
     if (avatar) validateAvatarUpload(avatar);
     const payload = encodeProfilePayload({ displayName, bio });
     const decoded = decodeProfilePayload(payload);
+    assertAllowlisted(members, did);
     const avatarRef = avatar ? await storeFakeBlob(did, avatar.data, avatar.mime) : undefined;
     const profile: ProfileItem = {
       did,

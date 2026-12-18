@@ -115,6 +115,7 @@ export interface SpaceMember {
   did: string;
   read: boolean;
   write: boolean;
+  role?: string;
 }
 
 export interface SpaceWriteOutput {

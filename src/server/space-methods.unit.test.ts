@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { fakeSpaceView } from './fake-space';
+import { NOT_ALLOWLISTED_ERROR } from './members';
 import { buildReplyRef, type StrongRef } from './space-view';
+
+const alice = 'did:plc:k72mqx4v5tz2b3n7w6r4yf2a';
+const bob = 'did:plc:p4n7w3x2q6z5v4b3m2k7r6yf';
+const carol = 'did:plc:q3w5e7r9t2y4u6j8k2m4n6p7';
+const dave = 'did:plc:y8z2a4b6c8d2e4f6g8h2j4k6';
+const outsider = 'did:plc:notamember1234567890abcdef';
 
 const target: StrongRef = {
   uri: 'at://did:plc:replyrootexample123456789/com.yapchat.post/root',
@@ -28,7 +35,7 @@ describe('reply ref helper', () => {
 
 describe('fake SpaceView replies', () => {
   it('creates top-level and nested replies with the right root and parent', async () => {
-    const did = 'did:plc:replythreadtest1234567890';
+    const did = bob;
     const root = await fakeSpaceView.createPost(did, 'root post');
     const first = await fakeSpaceView.createReply(did, 'first reply', root.uri);
     await fakeSpaceView.createReply(did, 'second reply', first.uri);
@@ -51,7 +58,7 @@ describe('fake SpaceView replies', () => {
   });
 
   it('accepts a strongRef target and rejects missing targets or invalid text', async () => {
-    const did = 'did:plc:replytargettest1234567890';
+    const did = carol;
     const root = await fakeSpaceView.createPost(did, 'target root');
     const ref: StrongRef = { uri: root.uri, cid: root.cid };
     await fakeSpaceView.createReply(did, 'strong ref reply', ref);
@@ -78,7 +85,7 @@ describe('fake SpaceView media', () => {
   const webp = new Uint8Array([5, 6, 7]);
 
   it('creates media with 1..4 blobs, caption and alt text', async () => {
-    const did = 'did:plc:mediatest1234567890abcd';
+    const did = bob;
     const written = await fakeSpaceView.createMedia(
       did,
       [
@@ -100,7 +107,7 @@ describe('fake SpaceView media', () => {
   });
 
   it('rejects invalid blob counts, types, sizes and alt arrays', async () => {
-    const did = 'did:plc:mediainvalid1234567890ab';
+    const did = carol;
     const upload = { data: png, mime: 'image/png' };
     await expect(fakeSpaceView.createMedia(did, [])).rejects.toThrow(/between 1 and 4/);
     await expect(
@@ -122,7 +129,7 @@ describe('fake SpaceView media', () => {
 
 describe('fake SpaceView profiles', () => {
   it('round-trips display name, bio and avatar through put/get/list', async () => {
-    const did = 'did:plc:profiletest1234567890ab';
+    const did = carol;
     const avatar = new Uint8Array([9, 8, 7, 6]);
     const written = await fakeSpaceView.putProfile(did, 'Nina', 'Neighbour', {
       data: avatar,
@@ -146,7 +153,7 @@ describe('fake SpaceView profiles', () => {
   });
 
   it('updates the same literal:self profile in place', async () => {
-    const did = 'did:plc:profileupdatetest12345678';
+    const did = dave;
     await fakeSpaceView.putProfile(did, 'First Name', 'First bio');
     await fakeSpaceView.putProfile(did, 'Second Name');
 
@@ -158,7 +165,7 @@ describe('fake SpaceView profiles', () => {
   });
 
   it('rejects malformed profile input and oversized avatars', async () => {
-    const did = 'did:plc:profileinvalid1234567890';
+    const did = alice;
     await expect(fakeSpaceView.putProfile(did, '')).rejects.toThrow(/at least 1 grapheme/);
     await expect(
       fakeSpaceView.putProfile(did, 'Name', undefined, {
@@ -172,5 +179,45 @@ describe('fake SpaceView profiles', () => {
         mime: 'image/gif',
       }),
     ).rejects.toThrow(/unsupported type/);
+  });
+});
+
+describe('fake SpaceView members and allowlist', () => {
+  it('lists the fixture roster with roles', async () => {
+    const members = await fakeSpaceView.listMembers(alice);
+    expect(members).toEqual([
+      { did: alice, read: true, write: true, role: 'admin' },
+      { did: bob, read: true, write: true, role: 'member' },
+      { did: carol, read: true, write: true, role: 'member' },
+      { did: dave, read: true, write: true, role: 'member' },
+    ]);
+  });
+
+  it('refuses every write from a DID that is not on the allowlist', async () => {
+    const png = new Uint8Array([1, 2, 3, 4]);
+    const target = 'at://did:plc:k72mqx4v5tz2b3n7w6r4yf2a/com.yapchat.post/3lbc7a2k4q2x';
+
+    await expect(fakeSpaceView.createPost(outsider, 'hello')).rejects.toThrow(
+      NOT_ALLOWLISTED_ERROR,
+    );
+    await expect(fakeSpaceView.createReply(outsider, 'reply', target)).rejects.toThrow(
+      NOT_ALLOWLISTED_ERROR,
+    );
+    await expect(
+      fakeSpaceView.createStory(outsider, png, 'image/png', 'story'),
+    ).rejects.toThrow(NOT_ALLOWLISTED_ERROR);
+    await expect(
+      fakeSpaceView.createMedia(outsider, [{ data: png, mime: 'image/png' }]),
+    ).rejects.toThrow(NOT_ALLOWLISTED_ERROR);
+    await expect(fakeSpaceView.putProfile(outsider, 'Outsider')).rejects.toThrow(
+      NOT_ALLOWLISTED_ERROR,
+    );
+  });
+
+  it('still allows writes from fixture members', async () => {
+    const written = await fakeSpaceView.createPost(dave, 'hello from dave');
+    expect(written.uri).toContain(dave);
+    const feed = await fakeSpaceView.listFeed(dave);
+    expect(feed.some((item) => item.repo === dave && item.text === 'hello from dave')).toBe(true);
   });
 });

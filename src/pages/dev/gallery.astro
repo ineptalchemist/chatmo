@@ -69,11 +69,12 @@ const expiredStory: StoryItem = {
   expiresAt: '2020-01-01T00:00:00.000Z',
 };
 
-// Many members: a mix of writers, readers and one with no access.
+// Many members: a mix of roles, plus fallback entries without a role.
 const manyMembers: SpaceMember[] = Array.from({ length: 18 }, (_, i) => ({
   did: `did:plc:member${String(i + 1).padStart(2, '0')}x7k2m4p6q8r2s4t6`,
   read: i !== 17,
   write: i % 3 === 0 || i === 1,
+  ...(i === 0 ? { role: 'admin' } : i < 16 ? { role: 'member' } : {}),
 }));
 
 const tokens = [
@@ -190,7 +191,11 @@ const tokens = [
     <h2 id="members-heading">MemberList / MemberRow</h2>
     <p class="small">Many members:</p>
     <MemberList members={manyMembers} />
-    <p class="small">Standalone MemberRow, no access:</p>
+    <p class="small">Standalone MemberRow, admin role:</p>
+    <ul class="single-row">
+      <MemberRow did={longDid} read={true} write={true} role="admin" />
+    </ul>
+    <p class="small">Standalone MemberRow, no access (no role fallback):</p>
     <ul class="single-row">
       <MemberRow did={longDid} read={false} write={false} />
     </ul>
