@@ -320,6 +320,10 @@ Update `collections` in `lexicons/com/yapchat/community.json` to include:
 
 #### Encryption scenario (outline - reexamine in detail before implementing)
 
+> **Status (2026-12-18): deferred for v1 by D16.** The outline below records the
+> shape the record formats already assume, so a later opt-in can stay a
+> service/UI branch rather than a schema rewrite.
+
 Encryption is deferred until there is a working app demo. This outline records the shape the record formats above already assume, so no later schema break is needed.
 
 - **Switch:** a per-space policy flag in a space-level settings record owned by the space authority (new NSID, e.g. `com.yapchat.settings`, or a field on the community record); default off. Existing plaintext records stay readable; a space turns encryption on for new writes.
@@ -369,3 +373,39 @@ server-side once per call into `author?: PublicProfile` (`displayName`, `bio`,
 Because: the feed needs media entries, predictable paging, visible partial
 failures and author names without N+1 page-side profile lookups. Revisit when:
 sync moves to a durable stream, or a list needs server-side search/filtering.
+
+## D16 - No encryption in v1: trust the space host and PDS
+
+Decision (2026-12-18): the first product version/demo relies on atproto Spaces
+access control plus the member allowlist and ships without encryption.
+"Members-only" / "exclusive" are the only privacy claims: content is readable
+by the member's PDS, the space host and the community server/operator. Product
+copy and docs must not call a space private or encrypted until encryption
+ships.
+
+Why: confidentiality from both the PDS and the community host requires
+browser-held keys - member key distribution, recovery and multi-device flow,
+removal/rotation and re-encryption rules, client-side decryption in a
+server-rendered app, and giving up server-side search, previews, pre-upload
+validation and content moderation. That is a separate product workstream;
+doing it halfway (server-side encryption) would hide content from the PDS but
+not from the community host while adding complexity and a misleading
+confidentiality signal. Shipping on Spaces access control first lets us learn
+the member and UX model before committing to a key system.
+
+What stays unchanged: the D11/D14 envelope seams. Content remains in the
+opaque `payload` string; envelope fields stay routing/time metadata only;
+`enc1:` stays reserved and rejected, and payload size budgets keep covering
+base64 ciphertext; lexicons keep `application/octet-stream` blob accepts; blobs
+stay behind the BFF proxy. Do not add content to the plaintext envelope or
+build server-side content features (full-text search, server thumbnails, body
+moderation) for v1. Adding an opt-in encrypted space later is a service/UI
+branch, not a schema rewrite, and existing plaintext spaces stay readable.
+
+Rejected for v1: server/BFF-side encryption (hides content from the PDS but not
+from the community host) and partial E2EE. Revisit when: any one is true - the
+app is hosted for communities whose operator is untrusted by members; real
+members will share sensitive content; confidentiality becomes a product
+promise; a community or partner requires E2EE. D3 (dedicated community
+authority account) stays on the alpha path because future key custody belongs
+to the authority.

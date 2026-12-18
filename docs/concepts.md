@@ -98,8 +98,9 @@ Access control, not confidentiality. The space host, each member's PDS, and any
 admitted app can read the data. Yapchat uses "members-only" or "exclusive" for
 this, and "private" only where encryption would be the point. Records are
 shaped so app-level encryption can be turned on per space later without
-changing addressing or structure (D11) - but encryption itself is deferred
-(D14).
+changing addressing or structure (D11) - but encryption itself is deferred for
+v1 (D16): the first version trusts the space host and PDS and makes no
+confidentiality claim.
 
 ## Sources (read 2026-12-16)
 

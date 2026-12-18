@@ -11,12 +11,13 @@ trusts everyone. Candidate stronger models, roughly in order of cost:
    so no third party's PDS sees the data. Costs: a server, backups, a domain.
 2. **Group host with recovery keys** - collective control of the authority DID
    instead of one key holder (Atmosphere Groups "stewards").
-3. **App-level encryption** - partially settled. The v1 architecture constraint
-   is decided: keep payloads opaque so a space can opt into encryption later
-   without a rewrite (D11, implemented in the D14 record shapes). Encryption
-   itself is deferred with an outline in D14; still undecided there:
-   member key sharing and rotation, and browser-side vs server-side
-   decryption. Decide both before implementing encryption.
+3. **App-level encryption** - deferred for v1 by D16: v1 uses Spaces access
+   control plus the allowlist and trusts the space host and PDS (members-only,
+   not confidential). The architecture constraint still holds: keep payloads
+   opaque so a space can opt into encryption later without a rewrite (D11,
+   implemented in D14; outline in D14, revisit triggers in D16). Still
+   undecided for that later work: member key sharing and rotation, recovery,
+   and browser-side decryption. Decide them before implementing encryption.
 4. **Per-member data minimization** - members' PDSes hold their plaintext by
    design; only self-hosting or encryption changes that.
 
