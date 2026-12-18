@@ -1,0 +1,612 @@
+// Protocol tests for the real `createSpaceService()` methods against an
+// in-process dev-env TestNetworkNoAppView (TestPlc + TestPds, no Postgres/Redis).
+//
+// The service normally restores an OAuth session and hands it to `new Client`.
+// In these tests the injected `getOAuthClient().restore(did)` returns the
+// account's test agent directly (built with a Bearer access JWT). That agent
+// already has the `did` + `fetchHandler` shape `Client` accepts, so the
+// production code path in `src/server/space.ts` stays unchanged: the service
+// still calls `restore`, `new Client(...)`, `listSpaces`, and `SpaceClient`.
+import { existsSync, readdirSync, rmSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { TestNetworkNoAppView } from '@atproto/dev-env';
+import { buildAgent, Client, type DidString, type SpaceRefString } from '@atproto/lex';
+import {
+  MemberspacePolicyManager,
+  SpaceClient,
+  SpaceManager,
+} from '@atproto/lex-space';
+import { createDidResolver, type AtprotoDidResolver } from '@atproto-labs/did-resolver';
+import {
+  communitySpace,
+  media,
+  member,
+  post,
+  profile,
+  story,
+} from '../../src/server/lexicons';
+import { NOT_ALLOWLISTED_ERROR } from '../../src/server/members';
+import {
+  encodeMediaPayload,
+  encodePostPayload,
+  encodeStoryPayload,
+} from '../../src/server/payload';
+import { createSpaceService } from '../../src/server/space';
+import type { SpaceView } from '../../src/server/space-view';
+
+const PASSWORD = 'hunter2hunter2';
+const PNG_BYTES = new Uint8Array(
+  Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEUlEQVR42mN4kR+DFTEMLQkAoT5swZgI26EAAAAASUVORK5CYII=',
+    'base64',
+  ),
+);
+const MEMBER_ADDED_AT = '2026-12-14T12:00:00.000Z';
+
+type SpaceAgent = Parameters<typeof SpaceClient.openSpace>[2]['agent'];
+
+interface TestAccount {
+  did: DidString;
+  handle: string;
+  agent: SpaceAgent;
+  lexClient: Client;
+}
+
+let network: TestNetworkNoAppView;
+let didResolver: AtprotoDidResolver;
+let pdsTempDirs: string[] = [];
+let blobstoreDir: string | undefined;
+let handleSeq = 0;
+const accounts = new Map<string, TestAccount>();
+
+beforeAll(async () => {
+  network = await TestNetworkNoAppView.create();
+  // TestPds makes random temp dirs for its sqlite data and blobstore disk but
+  // does not remove them on close. Remember them so the suite cleans up.
+  const { cfg } = network.pds.ctx;
+  const dirs = new Set<string>([dirname(cfg.db.accountDbLoc)]);
+  if (cfg.blobstore.provider === 'disk') {
+    dirs.add(cfg.blobstore.location);
+    blobstoreDir = cfg.blobstore.location;
+  }
+  pdsTempDirs = [...dirs];
+  didResolver = createDidResolver({ plcDirectoryUrl: network.plc.url, allowHttp: true });
+});
+
+afterAll(async () => {
+  try {
+    await network?.close();
+  } finally {
+    for (const dir of pdsTempDirs) rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+async function createAccount(label: string): Promise<TestAccount> {
+  handleSeq += 1;
+  const handle = `${label}${handleSeq}.test`;
+  const res = await fetch(`${network.pds.url}/xrpc/com.atproto.server.createAccount`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      email: `${label}${handleSeq}@yapchat.test`,
+      handle,
+      password: PASSWORD,
+    }),
+  });
+  if (!res.ok) {
+    throw new Error(`createAccount ${handle}: ${res.status} ${await res.text()}`);
+  }
+  const session = (await res.json()) as { did: string; handle: string; accessJwt: string };
+  const did = session.did as DidString;
+  const agent = buildAgent({
+    did,
+    service: network.pds.url,
+    headers: { authorization: `Bearer ${session.accessJwt}` },
+  });
+  const account = { did, handle: session.handle, agent, lexClient: new Client(agent) };
+  accounts.set(did, account);
+  return account;
+}
+
+// The only production seam needed for tests: restore returns a session-like
+// value. `Client` treats a test agent exactly like an OAuthSession because
+// both expose `did` + `fetchHandler`.
+function createTestService(): SpaceView {
+  const getOAuthClient = async () => ({
+    restore: async (did: string) => {
+      const account = accounts.get(did);
+      if (!account) throw new Error(`no test account for ${did}`);
+      return account.agent;
+    },
+  });
+  return createSpaceService({
+    getOAuthClient: getOAuthClient as never,
+    devPlcUrl: network.plc.url,
+  });
+}
+
+async function putMembers(
+  authority: TestAccount,
+  spaceUri: SpaceRefString,
+  members: TestAccount[],
+): Promise<void> {
+  const manager = await SpaceManager.open(authority.agent, spaceUri, {
+    policies: [MemberspacePolicyManager],
+  });
+  await manager.putMembers(members.map((m) => ({ did: m.did, read: true, write: true })));
+}
+
+function openRawSpace(
+  account: TestAccount,
+  spaceUri: SpaceRefString,
+): SpaceClient<typeof communitySpace> {
+  return SpaceClient.openSpace(communitySpace, spaceUri, {
+    agent: account.agent,
+    didResolver,
+  });
+}
+
+function rkeyFromUri(uri: string): string {
+  const rkey = uri.split('/').pop();
+  if (!rkey) throw new Error(`no rkey in URI ${uri}`);
+  return rkey;
+}
+
+function countBlobFiles(dir: string | undefined = blobstoreDir): number {
+  if (!dir || !existsSync(dir)) return 0;
+  let count = 0;
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = join(dir, entry.name);
+    if (entry.isDirectory()) count += countBlobFiles(full);
+    else if (entry.isFile()) count += 1;
+  }
+  return count;
+}
+
+interface CommunityFixture {
+  service: SpaceView;
+  alice: TestAccount;
+  bob: TestAccount;
+  carol: TestAccount;
+  dave?: TestAccount;
+  spaceUri: SpaceRefString;
+  rawSpace: SpaceClient<typeof communitySpace>;
+}
+
+async function setupCommunity({ includeDave = false } = {}): Promise<CommunityFixture> {
+  const service = createTestService();
+  const alice = await createAccount('alice');
+  const bob = await createAccount('bob');
+  const carol = await createAccount('carol');
+  const dave = includeDave ? await createAccount('dave') : undefined;
+
+  const spaceUri = (await service.createCommunitySpace(alice.did)) as SpaceRefString;
+  await putMembers(alice, spaceUri, [alice, bob, carol, ...(dave ? [dave] : [])]);
+
+  // The roster lives in the authority's repo as com.yapchat.member records.
+  const rawSpace = openRawSpace(alice, spaceUri);
+  const roster: [string, string, TestAccount][] = [
+    ['alice', 'admin', alice],
+    ['bob', 'member', bob],
+    ['carol', 'member', carol],
+  ];
+  for (const [rkey, role, account] of roster) {
+    await rawSpace.create(
+      member.build({
+        subject: account.did,
+        role,
+        addedAt: MEMBER_ADDED_AT as never,
+      }),
+      { rkey },
+    );
+  }
+
+  // A PDS lists the spaces an account already holds a repo in. Seed a profile
+  // record into the non-authority members' space repos (like scripts/seed.mjs)
+  // so `listSpaces` finds the community when the service acts for them. Dave
+  // participates in the space repo but is deliberately left off the roster.
+  for (const account of [bob, carol, ...(dave ? [dave] : [])]) {
+    const memberSpace = openRawSpace(account, spaceUri);
+    await memberSpace.put(
+      profile.build({
+        updatedAt: new Date().toISOString() as never,
+        payload: JSON.stringify({
+          v: 1,
+          displayName: account.handle.replace(/\d+\.test$/, ''),
+        }),
+      }),
+      { rkey: 'self' },
+    );
+  }
+
+  return { service, alice, bob, carol, ...(dave ? { dave } : {}), spaceUri, rawSpace };
+}
+
+describe('real space service against the dev-env PDS', () => {
+  it('creates and updates profiles, lists them, and serves avatar blobs', async () => {
+    const { service, alice, bob, carol } = await setupCommunity();
+
+    const created = await service.putProfile(alice.did, 'Alice First', 'first bio');
+    expect(created.uri).toMatch(/^at:space\//);
+    expect(created.uri).toContain(`/${profile.$type}/self`);
+
+    const firstRead = await service.getProfile(alice.did);
+    expect(firstRead).toMatchObject({
+      did: alice.did,
+      rkey: 'self',
+      displayName: 'Alice First',
+      bio: 'first bio',
+    });
+    expect(firstRead?.avatar).toBeUndefined();
+    expect(firstRead?.updatedAt).toEqual(expect.any(String));
+
+    const updated = await service.putProfile(alice.did, 'Alice Second', 'second bio', {
+      data: PNG_BYTES,
+      mime: 'image/png',
+    });
+    expect(updated.uri).toBe(created.uri);
+    expect(updated.cid).not.toBe(created.cid);
+
+    await service.putProfile(bob.did, 'Bob', 'bob bio');
+
+    const readBack = await service.getProfile(alice.did);
+    expect(readBack).toMatchObject({
+      did: alice.did,
+      rkey: 'self',
+      displayName: 'Alice Second',
+      bio: 'second bio',
+    });
+    expect(readBack?.avatar).toMatchObject({
+      mimeType: 'image/png',
+      size: PNG_BYTES.byteLength,
+    });
+
+    // Another member can read Alice's profile through the space.
+    const readAsBob = await service.getProfile(bob.did, alice.did);
+    expect(readAsBob?.displayName).toBe('Alice Second');
+
+    const all = await service.listProfiles(alice.did);
+    expect(all.map((p) => p.did)).toEqual(
+      [alice.did, bob.did, carol.did].sort((a, b) => a.localeCompare(b)),
+    );
+    expect(all.filter((p) => p.did === alice.did)).toHaveLength(1);
+    expect(all.find((p) => p.did === bob.did)?.displayName).toBe('Bob');
+    expect(all.find((p) => p.did === carol.did)?.displayName).toBe('carol');
+    const aliceProfile = all.find((p) => p.did === alice.did);
+    expect(aliceProfile).toMatchObject({
+      displayName: 'Alice Second',
+      bio: 'second bio',
+    });
+
+    const blob = await service.getBlob(alice.did, alice.did, aliceProfile?.avatar?.cid ?? '');
+    expect(blob).not.toBeNull();
+    expect(blob?.mimeType).toBe('image/png');
+    expect(Array.from(blob?.data ?? [])).toEqual(Array.from(PNG_BYTES));
+  });
+
+  it('creates top-level and nested replies with the right root/parent and lists them chronologically', async () => {
+    const { service, alice, bob, carol } = await setupCommunity();
+
+    const root = await service.createPost(alice.did, 'root post');
+    expect(root.uri).toContain(`/${post.$type}/`);
+    expect(root.cid).toEqual(expect.any(String));
+
+    // `createReply` takes an `at://repo/collection/rkey` target; the stored
+    // record URI (returned by createPost/createReply) is `at:space/...`, which
+    // the service resolves from the target's repo/rkey.
+    const postTarget = (repo: string, uri: string) =>
+      `at://${repo}/${post.$type}/${rkeyFromUri(uri)}`;
+    const first = await service.createReply(bob.did, 'first reply', postTarget(alice.did, root.uri));
+    const second = await service.createReply(
+      carol.did,
+      'second reply',
+      postTarget(bob.did, first.uri),
+    );
+
+    const replies = await service.listReplies(alice.did, root.uri);
+    expect(replies.map((r) => r.text)).toEqual(['first reply', 'second reply']);
+    expect(replies.map((r) => r.repo)).toEqual([bob.did, carol.did]);
+    expect(replies.map((r) => r.rkey)).toEqual([
+      rkeyFromUri(first.uri),
+      rkeyFromUri(second.uri),
+    ]);
+    expect(replies.every((r) => r.kind === 'post' && Boolean(r.cid))).toBe(true);
+
+    expect(replies[0]?.reply).toEqual({
+      root: { uri: root.uri, cid: root.cid },
+      parent: { uri: root.uri, cid: root.cid },
+    });
+    expect(replies[1]?.reply).toEqual({
+      root: { uri: root.uri, cid: root.cid },
+      parent: { uri: first.uri, cid: first.cid },
+    });
+
+    const thread = await service.listThread(alice.did, root.uri);
+    expect(thread.map((r) => r.rkey)).toEqual(replies.map((r) => r.rkey));
+  });
+
+  it('validates media before uploading blobs and creates valid media end to end', async () => {
+    const { service, alice, bob } = await setupCommunity();
+    await service.putProfile(bob.did, 'Bob', 'bob bio');
+
+    const blobsBefore = countBlobFiles();
+
+    await expect(
+      service.createMedia(bob.did, [{ data: PNG_BYTES, mime: 'image/gif' }]),
+    ).rejects.toThrow(/unsupported type/);
+    await expect(
+      service.createMedia(
+        bob.did,
+        Array.from({ length: 5 }, () => ({ data: PNG_BYTES, mime: 'image/png' })),
+      ),
+    ).rejects.toThrow(/between 1 and 4/);
+    await expect(
+      service.createMedia(bob.did, [{ data: PNG_BYTES, mime: 'image/png' }], 'x'.repeat(301)),
+    ).rejects.toThrow(/exceeds 300 graphemes/);
+    await expect(
+      service.createMedia(
+        bob.did,
+        [
+          { data: PNG_BYTES, mime: 'image/png' },
+          { data: PNG_BYTES, mime: 'image/png' },
+        ],
+        'two blobs',
+        ['only one alt'],
+      ),
+    ).rejects.toThrow(/one string per blob/);
+
+    const empty = await service.listMedia(alice.did);
+    expect(empty.errors).toEqual([]);
+    expect(empty.items).toEqual([]);
+    expect(countBlobFiles()).toBe(blobsBefore);
+
+    const written = await service.createMedia(
+      bob.did,
+      [{ data: PNG_BYTES, mime: 'image/png' }],
+      'a caption',
+      ['an alt'],
+    );
+    const listed = await service.listMedia(alice.did);
+    expect(listed.errors).toEqual([]);
+    expect(listed.items).toHaveLength(1);
+    const item = listed.items[0];
+    expect(item).toMatchObject({
+      kind: 'media',
+      repo: bob.did,
+      rkey: rkeyFromUri(written.uri),
+      caption: 'a caption',
+      alt: ['an alt'],
+      cid: written.cid,
+      author: { displayName: 'Bob', bio: 'bob bio' },
+    });
+    expect(item?.blobs).toHaveLength(1);
+    expect(item?.blobs[0]).toMatchObject({ mimeType: 'image/png', size: PNG_BYTES.byteLength });
+    expect(countBlobFiles()).toBeGreaterThan(blobsBefore);
+
+    const blob = await service.getBlob(alice.did, bob.did, item?.blobs[0]?.cid ?? '');
+    expect(blob?.mimeType).toBe('image/png');
+    expect(Array.from(blob?.data ?? [])).toEqual(Array.from(PNG_BYTES));
+  });
+
+  it('creates active stories and returns joined profiles, valid blob refs, and blob bytes', async () => {
+    const { service, alice, bob, spaceUri } = await setupCommunity();
+    await service.putProfile(bob.did, 'Bob', 'bob story bio');
+
+    const created = await service.createStory(bob.did, PNG_BYTES, 'image/png', 'story caption');
+
+    // Write an expired story in Bob's space repo to prove listStories filters
+    // to active stories only. Reuse the stored image blob ref.
+    const bobSpace = openRawSpace(bob, spaceUri);
+    const stored = await bobSpace.get(story.$type, {
+      rkey: rkeyFromUri(created.uri),
+      repo: bob.did,
+    });
+    const expiredAt = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+    await bobSpace.create(
+      story.build({
+        image: stored.value.image as never,
+        createdAt: expiredAt as never,
+        expiresAt: expiredAt as never,
+        payload: encodeStoryPayload({ text: 'expired story' }),
+      }),
+      { rkey: '3expired22222' },
+    );
+
+    const listed = await service.listStories(alice.did);
+    expect(listed.errors).toEqual([]);
+    expect(listed).not.toHaveProperty('cursor');
+    const active = listed.items.filter((s) => s.repo === bob.did);
+    expect(active).toHaveLength(1);
+    const item = active[0];
+    expect(item).toMatchObject({
+      repo: bob.did,
+      rkey: rkeyFromUri(created.uri),
+      text: 'story caption',
+      author: { displayName: 'Bob', bio: 'bob story bio' },
+    });
+    expect(item?.image).toMatchObject({
+      mimeType: 'image/png',
+      size: PNG_BYTES.byteLength,
+    });
+    expect(item?.image.cid).toEqual(expect.any(String));
+    expect(Date.parse(item?.expiresAt ?? '')).toBeGreaterThan(Date.now());
+
+    const blob = await service.getBlob(alice.did, bob.did, item?.image.cid ?? '');
+    expect(blob).not.toBeNull();
+    expect(blob?.mimeType).toBe('image/png');
+    expect(Array.from(blob?.data ?? [])).toEqual(Array.from(PNG_BYTES));
+  });
+
+  it('merges posts and media newest-first with authors and CIDs, skips malformed payloads, and pages with cursors', async () => {
+    const { service, alice, rawSpace } = await setupCommunity();
+    await service.putProfile(alice.did, 'Alice', 'alice bio');
+
+    const upload = await alice.lexClient.uploadBlob(PNG_BYTES, { encoding: 'image/png' });
+    const blob = upload.body.blob;
+
+    // Raw writes with fixed timestamps make ordering deterministic even when
+    // several service writes share the same millisecond.
+    await rawSpace.create(
+      post.build({
+        payload: encodePostPayload({ text: 'oldest post' }),
+        createdAt: '2026-12-18T09:00:00.000Z' as never,
+      }),
+    );
+    await rawSpace.create(
+      media.build({
+        blobs: [blob],
+        createdAt: '2026-12-18T10:00:00.000Z' as never,
+        payload: encodeMediaPayload({ caption: 'middle media' }, 1),
+      }),
+    );
+    await rawSpace.create(
+      post.build({
+        payload: encodePostPayload({ text: 'middle post' }),
+        createdAt: '2026-12-18T10:30:00.000Z' as never,
+      }),
+    );
+    await rawSpace.create(
+      media.build({
+        blobs: [blob],
+        createdAt: '2026-12-18T11:00:00.000Z' as never,
+        payload: encodeMediaPayload({ caption: 'newest media', alt: ['alt text'] }, 1),
+      }),
+    );
+    await rawSpace.create(
+      post.build({
+        payload: encodePostPayload({ text: 'newest post' }),
+        createdAt: '2026-12-18T11:30:00.000Z' as never,
+      }),
+    );
+    // Malformed payload records decode badly and must be skipped, not error.
+    await rawSpace.create(
+      post.build({
+        payload: 'not-json',
+        createdAt: '2026-12-18T12:00:00.000Z' as never,
+      }),
+    );
+    await rawSpace.create(
+      media.build({
+        blobs: [blob],
+        createdAt: '2026-12-18T12:30:00.000Z' as never,
+        payload: '{"v":2}',
+      }),
+    );
+
+    const full = await service.listFeed(alice.did);
+    expect(full.errors).toEqual([]);
+    expect(full).not.toHaveProperty('cursor');
+    expect(full.items).toHaveLength(5);
+    expect(
+      full.items.map((item) => (item.kind === 'post' ? item.text : item.caption)),
+    ).toEqual(['newest post', 'newest media', 'middle post', 'middle media', 'oldest post']);
+    for (const item of full.items) {
+      expect(item.repo).toBe(alice.did);
+      expect(item.cid).toEqual(expect.any(String));
+      expect(item.author).toMatchObject({ displayName: 'Alice', bio: 'alice bio' });
+      if (item.kind === 'media') {
+        expect(item.blobs).toHaveLength(1);
+        expect(item.blobs[0]).toMatchObject({
+          mimeType: 'image/png',
+          size: PNG_BYTES.byteLength,
+        });
+      }
+    }
+
+    const mediaOnly = await service.listMedia(alice.did);
+    expect(mediaOnly.errors).toEqual([]);
+    expect(mediaOnly.items.map((item) => item.kind)).toEqual(['media', 'media']);
+    expect(mediaOnly.items.map((item) => item.caption)).toEqual([
+      'newest media',
+      'middle media',
+    ]);
+    expect(
+      mediaOnly.items.every(
+        (item) =>
+          Boolean(item.cid) &&
+          item.blobs.length === 1 &&
+          item.author?.displayName === 'Alice',
+      ),
+    ).toBe(true);
+
+    const mediaPage1 = await service.listMedia(alice.did, { limit: 1 });
+    expect(mediaPage1.items).toHaveLength(1);
+    expect(mediaPage1.cursor).toEqual(expect.any(String));
+    expect(mediaPage1.errors).toEqual([]);
+    const mediaPage2 = await service.listMedia(alice.did, {
+      limit: 1,
+      cursor: mediaPage1.cursor,
+    });
+    expect(mediaPage2.items).toHaveLength(1);
+    expect(mediaPage2.cursor).toBeUndefined();
+    expect(mediaPage2.errors).toEqual([]);
+    expect(
+      new Set(
+        [...mediaPage1.items, ...mediaPage2.items].map((item) => `${item.repo}:${item.rkey}`),
+      ).size,
+    ).toBe(2);
+
+    // Walk the merged timeline with limit 2 and confirm no duplicates or skips.
+    const walked = [];
+    let cursor: string | undefined;
+    let pages = 0;
+    do {
+      const page = await service.listFeed(alice.did, {
+        limit: 2,
+        ...(cursor ? { cursor } : {}),
+      });
+      pages += 1;
+      expect(page.errors).toEqual([]);
+      expect(page.items.length).toBeGreaterThan(0);
+      expect(page.items.length).toBeLessThanOrEqual(2);
+      walked.push(...page.items);
+      cursor = page.cursor;
+    } while (cursor && pages < 10);
+
+    expect(pages).toBe(3);
+    expect(cursor).toBeUndefined();
+    expect(walked).toHaveLength(5);
+    expect(walked.map((item) => `${item.kind}:${item.rkey}`)).toEqual(
+      full.items.map((item) => `${item.kind}:${item.rkey}`),
+    );
+    expect(new Set(walked.map((item) => `${item.kind}:${item.repo}:${item.rkey}`)).size).toBe(5);
+
+    // Stories share the ListResult envelope.
+    const stories = await service.listStories(alice.did);
+    expect(stories.items).toEqual([]);
+    expect(stories.errors).toEqual([]);
+    expect(stories).not.toHaveProperty('cursor');
+  });
+
+  it('reads the member roster with roles and enforces the allowlist on writes', async () => {
+    const { service, alice, bob, carol, dave } = await setupCommunity({ includeDave: true });
+    if (!dave) throw new Error('expected dave');
+
+    const allowed = await service.createPost(bob.did, 'bob is allowlisted');
+    expect(allowed.uri).toContain(`/${post.$type}/`);
+    expect(allowed.cid).toEqual(expect.any(String));
+
+    const members = await service.listMembers(alice.did);
+    expect(members).toHaveLength(3);
+    const byDid = new Map(members.map((entry) => [entry.did, entry]));
+    expect(byDid.get(dave.did)).toBeUndefined();
+    expect(byDid.get(alice.did)).toMatchObject({ role: 'admin', read: true });
+    expect(byDid.get(bob.did)).toMatchObject({ role: 'member', read: true });
+    expect(byDid.get(carol.did)).toMatchObject({ role: 'member', read: true });
+    expect(byDid.get(bob.did)?.write).toBe(true);
+    expect(members.map((entry) => entry.did)).toEqual(
+      [alice.did, bob.did, carol.did].sort((a, b) => a.localeCompare(b)),
+    );
+
+    await expect(service.createPost(dave.did, 'dave is not on the roster')).rejects.toThrow(
+      NOT_ALLOWLISTED_ERROR,
+    );
+
+    const feed = await service.listFeed(alice.did);
+    expect(feed.errors).toEqual([]);
+    expect(
+      feed.items.filter((item) => item.kind === 'post').map((item) => item.text),
+    ).toEqual(['bob is allowlisted']);
+  });
+});

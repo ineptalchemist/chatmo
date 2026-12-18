@@ -145,6 +145,10 @@ describe('community space protocol', () => {
     const created = await space.create(
       post.build({ payload: encodePostPayload({ text }), createdAt }),
     );
+    // Dev-env TestPds does not run hosted Lexicon validation for space records
+    // and reports validationStatus 'unknown'. Keep the assertion pinned so a
+    // change in the PDS surface is noticed; update the expected value rather
+    // than dropping it if dev-env starts validating.
     expect(created.validationStatus).toBe('unknown');
 
     const rkey = rkeyFromUri(created.uri);
