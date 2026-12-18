@@ -29,7 +29,7 @@ export const GET: APIRoute = async ({ params, cookies, request }) => {
     return plain(400, 'bad blob request');
   }
 
-  const session = await resolveViewer(cookies.get('did')?.value);
+  const session = await resolveViewer(cookies.get('sid')?.value);
   if (!session) return plain(401, 'sign in first');
 
   const blob = await session.view.getBlob(session.did, repo, cid);
