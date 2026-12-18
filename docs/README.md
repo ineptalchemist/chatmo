@@ -11,6 +11,7 @@ The reference layer for yapchat. Start with concepts, then architecture and shap
 | [smoke-test.md](smoke-test.md) | Real-network smoke check: cloudflared quick tunnel, gates, runbook |
 | [ux.md](ux.md) | What a member sees: sign-in, feed, nothing escaping to Bluesky |
 | [design.md](design.md) | Visual direction: mood, colour tokens, type, layouts, components |
-| [stories.md](stories.md) | 24-hour stories: lexicon sketch, expiry strategy |
+| [stories.md](stories.md) | 24-hour stories: record shape, expiry strategy |
+| [security.md](security.md) | Threat model, secret handling, audit and supply-chain policy |
 | [decisions.md](decisions.md) | Settled v1 choices, each with a revisit trigger |
 | [open-questions.md](open-questions.md) | Undecided things, with the options |

@@ -28,11 +28,11 @@ function shortDid(did: string): string {
         </a>
       </li>
     )}
-    {stories.map((story, index) => (
+    {stories.map((story) => (
       <li class="ring-item">
         <a
           class="ring-link"
-          href={`/stories?story=${index}`}
+          href={`/stories?story=${encodeURIComponent(`${story.repo}/${story.rkey}`)}`}
           title={story.text ? `${shortDid(story.repo)} — ${story.text}` : story.repo}
         >
           <span class="ring-frame" aria-hidden="true">{initials(story.repo)}</span>

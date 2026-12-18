@@ -119,7 +119,7 @@ are marked. Nothing here starts until #28 is closed.
 
    | Do | Pass when |
    |---|---|
-   | `GET /dev/create-space` (creates the community space; any signed-in session can call it today - see follow-ups) | JSON with the space URI |
+   | `GET /dev/create-space` (creates the community space; dev builds only, but any signed-in session can call it during a dev/smoke run) | JSON with the space URI |
    | `/post` - write one post | redirect to `/feed`, the post is listed with the account's DID |
    | `/stories` - upload one image | the story appears in the list |
    | `/members` | the test account's DID is listed |
@@ -167,8 +167,9 @@ set up here; unverified, and not worth doing until a run needs it.
 - Decide on a hosted preview (needs hosting + #28 + #29).
 - Cadence: manual, before releases and after any auth or space-credential
   change - not CI, while the browser steps stay human.
-- Gate `/dev/create-space` (and `/dev/*`) to dev builds (#18); the route is
-  currently served on any origin to a signed-in session.
+- `/dev/*` is gated to dev builds (`src/middleware.ts`, 404 in production); a
+  smoke run uses `astro dev`, so `/dev/create-space` stays reachable to
+  signed-in test sessions during the run.
 
 ## Decision record
 

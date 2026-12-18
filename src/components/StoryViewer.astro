@@ -10,9 +10,21 @@ interface Props {
 const { stories, activeIndex = 0 } = Astro.props;
 
 const inRange = activeIndex >= 0 && activeIndex < stories.length;
-const story = inRange ? stories[activeIndex] : undefined;
+const candidate = inRange ? stories[activeIndex] : undefined;
+const now = Date.now();
+function isActive(story: StoryItem): boolean {
+  const expiresAt = Date.parse(story.expiresAt);
+  return Number.isFinite(expiresAt) && expiresAt > now;
+}
+const story = candidate && isActive(candidate) ? candidate : undefined;
 const prevIndex = activeIndex > 0 ? activeIndex - 1 : null;
 const nextIndex = activeIndex < stories.length - 1 ? activeIndex + 1 : null;
+const prevStory = prevIndex !== null ? stories[prevIndex] : undefined;
+const nextStory = nextIndex !== null ? stories[nextIndex] : undefined;
+
+function storyHref(item: StoryItem): string {
+  return `/stories?story=${encodeURIComponent(`${item.repo}/${item.rkey}`)}`;
+}
 
 function expires(stamp: string): string {
   const parsed = new Date(stamp);
@@ -44,13 +56,13 @@ function expires(stamp: string): string {
     </div>
     {story.text && <p class="caption">{story.text}</p>}
     <footer class="viewer-nav">
-      {prevIndex !== null ? (
-        <a class="nav-btn" href={`/stories?story=${prevIndex}`} rel="prev">‹ Prev</a>
+      {prevStory ? (
+        <a class="nav-btn" href={storyHref(prevStory)} rel="prev">‹ Prev</a>
       ) : (
         <span />
       )}
-      {nextIndex !== null ? (
-        <a class="nav-btn" href={`/stories?story=${nextIndex}`} rel="next">Next ›</a>
+      {nextStory ? (
+        <a class="nav-btn" href={storyHref(nextStory)} rel="next">Next ›</a>
       ) : (
         <span />
       )}

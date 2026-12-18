@@ -6,8 +6,10 @@ Status: settled for v1. Each decision names its revisit trigger.
 
 The app lives at `club.example.com`; `example.com` stays Mastodon. atproto OAuth
 requires `client_id` and `redirect_uri` to share one origin, with no port on
-`client_id`. Development uses the sanctioned `http://localhost` exception. A
-wildcard certificate covers future subdomains (a PDS/space host, group handles).
+`client_id`. Development uses `https://yapchat.localtest.me` on port 443 inside
+a private network namespace (`docs/development.md`); a loopback `http://localhost`
+origin is not accepted for a confidential client. A wildcard certificate covers
+future subdomains (a PDS/space host, group handles).
 
 Revisit when: the real domain is chosen, or a second atproto service is deployed.
 
@@ -77,8 +79,7 @@ Revisit when: never after v1 launch.
 
 The browser never holds OAuth sessions or space credentials; a server-side
 client does the credential dance (60 s delegation token, 10 min space
-credential, renewal) and renders pages. Framework is still open (Astro vs
-SvelteKit) - see open-questions.
+credential, renewal) and renders pages. The client framework is Astro (D12).
 
 ## D10 - Trust model: community trust, expandable
 
@@ -140,13 +141,13 @@ Amends D8 (pre-launch): the v0 `com.yapchat.post` / `com.yapchat.story` lexicons
 
 D11 requires record keys and routing metadata to stay in plaintext Lexicon fields while member-shared content lives in one clearly marked `payload` field (structured JSON `{ "v": 1, ... }` when unencrypted; ciphertext string when a space opts into encryption).
 
-The existing lexicons in `lexicons/com/yapchat/*.json` (re-exported via `src/server/lexicons.ts`) predate D11:
+The v0 lexicons in `lexicons/com/yapchat/*.json` (re-exported via `src/server/lexicons.ts`) predated D11:
 
 - `com.yapchat.post` (`lexicons/com/yapchat/post.json`): plaintext `text` (`maxLength: 3000`) and `createdAt`.
 - `com.yapchat.story` (`lexicons/com/yapchat/story.json`): `image` blob (`maxSize: 10485760`), plaintext `text` (`maxLength: 2000`), `createdAt`, `expiresAt`.
 - `com.yapchat.member` (`lexicons/com/yapchat/member.json`): `{ subject, role, addedAt }` with `key: "any"`.
 - `com.yapchat.community` (`lexicons/com/yapchat/community.json`): space `collections` lists `post`, `story`, and `member` only.
-- Media and member profiles do not have lexicons yet, and `src/server/config.ts:11-12` only requests OAuth `create` scopes for `com.yapchat.post` and `com.yapchat.story`.
+- Media and member profiles did not have lexicons yet, and `src/server/config.ts:11-12` only requested OAuth `create` scopes for `com.yapchat.post` and `com.yapchat.story`.
 
 ### 2. Options compared
 
@@ -158,7 +159,7 @@ The existing lexicons in `lexicons/com/yapchat/*.json` (re-exported via `src/ser
 
 **Recommendation:** Option 3 (hybrid). The user has already selected separate `com.yapchat.media` and `com.yapchat.profile` NSIDs while keeping `com.yapchat.member` as the admin roster/policy record.
 
-### 3. Proposed v1 record shapes
+### 3. v1 record shapes
 
 #### `com.yapchat.post` (`key: "tid"`)
 
@@ -332,10 +333,10 @@ Encryption is deferred until there is a working app demo. This outline records t
 
 - **Encryption detail:** browser-side vs server-side decryption, and member key sharing/rotation - deferred until a working app demo exists (see the encryption outline).
 
-### 5. Follow-up issues
+### 5. Follow-up issues (all landed 2026-12-18)
 
 1. Reshape `lexicons/com/yapchat/post.json`, `story.json`, and `community.json`, and regenerate types (`pnpm lex:build`).
-2. Add `lexicons/com/yapchat/media.json` and `lexicons/com/yapchat/profile.json`, and add their OAuth collection scopes in `src/server/config.ts:11-12` (currently only `post` and `story` create scopes).
+2. Add `lexicons/com/yapchat/media.json` and `lexicons/com/yapchat/profile.json`, and add their OAuth collection scopes in `src/server/config.ts` (`create` for media; `create` + `update` for profile).
 3. Implement `payload` `v: 1` JSON schemas, encode/decode/validation helpers, and unit tests.
 4. Update `SpaceView` / `src/server/space.ts` for `payload`-based posts/stories and add reply, media, and profile methods.
 5. Update `docs/` (`concepts.md`, `stories.md`, `shape.md`, `open-questions.md`) to match D14.

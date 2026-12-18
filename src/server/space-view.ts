@@ -2,6 +2,7 @@
 // OAuth or a PDS. In development `YAPCHAT_DATA=fake` swaps in an in-memory
 // fixture implementation; production builds compile that branch away.
 import { createSpaceService } from './space';
+import { encodeStoryPayload } from './payload';
 
 export type Did = `did:${string}:${string}`;
 
@@ -151,6 +152,19 @@ export function validateAvatarUpload(avatar: ProfileAvatar): void {
   }
 }
 
+// Validate a story upload (image and caption) before any blob is uploaded, so
+// a bad record cannot leave an orphaned blob behind. Returns the encoded payload.
+export function validateStoryUpload(image: Uint8Array, mime: string, caption?: string): string {
+  if (!image || !(image instanceof Uint8Array) || image.byteLength === 0) {
+    throw new Error('story image is required');
+  }
+  assertAcceptedMime('story image', mime);
+  if (image.byteLength > MAX_MEDIA_BLOB_BYTES) {
+    throw new Error(`story image exceeds ${MAX_MEDIA_BLOB_BYTES} bytes`);
+  }
+  return encodeStoryPayload({ text: caption });
+}
+
 // D14 reply rules: a reply to a top-level post sets root = parent = target;
 // a reply to a reply copies root from the target record.
 export function buildReplyRef(target: StrongRef, targetReply?: ReplyRef): ReplyRef {
@@ -190,7 +204,7 @@ export interface ViewerSession {
 export async function resolveViewer(cookieDid: string | undefined): Promise<ViewerSession | null> {
   if (FAKE_ENABLED) {
     const { fakeSpaceView, fakeViewerDid } = await import('./fake-space');
-    return { did: cookieDid ?? fakeViewerDid, view: fakeSpaceView };
+    return { did: cookieDid || fakeViewerDid, view: fakeSpaceView };
   }
   if (!cookieDid) return null;
   return { did: cookieDid, view: await getSpaceView() };

@@ -21,8 +21,10 @@ if (Astro.request.method === 'POST') {
   } else error = 'Pick an image first.';
 }
 const active = await view.listStories(did);
-const requested = Number.parseInt(Astro.url.searchParams.get('story') ?? '0', 10);
-const activeIndex = Number.isNaN(requested) ? 0 : requested;
+const requested = Astro.url.searchParams.get('story');
+const activeIndex = requested === null
+  ? (active.length > 0 ? 0 : -1)
+  : active.findIndex((s) => `${s.repo}/${s.rkey}` === requested);
 ---
 
 <Base title="yapchat - stories" did={did} activeNav="stories">

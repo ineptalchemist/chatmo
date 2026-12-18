@@ -5,6 +5,7 @@ import {
   buildReplyRef,
   validateAvatarUpload,
   validateMediaUploads,
+  validateStoryUpload,
   type FeedItem,
   type MediaItem,
   type ProfileItem,
@@ -21,6 +22,7 @@ import {
   decodeMediaPayload,
   decodePostPayload,
   decodeProfilePayload,
+  decodeStoryPayload,
   encodeMediaPayload,
   encodePostPayload,
   encodeProfilePayload,
@@ -100,13 +102,11 @@ function cloneMedia(item: MediaItem): MediaItem {
 function resolveReplyTarget(target: ReplyTarget): { parent: StrongRef; root: StrongRef } {
   const targetUri = typeof target === 'string' ? target : target.uri;
   const record = posts.find((p) => postUri(p) === targetUri);
-  if (typeof target === 'string' && !record) {
-    throw new Error(`reply target not found: ${targetUri}`);
-  }
+  if (!record) throw new Error(`reply target not found: ${targetUri}`);
   const parent: StrongRef =
     typeof target === 'string'
-      ? { uri: targetUri, cid: record?.cid ?? fakeCidFor(targetUri) }
-      : { uri: target.uri, cid: target.cid };
+      ? { uri: targetUri, cid: record.cid ?? fakeCidFor(targetUri) }
+      : { uri: target.uri, cid: record.cid ?? target.cid };
   const reply = buildReplyRef(parent, record?.reply);
   return { parent: reply.parent, root: reply.root };
 }
@@ -142,9 +142,10 @@ export const fakeSpaceView: SpaceView = {
   },
 
   async createPost(did, text) {
+    const cleaned = decodePostPayload(encodePostPayload({ text }));
     const rkey = `fakepost${++postSeq}`;
     const out = fakeWrite('com.yapchat.post', did, rkey);
-    posts.push({ repo: did, rkey, text, createdAt: new Date().toISOString(), cid: out.cid });
+    posts.push({ repo: did, rkey, text: cleaned.text, createdAt: new Date().toISOString(), cid: out.cid });
     return out;
   },
 
@@ -162,13 +163,15 @@ export const fakeSpaceView: SpaceView = {
   },
 
   async createStory(did, image, mime, caption) {
+    const payload = validateStoryUpload(image, mime, caption);
+    const cleaned = decodeStoryPayload(payload);
     const rkey = `fakestory${++storySeq}`;
     const now = new Date();
     const expires = new Date(now.getTime() + 24 * 60 * 60 * 1000);
     stories.push({
       repo: did,
       rkey,
-      text: caption || undefined,
+      text: cleaned.text,
       image: {
         $type: 'blob',
         ref: `bafybeifakestory${storySeq}`,

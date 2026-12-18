@@ -14,8 +14,17 @@ yapchat/
 │   │   ├── config.ts    env-driven settings (origin, dev PLC, space scopes)
 │   │   ├── oauth.ts     the confidential OAuth client (keyset, metadata)
 │   │   ├── stores.ts    OAuth session / authorization-state storage
-│   │   ├── lexicons.ts  the space type and record schemas (com.yapchat.*)
-│   │   └── space.ts     space operations: open, feed, post, story, members
+│   │   ├── lexicons.ts  re-exports of the generated record schemas
+│   │   ├── payload.ts   D14 payload encode/decode/validation and limits
+│   │   ├── feed.ts      pure feed-sort and story-expiry helpers
+│   │   ├── space-view.ts   SpaceView interface + fake-data selector
+│   │   ├── space.ts     space operations: feed, post, story, replies, media, profiles, members
+│   │   └── fake-space.ts   in-memory SpaceView backed by fixtures/ (dev only)
+│   ├── lexicons/        generated schemas from lexicons/ (pnpm lex:build; do not edit)
+│   ├── components/      Astro components (PostCard, StoryRing, StoryViewer, MemberList, ...)
+│   ├── layouts/Base.astro  HTML shell, nav, skip link, token imports
+│   ├── styles/          tokens.css, global.css
+│   ├── middleware.ts    gates /dev/* to dev builds (404 in production)
 │   └── pages/           Astro routes - the HTTP surface
 │       ├── index.astro  home (sign-in form or links)
 │       ├── feed.astro   the local timeline
@@ -26,13 +35,16 @@ yapchat/
 │       ├── oauth/callback.ts
 │       ├── client-metadata.json.ts   OAuth client metadata
 │       ├── jwks.json.ts            the client's public keys
-│       └── dev/create-space.ts     development-only helpers
+│       └── dev/gallery.astro, dev/create-space.ts   development-only helpers
+├── fixtures/            fake-mode JSON (feed, stories, members, media, profiles, space)
+├── lexicons/            Lexicon JSON: com.yapchat.* and com.atproto.repo.strongRef
 ├── scripts/
-│   ├── dev-netns.sh     run the dev environment in a private netns (port 443)
-│   ├── dev.mjs          fixture + dev server + optional e2e
+│   ├── dev-netns.sh     dev server or Playwright runner in a private netns (port 443)
+│   ├── dev.mjs          fixture + dev server (--seeded runs scripts/seed.mjs first)
 │   ├── local-pds.mjs    local PDS + PLC fixture (dev-env, in-memory)
-│   └── e2e-signin.mjs   the Playwright flow
-├── lexicons/            published Lexicon JSON (com.yapchat.*)
+│   └── seed.mjs         deterministic seeded community space
+├── e2e/                 Playwright specs and global setup
+├── test/protocol/       protocol tests against @atproto/dev-env (in-process PDS)
 ├── docs/                the reference layer (this page included)
 ├── plan/                dated working notes, may go stale
 └── .github/             workflows, templates, dependabot
@@ -49,12 +61,14 @@ server function and render its result.
 
 | Change | Lives in |
 |---|---|
-| A new record type | `src/server/lexicons.ts` (+ a scope in `config.ts`) |
-| A new space operation | `src/server/space.ts`, exposed by a page |
+| A new record type | `lexicons/com/yapchat/*.json` + `pnpm lex:build`, a payload kind/limits in `src/server/payload.ts`, a scope in `config.ts` |
+| A record shape change | `lexicons/` and `payload.ts` (D14 is settled; after v1 launch new content is a new NSID, D8) |
+| A new space operation | `src/server/space.ts` (and `fake-space.ts`), exposed by a page |
 | Sign-in / session behavior | `src/server/oauth.ts`, `stores.ts`, `pages/login.ts`, `pages/oauth/callback.ts` |
-| UI | `src/pages/` (later `src/components/`) |
+| UI | `src/components/`, `src/layouts/`, `src/styles/`, `src/pages/` |
 | Configuration | `src/server/config.ts`, documented in `.env.example` |
 | Local tooling | `scripts/`, documented in `docs/development.md` |
+| Tests | `src/**/*.unit.test.ts` (Vitest), `test/protocol/` (dev-env PDS), `e2e/` (Playwright via `pnpm e2e`) |
 
 Record shapes are settled for v1 in [decisions.md](decisions.md) (D14: five
 collections - `post`, `story`, `media`, `profile`, `member` - each a typed
@@ -86,8 +100,6 @@ browser --cookie--> app --restore session--> PDS
 - `src/server/sessions.ts`: persistent session storage (the in-memory store is
   a placeholder).
 - `src/server/moderation.ts`: takedown labels, writer removal, the allowlist.
-- `src/components/`: UI once there is styling.
-- Tests: unit tests next to the modules; the e2e flow in `scripts/`.
 
 Anything that crosses a boundary (a new credential, a new external service, a
 new dependency) is a design decision and belongs in `docs/decisions.md` first.

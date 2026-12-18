@@ -349,13 +349,14 @@ Matches `SpaceMember = { did: string, read: boolean, write: boolean }`.
 |---|---|---|
 | `src/styles/tokens.css` | — | CSS custom properties (colour, type, spacing, radius, focus) |
 | `src/styles/global.css` | — | Reset, base typography, `.container`, `:focus-visible`, reduced-motion |
-| `src/layouts/BaseLayout.astro` | `title: string`, `did?: string`, `activeNav?: 'feed' \| 'stories' \| 'members' \| 'post'` | HTML shell, meta viewport, stylesheet imports, skip link, `<Nav />`, `<main>` |
+| `src/layouts/Base.astro` | `title: string`, `did?: string`, `activeNav?: 'feed' \| 'stories' \| 'members' \| 'post'` | HTML shell, meta viewport, stylesheet imports, skip link, `<Nav />`, `<main>` |
 | `src/components/Nav.astro` | `did?: string`, `activeNav?: string` | Top bar, brand link, nav links, signed-in `<DidBadge />` |
 | `src/components/DidBadge.astro` | `did: string`, `truncate?: boolean` | 2-char initial chip + mono DID (`title` has full DID) |
 | `src/components/PostCard.astro` | `repo: string`, `rkey: string`, `text: string`, `createdAt: string` | Single feed post card |
 | `src/components/StoryRing.astro` | `stories: Story[]`, `showAdd?: boolean` | Horizontal story ring strip |
 | `src/components/StoryViewer.astro` | `stories: Story[]`, `activeIndex?: number` | Story viewer frame, caption, prev/next, expired fallback |
 | `src/components/MemberRow.astro` | `did: string`, `read: boolean`, `write: boolean` | Member row with `<DidBadge />` and `Writer`/`Reader` badge |
+| `src/components/MemberList.astro` | `members: SpaceMember[]` | Member roster list with empty state |
 | `src/components/EmptyState.astro` | `title: string`, `body: string`, `ctaLabel?: string`, `ctaHref?: string` | Consistent empty-state card |
 | `src/components/Alert.astro` | `message: string` | `role="alert"` error banner |
 
@@ -371,11 +372,11 @@ Matches `SpaceMember = { did: string, read: boolean, write: boolean }`.
 
 ## 8. Follow-ups
 
-**3.5 scope confirmed:** Issue #20 covers implementing `tokens.css`, `global.css`, `BaseLayout.astro`, and the component split above across `index.astro`, `feed.astro`, `post.astro`, `stories.astro`, and `members.astro` using the exact tokens and layouts in this document.
+**3.5 scope confirmed:** Issue #20 covers implementing `tokens.css`, `global.css`, `Base.astro`, and the component split above across `index.astro`, `feed.astro`, `post.astro`, `stories.astro`, and `members.astro` using the exact tokens and layouts in this document.
 
 ### Issues to file next
 
-1. **#20 — Base layout, CSS tokens, and Astro component split:** Implement `src/styles/tokens.css`, `src/styles/global.css`, `src/layouts/BaseLayout.astro`, and `src/components/*`, and wire them into the five existing pages.
+1. **#20 — Base layout, CSS tokens, and Astro component split:** Implement `src/styles/tokens.css`, `src/styles/global.css`, `src/layouts/Base.astro`, and `src/components/*`, and wire them into the five existing pages.
 2. **Story blob proxy & viewer wiring:** Serve story image blobs cleanly from the BFF so `<StoryViewer />` and `<StoryRing />` render real images without exposing PDS credentials to the browser.
 3. **Handle resolution cache (optional v1.x):** Resolve member DIDs to `@handle` server-side with caching so `DidBadge` can display handles alongside truncated DIDs.
 4. **Deterministic screenshot checks:** Add Playwright/visual snapshot checks against fixture data (`feed`, `stories`, `members`, empty states) in both light and dark `prefers-color-scheme`.

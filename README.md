@@ -9,8 +9,9 @@ access-controlled sibling of the public AT Protocol network - rather than on a
 public repo. Space data is not rebroadcast by relays, so what is posted here
 stays here: only members of the space can fetch it.
 
-**Status: skeleton.** The Astro app in `src/` renders; the design in `docs/`
-still leads, and `docs/shape.md` maps how the code is laid out.
+**Status: Foundation in progress.** The Astro app in `src/` renders the feed,
+stories, members and compose pages; `docs/shape.md` maps the code and
+`docs/decisions.md` records the settled choices.
 
 ## Why spaces
 
@@ -28,16 +29,18 @@ Yapchat is a private clubhouse, not a sealed envelope.
 
 - `src/` - the Astro app: `pages/` is the HTTP surface, `server/` holds every
   module that touches a credential (see `docs/shape.md`).
-- `scripts/` - local tooling: the dev environment, the PDS fixture, the e2e flow.
+- `scripts/` - local tooling: the dev environment, the PDS fixture, the seed script (Playwright specs live in `e2e/`).
 - `docs/` - the reference layer: concepts, architecture, shape, UX, stories, open questions.
 - `plan/` - working notes and sketches, indexed by `plan/README.md`.
-- `lexicons/` - published Lexicon JSON (empty until the domain exists).
+- `lexicons/` - Lexicon JSON for the `com.yapchat.*` records and space type (generated TS in `src/lexicons/`).
 
 ## Development
 
 The stack is TypeScript on Astro, using the `@atproto/lex` and
 `@atproto/lex-space` SDKs, with a spaces-enabled PDS as the space authority
-for development. After `pnpm install`, `pnpm check` type-checks the app.
+for development. After `pnpm install`, `pnpm check` type-checks the app, `pnpm test`
+runs the unit, protocol and node suites, and `pnpm e2e` runs the Playwright
+browser flow.
 
 The dev setup (local PDS fixture, certificates, why the server listens on 443)
 is in `docs/development.md`; how the code is organized is in `docs/shape.md`.

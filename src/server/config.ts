@@ -12,6 +12,7 @@ export const SPACE_SCOPES = [
   'space:*?authority=*&collection=com.yapchat.story&action=create',
   'space:*?authority=*&collection=com.yapchat.media&action=create',
   'space:*?authority=*&collection=com.yapchat.profile&action=create',
+  'space:*?authority=*&collection=com.yapchat.profile&action=update',
 ];
 export const SCOPE = ['atproto', 'transition:generic', ...SPACE_SCOPES].join(' ');
 

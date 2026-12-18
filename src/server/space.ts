@@ -16,12 +16,12 @@ import {
   encodeMediaPayload,
   encodePostPayload,
   encodeProfilePayload,
-  encodeStoryPayload,
 } from './payload';
 import {
   buildReplyRef,
   validateAvatarUpload,
   validateMediaUploads,
+  validateStoryUpload,
   type Did,
   type MediaItem,
   type MediaUpload,
@@ -131,10 +131,7 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
     } catch {
       throw new Error(`reply target not found: ${targetUri}`);
     }
-    const parent: StrongRef = {
-      uri: targetRecord.uri,
-      cid: typeof target === 'string' ? targetRecord.cid : target.cid,
-    };
+    const parent: StrongRef = { uri: targetRecord.uri, cid: targetRecord.cid };
     const targetReply = targetRecord.value.reply
       ? {
           root: {
@@ -191,6 +188,7 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
   }
 
   async function createStory(did: string, image: Uint8Array, mime: string, caption?: string) {
+    const payload = validateStoryUpload(image, mime, caption);
     const opened = await openCommunitySpace(did);
     if (!opened) throw new Error('no community space');
     const { space, lexClient } = opened;
@@ -202,7 +200,7 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
       image: blob.body.blob,
       createdAt: now.toISOString() as never,
       expiresAt: expires.toISOString() as never,
-      payload: encodeStoryPayload({ text: caption }),
+      payload,
     }));
   }
 

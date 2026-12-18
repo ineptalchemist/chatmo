@@ -32,6 +32,8 @@ export HOSTS_FILE="$hosts_file"
 # browser resolves https://yapchat.localtest.me there.
 if [ "${1:-}" = "--e2e" ]; then
   shift
+  # e2e always runs the real PDS fixture, never fixture-only fake mode.
+  unset YAPCHAT_DATA
   exec unshare -rmn -- bash -c '
     set -euo pipefail
     mount --bind "$HOSTS_FILE" /etc/hosts

@@ -26,18 +26,38 @@ nix develop                     # Node 24, pnpm, mkcert, chromium, iproute2
 pnpm install                    # builds better-sqlite3 for Node 24
 pnpm dev                        # serve the app in the private netns
 pnpm dev:seeded                 # seed the space (alice, bob, carol, dave) then serve
-pnpm e2e                        # run the browser sign-in/posting flow
+pnpm e2e                        # run the Playwright browser flow in the netns
 pnpm check                      # astro check (types + templates)
-pnpm test:lex                   # lexicon validation/type tests
+pnpm test                       # unit + protocol + node tests
+pnpm test:unit                  # vitest unit tests (*.unit.test.ts)
+pnpm test:protocol              # in-process dev-env PDS protocol tests
+pnpm test:node                  # node:test suites (lexicons + payload)
+pnpm test:lex                   # lexicon validation/type tests only
+```
+
+First run only: create the local CA and certificate with `mkcert` (the devShell
+exports `YAPCHAT_DEV_CERT_DIR` = `~/.local/share/yapchat-dev-cert` and
+`YAPCHAT_DEV_CA` = `~/.local/share/mkcert/rootCA.pem`):
+
+```sh
+mkcert -install
+mkdir -p ~/.local/share/yapchat-dev-cert
+mkcert -cert-file ~/.local/share/yapchat-dev-cert/dev.pem \
+  -key-file ~/.local/share/yapchat-dev-cert/dev-key.pem \
+  yapchat.localtest.me localhost 127.0.0.1 ::1
 ```
 
 Any of these can also be run non-interactively with `nix develop -c ...`, e.g.
 `nix develop -c pnpm e2e` or `nix develop -c pnpm check`.
 
-`scripts/dev-netns.sh` sets up the namespace and runs `scripts/dev.mjs`, which
-starts the local PDS+PLC fixture (`scripts/local-pds.mjs`) and the Astro dev
-server; with `--e2e` (used by `pnpm e2e`) it also runs the Playwright flow
-(`scripts/e2e-signin.mjs`) and exits with its status.
+`scripts/dev-netns.sh` sets up the private namespace and runs either the dev
+server or the tests inside it. `pnpm dev` / `pnpm dev:seeded` run
+`scripts/dev.mjs`, which starts the local PDS+PLC fixture (`scripts/local-pds.mjs`)
+and the Astro dev server; with `--seeded` it first runs `scripts/seed.mjs`.
+`pnpm e2e` runs the Playwright runner (`playwright.config.ts`, `e2e/*.spec.ts`)
+inside the same namespace: its global setup starts the PDS fixture and seed, its
+webServer starts Astro on 443, and Chromium comes from `CHROMIUM_BIN`. A failure
+leaves a trace under `test-results/` (ignored).
 
 With `--seeded` (`pnpm dev:seeded`), `scripts/dev.mjs` runs `scripts/seed.mjs`
 against the fresh in-memory fixture before starting the app: alice (space
@@ -64,7 +84,8 @@ Notes:
 Pages depend on the `SpaceView` interface (`src/server/space-view.ts`). With
 `YAPCHAT_DATA=fake` in development, the selector returns an in-memory view
 seeded from `fixtures/*.json` (`src/server/fake-space.ts`) instead of the
-PDS-backed one, so UI work needs no OAuth or PDS. In fake mode a missing `did`
+PDS-backed one, so UI work needs no OAuth session or space data (dev still
+boots the fixture). In fake mode a missing `did`
 cookie is treated as the fixture viewer from `fixtures/space.json`; posts and
 stories made through the pages live only in memory for that dev server process.
 The branch is gated on `import.meta.env.DEV`, so production builds drop it.

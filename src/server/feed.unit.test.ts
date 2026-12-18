@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { sortFeed } from './feed';
+import { filterActiveStories, sortFeed } from './feed';
 import type { FeedItem } from './space-view';
 
 function item(repo: string, rkey: string, createdAt: string): FeedItem {
@@ -54,5 +54,26 @@ describe('feed merge/sort', () => {
     sortFeed(items, 1);
     expect(items.map((i) => i.rkey + i.repo)).toEqual(before);
     expect(items[0]?.repo).toBe('did:plc:a');
+  });
+});
+
+describe('datetime offsets', () => {
+  it('sorts by instant, not lexicographically, when offsets differ', () => {
+    const merged = sortFeed([
+      item('did:plc:a', 'early', '2026-12-17T12:30:00+02:00'), // 10:30Z
+      item('did:plc:b', 'late', '2026-12-17T10:45:00Z'), // 10:45Z
+    ]);
+    expect(merged.map((i) => i.rkey)).toEqual(['late', 'early']);
+  });
+
+  it('filters expiry by instant when expiresAt has an offset', () => {
+    const now = '2026-12-17T12:00:00.000Z';
+    const stories = [
+      { expiresAt: '2026-12-17T13:30:00+02:00' }, // 11:30Z, expired
+      { expiresAt: '2026-12-17T14:30:00+02:00' }, // 12:30Z, active
+    ];
+    expect(filterActiveStories(stories, now).map((s) => s.expiresAt)).toEqual([
+      '2026-12-17T14:30:00+02:00',
+    ]);
   });
 });

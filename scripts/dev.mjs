@@ -65,31 +65,39 @@ const fixture = await new Promise((resolve, reject) => {
 });
 console.log('PDS fixture:', fixture);
 
-// 1b. optional deterministic seed before the app starts (`pnpm dev:seeded`)
-if (seeded) {
-  await new Promise((resolve, reject) => {
-    const seed = start('node', ['scripts/seed.mjs'], {
-      env: { YAPCHAT_FIXTURE: JSON.stringify(fixture) },
+try {
+  // 1b. optional deterministic seed before the app starts (`pnpm dev:seeded`)
+  if (seeded) {
+    await new Promise((resolve, reject) => {
+      const seed = start(process.execPath, ['scripts/seed.mjs'], {
+        env: { YAPCHAT_FIXTURE: JSON.stringify(fixture) },
+      });
+      seed.on('error', reject);
+      seed.on('exit', (code, signal) => {
+        if (code === 0) resolve();
+        else reject(new Error(`seed script exited (${code ?? signal})`));
+      });
     });
-    seed.on('exit', (code, signal) => {
-      if (code === 0) resolve();
-      else reject(new Error(`seed script exited (${code ?? signal})`));
-    });
-  });
-  console.log('[dev] seeded community space');
-}
+    console.log('[dev] seeded community space');
+  }
 
-// 2. the app
-start('pnpm', ['exec', 'astro', 'dev'], {
-  env: {
-    YAPCHAT_DEV_PLC_URL: fixture.plc,
-    YAPCHAT_ORIGIN: origin,
-    YAPCHAT_DEV_CERT_DIR: certDir,
-  },
-});
-await ready(443);
+  // 2. the app
+  start('pnpm', ['exec', 'astro', 'dev'], {
+    env: {
+      YAPCHAT_DEV_PLC_URL: fixture.plc,
+      YAPCHAT_ORIGIN: origin,
+      YAPCHAT_DEV_CERT_DIR: certDir,
+    },
+  });
+  await ready(443);
+} catch (err) {
+  console.error('[dev]', err instanceof Error ? err.message : err);
+  shutdown(1);
+  await sleep(600);
+  process.exit(1);
+}
 console.log('app ready at', origin);
 
 // `pnpm dev` and `pnpm dev:seeded` serve until interrupted. `pnpm e2e` runs the
 // Playwright test runner inside the same netns (see scripts/dev-netns.sh).
-await sleep(Infinity).catch(() => {});
+await new Promise(() => {});
