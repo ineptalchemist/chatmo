@@ -66,7 +66,12 @@ Start with three records (`post`, `story`, `member`) and one space type
 (`community`), under the domain prefix once the domain is settled. Add new
 NSIDs rather than changing record shapes.
 
-Revisit: never - lexicons are append-only in spirit.
+Amended by D14 (2026-12-18, pre-launch): the v0 `post` / `story` shapes were
+reshaped in place into the D11 payload form and the set grew to five records
+(`post`, `story`, `media`, `profile`, `member`). The append-only rule applies
+from v1 launch onward.
+
+Revisit when: never after v1 launch.
 
 ## D9 - Client: a confidential client (BFF)
 
@@ -126,3 +131,212 @@ fixed: no public origin is exposed until it is signed or opaque.
 Revisit when: trycloudflare is unreachable from the host again (it was on
 2026-12-16), a stable origin is wanted (tailscale funnel or a named tunnel, both
 needing accounts), or hosting is chosen for a hosted preview.
+
+## D14 - Record shapes: typed envelope + opaque payload
+
+Amends D8 (pre-launch): the v0 `com.yapchat.post` / `com.yapchat.story` lexicons are unshipped sketches with no production records. Reshaping them in place and growing the record set from three to five (`post`, `story`, `media`, `profile`, `member`) is a pre-launch change; D8's append-only rule ("add new NSIDs rather than changing record shapes") applies from v1 launch onward.
+
+### 1. Problem & D11 constraint
+
+D11 requires record keys and routing metadata to stay in plaintext Lexicon fields while member-shared content lives in one clearly marked `payload` field (structured JSON `{ "v": 1, ... }` when unencrypted; ciphertext string when a space opts into encryption).
+
+The existing lexicons in `lexicons/com/yapchat/*.json` (re-exported via `src/server/lexicons.ts`) predate D11:
+
+- `com.yapchat.post` (`lexicons/com/yapchat/post.json`): plaintext `text` (`maxLength: 3000`) and `createdAt`.
+- `com.yapchat.story` (`lexicons/com/yapchat/story.json`): `image` blob (`maxSize: 10485760`), plaintext `text` (`maxLength: 2000`), `createdAt`, `expiresAt`.
+- `com.yapchat.member` (`lexicons/com/yapchat/member.json`): `{ subject, role, addedAt }` with `key: "any"`.
+- `com.yapchat.community` (`lexicons/com/yapchat/community.json`): space `collections` lists `post`, `story`, and `member` only.
+- Media and member profiles do not have lexicons yet, and `src/server/config.ts:11-12` only requests OAuth `create` scopes for `com.yapchat.post` and `com.yapchat.story`.
+
+### 2. Options compared
+
+| Option | Cost & validation | Versioning & encryption migration | Failure modes / tradeoffs |
+|---|---|---|---|
+| **1. Single record type + `kind` + opaque `payload`** | One lexicon and one OAuth scope, but loses per-kind Lexicon validation (`expiresAt`, blob constraints, `literal:self` profile key) and loses `space.listAll(collection)` filtering. | Uniform `payload` field, but adding a new kind or envelope field weakens a shared schema. | Every reader must fetch all records and filter by `kind` in app code; easy to write malformed kind/envelope combinations. |
+| **2. Separate fully typed records** | Strongest Lexicon validation and no JSON-in-string overhead. | **Violates D11**: enabling encryption later forces a schema migration - the cost D8's append-only rule exists to avoid after launch - or breaks existing clients. | Content fields leak in plaintext; cannot toggle per-space encryption without a schema migration. |
+| **3. Hybrid: per-kind NSIDs + typed plaintext envelope + opaque `payload` (Recommended)** | Each NSID keeps its own key rule, OAuth collection scope, `space.listAll(collection)` queryability, and typed routing envelope. | Content evolves inside `payload.v` without breaking Lexicon validation; encryption swaps `payload` from JSON to ciphertext per-space with zero addressing/routing changes. | Requires app-edge schema validation for `payload` JSON; `payload` `maxLength` must budget for JSON + future ciphertext overhead. |
+
+**Recommendation:** Option 3 (hybrid). The user has already selected separate `com.yapchat.media` and `com.yapchat.profile` NSIDs while keeping `com.yapchat.member` as the admin roster/policy record.
+
+### 3. Proposed v1 record shapes
+
+#### `com.yapchat.post` (`key: "tid"`)
+
+Plaintext routing envelope (`createdAt`, optional `reply` thread ref so reply trees can be assembled without decrypting `payload`) plus `payload`:
+
+```json
+{
+  "lexicon": 1,
+  "id": "com.yapchat.post",
+  "defs": {
+    "main": {
+      "type": "record",
+      "key": "tid",
+      "record": {
+        "type": "object",
+        "required": ["createdAt", "payload"],
+        "properties": {
+          "createdAt": { "type": "string", "format": "datetime" },
+          "reply": { "type": "ref", "ref": "#replyRef" },
+          "payload": { "type": "string", "maxLength": 5000 }
+        }
+      }
+    },
+    "replyRef": {
+      "type": "object",
+      "required": ["root", "parent"],
+      "properties": {
+        "root": { "type": "ref", "ref": "com.atproto.repo.strongRef" },
+        "parent": { "type": "ref", "ref": "com.atproto.repo.strongRef" }
+      }
+    }
+  }
+}
+```
+
+Unencrypted `payload` JSON: `{ "v": 1, "text": "..." }` (`text` required, `1..300` graphemes and at most `3000` UTF-8 bytes).
+
+`reply` (optional) is a `#replyRef` `{ root, parent }` of two `com.atproto.repo.strongRef`s (Bluesky-style): a reply to a top-level post sets both to that post; a reply to a reply copies `root` from the post it answers.
+
+#### `com.yapchat.story` (`key: "tid"`)
+
+Plaintext `image` blob, `createdAt`, and `expiresAt` (so expiry filtering in `src/server/space.ts:101` works without decrypting `payload`), plus a required `payload` for caption/text (`{ "v": 1 }` when empty):
+
+```json
+{
+  "lexicon": 1,
+  "id": "com.yapchat.story",
+  "defs": {
+    "main": {
+      "type": "record",
+      "key": "tid",
+      "record": {
+        "type": "object",
+        "required": ["image", "createdAt", "expiresAt", "payload"],
+        "properties": {
+          "image": {
+            "type": "blob",
+            "accept": ["image/jpeg", "image/png", "image/webp", "application/octet-stream"],
+            "maxSize": 10485760
+          },
+          "createdAt": { "type": "string", "format": "datetime" },
+          "expiresAt": { "type": "string", "format": "datetime" },
+          "payload": { "type": "string", "maxLength": 4000 }
+        }
+      }
+    }
+  }
+}
+```
+
+Unencrypted `payload` JSON: `{ "v": 1, "text": "..." }` (`text` up to `200` graphemes and at most `2000` UTF-8 bytes; a caption-less story carries `{ "v": 1 }`).
+
+#### `com.yapchat.media` (`key: "tid"`)
+
+Plaintext blob ref(s) and `createdAt` in the envelope; alt text and caption in `payload`:
+
+```json
+{
+  "lexicon": 1,
+  "id": "com.yapchat.media",
+  "defs": {
+    "main": {
+      "type": "record",
+      "key": "tid",
+      "record": {
+        "type": "object",
+        "required": ["blobs", "createdAt", "payload"],
+        "properties": {
+          "blobs": {
+            "type": "array",
+            "minLength": 1,
+            "maxLength": 4,
+            "items": {
+              "type": "blob",
+              "accept": ["image/jpeg", "image/png", "image/webp", "application/octet-stream"],
+              "maxSize": 10485760
+            }
+          },
+          "createdAt": { "type": "string", "format": "datetime" },
+          "payload": { "type": "string", "maxLength": 10000 }
+        }
+      }
+    }
+  }
+}
+```
+
+Unencrypted `payload` JSON: `{ "v": 1, "caption"?: "...", "alt"?: ["..."] }` (`caption` up to `300` graphemes / `3000` bytes; `alt` has one string per blob, each up to `300` graphemes / `1000` bytes; empty media metadata is `{ "v": 1 }`).
+
+#### `com.yapchat.profile` (`key: "literal:self"` recommended)
+
+One profile per member per space (`literal:self`). Spaces give each member a separate space repo per space (`docs/concepts.md`: a space repo is one user's records within one space; record URIs include the space), so `profile/self` in two communities cannot collide. Verify with a two-space write in the protocol tests (#13).
+
+```json
+{
+  "lexicon": 1,
+  "id": "com.yapchat.profile",
+  "defs": {
+    "main": {
+      "type": "record",
+      "key": "literal:self",
+      "record": {
+        "type": "object",
+        "required": ["updatedAt", "payload"],
+        "properties": {
+          "updatedAt": { "type": "string", "format": "datetime" },
+          "avatar": {
+            "type": "blob",
+            "accept": ["image/jpeg", "image/png", "image/webp", "application/octet-stream"],
+            "maxSize": 2097152
+          },
+          "payload": { "type": "string", "maxLength": 4000 }
+        }
+      }
+    }
+  }
+}
+```
+
+Unencrypted `payload` JSON: `{ "v": 1, "displayName": "...", "bio"?: "..." }` (`displayName` `1..64` graphemes / `256` bytes; `bio` up to `256` graphemes / `1000` bytes). `avatar` is the optional envelope `blob` (2 MiB, PDS-pinned); it is not repeated in `payload`.
+
+#### `com.yapchat.member` (`key: "any"`)
+
+**Explicitly not opaque content.** Remains a typed roster/policy record (`{ subject, role, addedAt }`) as already defined in `lexicons/com/yapchat/member.json`, because membership and role checks are space-authority policy metadata.
+
+#### `com.yapchat.community`
+
+Update `collections` in `lexicons/com/yapchat/community.json` to include:
+`com.yapchat.post`, `com.yapchat.story`, `com.yapchat.media`, `com.yapchat.profile`, `com.yapchat.member`.
+
+#### Payload conventions
+
+- **Version field (`v`):** Every unencrypted `payload` JSON object includes `"v": 1` at the root so app-level decoders can evolve fields without changing Lexicons.
+- **Size limits:** atproto lexicon `maxLength` counts UTF-8 **bytes**, not characters; where users see a counter, a matching `maxGraphemes` is enforced in app validation. Content fields carry both: `post.text` 300 graphemes / 3000 bytes, `story.text` 200 / 2000, `media.caption` 300 / 3000, `media.alt` each 300 / 1000, `profile.displayName` 64 / 256, `profile.bio` 256 / 1000. The envelope `payload` `maxLength` budgets the encrypted, base64 form - `ceil(4/3 x (JSON bytes + 28))` (28 = nonce + tag) - rounded up: post 3,017 B JSON -> 4,060 B (limit 5000); story 2,017 B -> 2,728 B (4000); media ~7,040 B -> 9,424 B (10000); profile ~1,289 B -> 1,756 B (4000). App validation strips control characters other than newline and tab, and checks the encoded `payload` string length before writing.
+- **Blob ref handling:** AT Protocol PDSes only pin blobs referenced by `type: "blob"` fields in the Lexicon record. Blob refs (`story.image`, `media.blobs`, `profile.avatar`) therefore stay in the plaintext envelope; captions and alt text live in `payload`. The blob `accept` lists include `application/octet-stream` now so an encrypted space can upload ciphertext blobs later without a schema change; until encryption exists the app accepts only the image types.
+- **Required vs optional:** Envelope fields needed for routing, expiry, or blob pinning (`createdAt`, `updatedAt`, `expiresAt`, `image`/`blobs`) are required in the Lexicon; `reply` is optional; `payload` is required on every content record (`post`, `story`, `media`, `profile`) and is `{ "v": 1 }` when there is no text. Inside `payload`, `v` is always required; `post.text` and `profile.displayName` are required.
+- **Plaintext routing vs encrypted later:** Record keys (`tid` / `literal:self`), timestamps (`createdAt`, `updatedAt`, `expiresAt`), `reply` refs, blob refs, and `com.yapchat.member` stay plaintext; only `payload` switches from JSON string to ciphertext string per D11.
+
+#### Encryption scenario (outline - reexamine in detail before implementing)
+
+Encryption is deferred until there is a working app demo. This outline records the shape the record formats above already assume, so no later schema break is needed.
+
+- **Switch:** a per-space policy flag in a space-level settings record owned by the space authority (new NSID, e.g. `com.yapchat.settings`, or a field on the community record); default off. Existing plaintext records stay readable; a space turns encryption on for new writes.
+- **Payload format:** `payload` holds `{ "v": 1, ... }` JSON when encryption is off, and a marked ciphertext string when on (e.g. `enc1:<base64 nonce || ciphertext || tag>`, AES-256-GCM, with the record URI and NSID as additional authenticated data). The marker lets a reader tell JSON from ciphertext; the `payload` `maxLength` budgets already cover base64 ciphertext (see Payload conventions).
+- **What stays plaintext:** record key, timestamps (`createdAt`, `updatedAt`, `expiresAt`), `reply` refs, blob refs and blob metadata (size, MIME type), `com.yapchat.member`, and the settings record itself. The server can still route, expire, paginate and list members, but cannot search or moderate inside encrypted content (accepted in D11).
+- **Blobs:** image bytes are encrypted client-side with the space key and uploaded as `application/octet-stream` into the existing `type: "blob"` fields (why `accept` lists include it now). MIME type and alt text move inside `payload` ciphertext. No server thumbnails, EXIF stripping or moderation of encrypted images.
+- **Key model (to design):** one random content key per space, wrapped to each member's public key (a member key record) and shared by the admin; rotating the key and re-encrypting after a member is removed is unsolved and must be decided before implementing - removal does not un-share what a member already read.
+- **Who decrypts (open redline):** decrypting in the server/BFF is simple but only hides content from the PDS, not from the community host; real host confidentiality requires browser-side decryption (WebCrypto + client JavaScript + keys in the browser), which cuts against the current server-rendered, no-JS-framework direction. Decide before implementing encryption.
+
+### 4. Deferred
+
+- **Encryption detail:** browser-side vs server-side decryption, and member key sharing/rotation - deferred until a working app demo exists (see the encryption outline).
+
+### 5. Follow-up issues
+
+1. Reshape `lexicons/com/yapchat/post.json`, `story.json`, and `community.json`, and regenerate types (`pnpm lex:build`).
+2. Add `lexicons/com/yapchat/media.json` and `lexicons/com/yapchat/profile.json`, and add their OAuth collection scopes in `src/server/config.ts:11-12` (currently only `post` and `story` create scopes).
+3. Implement `payload` `v: 1` JSON schemas, encode/decode/validation helpers, and unit tests.
+4. Update `SpaceView` / `src/server/space.ts` for `payload`-based posts/stories and add reply, media, and profile methods.
+5. Update `docs/` (`concepts.md`, `stories.md`, `shape.md`, `open-questions.md`) to match D14.
+6. Protocol test (#13): one member writes `com.yapchat.profile/self` in two community spaces; each space reads back its own record.
