@@ -8,6 +8,8 @@
       "collections": [
         "com.yapchat.post",
         "com.yapchat.story",
+        "com.yapchat.media",
+        "com.yapchat.profile",
         "com.yapchat.member"
       ]
     }

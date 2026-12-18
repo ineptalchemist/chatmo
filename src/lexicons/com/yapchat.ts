@@ -3,6 +3,8 @@
  */
 
 export * as community from "./yapchat/community.ts";
+export * as media from "./yapchat/media.ts";
 export * as member from "./yapchat/member.ts";
 export * as post from "./yapchat/post.ts";
+export * as profile from "./yapchat/profile.ts";
 export * as story from "./yapchat/story.ts";

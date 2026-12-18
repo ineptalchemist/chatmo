@@ -1,0 +1,23 @@
+{
+  "lexicon": 1,
+  "id": "com.yapchat.profile",
+  "defs": {
+    "main": {
+      "type": "record",
+      "key": "literal:self",
+      "record": {
+        "type": "object",
+        "required": ["updatedAt", "payload"],
+        "properties": {
+          "updatedAt": { "type": "string", "format": "datetime" },
+          "avatar": {
+            "type": "blob",
+            "accept": ["image/jpeg", "image/png", "image/webp", "application/octet-stream"],
+            "maxSize": 2097152
+          },
+          "payload": { "type": "string", "maxLength": 4000 }
+        }
+      }
+    }
+  }
+}

@@ -7,11 +7,20 @@
       "key": "tid",
       "record": {
         "type": "object",
-        "required": ["text", "createdAt"],
+        "required": ["createdAt", "payload"],
         "properties": {
-          "text": { "type": "string", "maxLength": 3000 },
-          "createdAt": { "type": "string", "format": "datetime" }
+          "createdAt": { "type": "string", "format": "datetime" },
+          "reply": { "type": "ref", "ref": "#replyRef" },
+          "payload": { "type": "string", "maxLength": 5000 }
         }
+      }
+    },
+    "replyRef": {
+      "type": "object",
+      "required": ["root", "parent"],
+      "properties": {
+        "root": { "type": "ref", "ref": "com.atproto.repo.strongRef" },
+        "parent": { "type": "ref", "ref": "com.atproto.repo.strongRef" }
       }
     }
   }

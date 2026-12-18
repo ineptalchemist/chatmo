@@ -10,11 +10,11 @@ type $nsid = typeof $nsid;
 
 export { $nsid };
 
-type Main = { $type: "com.yapchat.story";"image":l.BlobRef;"text"?:string;"createdAt":l.DatetimeString;"expiresAt":l.DatetimeString };
+type Main = { $type: "com.yapchat.story";"image":l.BlobRef;"createdAt":l.DatetimeString;"expiresAt":l.DatetimeString;"payload":string };
 
 export type { Main };
 
-const main = /*#__PURE__*/ l.record<"tid", Main>("tid", $nsid, /*#__PURE__*/ l.object({"image":/*#__PURE__*/ l.blob({"accept":["image/jpeg","image/png","image/webp"],"maxSize":10485760}),"text":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.string({"maxLength":2000})),"createdAt":/*#__PURE__*/ l.string({"format":"datetime"}),"expiresAt":/*#__PURE__*/ l.string({"format":"datetime"})}));
+const main = /*#__PURE__*/ l.record<"tid", Main>("tid", $nsid, /*#__PURE__*/ l.object({"image":/*#__PURE__*/ l.blob({"accept":["image/jpeg","image/png","image/webp","application/octet-stream"],"maxSize":10485760}),"createdAt":/*#__PURE__*/ l.string({"format":"datetime"}),"expiresAt":/*#__PURE__*/ l.string({"format":"datetime"}),"payload":/*#__PURE__*/ l.string({"maxLength":4000})}));
 
 export { main };
 

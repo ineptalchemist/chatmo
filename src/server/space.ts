@@ -7,6 +7,12 @@ import type { NodeOAuthClient } from '@atproto/oauth-client-node';
 import { oauthClient } from './oauth';
 import { communitySpace, post, story } from './lexicons';
 import { loadConfig } from './config';
+import {
+  decodePostPayload,
+  decodeStoryPayload,
+  encodePostPayload,
+  encodeStoryPayload,
+} from './payload';
 import type { Did, SpaceMember, SpaceView } from './space-view';
 
 export type { Did } from './space-view';
@@ -54,7 +60,13 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
     for (const repo of writers) {
       try {
         for await (const r of space.listAll(post.$type, { repo })) {
-          if (r.valid) items.push({ repo, rkey: r.rkey, text: r.value.text, createdAt: r.value.createdAt });
+          if (!r.valid) continue;
+          try {
+            const payload = decodePostPayload(r.value.payload);
+            items.push({ repo, rkey: r.rkey, text: payload.text, createdAt: r.value.createdAt });
+          } catch {
+            /* skip records whose payload does not decode */
+          }
         }
       } catch { /* a repo without records in this collection */ }
     }
@@ -67,7 +79,10 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
     if (!opened) throw new Error('no community space');
     const { space } = opened;
     await space.authorize();
-    return space.create(post.build({ text, createdAt: new Date().toISOString() as never }));
+    return space.create(post.build({
+      payload: encodePostPayload({ text }),
+      createdAt: new Date().toISOString() as never,
+    }));
   }
 
   async function createStory(did: string, image: Uint8Array, mime: string, caption?: string) {
@@ -80,9 +95,9 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
     const expires = new Date(now.getTime() + 24 * 60 * 60 * 1000);
     return space.create(story.build({
       image: blob.body.blob,
-      text: caption || undefined,
       createdAt: now.toISOString() as never,
       expiresAt: expires.toISOString() as never,
+      payload: encodeStoryPayload({ text: caption }),
     }));
   }
 
@@ -99,8 +114,18 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
     for (const repo of writers) {
       try {
         for await (const r of space.listAll(story.$type, { repo })) {
-          if (r.valid && r.value.expiresAt > now) {
-            active.push({ repo, rkey: r.rkey, text: r.value.text, image: r.value.image, expiresAt: r.value.expiresAt });
+          if (!r.valid || r.value.expiresAt <= now) continue;
+          try {
+            const payload = decodeStoryPayload(r.value.payload);
+            active.push({
+              repo,
+              rkey: r.rkey,
+              text: payload.text,
+              image: r.value.image,
+              expiresAt: r.value.expiresAt,
+            });
+          } catch {
+            /* skip records whose payload does not decode */
           }
         }
       } catch { /* ignore */ }

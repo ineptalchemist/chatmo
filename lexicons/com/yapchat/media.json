@@ -1,0 +1,28 @@
+{
+  "lexicon": 1,
+  "id": "com.yapchat.media",
+  "defs": {
+    "main": {
+      "type": "record",
+      "key": "tid",
+      "record": {
+        "type": "object",
+        "required": ["blobs", "createdAt", "payload"],
+        "properties": {
+          "blobs": {
+            "type": "array",
+            "minLength": 1,
+            "maxLength": 4,
+            "items": {
+              "type": "blob",
+              "accept": ["image/jpeg", "image/png", "image/webp", "application/octet-stream"],
+              "maxSize": 10485760
+            }
+          },
+          "createdAt": { "type": "string", "format": "datetime" },
+          "payload": { "type": "string", "maxLength": 10000 }
+        }
+      }
+    }
+  }
+}

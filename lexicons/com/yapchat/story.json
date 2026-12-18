@@ -7,16 +7,16 @@
       "key": "tid",
       "record": {
         "type": "object",
-        "required": ["image", "createdAt", "expiresAt"],
+        "required": ["image", "createdAt", "expiresAt", "payload"],
         "properties": {
           "image": {
             "type": "blob",
-            "accept": ["image/jpeg", "image/png", "image/webp"],
+            "accept": ["image/jpeg", "image/png", "image/webp", "application/octet-stream"],
             "maxSize": 10485760
           },
-          "text": { "type": "string", "maxLength": 2000 },
           "createdAt": { "type": "string", "format": "datetime" },
-          "expiresAt": { "type": "string", "format": "datetime" }
+          "expiresAt": { "type": "string", "format": "datetime" },
+          "payload": { "type": "string", "maxLength": 4000 }
         }
       }
     }

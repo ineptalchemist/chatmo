@@ -1,15 +1,29 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { l, parseCid } from '@atproto/lex';
-import { post, story, member, communitySpace } from './lexicons.ts';
+import { post, story, media, profile, member, communitySpace } from './lexicons.ts';
 
 const createdAt = l.currentDatetimeString();
 const did = 'did:plc:ewvi7nxzyoun6zhxrhs64oiz';
-const image = {
-  $type: 'blob' as const,
-  ref: parseCid('bafkreihdwdcefgh4dqkjv67uzcmw7ojee6xedzdetojuzjevtenxquvyku'),
-  mimeType: 'image/png',
-  size: 1234,
+const cidString = 'bafkreihdwdcefgh4dqkjv67uzcmw7ojee6xedzdetojuzjevtenxquvyku';
+const cid = parseCid(cidString);
+
+function makeBlob(mimeType = 'image/png', size = 1234) {
+  return {
+    $type: 'blob' as const,
+    ref: cid,
+    mimeType,
+    size,
+  };
+}
+
+const image = makeBlob();
+const emptyPayload = JSON.stringify({ v: 1 });
+const postPayload = JSON.stringify({ v: 1, text: 'hello community' });
+
+const strongRef = {
+  uri: 'at://did:plc:ewvi7nxzyoun6zhxrhs64oiz/com.yapchat.post/3k2yihcrp6f2c' as l.AtUriString,
+  cid: cidString as l.CidString,
 };
 
 function assertRejected(
@@ -22,76 +36,305 @@ function assertRejected(
 }
 
 test('valid post passes $safeParse, $validate, and $build', () => {
-  const value = { $type: 'com.yapchat.post', text: 'hello community', createdAt };
+  const value = { $type: 'com.yapchat.post', createdAt, payload: postPayload };
 
   const parsed = post.$safeParse(value);
   assert.equal(parsed.success, true);
 
   assert.equal(post.$validate(value), value);
 
-  const built = post.$build({ text: 'hello community', createdAt });
+  const built = post.$build({ payload: postPayload, createdAt });
   assert.equal(built.$type, 'com.yapchat.post');
-  assert.equal(built.text, 'hello community');
+  assert.equal(built.payload, postPayload);
+  assert.equal(built.createdAt, createdAt);
+});
+
+test('post accepts an optional reply ref with root and parent', () => {
+  const value = {
+    $type: 'com.yapchat.post',
+    createdAt,
+    payload: postPayload,
+    reply: { root: strongRef, parent: strongRef },
+  };
+  assert.equal(post.$safeParse(value).success, true);
+
+  const built = post.$build({
+    payload: postPayload,
+    createdAt,
+    reply: { root: strongRef, parent: strongRef },
+  });
+  assert.deepEqual(built.reply, { root: strongRef, parent: strongRef });
 });
 
 test('invalid post records are rejected', () => {
-  assertRejected(post, { $type: 'com.yapchat.post', createdAt }, 'missing text');
-  assertRejected(post, { $type: 'com.yapchat.post', text: 'hello' }, 'missing createdAt');
+  assertRejected(post, { $type: 'com.yapchat.post', createdAt }, 'missing payload');
+  assertRejected(post, { $type: 'com.yapchat.post', payload: postPayload }, 'missing createdAt');
   assertRejected(
     post,
-    { $type: 'com.yapchat.post', text: 'x'.repeat(3001), createdAt },
-    'text exceeds 3000 characters',
+    { $type: 'com.yapchat.post', payload: 'x'.repeat(5001), createdAt },
+    'payload exceeds 5000 bytes',
   );
   assertRejected(
     post,
-    { $type: 'com.yapchat.post', text: 'hello', createdAt: 'not-a-datetime' },
+    { $type: 'com.yapchat.post', payload: 'é'.repeat(2501), createdAt },
+    'payload maxLength counts UTF-8 bytes',
+  );
+  assertRejected(
+    post,
+    { $type: 'com.yapchat.post', payload: postPayload, createdAt: 'not-a-datetime' },
     'bad createdAt format',
+  );
+  assertRejected(
+    post,
+    {
+      $type: 'com.yapchat.post',
+      payload: postPayload,
+      createdAt,
+      reply: { root: strongRef },
+    },
+    'reply missing parent',
+  );
+  assertRejected(
+    post,
+    {
+      $type: 'com.yapchat.post',
+      payload: postPayload,
+      createdAt,
+      reply: { parent: strongRef },
+    },
+    'reply missing root',
+  );
+  assertRejected(
+    post,
+    {
+      $type: 'com.yapchat.post',
+      payload: postPayload,
+      createdAt,
+      reply: { root: { ...strongRef, uri: 'not-an-at-uri' }, parent: strongRef },
+    },
+    'reply root url is not an at-uri',
   );
 });
 
+test('post payload accepts exactly 5000 UTF-8 bytes', () => {
+  const value = { $type: 'com.yapchat.post', createdAt, payload: 'é'.repeat(2500) };
+  assert.equal(post.$safeParse(value).success, true);
+});
+
 test('valid story passes $safeParse, $validate, and $build', () => {
-  const value = { $type: 'com.yapchat.story', image, createdAt, expiresAt: createdAt };
+  const value = { $type: 'com.yapchat.story', image, createdAt, expiresAt: createdAt, payload: emptyPayload };
 
   const parsed = story.$safeParse(value);
   assert.equal(parsed.success, true);
   assert.equal(story.$validate(value), value);
 
-  const built = story.$build({ image, createdAt, expiresAt: createdAt });
-  assert.equal(built.$type, 'com.yapchat.story');
-});
-
-test('valid story with optional text passes validation', () => {
-  const value = {
-    $type: 'com.yapchat.story',
+  const built = story.$build({
     image,
-    text: 'a caption',
     createdAt,
     expiresAt: createdAt,
-  };
-  assert.equal(story.$safeParse(value).success, true);
+    payload: JSON.stringify({ v: 1, text: 'a caption' }),
+  });
+  assert.equal(built.$type, 'com.yapchat.story');
+  assert.equal(built.payload, JSON.stringify({ v: 1, text: 'a caption' }));
+});
+
+test('story accepts each configured image mime type and the max size', () => {
+  for (const mimeType of ['image/jpeg', 'image/png', 'image/webp', 'application/octet-stream']) {
+    const value = {
+      $type: 'com.yapchat.story',
+      image: makeBlob(mimeType, 10485760),
+      createdAt,
+      expiresAt: createdAt,
+      payload: emptyPayload,
+    };
+    assert.equal(story.$safeParse(value).success, true, `accepts ${mimeType}`);
+  }
 });
 
 test('invalid story records are rejected', () => {
   assertRejected(
     story,
-    { $type: 'com.yapchat.story', createdAt, expiresAt: createdAt },
+    { $type: 'com.yapchat.story', createdAt, expiresAt: createdAt, payload: emptyPayload },
     'missing image',
   );
   assertRejected(
     story,
-    { $type: 'com.yapchat.story', image, createdAt },
+    { $type: 'com.yapchat.story', image, expiresAt: createdAt, payload: emptyPayload },
+    'missing createdAt',
+  );
+  assertRejected(
+    story,
+    { $type: 'com.yapchat.story', image, createdAt, payload: emptyPayload },
     'missing expiresAt',
   );
   assertRejected(
     story,
-    { $type: 'com.yapchat.story', image, createdAt, expiresAt: 'yesterday' },
+    { $type: 'com.yapchat.story', image, createdAt, expiresAt: createdAt },
+    'missing payload',
+  );
+  assertRejected(
+    story,
+    { $type: 'com.yapchat.story', image, createdAt, expiresAt: 'yesterday', payload: emptyPayload },
     'bad expiresAt format',
   );
   assertRejected(
     story,
-    { $type: 'com.yapchat.post', image, createdAt, expiresAt: createdAt },
+    { $type: 'com.yapchat.story', image: makeBlob('image/gif'), createdAt, expiresAt: createdAt, payload: emptyPayload },
+    'unsupported image mime type',
+  );
+  assertRejected(
+    story,
+    { $type: 'com.yapchat.story', image: makeBlob('image/png', 10485761), createdAt, expiresAt: createdAt, payload: emptyPayload },
+    'image exceeds 10 MiB',
+  );
+  assertRejected(
+    story,
+    { $type: 'com.yapchat.story', image, createdAt, expiresAt: createdAt, payload: 'x'.repeat(4001) },
+    'payload exceeds 4000 bytes',
+  );
+  assertRejected(
+    story,
+    { $type: 'com.yapchat.post', image, createdAt, expiresAt: createdAt, payload: emptyPayload },
     'wrong $type',
   );
+});
+
+test('story payload accepts exactly 4000 bytes', () => {
+  const value = {
+    $type: 'com.yapchat.story',
+    image,
+    createdAt,
+    expiresAt: createdAt,
+    payload: 'é'.repeat(2000),
+  };
+  assert.equal(story.$safeParse(value).success, true);
+});
+
+test('valid media passes $safeParse, $validate, and $build', () => {
+  const value = {
+    $type: 'com.yapchat.media',
+    blobs: [image],
+    createdAt,
+    payload: JSON.stringify({ v: 1, caption: 'a photo', alt: ['a photo'] }),
+  };
+
+  const parsed = media.$safeParse(value);
+  assert.equal(parsed.success, true);
+  assert.equal(media.$validate(value), value);
+
+  const built = media.$build({
+    blobs: [image, makeBlob('image/jpeg'), makeBlob('image/webp'), makeBlob('application/octet-stream')],
+    createdAt,
+    payload: emptyPayload,
+  });
+  assert.equal(built.$type, 'com.yapchat.media');
+  assert.equal(built.blobs.length, 4);
+  assert.equal(media.key, 'tid');
+});
+
+test('invalid media records are rejected', () => {
+  assertRejected(
+    media,
+    { $type: 'com.yapchat.media', createdAt, payload: emptyPayload },
+    'missing blobs',
+  );
+  assertRejected(
+    media,
+    { $type: 'com.yapchat.media', blobs: [image], payload: emptyPayload },
+    'missing createdAt',
+  );
+  assertRejected(
+    media,
+    { $type: 'com.yapchat.media', blobs: [image], createdAt },
+    'missing payload',
+  );
+  assertRejected(
+    media,
+    { $type: 'com.yapchat.media', blobs: [], createdAt, payload: emptyPayload },
+    'blobs minLength 1',
+  );
+  assertRejected(
+    media,
+    { $type: 'com.yapchat.media', blobs: [image, image, image, image, image], createdAt, payload: emptyPayload },
+    'blobs maxLength 4',
+  );
+  assertRejected(
+    media,
+    { $type: 'com.yapchat.media', blobs: [makeBlob('image/gif')], createdAt, payload: emptyPayload },
+    'unsupported blob mime type',
+  );
+  assertRejected(
+    media,
+    { $type: 'com.yapchat.media', blobs: [makeBlob('image/png', 10485761)], createdAt, payload: emptyPayload },
+    'blob exceeds 10 MiB',
+  );
+  assertRejected(
+    media,
+    { $type: 'com.yapchat.media', blobs: [image], createdAt, payload: 'x'.repeat(10001) },
+    'payload exceeds 10000 bytes',
+  );
+});
+
+test('valid profile passes $safeParse, $validate, and $build', () => {
+  const payload = JSON.stringify({ v: 1, displayName: 'Alice', bio: 'hello' });
+  const value = { $type: 'com.yapchat.profile', updatedAt: createdAt, payload };
+
+  const parsed = profile.$safeParse(value);
+  assert.equal(parsed.success, true);
+  assert.equal(profile.$validate(value), value);
+
+  const built = profile.$build({ updatedAt: createdAt, payload, avatar: image });
+  assert.equal(built.$type, 'com.yapchat.profile');
+  assert.equal(built.avatar?.mimeType, 'image/png');
+  assert.equal(profile.key, 'literal:self');
+
+  const withoutAvatar = profile.$build({ updatedAt: createdAt, payload });
+  assert.equal(withoutAvatar.avatar, undefined);
+});
+
+test('invalid profile records are rejected', () => {
+  assertRejected(
+    profile,
+    { $type: 'com.yapchat.profile', payload: emptyPayload },
+    'missing updatedAt',
+  );
+  assertRejected(
+    profile,
+    { $type: 'com.yapchat.profile', updatedAt: createdAt },
+    'missing payload',
+  );
+  assertRejected(
+    profile,
+    { $type: 'com.yapchat.profile', updatedAt: 'never', payload: emptyPayload },
+    'bad updatedAt format',
+  );
+  assertRejected(
+    profile,
+    { $type: 'com.yapchat.profile', updatedAt: createdAt, payload: emptyPayload, avatar: makeBlob('image/gif') },
+    'unsupported avatar mime type',
+  );
+  assertRejected(
+    profile,
+    { $type: 'com.yapchat.profile', updatedAt: createdAt, payload: emptyPayload, avatar: makeBlob('image/png', 2097153) },
+    'avatar exceeds 2 MiB',
+  );
+  assertRejected(
+    profile,
+    { $type: 'com.yapchat.profile', updatedAt: createdAt, payload: 'x'.repeat(4001) },
+    'payload exceeds 4000 bytes',
+  );
+});
+
+test('profile accepts the avatar max size and octet-stream', () => {
+  for (const mimeType of ['image/jpeg', 'image/png', 'image/webp', 'application/octet-stream']) {
+    const value = {
+      $type: 'com.yapchat.profile',
+      updatedAt: createdAt,
+      payload: emptyPayload,
+      avatar: makeBlob(mimeType, 2097152),
+    };
+    assert.equal(profile.$safeParse(value).success, true, `accepts ${mimeType} avatar`);
+  }
 });
 
 test('valid member passes $safeParse, $validate, and $build', () => {
@@ -133,6 +376,16 @@ test('invalid member records are rejected', () => {
   );
 });
 
-test('community space keeps its space type', () => {
+test('community space keeps its space type and recommends all five records', () => {
   assert.equal(communitySpace.spaceType, 'com.yapchat.community');
+  assert.deepEqual(
+    communitySpace.collections.map((c) => c.$type),
+    [
+      'com.yapchat.post',
+      'com.yapchat.story',
+      'com.yapchat.media',
+      'com.yapchat.profile',
+      'com.yapchat.member',
+    ],
+  );
 });
