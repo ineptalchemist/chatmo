@@ -7,7 +7,9 @@
 # sysctl is local to the namespace and disappears with the process.
 #
 # Requirements: unprivileged user namespaces (unshare -r works). No root.
-# Usage: nix develop -c scripts/dev-netns.sh [--e2e]
+# Usage: nix develop -c pnpm dev          (serves the app)
+#        nix develop -c pnpm dev:seeded   (same as dev for now; seeding pending #16)
+#        nix develop -c pnpm e2e          (runs the browser e2e)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 

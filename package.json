@@ -5,14 +5,15 @@
   "version": "0.0.0",
   "packageManager": "pnpm@11.27.0",
   "scripts": {
-    "dev": "astro dev",
+    "dev": "scripts/dev-netns.sh",
+    "dev:seeded": "scripts/dev-netns.sh --seeded",
     "build": "astro build",
     "start": "node ./dist/server/entry.mjs",
     "check": "astro check",
     "lex:build": "lex build --lexicons ./lexicons --out ./src/lexicons --import-ext .ts --index-file --clear",
     "test:lex": "node --test src/server/lexicons.test.ts",
     "pds": "node scripts/local-pds.mjs",
-    "e2e": "node scripts/e2e-signin.mjs"
+    "e2e": "scripts/dev-netns.sh --e2e"
   },
   "dependencies": {
     "@astrojs/node": "^11.2.1",

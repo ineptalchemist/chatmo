@@ -8,6 +8,10 @@ import { setTimeout as sleep } from 'node:timers/promises';
 
 const args = process.argv.slice(2);
 const withE2e = args.includes('--e2e');
+const seeded = args.includes('--seeded'); // placeholder for `pnpm dev:seeded`; seeding is #16
+if (seeded) {
+  console.log('[dev] --seeded is not implemented yet (seed script is #16); starting an unseeded dev environment');
+}
 const origin = process.env.YAPCHAT_ORIGIN ?? 'https://yapchat.localtest.me';
 const certDir = process.env.YAPCHAT_DEV_CERT_DIR;
 const ca = process.env.YAPCHAT_DEV_CA; // the mkcert root CA, for the PDS's HTTPS fetches
