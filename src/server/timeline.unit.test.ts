@@ -97,7 +97,7 @@ describe('fake SpaceView timeline contract', () => {
   });
 
   it('shows newly created posts and media in the merged timeline in order', async () => {
-    const did = 'did:plc:timelinecreate1234567890';
+    const did = 'did:plc:y8z2a4b6c8d2e4f6g8h2j4k6';
     await fakeSpaceView.putProfile(did, 'Zed');
     const mediaWrite = await fakeSpaceView.createMedia(
       did,
@@ -108,7 +108,11 @@ describe('fake SpaceView timeline contract', () => {
     const postWrite = await fakeSpaceView.createPost(did, 'new post after media');
 
     const feed = await fakeSpaceView.listFeed(did);
-    const created = feed.items.filter((item) => item.repo === did);
+    const postRkey = postWrite.uri.split('/').pop();
+    const mediaRkey = mediaWrite.uri.split('/').pop();
+    const created = feed.items.filter(
+      (item) => item.repo === did && (item.rkey === postRkey || item.rkey === mediaRkey),
+    );
     expect(created.map((item) => item.kind)).toEqual(['post', 'media']);
     expect(created[0]?.cid).toBe(postWrite.cid);
     expect(created[1]?.cid).toBe(mediaWrite.cid);

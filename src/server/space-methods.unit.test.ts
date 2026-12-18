@@ -218,6 +218,10 @@ describe('fake SpaceView members and allowlist', () => {
     const written = await fakeSpaceView.createPost(dave, 'hello from dave');
     expect(written.uri).toContain(dave);
     const feed = await fakeSpaceView.listFeed(dave);
-    expect(feed.some((item) => item.repo === dave && item.text === 'hello from dave')).toBe(true);
+    expect(
+      feed.items.some(
+        (item) => item.repo === dave && item.kind === 'post' && item.text === 'hello from dave',
+      ),
+    ).toBe(true);
   });
 });
