@@ -70,6 +70,22 @@ into encryption. `member` is the exception: a typed roster/policy record
 (`{ subject, role, addedAt }`), never opaque. The shapes are settled in
 [decisions.md](decisions.md) (D14); the encryption outline is deferred there.
 
+## What yapchat does with them
+
+- **Timeline**: the feed is one merged, newest-first timeline of `post` and
+  `media` records, paged by an opaque cursor (`ListResult { items, cursor?,
+  errors }`, D15). `profile` records are joined server-side so feed cards can
+  show the author's display name and avatar.
+- **Roster**: members are the `com.yapchat.member` records in the space
+  authority's repo - `{ subject, role, addedAt }` with a role string (the
+  fixtures use `admin` and `member`). Writes are allowlist-enforced: a DID not
+  on the roster cannot post, reply, upload media, or write its profile. While
+  the roster is empty the authority may still write, so it can bootstrap the
+  space.
+- **Blobs**: story and media images reach the browser through the app's
+  `/media/{repo}/{cid}` proxy, fetched with the signed-in viewer's own space
+  credential. The browser never sees blob URLs or any app credential.
+
 ## What "private" means here
 
 Access control, not confidentiality. The space host, each member's PDS, and any

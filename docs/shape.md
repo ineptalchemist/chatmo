@@ -13,12 +13,17 @@ yapchat/
 │   ├── server/          server-only modules - everything that holds a secret
 │   │   ├── config.ts    env-driven settings (origin, dev PLC, space scopes)
 │   │   ├── oauth.ts     the confidential OAuth client (keyset, metadata)
-│   │   ├── stores.ts    OAuth session / authorization-state storage
+│   │   ├── db.ts        SQLite persistence (node:sqlite; data/yapchat.sqlite)
+│   │   ├── stores.ts    OAuth state / session stores (memory for tests, SQLite default)
+│   │   ├── session.ts   app sessions: opaque sid cookie -> DID (SHA-256 id)
 │   │   ├── lexicons.ts  re-exports of the generated record schemas
 │   │   ├── payload.ts   D14 payload encode/decode/validation and limits
+│   │   ├── list.ts      list contracts: sort, cursor paging, profile join (D15)
 │   │   ├── feed.ts      pure feed-sort and story-expiry helpers
+│   │   ├── members.ts   roster from com.yapchat.member records + allowlist rules
 │   │   ├── space-view.ts   SpaceView interface + fake-data selector
 │   │   ├── space.ts     space operations: feed, post, story, replies, media, profiles, members
+│   │   ├── fake-blobs.ts   deterministic fixture PNGs with real CIDv1 CIDs (dev only)
 │   │   └── fake-space.ts   in-memory SpaceView backed by fixtures/ (dev only)
 │   ├── lexicons/        generated schemas from lexicons/ (pnpm lex:build; do not edit)
 │   ├── components/      Astro components (PostCard, StoryRing, StoryViewer, MemberList, ...)
@@ -27,11 +32,13 @@ yapchat/
 │   ├── middleware.ts    gates /dev/* to dev builds (404 in production)
 │   └── pages/           Astro routes - the HTTP surface
 │       ├── index.astro  home (sign-in form or links)
-│       ├── feed.astro   the local timeline
+│       ├── feed.astro   the merged post+media timeline
 │       ├── post.astro   compose
 │       ├── stories.astro  24-hour media
-│       ├── members.astro  the roster
+│       ├── members.astro  the roster (roles from member records)
+│       ├── media/[repo]/[cid].ts   BFF blob proxy for signed-in image views
 │       ├── login.ts        POST handle -> OAuth redirect
+│       ├── logout.ts       POST sign-out: drop the session row, clear the cookie
 │       ├── oauth/callback.ts
 │       ├── client-metadata.json.ts   OAuth client metadata
 │       ├── jwks.json.ts            the client's public keys
@@ -53,7 +60,7 @@ yapchat/
 ## The one rule that matters
 
 **A credential never leaves `src/server/`.** The browser may receive rendered
-HTML and a `did` cookie; it may never receive an OAuth session token, a
+HTML and an opaque `sid` cookie; it may never receive an OAuth session token, a
 delegation token, a space credential, or the client keyset. Pages call a
 server function and render its result.
 
@@ -64,7 +71,7 @@ server function and render its result.
 | A new record type | `lexicons/com/yapchat/*.json` + `pnpm lex:build`, a payload kind/limits in `src/server/payload.ts`, a scope in `config.ts` |
 | A record shape change | `lexicons/` and `payload.ts` (D14 is settled; after v1 launch new content is a new NSID, D8) |
 | A new space operation | `src/server/space.ts` (and `fake-space.ts`), exposed by a page |
-| Sign-in / session behavior | `src/server/oauth.ts`, `stores.ts`, `pages/login.ts`, `pages/oauth/callback.ts` |
+| Sign-in / session behavior | `src/server/oauth.ts`, `stores.ts`, `session.ts`, `db.ts`, `pages/login.ts`, `pages/oauth/callback.ts`, `pages/logout.ts` |
 | UI | `src/components/`, `src/layouts/`, `src/styles/`, `src/pages/` |
 | Configuration | `src/server/config.ts`, documented in `.env.example` |
 | Local tooling | `scripts/`, documented in `docs/development.md` |
@@ -82,7 +89,7 @@ Sign in:
 ```
 browser --POST /login--> app --authorize--> member's PDS (consent)
        <--302------ app <--callback(code)-- PDS
-app stores the session server-side, sets a did cookie
+app stores the session in SQLite, sets an opaque sid cookie
 ```
 
 A space action (`/feed`, `/post`, `/stories`):
@@ -97,9 +104,9 @@ browser --cookie--> app --restore session--> PDS
 
 ## Growth plan
 
-- `src/server/sessions.ts`: persistent session storage (the in-memory store is
-  a placeholder).
-- `src/server/moderation.ts`: takedown labels, writer removal, the allowlist.
+- `src/server/moderation.ts`: takedown labels and writer removal. The allowlist
+  itself lives in `src/server/members.ts` (roster + `com.yapchat.member`
+  records, enforced on writes).
 
 Anything that crosses a boundary (a new credential, a new external service, a
 new dependency) is a design decision and belongs in `docs/decisions.md` first.

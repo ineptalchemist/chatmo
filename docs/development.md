@@ -26,11 +26,11 @@ nix develop                     # Node 24, pnpm, mkcert, chromium, iproute2
 pnpm install                    # builds better-sqlite3 for Node 24
 pnpm dev                        # serve the app in the private netns
 pnpm dev:seeded                 # seed the space (alice, bob, carol, dave) then serve
-pnpm e2e                        # run the Playwright browser flow in the netns
+pnpm e2e                        # run the Playwright browser flow (7 tests) in the netns
 pnpm check                      # astro check (types + templates)
 pnpm test                       # unit + protocol + node tests
-pnpm test:unit                  # vitest unit tests (*.unit.test.ts)
-pnpm test:protocol              # in-process dev-env PDS protocol tests
+pnpm test:unit                  # vitest unit tests (src/server/*.unit.test.ts)
+pnpm test:protocol              # in-process dev-env PDS protocol tests (test/protocol/)
 pnpm test:node                  # node:test suites (lexicons + payload)
 pnpm test:lex                   # lexicon validation/type tests only
 ```
@@ -79,14 +79,27 @@ Notes:
   `YAPCHAT_DEV_CERT_DIR`; the devShell and `scripts/dev.mjs` wire these
   themselves.
 
+## State on disk
+
+App sessions and OAuth state/sessions persist in SQLite through the built-in
+`node:sqlite` module (`src/server/db.ts`): `data/yapchat.sqlite` by default,
+with `YAPCHAT_DATA_DIR` overriding the directory. The database is opened
+lazily - fake mode and routes that never touch auth leave no file behind - and
+is created 0600 with WAL. `src/server/session.ts` maps the browser's opaque
+`sid` cookie to a DID through a SHA-256 session id stored in the database; the
+cookie never carries a DID, and the browser sees no credential.
+
 ## Fake data mode
 
 Pages depend on the `SpaceView` interface (`src/server/space-view.ts`). With
 `YAPCHAT_DATA=fake` in development, the selector returns an in-memory view
 seeded from `fixtures/*.json` (`src/server/fake-space.ts`) instead of the
 PDS-backed one, so UI work needs no OAuth session or space data (dev still
-boots the fixture). In fake mode a missing `did`
-cookie is treated as the fixture viewer from `fixtures/space.json`; posts and
+boots the fixture). In fake mode there is no OAuth login: with no `sid` cookie
+the viewer is the fixture viewer from `fixtures/space.json`; the cookie never
+carries a DID. Story images come from `src/server/fake-blobs.ts` -
+deterministic PNG bytes with real CIDv1 raw sha256 CIDs, served through the
+same `/media/[repo]/[cid]` route as real blobs. Posts and
 stories made through the pages live only in memory for that dev server process.
 The branch is gated on `import.meta.env.DEV`, so production builds drop it.
 

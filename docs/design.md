@@ -377,6 +377,8 @@ Matches `SpaceMember = { did: string, read: boolean, write: boolean }`.
 ### Issues to file next
 
 1. **#20 — Base layout, CSS tokens, and Astro component split:** Implement `src/styles/tokens.css`, `src/styles/global.css`, `src/layouts/Base.astro`, and `src/components/*`, and wire them into the five existing pages.
-2. **Story blob proxy & viewer wiring:** Serve story image blobs cleanly from the BFF so `<StoryViewer />` and `<StoryRing />` render real images without exposing PDS credentials to the browser.
+2. **Story blob proxy & viewer wiring (done):** `src/pages/media/[repo]/[cid].ts`
+   serves image blobs through the BFF with the signed-in viewer's own space
+   credential, and `<StoryRing />` / `<StoryViewer />` render them.
 3. **Handle resolution cache (optional v1.x):** Resolve member DIDs to `@handle` server-side with caching so `DidBadge` can display handles alongside truncated DIDs.
 4. **Deterministic screenshot checks:** Add Playwright/visual snapshot checks against fixture data (`feed`, `stories`, `members`, empty states) in both light and dark `prefers-color-scheme`.

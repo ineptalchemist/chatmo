@@ -38,14 +38,13 @@ Step 1 of the runbook is to retest that before anything else.
 
 ## Gates and preconditions
 
-- **#28 (forgeable `did` cookie) MUST be fixed first.** The cookie is set
-  httpOnly/sameSite=lax with no signature (`src/pages/oauth/callback.ts`), so
-  anyone can claim any DID by hand-crafting it. That is tolerable against a
-  local fixture; on any public origin it is an account-takeover hole. No
-  tunnel, funnel or preview runs until #28 is closed.
-- #29 (persistent sessions) recommended before the first run: sessions are
-  in-memory today (`src/server/stores.ts`), so a dev-server restart mid-run
-  drops every OAuth session.
+- **#28 (forgeable `did` cookie) was fixed on `main`.** Sessions are now an
+  opaque `sid` cookie backed by a server-side session store
+  (`src/server/session.ts`, SHA-256 id persisted in `src/server/db.ts`); the
+  cookie never carries a DID, so there is nothing forgeable left.
+- #29 (persistent sessions) is done the same way: app sessions, OAuth state
+  and OAuth sessions persist in `data/yapchat.sqlite` (`YAPCHAT_DATA_DIR`
+  overrides the directory), so a restart mid-run no longer drops them.
 - Do not set `YAPCHAT_DATA=fake`: in dev it swaps in-memory fixtures for the
   real PDS (`src/server/space-view.ts`).
 - A real atproto test account with spaces enabled (handles, consent screen, and
@@ -59,7 +58,7 @@ Step 1 of the runbook is to retest that before anything else.
 ## Runbook
 
 Run from the repo root in the nix devShell (`nix develop`). Unverified steps
-are marked. Nothing here starts until #28 is closed.
+are marked.
 
 1. **Retest egress/DNS.** `getent hosts trycloudflare.com api.trycloudflare.com`
    (and, if those resolve, `curl -sSI https://www.cloudflare.com`). Expected:
@@ -108,12 +107,13 @@ are marked. Nothing here starts until #28 is closed.
 
    Pass: `client_id` is exactly `https://<tunnel>/client-metadata.json`,
    `redirect_uris` is `["https://<tunnel>/oauth/callback"]`, `jwks_uri` matches
-   `https://<tunnel>/jwks.json`, the scope contains `atproto`,
-   `transition:generic` and the space scopes, and `jwks.json` returns the ES256
+   `https://<tunnel>/jwks.json`, the scope contains `atproto`, the explicit
+   `blob:` scopes and the `space:com.yapchat.community?...` scopes, and
+   `jwks.json` returns the ES256
    key. *(expected values from `src/server/oauth.ts` and `src/server/config.ts`)*
 6. **Sign in.** Browser to `https://<tunnel>/`, submit the test account's
-   handle, approve the PDS consent screen, land back on the app with a `did`
-   cookie. *(unverified: consent screen wording for a real PDS, and how long
+   handle, approve the PDS consent screen, land back on the app with an opaque
+   `sid` cookie. *(unverified: consent screen wording for a real PDS, and how long
    the round trip takes)*
 7. **Exercise what exists today**, in order:
 
@@ -128,7 +128,7 @@ are marked. Nothing here starts until #28 is closed.
    throwaway test account, and expect the records to stay there.
 8. **Leak check** (same as the spike's checklist): devtools, page source and
    response headers contain no OAuth session tokens, no delegation token, no
-   space credential - only rendered HTML and the `did` cookie.
+   space credential - only rendered HTML and the `sid` cookie.
 9. **Cleanup.** Ctrl-C cloudflared and the dev server. The URL dies with the
    tunnel; a PDS may keep cached metadata for the dead origin, which is
    harmless for an ephemeral client_id.
@@ -150,7 +150,7 @@ set up here; unverified, and not worth doing until a run needs it.
   daemon; `tailscale` is not installed on this host. Revisit when a tailnet is
   available or a stable smoke URL is wanted.
 - **Hosted preview deployment** - the eventual answer, but it needs a hosting
-  decision plus #28 and #29. Revisit when hosting is chosen.
+  decision. Revisit when hosting is chosen.
 - **Cloudflare named tunnel** (with an account) - stable URL, but that is
   exactly what the per-run random URL avoids: a stable origin accumulates PDS
   client-metadata cache and a standing public endpoint. Revisit only if
@@ -162,9 +162,7 @@ set up here; unverified, and not worth doing until a run needs it.
   tunnel, parse the URL, start the app, run the step-5 checks, wait for a human
   for the browser steps.
 - Add cloudflared to the flake devShell (`flake.nix`).
-- Fix #28 before the first run; do #29 before relying on a run surviving a
-  restart.
-- Decide on a hosted preview (needs hosting + #28 + #29).
+- Decide on a hosted preview (needs a hosting decision).
 - Cadence: manual, before releases and after any auth or space-credential
   change - not CI, while the browser steps stay human.
 - `/dev/*` is gated to dev builds (`src/middleware.ts`, 404 in production); a
