@@ -2,19 +2,32 @@
 import { readFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 
-// The app's space scopes. The community space type comes from our own domain
-// once it is chosen; until then, wildcard and collection scopes.
+// The app's space scopes, narrowed to the named community space type and the
+// collections/actions the app currently uses. `authority=*` remains until a
+// fixed community authority DID exists (#32 publication/D3): client metadata
+// is static and the authority DID is created dynamically. Every grant names an
+// explicit collection (`*` where the action is collection-independent, as for
+// reads and manage): the PDS resolves the space declaration for a bare named
+// type, which fails while `_lexicon` DNS publication is deferred.
 export const SPACE_SCOPES = [
-  'space:*?authority=*&action=read_self',
-  'space:*?authority=*&action=read',
-  'space:*?authority=*&manage=create',
-  'space:*?authority=*&collection=com.yapchat.post&action=create',
-  'space:*?authority=*&collection=com.yapchat.story&action=create',
-  'space:*?authority=*&collection=com.yapchat.media&action=create',
-  'space:*?authority=*&collection=com.yapchat.profile&action=create',
-  'space:*?authority=*&collection=com.yapchat.profile&action=update',
+  'space:com.yapchat.community?authority=*&collection=*&action=read_self',
+  'space:com.yapchat.community?authority=*&collection=*&action=read',
+  'space:com.yapchat.community?authority=*&collection=*&manage=create',
+  'space:com.yapchat.community?authority=*&collection=com.yapchat.post&action=create',
+  'space:com.yapchat.community?authority=*&collection=com.yapchat.story&action=create',
+  'space:com.yapchat.community?authority=*&collection=com.yapchat.media&action=create',
+  'space:com.yapchat.community?authority=*&collection=com.yapchat.profile&action=create',
+  'space:com.yapchat.community?authority=*&collection=com.yapchat.profile&action=update',
 ];
-export const SCOPE = ['atproto', 'transition:generic', ...SPACE_SCOPES].join(' ');
+// Explicit blob scopes replace transition:generic, which grants nothing in
+// spaces; these match ACCEPTED_MEDIA_MIME_TYPES in space-view.ts.
+export const BLOB_SCOPES = [
+  'blob:image/jpeg',
+  'blob:image/png',
+  'blob:image/webp',
+  'blob:application/octet-stream',
+];
+export const SCOPE = ['atproto', ...BLOB_SCOPES, ...SPACE_SCOPES].join(' ');
 
 export interface AppConfig {
   origin: string;

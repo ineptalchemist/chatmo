@@ -100,7 +100,7 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
     const client = await getOAuthClient();
     const session = await client.restore(did as Did);
     const lexClient = new Client(session);
-    const { spaces } = await lexClient.call(listSpaces);
+    const { spaces } = await lexClient.call(listSpaces, { spaceType: communitySpace.spaceType });
     const target = spaces.find((s) => s.space.includes(communitySpace.spaceType));
     if (!target) return null;
     const space = SpaceClient.openSpace(communitySpace, target.space, {
@@ -400,7 +400,7 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
     const client = await getOAuthClient();
     const session = await client.restore(did as Did);
     const lexClient = new Client(session);
-    const { spaces } = await lexClient.call(listSpaces);
+    const { spaces } = await lexClient.call(listSpaces, { spaceType: communitySpace.spaceType });
     const existing = spaces.find((s) => s.space.includes(communitySpace.spaceType));
     if (existing) return existing.space;
     const { memberspace } = await import('@atproto/lex-space');
