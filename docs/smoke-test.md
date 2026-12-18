@@ -1,0 +1,175 @@
+# Smoke test
+
+Status: draft - written 2026-12-18, never run end to end. Marked steps are
+unverified until the first real run.
+
+## Why
+
+The local e2e passes, but only against the fixture (`scripts/local-pds.mjs`) and
+the dev origin `https://yapchat.localtest.me`, which lives inside a
+loopback-only network namespace behind an mkcert certificate
+(`scripts/dev-netns.sh`, docs/development.md). A real PDS - bsky.social is the
+obvious first one - resolves the member's handle and DID over public DNS and
+PLC, then fetches `{origin}/client-metadata.json` from the public origin. It
+cannot reach the dev origin, so everything we have verified against the fixture
+is unverified against a real PDS.
+
+The client is confidential (docs/decisions.md D9): `client_id` is
+`${YAPCHAT_ORIGIN}/client-metadata.json` and `redirect_uri`
+`${YAPCHAT_ORIGIN}/oauth/callback` (`src/server/config.ts`). Both must share a
+portless `https:` origin, and the client signs with a private key JWK - in
+production from `YAPCHAT_CLIENT_KEY`, in development read from
+`.dev-keys/client-key.json` (generated if absent; this checkout already has
+one) (`src/server/config.ts`, `src/server/oauth.ts`). A smoke run needs a real,
+publicly reachable https origin and a real key.
+
+## Decision
+
+A cloudflared quick tunnel: `cloudflared tunnel --url <local>` mints an
+ephemeral `https://<random>.trycloudflare.com` origin, free, no Cloudflare
+account, via `nixpkgs#cloudflared`. The URL is random per run; the client_id
+changes with it, which also sidesteps PDS client-metadata caching per origin
+(the fixture caches it too - plan/2026-12-16-client-spike.md). Nothing is
+exposed that outlives the run.
+
+Known risk from the last attempt: on 2026-12-16 this host could not resolve a
+`trycloudflare` name at all (plan/2026-12-16-client-spike.md, "Blocked on").
+Step 1 of the runbook is to retest that before anything else.
+
+## Gates and preconditions
+
+- **#28 (forgeable `did` cookie) MUST be fixed first.** The cookie is set
+  httpOnly/sameSite=lax with no signature (`src/pages/oauth/callback.ts`), so
+  anyone can claim any DID by hand-crafting it. That is tolerable against a
+  local fixture; on any public origin it is an account-takeover hole. No
+  tunnel, funnel or preview runs until #28 is closed.
+- #29 (persistent sessions) recommended before the first run: sessions are
+  in-memory today (`src/server/stores.ts`), so a dev-server restart mid-run
+  drops every OAuth session.
+- Do not set `YAPCHAT_DATA=fake`: in dev it swaps in-memory fixtures for the
+  real PDS (`src/server/space-view.ts`).
+- A real atproto test account with spaces enabled (handles, consent screen, and
+  what a spaces PDS shows are unverified - the fixture's consent screen is the
+  only one seen so far).
+- A smoke client key in `YAPCHAT_CLIENT_KEY` (a JWK JSON, never committed).
+  Without one, the existing `.dev-keys/client-key.json` dev key is reused (it
+  signs for any `YAPCHAT_ORIGIN`; a fresh key per run is cleaner).
+- `YAPCHAT_ORIGIN` set to the tunnel host per run.
+
+## Runbook
+
+Run from the repo root in the nix devShell (`nix develop`). Unverified steps
+are marked. Nothing here starts until #28 is closed.
+
+1. **Retest egress/DNS.** `getent hosts trycloudflare.com api.trycloudflare.com`
+   (and, if those resolve, `curl -sSI https://www.cloudflare.com`). Expected:
+   addresses and an HTTP response - the tunnel also needs the Cloudflare edge.
+   If DNS still fails, this host cannot run the smoke check - stop and record
+   it in `plan/`. *(unverified: whether the 2026-12-16 failure reproduces)*
+2. **Get cloudflared.** `nix shell nixpkgs#cloudflared` puts it on `$PATH`
+   without touching the flake. *(follow-up: add it to the flake devShell)*
+3. **Start the tunnel** against the local address the app will use (it may
+   return 502/530 until the app is up):
+
+   ```sh
+   nix shell nixpkgs#cloudflared -c cloudflared tunnel --url http://127.0.0.1:8080
+   ```
+
+   The quick-tunnel URL `https://<random>.trycloudflare.com` is printed on
+   startup - copy it. *(unverified: exact output line and whether the URL needs
+   parsing from a log)*
+4. **Start the app** in a second shell, pointed at the tunnel:
+
+   ```sh
+   export YAPCHAT_ORIGIN=https://<random>.trycloudflare.com
+   unset YAPCHAT_DEV_PLC_URL YAPCHAT_DEV_CERT_DIR
+   pnpm exec astro dev --port 8080
+   ```
+
+   - Unset `YAPCHAT_DEV_PLC_URL` so DID resolution goes to the real PLC
+     (`src/server/oauth.ts` only enables the fixture PLC and `allow:Http` when
+     it is set).
+   - Unset `YAPCHAT_DEV_CERT_DIR` so Vite serves plain HTTP locally; cloudflared
+     terminates the public TLS. The netns is **not** needed here (see below).
+   - `astro.config.mjs` pins port 443, so pass `--port 8080`.
+   - **Vite `server.allowedHosts` is likely needed** for the tunnel host (Vite
+     rejects requests with unrecognized `Host` headers); `astro.config.mjs`
+     sets nothing. Mark: add the tunnel host - or `true` for the smoke branch -
+     to `vite.server` before starting (an alternative is a cloudflared
+     `--http-host-header localhost` flag; also unverified). *(unverified:
+     whether Astro 7's dev server enforces it)*
+5. **Check the metadata from outside the machine** (phone, or `curl` with
+   `--resolve` if only one device exists):
+
+   ```sh
+   curl -fsS https://<tunnel>/client-metadata.json
+   curl -fsS https://<tunnel>/jwks.json
+   ```
+
+   Pass: `client_id` is exactly `https://<tunnel>/client-metadata.json`,
+   `redirect_uris` is `["https://<tunnel>/oauth/callback"]`, `jwks_uri` matches
+   `https://<tunnel>/jwks.json`, the scope contains `atproto`,
+   `transition:generic` and the space scopes, and `jwks.json` returns the ES256
+   key. *(expected values from `src/server/oauth.ts` and `src/server/config.ts`)*
+6. **Sign in.** Browser to `https://<tunnel>/`, submit the test account's
+   handle, approve the PDS consent screen, land back on the app with a `did`
+   cookie. *(unverified: consent screen wording for a real PDS, and how long
+   the round trip takes)*
+7. **Exercise what exists today**, in order:
+
+   | Do | Pass when |
+   |---|---|
+   | `GET /dev/create-space` (creates the community space; any signed-in session can call it today - see follow-ups) | JSON with the space URI |
+   | `/post` - write one post | redirect to `/feed`, the post is listed with the account's DID |
+   | `/stories` - upload one image | the story appears in the list |
+   | `/members` | the test account's DID is listed |
+
+   Each write lands in the account's real repo on the real PDS - use a
+   throwaway test account, and expect the records to stay there.
+8. **Leak check** (same as the spike's checklist): devtools, page source and
+   response headers contain no OAuth session tokens, no delegation token, no
+   space credential - only rendered HTML and the `did` cookie.
+9. **Cleanup.** Ctrl-C cloudflared and the dev server. The URL dies with the
+   tunnel; a PDS may keep cached metadata for the dead origin, which is
+   harmless for an ephemeral client_id.
+
+### The netns question
+
+The dev netns exists to bind port 443 for `yapchat.localtest.me`
+(docs/development.md). The smoke origin is the portless tunnel URL, so the app
+can listen on a high local port and the netns is unnecessary - that is why the
+runbook skips it. If the app and cloudflared should still share one (to keep
+the environment contained), note that `scripts/dev-netns.sh` is loopback-only:
+cloudflared needs outbound to Cloudflare's edge, so the namespace would need
+user-mode networking (e.g. pasta/slirp4netns) or a veth + NAT setup. Neither is
+set up here; unverified, and not worth doing until a run needs it.
+
+## Alternatives considered
+
+- **Tailscale funnel** - a stable origin, but needs a tailnet and the tailscale
+  daemon; `tailscale` is not installed on this host. Revisit when a tailnet is
+  available or a stable smoke URL is wanted.
+- **Hosted preview deployment** - the eventual answer, but it needs a hosting
+  decision plus #28 and #29. Revisit when hosting is chosen.
+- **Cloudflare named tunnel** (with an account) - stable URL, but that is
+  exactly what the per-run random URL avoids: a stable origin accumulates PDS
+  client-metadata cache and a standing public endpoint. Revisit only if
+  generating a fresh URL per run becomes the friction.
+
+## Follow-ups
+
+- `scripts/smoke.sh` / `pnpm smoke`: generate or load the smoke key, start the
+  tunnel, parse the URL, start the app, run the step-5 checks, wait for a human
+  for the browser steps.
+- Add cloudflared to the flake devShell (`flake.nix`).
+- Fix #28 before the first run; do #29 before relying on a run surviving a
+  restart.
+- Decide on a hosted preview (needs hosting + #28 + #29).
+- Cadence: manual, before releases and after any auth or space-credential
+  change - not CI, while the browser steps stay human.
+- Gate `/dev/create-space` (and `/dev/*`) to dev builds (#18); the route is
+  currently served on any origin to a signed-in session.
+
+## Decision record
+
+Settled as [D13 in decisions.md](decisions.md).

@@ -112,3 +112,17 @@ environment also already exists.
 
 Revisit when: the app needs a component model Astro fights, or an atproto
 example ecosystem matters more than the local setup.
+
+## D13 - Real-network smoke check: cloudflared quick tunnel
+
+The local e2e runs against a fixture and a loopback-only dev origin, so it
+cannot prove what a real PDS (e.g. bsky.social) sees: a public
+`client-metadata.json` fetch over HTTPS. The smoke check runs the app behind a
+cloudflared quick tunnel - a free, ephemeral `https://<random>.trycloudflare.com`
+origin, no account, `YAPCHAT_ORIGIN` set per run. The random URL sidesteps PDS
+client-metadata caching per origin. Gated on the forgeable `did` cookie being
+fixed: no public origin is exposed until it is signed or opaque.
+
+Revisit when: trycloudflare is unreachable from the host again (it was on
+2026-12-16), a stable origin is wanted (tailscale funnel or a named tunnel, both
+needing accounts), or hosting is chosen for a hosted preview.
