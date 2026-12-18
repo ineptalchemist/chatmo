@@ -1,0 +1,19 @@
+{
+  "media": [
+    {
+      "repo": "did:plc:p4n7w3x2q6z5v4b3m2k7r6yf",
+      "rkey": "3lbc8m1a2b3c",
+      "caption": "Soup day at the Saturday market.",
+      "alt": ["A pot of vegetable soup on a folding table."],
+      "blobs": [
+        {
+          "$type": "blob",
+          "ref": "bafybeifakemedia3lbc8m1a2b3c",
+          "mimeType": "image/jpeg",
+          "size": 184320
+        }
+      ],
+      "createdAt": "2026-12-17T19:00:00.000Z"
+    }
+  ]
+}

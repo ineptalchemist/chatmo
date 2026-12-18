@@ -5,16 +5,34 @@ import { SpaceClient, listSpaces } from '@atproto/lex-space';
 import { createDidResolver, type AtprotoDidResolver } from '@atproto-labs/did-resolver';
 import type { NodeOAuthClient } from '@atproto/oauth-client-node';
 import { oauthClient } from './oauth';
-import { communitySpace, post, story } from './lexicons';
+import { communitySpace, media, post, profile, story } from './lexicons';
 import { loadConfig } from './config';
 import { filterActiveStories, sortFeed } from './feed';
 import {
+  decodeMediaPayload,
   decodePostPayload,
+  decodeProfilePayload,
   decodeStoryPayload,
+  encodeMediaPayload,
   encodePostPayload,
+  encodeProfilePayload,
   encodeStoryPayload,
 } from './payload';
-import type { Did, SpaceMember, SpaceView } from './space-view';
+import {
+  buildReplyRef,
+  validateAvatarUpload,
+  validateMediaUploads,
+  type Did,
+  type MediaItem,
+  type MediaUpload,
+  type ProfileAvatar,
+  type ProfileItem,
+  type ReplyItem,
+  type ReplyTarget,
+  type SpaceMember,
+  type SpaceView,
+  type StrongRef,
+} from './space-view';
 
 export type { Did } from './space-view';
 
@@ -22,6 +40,14 @@ export interface SpaceServiceDeps {
   getOAuthClient?: () => Promise<Pick<NodeOAuthClient, 'restore'>>;
   devPlcUrl?: string;
   didResolver?: AtprotoDidResolver;
+}
+
+function parsePostUri(uri: string): { repo: Did; rkey: string } {
+  const match = /^at:\/\/([^/]+)\/([^/]+)\/([^/?#]+)$/.exec(uri);
+  if (!match) throw new Error(`invalid post URI: ${uri}`);
+  const [, repo, collection, rkey] = match;
+  if (collection !== post.$type) throw new Error(`reply target is not a post: ${uri}`);
+  return { repo: repo as Did, rkey: rkey as string };
 }
 
 export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
@@ -49,14 +75,19 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
     return { space, lexClient };
   }
 
-  async function listFeed(did: string, limit = 50) {
-    const opened = await openCommunitySpace(did);
-    if (!opened) return [];
-    const { space } = opened;
+  async function collectWriters(space: SpaceClient<typeof communitySpace>): Promise<Did[]> {
     const writers: Did[] = [];
     for await (const w of space.writers()) {
       if (w.$type === 'com.atproto.space.defs#repoWrite') writers.push(w.repo);
     }
+    return writers;
+  }
+
+  async function listFeed(did: string, limit = 50) {
+    const opened = await openCommunitySpace(did);
+    if (!opened) return [];
+    const { space } = opened;
+    const writers = await collectWriters(space);
     const items: { repo: Did; rkey: string; text: string; createdAt: string }[] = [];
     for (const repo of writers) {
       try {
@@ -75,14 +106,88 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
   }
 
   async function createPost(did: string, text: string) {
+    const payload = encodePostPayload({ text });
     const opened = await openCommunitySpace(did);
     if (!opened) throw new Error('no community space');
     const { space } = opened;
     await space.authorize();
     return space.create(post.build({
-      payload: encodePostPayload({ text }),
+      payload,
       createdAt: new Date().toISOString() as never,
     }));
+  }
+
+  async function createReply(did: string, text: string, target: ReplyTarget) {
+    const payload = encodePostPayload({ text });
+    const targetUri = typeof target === 'string' ? target : target.uri;
+    const { repo, rkey } = parsePostUri(targetUri);
+    const opened = await openCommunitySpace(did);
+    if (!opened) throw new Error('no community space');
+    const { space } = opened;
+    await space.authorize();
+    let targetRecord;
+    try {
+      targetRecord = await space.get(post.$type, { repo, rkey });
+    } catch {
+      throw new Error(`reply target not found: ${targetUri}`);
+    }
+    const parent: StrongRef = {
+      uri: targetRecord.uri,
+      cid: typeof target === 'string' ? targetRecord.cid : target.cid,
+    };
+    const targetReply = targetRecord.value.reply
+      ? {
+          root: {
+            uri: targetRecord.value.reply.root.uri,
+            cid: targetRecord.value.reply.root.cid,
+          },
+          parent: {
+            uri: targetRecord.value.reply.parent.uri,
+            cid: targetRecord.value.reply.parent.cid,
+          },
+        }
+      : undefined;
+    const reply = buildReplyRef(parent, targetReply);
+    return space.create(post.build({
+      payload,
+      createdAt: new Date().toISOString() as never,
+      reply: reply as never,
+    }));
+  }
+
+  async function listReplies(did: string, rootUri: string): Promise<ReplyItem[]> {
+    const opened = await openCommunitySpace(did);
+    if (!opened) return [];
+    const { space } = opened;
+    const writers = await collectWriters(space);
+    const items: ReplyItem[] = [];
+    for (const repo of writers) {
+      try {
+        for await (const r of space.listAll(post.$type, { repo })) {
+          if (!r.valid) continue;
+          const reply = r.value.reply;
+          if (!reply || reply.root.uri !== rootUri) continue;
+          try {
+            const payload = decodePostPayload(r.value.payload);
+            items.push({
+              repo,
+              rkey: r.rkey,
+              text: payload.text,
+              createdAt: r.value.createdAt,
+              cid: r.cid,
+              reply: {
+                root: { uri: reply.root.uri, cid: reply.root.cid },
+                parent: { uri: reply.parent.uri, cid: reply.parent.cid },
+              },
+            });
+          } catch {
+            /* skip records whose payload does not decode */
+          }
+        }
+      } catch { /* ignore */ }
+    }
+    items.sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.rkey.localeCompare(b.rkey));
+    return items;
   }
 
   async function createStory(did: string, image: Uint8Array, mime: string, caption?: string) {
@@ -105,10 +210,7 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
     const opened = await openCommunitySpace(did);
     if (!opened) return [];
     const { space } = opened;
-    const writers: Did[] = [];
-    for await (const w of space.writers()) {
-      if (w.$type === 'com.atproto.space.defs#repoWrite') writers.push(w.repo);
-    }
+    const writers = await collectWriters(space);
     const now = new Date().toISOString();
     const active: { repo: Did; rkey: string; text?: string; image: unknown; expiresAt: string }[] = [];
     for (const repo of writers) {
@@ -131,6 +233,132 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
       } catch { /* ignore */ }
     }
     return filterActiveStories(active, now);
+  }
+
+  async function createMedia(
+    did: string,
+    uploads: MediaUpload[],
+    caption?: string,
+    alt?: string[],
+  ) {
+    validateMediaUploads(uploads);
+    const payload = encodeMediaPayload({ caption, alt }, uploads.length);
+    const opened = await openCommunitySpace(did);
+    if (!opened) throw new Error('no community space');
+    const { space, lexClient } = opened;
+    await space.authorize();
+    const blobs = [];
+    for (const upload of uploads) {
+      const blob = await lexClient.uploadBlob(upload.data, {
+        encoding: upload.mime as `${string}/${string}`,
+      });
+      blobs.push(blob.body.blob);
+    }
+    return space.create(media.build({
+      blobs,
+      createdAt: new Date().toISOString() as never,
+      payload,
+    }));
+  }
+
+  async function listMedia(did: string, limit = 50): Promise<MediaItem[]> {
+    const opened = await openCommunitySpace(did);
+    if (!opened) return [];
+    const { space } = opened;
+    const writers = await collectWriters(space);
+    const items: MediaItem[] = [];
+    for (const repo of writers) {
+      try {
+        for await (const r of space.listAll(media.$type, { repo })) {
+          if (!r.valid) continue;
+          try {
+            const decoded = decodeMediaPayload(r.value.payload, r.value.blobs.length);
+            items.push({
+              repo,
+              rkey: r.rkey,
+              blobs: r.value.blobs,
+              ...(decoded.caption !== undefined ? { caption: decoded.caption } : {}),
+              ...(decoded.alt !== undefined ? { alt: decoded.alt } : {}),
+              createdAt: r.value.createdAt,
+            });
+          } catch {
+            /* skip records whose payload does not decode */
+          }
+        }
+      } catch { /* ignore */ }
+    }
+    return sortFeed(items, limit);
+  }
+
+  async function putProfile(
+    did: string,
+    displayName: string,
+    bio?: string,
+    avatar?: ProfileAvatar,
+  ) {
+    if (avatar) validateAvatarUpload(avatar);
+    const payload = encodeProfilePayload({ displayName, bio });
+    const opened = await openCommunitySpace(did);
+    if (!opened) throw new Error('no community space');
+    const { space, lexClient } = opened;
+    await space.authorize();
+    let avatarBlob;
+    if (avatar) {
+      const blob = await lexClient.uploadBlob(avatar.data, {
+        encoding: avatar.mime as `${string}/${string}`,
+      });
+      avatarBlob = blob.body.blob;
+    }
+    const record = profile.build({
+      updatedAt: new Date().toISOString() as never,
+      payload,
+      ...(avatarBlob ? { avatar: avatarBlob } : {}),
+    });
+    return space.put(record, { rkey: 'self' });
+  }
+
+  async function readProfile(
+    space: SpaceClient<typeof communitySpace>,
+    repo: Did,
+  ): Promise<ProfileItem | null> {
+    try {
+      for await (const r of space.listAll(profile.$type, { repo })) {
+        if (!r.valid || r.rkey !== 'self') continue;
+        try {
+          const decoded = decodeProfilePayload(r.value.payload);
+          return {
+            did: repo,
+            rkey: r.rkey,
+            displayName: decoded.displayName,
+            ...(decoded.bio !== undefined ? { bio: decoded.bio } : {}),
+            ...(r.value.avatar !== undefined ? { avatar: r.value.avatar } : {}),
+            updatedAt: r.value.updatedAt,
+          };
+        } catch {
+          /* skip records whose payload does not decode */
+        }
+      }
+    } catch { /* no profile record in this repo */ }
+    return null;
+  }
+
+  async function getProfile(did: string, subject?: string): Promise<ProfileItem | null> {
+    const opened = await openCommunitySpace(did);
+    if (!opened) return null;
+    return readProfile(opened.space, (subject ?? did) as Did);
+  }
+
+  async function listProfiles(did: string): Promise<ProfileItem[]> {
+    const opened = await openCommunitySpace(did);
+    if (!opened) return [];
+    const writers = await collectWriters(opened.space);
+    const profiles: ProfileItem[] = [];
+    for (const repo of writers) {
+      const item = await readProfile(opened.space, repo);
+      if (item) profiles.push(item);
+    }
+    profiles.sort((a, b) => a.did.localeCompare(b.did));
+    return profiles;
   }
 
   async function createCommunitySpace(did: string) {
@@ -164,7 +392,22 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
     return members;
   }
 
-  return { listFeed, createPost, createStory, listStories, createCommunitySpace, listMembers };
+  return {
+    listFeed,
+    createPost,
+    createReply,
+    listReplies,
+    listThread: listReplies,
+    listStories,
+    createStory,
+    createMedia,
+    listMedia,
+    putProfile,
+    getProfile,
+    listProfiles,
+    createCommunitySpace,
+    listMembers,
+  };
 }
 
 let defaultService: ReturnType<typeof createSpaceService> | undefined;
@@ -180,12 +423,54 @@ export function createPost(did: string, text: string) {
   return service().createPost(did, text);
 }
 
+export function createReply(did: string, text: string, target: ReplyTarget) {
+  return service().createReply(did, text, target);
+}
+
+export function listReplies(did: string, rootUri: string) {
+  return service().listReplies(did, rootUri);
+}
+
+export function listThread(did: string, rootUri: string) {
+  return service().listThread(did, rootUri);
+}
+
 export function createStory(did: string, image: Uint8Array, mime: string, caption?: string) {
   return service().createStory(did, image, mime, caption);
 }
 
 export function listStories(did: string) {
   return service().listStories(did);
+}
+
+export function createMedia(
+  did: string,
+  uploads: MediaUpload[],
+  caption?: string,
+  alt?: string[],
+) {
+  return service().createMedia(did, uploads, caption, alt);
+}
+
+export function listMedia(did: string, limit = 50) {
+  return service().listMedia(did, limit);
+}
+
+export function putProfile(
+  did: string,
+  displayName: string,
+  bio?: string,
+  avatar?: ProfileAvatar,
+) {
+  return service().putProfile(did, displayName, bio, avatar);
+}
+
+export function getProfile(did: string, subject?: string) {
+  return service().getProfile(did, subject);
+}
+
+export function listProfiles(did: string) {
+  return service().listProfiles(did);
 }
 
 export function createCommunitySpace(did: string) {

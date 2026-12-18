@@ -23,6 +23,22 @@
       "rkey": "3lbc7d9p3v6c",
       "text": "Anyone have a ladder I could borrow for an hour on Sunday?",
       "createdAt": "2026-12-18T00:30:00.000Z"
+    },
+    {
+      "repo": "did:plc:p4n7w3x2q6z5v4b3m2k7r6yf",
+      "rkey": "3lbc7e6r2t8m",
+      "text": "Thanks for the welcome, Alice. Good to be here.",
+      "createdAt": "2026-12-18T07:15:00.000Z",
+      "reply": {
+        "root": {
+          "uri": "at://did:plc:k72mqx4v5tz2b3n7w6r4yf2a/com.yapchat.post/3lbc7a2k4q2x",
+          "cid": "bafybeifakepost3lbc7a2k4q2x"
+        },
+        "parent": {
+          "uri": "at://did:plc:k72mqx4v5tz2b3n7w6r4yf2a/com.yapchat.post/3lbc7a2k4q2x",
+          "cid": "bafybeifakepost3lbc7a2k4q2x"
+        }
+      }
     }
   ]
 }

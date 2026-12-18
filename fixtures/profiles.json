@@ -1,0 +1,37 @@
+{
+  "profiles": [
+    {
+      "did": "did:plc:k72mqx4v5tz2b3n7w6r4yf2a",
+      "rkey": "self",
+      "displayName": "Alice",
+      "bio": "Community garden volunteer.",
+      "updatedAt": "2026-12-14T12:00:00.000Z"
+    },
+    {
+      "did": "did:plc:p4n7w3x2q6z5v4b3m2k7r6yf",
+      "rkey": "self",
+      "displayName": "Bob",
+      "bio": "Soup on Saturdays.",
+      "avatar": {
+        "$type": "blob",
+        "ref": "bafybeifakeavatarbobself",
+        "mimeType": "image/png",
+        "size": 48210
+      },
+      "updatedAt": "2026-12-14T12:00:00.000Z"
+    },
+    {
+      "did": "did:plc:q3w5e7r9t2y4u6j8k2m4n6p7",
+      "rkey": "self",
+      "displayName": "Carol",
+      "bio": "Repair club organiser.",
+      "updatedAt": "2026-12-14T12:00:00.000Z"
+    },
+    {
+      "did": "did:plc:y8z2a4b6c8d2e4f6g8h2j4k6",
+      "rkey": "self",
+      "displayName": "Dave",
+      "updatedAt": "2026-12-14T12:00:00.000Z"
+    }
+  ]
+}
