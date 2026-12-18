@@ -5,10 +5,9 @@
       "rkey": "3lbc8a1s2d3f",
       "text": "Morning fog over the community garden",
       "image": {
-        "$type": "blob",
-        "ref": "bafkreihdwdcefgh4dqkjv67uzcmw7ojee6xedzdetojuzjevtenxquvyku",
-        "mimeType": "image/jpeg",
-        "size": 184320
+        "cid": "bafkreif7yeehlme6jmawebx7h5oannf2zor45auq2chewt64ugwcu5piya",
+        "mimeType": "image/png",
+        "size": 74
       },
       "expiresAt": "2030-01-02T06:00:00.000Z"
     },
@@ -17,10 +16,9 @@
       "rkey": "3lbc8b4g5h6j",
       "text": "Fresh loaves at the corner bakery",
       "image": {
-        "$type": "blob",
-        "ref": "bafkreibm6jg3ux5qumhcn2b3byvzbqk7l6wqy3f3s3n7m4k5p6r7t8v9x",
+        "cid": "bafkreidemhmdkc7d3hnz5ijlrfud3jy6qfbksapvnsufsciyskpe7uwsza",
         "mimeType": "image/png",
-        "size": 96256
+        "size": 74
       },
       "expiresAt": "2030-01-02T14:00:00.000Z"
     }

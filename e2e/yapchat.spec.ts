@@ -100,4 +100,10 @@ test('story ring shows a story', async ({ page }) => {
   expect(await storyLinks.count()).toBeGreaterThan(0);
   await storyLinks.first().click();
   await expect(page.locator('section[aria-label="Active story"] .viewer')).toBeVisible();
+  const image = page.locator('section[aria-label="Active story"] .viewer-frame img');
+  await expect(image).toBeVisible();
+  await expect(image).toHaveAttribute('src', /^\/media\/did:plc:[^/]+\/bafkrei[a-z0-9]+$/);
+  await expect
+    .poll(() => image.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0))
+    .toBe(true);
 });

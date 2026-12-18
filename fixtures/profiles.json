@@ -13,10 +13,9 @@
       "displayName": "Bob",
       "bio": "Soup on Saturdays.",
       "avatar": {
-        "$type": "blob",
-        "ref": "bafybeifakeavatarbobself",
+        "cid": "bafkreice2bokqon6tx72jqknkfoixrkmolucmx5o5wv2rnay7qxjq43wyi",
         "mimeType": "image/png",
-        "size": 48210
+        "size": 74
       },
       "updatedAt": "2026-12-14T12:00:00.000Z"
     },

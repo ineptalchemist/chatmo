@@ -1,5 +1,5 @@
 ---
-import type { StoryItem } from '../server/space-view';
+import { blobUrl, type StoryItem } from '../server/space-view';
 import DidBadge from './DidBadge.astro';
 
 interface Props {
@@ -52,7 +52,11 @@ function expires(stamp: string): string {
       <DidBadge did={story.repo} truncate />
     </div>
     <div class="viewer-frame">
-      <span class="frame-label">Story image</span>
+      <img
+        class="viewer-image"
+        src={blobUrl(story.repo, story.image.cid)}
+        alt={story.text ? story.text : 'Story image'}
+      />
     </div>
     {story.text && <p class="caption">{story.text}</p>}
     <footer class="viewer-nav">
@@ -125,15 +129,18 @@ function expires(stamp: string): string {
     align-items: center;
     justify-content: center;
     aspect-ratio: 4 / 5;
+    overflow: hidden;
     background: var(--bg);
     border: var(--border-width) solid var(--border);
     border-radius: var(--radius-md);
     margin-bottom: var(--space-3);
   }
 
-  .frame-label {
-    color: var(--muted);
-    font-size: var(--text-sm);
+  .viewer-image {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
   }
 
   .caption {

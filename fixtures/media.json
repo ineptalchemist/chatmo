@@ -7,10 +7,9 @@
       "alt": ["A pot of vegetable soup on a folding table."],
       "blobs": [
         {
-          "$type": "blob",
-          "ref": "bafybeifakemedia3lbc8m1a2b3c",
-          "mimeType": "image/jpeg",
-          "size": 184320
+          "cid": "bafkreiehmiaowofowvrqhf6ksa5nduh34gawdkborcyqqu63dwsth5ggve",
+          "mimeType": "image/png",
+          "size": 74
         }
       ],
       "createdAt": "2026-12-17T19:00:00.000Z"

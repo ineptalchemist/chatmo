@@ -33,11 +33,23 @@ export interface ReplyItem extends FeedItem {
   reply: ReplyRef;
 }
 
+export interface BlobRefView {
+  cid: string;
+  mimeType: string;
+  size: number;
+}
+
+// The BFF blob proxy route. DIDs contain `:` which is valid in a path segment
+// and reaches the route handler as `params.repo` unchanged.
+export function blobUrl(repo: string, cid: string): string {
+  return `/media/${repo}/${cid}`;
+}
+
 export interface StoryItem {
   repo: string;
   rkey: string;
   text?: string;
-  image: unknown;
+  image: BlobRefView;
   expiresAt: string;
 }
 
@@ -49,7 +61,7 @@ export interface MediaUpload {
 export interface MediaItem {
   repo: string;
   rkey: string;
-  blobs: unknown[];
+  blobs: BlobRefView[];
   caption?: string;
   alt?: string[];
   createdAt: string;
@@ -65,7 +77,7 @@ export interface ProfileItem {
   rkey: string;
   displayName: string;
   bio?: string;
-  avatar?: unknown;
+  avatar?: BlobRefView;
   updatedAt: string;
 }
 
@@ -110,6 +122,11 @@ export interface SpaceView {
   listProfiles(did: string): Promise<ProfileItem[]>;
   createCommunitySpace(did: string): Promise<string>;
   listMembers(did: string): Promise<SpaceMember[]>;
+  getBlob(
+    did: string,
+    repo: string,
+    cid: string,
+  ): Promise<{ data: Uint8Array; mimeType: string } | null>;
 }
 
 export const ACCEPTED_MEDIA_MIME_TYPES = [

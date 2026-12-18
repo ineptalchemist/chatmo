@@ -2,8 +2,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { filterActiveStories } from './feed';
 import type { StoryItem } from './space-view';
 
+const image = {
+  cid: 'bafkreihdwdcefgh4dqkjv67uzcmw7ojee6xedzdetojuzjevtenxquvyku',
+  mimeType: 'image/png',
+  size: 74,
+};
+
 function story(rkey: string, expiresAt: string): StoryItem {
-  return { repo: 'did:plc:ewvi7nxzyoun6zhxrhs64oiz', rkey, image: null, expiresAt };
+  return { repo: 'did:plc:ewvi7nxzyoun6zhxrhs64oiz', rkey, image: { ...image }, expiresAt };
 }
 
 afterEach(() => {

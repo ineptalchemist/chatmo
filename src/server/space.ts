@@ -1,6 +1,12 @@
 // Server-only space work. All credentials stay in this module's scope: pages
 // only receive the data they render.
-import { Client } from '@atproto/lex';
+import {
+  Client,
+  getBlobCidString,
+  getBlobMime,
+  getBlobSize,
+  type BlobRef,
+} from '@atproto/lex';
 import { SpaceClient, listSpaces } from '@atproto/lex-space';
 import { createDidResolver, type AtprotoDidResolver } from '@atproto-labs/did-resolver';
 import type { NodeOAuthClient } from '@atproto/oauth-client-node';
@@ -22,6 +28,7 @@ import {
   validateAvatarUpload,
   validateMediaUploads,
   validateStoryUpload,
+  type BlobRefView,
   type Did,
   type MediaItem,
   type MediaUpload,
@@ -48,6 +55,34 @@ function parsePostUri(uri: string): { repo: Did; rkey: string } {
   const [, repo, collection, rkey] = match;
   if (collection !== post.$type) throw new Error(`reply target is not a post: ${uri}`);
   return { repo: repo as Did, rkey: rkey as string };
+}
+
+function toBlobRefView(blob: BlobRef): BlobRefView {
+  return {
+    cid: getBlobCidString(blob),
+    mimeType: getBlobMime(blob),
+    size: getBlobSize(blob) ?? 0,
+  };
+}
+
+// Missing/forbidden blobs surface as XRPC response errors (e.g. BlobNotFound,
+// RepoNotFound, Forbidden, or a 401/403/404 status). Everything else, such as
+// a CID verification failure, is an upstream fault and is not hidden.
+function isBlobUnavailableError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const candidate = error as { status?: unknown; error?: unknown };
+  if (candidate.status === 404 || candidate.status === 403 || candidate.status === 401) return true;
+  const code = typeof candidate.error === 'string' ? candidate.error : '';
+  return [
+    'NotFound',
+    'BlobNotFound',
+    'RepoNotFound',
+    'SpaceNotFound',
+    'Forbidden',
+    'AuthenticationRequired',
+    'PermissionDenied',
+    'AccessDenied',
+  ].includes(code);
 }
 
 export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
@@ -210,7 +245,7 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
     const { space } = opened;
     const writers = await collectWriters(space);
     const now = new Date().toISOString();
-    const active: { repo: Did; rkey: string; text?: string; image: unknown; expiresAt: string }[] = [];
+    const active: { repo: Did; rkey: string; text?: string; image: BlobRefView; expiresAt: string }[] = [];
     for (const repo of writers) {
       try {
         for await (const r of space.listAll(story.$type, { repo })) {
@@ -221,7 +256,7 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
               repo,
               rkey: r.rkey,
               text: payload.text,
-              image: r.value.image,
+              image: toBlobRefView(r.value.image),
               expiresAt: r.value.expiresAt,
             });
           } catch {
@@ -274,7 +309,7 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
             items.push({
               repo,
               rkey: r.rkey,
-              blobs: r.value.blobs,
+              blobs: r.value.blobs.map(toBlobRefView),
               ...(decoded.caption !== undefined ? { caption: decoded.caption } : {}),
               ...(decoded.alt !== undefined ? { alt: decoded.alt } : {}),
               createdAt: r.value.createdAt,
@@ -329,7 +364,9 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
             rkey: r.rkey,
             displayName: decoded.displayName,
             ...(decoded.bio !== undefined ? { bio: decoded.bio } : {}),
-            ...(r.value.avatar !== undefined ? { avatar: r.value.avatar } : {}),
+            ...(r.value.avatar !== undefined
+              ? { avatar: toBlobRefView(r.value.avatar) }
+              : {}),
             updatedAt: r.value.updatedAt,
           };
         } catch {
@@ -390,6 +427,24 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
     return members;
   }
 
+  async function getBlob(did: string, repo: string, cid: string) {
+    const opened = await openCommunitySpace(did);
+    if (!opened) return null;
+    const { space } = opened;
+    try {
+      const response = await space.getBlob({ repo: repo as Did, cid });
+      const body = response.body;
+      if (!body) return null;
+      return {
+        data: body instanceof Uint8Array ? body : new Uint8Array(body),
+        mimeType: response.encoding ?? 'application/octet-stream',
+      };
+    } catch (error) {
+      if (isBlobUnavailableError(error)) return null;
+      throw error;
+    }
+  }
+
   return {
     listFeed,
     createPost,
@@ -405,6 +460,7 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
     listProfiles,
     createCommunitySpace,
     listMembers,
+    getBlob,
   };
 }
 
@@ -477,4 +533,8 @@ export function createCommunitySpace(did: string) {
 
 export function listMembers(did: string) {
   return service().listMembers(did);
+}
+
+export function getBlob(did: string, repo: string, cid: string) {
+  return service().getBlob(did, repo, cid);
 }

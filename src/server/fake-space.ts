@@ -6,6 +6,7 @@ import {
   validateAvatarUpload,
   validateMediaUploads,
   validateStoryUpload,
+  type BlobRefView,
   type FeedItem,
   type MediaItem,
   type ProfileItem,
@@ -18,6 +19,7 @@ import {
   type StoryItem,
   type StrongRef,
 } from './space-view';
+import { fakeBlobStore, ownFakeBlob, storeFakeBlob } from './fake-blobs';
 import {
   decodeMediaPayload,
   decodePostPayload,
@@ -53,6 +55,13 @@ const stories: StoryItem[] = storyFixture.stories.map((s) => ({ ...s }));
 const members: SpaceMember[] = memberFixture.members.map((m) => ({ ...m }));
 const media: MediaItem[] = mediaFixture.media.map((m) => ({ ...m }));
 const profiles: ProfileItem[] = profileFixture.profiles.map((p) => ({ ...p }));
+
+// Fixture blob refs point at the deterministic fake blob store; register each
+// fixture repo as an owner so getBlob(repo, cid) resolves its own blobs only.
+for (const item of stories) ownFakeBlob(item.repo, item.image.cid);
+for (const item of media) for (const blob of item.blobs) ownFakeBlob(item.repo, blob.cid);
+for (const item of profiles) if (item.avatar) ownFakeBlob(item.did, item.avatar.cid);
+
 let communitySpace = spaceFixture.communitySpace;
 let postSeq = 0;
 let storySeq = 0;
@@ -85,16 +94,22 @@ function clonePost(item: FeedItem): FeedItem {
   return item.reply ? { ...item, reply: cloneReply(item.reply) } : { ...item };
 }
 
+function cloneBlob(blob: BlobRefView): BlobRefView {
+  return { ...blob };
+}
+
+function cloneStory(item: StoryItem): StoryItem {
+  return { ...item, image: cloneBlob(item.image) };
+}
+
 function cloneProfile(profile: ProfileItem): ProfileItem {
-  return { ...profile };
+  return profile.avatar ? { ...profile, avatar: cloneBlob(profile.avatar) } : { ...profile };
 }
 
 function cloneMedia(item: MediaItem): MediaItem {
   return {
     ...item,
-    blobs: item.blobs.map((blob) =>
-      blob && typeof blob === 'object' ? { ...(blob as Record<string, unknown>) } : blob,
-    ),
+    blobs: item.blobs.map(cloneBlob),
     ...(item.alt ? { alt: [...item.alt] } : {}),
   };
 }
@@ -159,12 +174,13 @@ export const fakeSpaceView: SpaceView = {
 
   async listStories() {
     const now = new Date().toISOString();
-    return stories.filter((s) => s.expiresAt > now).map((s) => ({ ...s }));
+    return stories.filter((s) => s.expiresAt > now).map(cloneStory);
   },
 
   async createStory(did, image, mime, caption) {
     const payload = validateStoryUpload(image, mime, caption);
     const cleaned = decodeStoryPayload(payload);
+    const imageRef = await storeFakeBlob(did, image, mime);
     const rkey = `fakestory${++storySeq}`;
     const now = new Date();
     const expires = new Date(now.getTime() + 24 * 60 * 60 * 1000);
@@ -172,12 +188,7 @@ export const fakeSpaceView: SpaceView = {
       repo: did,
       rkey,
       text: cleaned.text,
-      image: {
-        $type: 'blob',
-        ref: `bafybeifakestory${storySeq}`,
-        mimeType: mime,
-        size: image.byteLength,
-      },
+      image: imageRef,
       expiresAt: expires.toISOString(),
     });
     return fakeWrite('com.yapchat.story', did, rkey);
@@ -187,16 +198,15 @@ export const fakeSpaceView: SpaceView = {
     validateMediaUploads(uploads);
     const payload = encodeMediaPayload({ caption, alt }, uploads.length);
     const decoded = decodeMediaPayload(payload, uploads.length);
+    const blobs: BlobRefView[] = [];
+    for (const upload of uploads) {
+      blobs.push(await storeFakeBlob(did, upload.data, upload.mime));
+    }
     const rkey = `fakemedia${++mediaSeq}`;
     media.push({
       repo: did,
       rkey,
-      blobs: uploads.map((upload, index) => ({
-        $type: 'blob',
-        ref: `bafybeifakemedia${mediaSeq}${index}`,
-        mimeType: upload.mime,
-        size: upload.data.byteLength,
-      })),
+      blobs,
       ...(decoded.caption !== undefined ? { caption: decoded.caption } : {}),
       ...(decoded.alt !== undefined ? { alt: decoded.alt } : {}),
       createdAt: new Date().toISOString(),
@@ -212,21 +222,13 @@ export const fakeSpaceView: SpaceView = {
     if (avatar) validateAvatarUpload(avatar);
     const payload = encodeProfilePayload({ displayName, bio });
     const decoded = decodeProfilePayload(payload);
+    const avatarRef = avatar ? await storeFakeBlob(did, avatar.data, avatar.mime) : undefined;
     const profile: ProfileItem = {
       did,
       rkey: 'self',
       displayName: decoded.displayName,
       ...(decoded.bio !== undefined ? { bio: decoded.bio } : {}),
-      ...(avatar
-        ? {
-            avatar: {
-              $type: 'blob',
-              ref: `bafybeifakeavatar${did.length}`,
-              mimeType: avatar.mime,
-              size: avatar.data.byteLength,
-            },
-          }
-        : {}),
+      ...(avatarRef ? { avatar: avatarRef } : {}),
       updatedAt: new Date().toISOString(),
     };
     const index = profiles.findIndex((p) => p.did === did && p.rkey === 'self');
@@ -256,5 +258,11 @@ export const fakeSpaceView: SpaceView = {
 
   async listMembers() {
     return members.map((m) => ({ ...m }));
+  },
+
+  async getBlob(_did, repo, cid) {
+    const entry = fakeBlobStore.get(cid);
+    if (!entry || !entry.repos.has(repo)) return null;
+    return { data: entry.bytes, mimeType: entry.mimeType };
   },
 };
