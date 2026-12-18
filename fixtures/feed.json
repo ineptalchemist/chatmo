@@ -1,30 +1,35 @@
 {
   "posts": [
     {
+      "kind": "post",
       "repo": "did:plc:k72mqx4v5tz2b3n7w6r4yf2a",
       "rkey": "3lbc7a2k4q2x",
       "text": "Welcome to the neighbourhood space. Say hello in the feed!",
       "createdAt": "2026-12-17T16:05:00.000Z"
     },
     {
+      "kind": "post",
       "repo": "did:plc:p4n7w3x2q6z5v4b3m2k7r6yf",
       "rkey": "3lbc7b8m1w9r",
       "text": "Bringing soup to the Saturday market table. Come by if you are around.",
       "createdAt": "2026-12-17T18:40:00.000Z"
     },
     {
+      "kind": "post",
       "repo": "did:plc:q3w5e7r9t2y4u6j8k2m4n6p7",
       "rkey": "3lbc7c4t7e5n",
       "text": "The bike lane on Maple is clear again after the storm.",
       "createdAt": "2026-12-17T21:15:00.000Z"
     },
     {
+      "kind": "post",
       "repo": "did:plc:y8z2a4b6c8d2e4f6g8h2j4k6",
       "rkey": "3lbc7d9p3v6c",
       "text": "Anyone have a ladder I could borrow for an hour on Sunday?",
       "createdAt": "2026-12-18T00:30:00.000Z"
     },
     {
+      "kind": "post",
       "repo": "did:plc:p4n7w3x2q6z5v4b3m2k7r6yf",
       "rkey": "3lbc7e6r2t8m",
       "text": "Thanks for the welcome, Alice. Good to be here.",

@@ -20,7 +20,8 @@ if (Astro.request.method === 'POST') {
     } catch (e) { error = (e as Error).message; }
   } else error = 'Pick an image first.';
 }
-const active = await view.listStories(did);
+const listResult = await view.listStories(did);
+const active = listResult.items;
 const requested = Astro.url.searchParams.get('story');
 const activeIndex = requested === null
   ? (active.length > 0 ? 0 : -1)
@@ -30,6 +31,7 @@ const activeIndex = requested === null
 <Base title="yapchat - stories" did={did} activeNav="stories">
   <h1>Stories (24 hours)</h1>
   {error && <Alert message={error} />}
+  {listResult.errors.length > 0 && <Alert message="Some stories could not be loaded." />}
 
   <section id="compose" class="card compose" aria-labelledby="story-compose-heading">
     <h2 id="story-compose-heading">Share a story</h2>

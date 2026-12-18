@@ -89,7 +89,7 @@ describe('fake SpaceView media', () => {
       ['first alt', 'second alt'],
     );
     const rkey = written.uri.split('/').pop();
-    const item = (await fakeSpaceView.listMedia(did)).find((m) => m.rkey === rkey);
+    const item = (await fakeSpaceView.listMedia(did)).items.find((m) => m.rkey === rkey);
 
     expect(item).toBeDefined();
     expect(item?.caption).toBe('Two photos');

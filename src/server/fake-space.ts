@@ -10,6 +10,7 @@ import {
   type FeedItem,
   type MediaItem,
   type ProfileItem,
+  type PublicProfile,
   type ReplyItem,
   type ReplyRef,
   type ReplyTarget,
@@ -18,6 +19,7 @@ import {
   type SpaceWriteOutput,
   type StoryItem,
   type StrongRef,
+  type TimelineEntry,
 } from './space-view';
 import { fakeBlobStore, ownFakeBlob, storeFakeBlob } from './fake-blobs';
 import {
@@ -29,7 +31,7 @@ import {
   encodePostPayload,
   encodeProfilePayload,
 } from './payload';
-import { sortFeed } from './feed';
+import { buildProfileMap, mergeTimeline, toListResult, withAuthor } from './list';
 
 interface SpaceFixture {
   viewerDid: string;
@@ -50,10 +52,18 @@ const profileFixture = readFixture<{ profiles: ProfileItem[] }>('profiles.json')
 
 export const fakeViewerDid = spaceFixture.viewerDid;
 
-const posts: FeedItem[] = feedFixture.posts.map((p) => ({ ...p }));
+const posts: FeedItem[] = feedFixture.posts.map((p) => ({
+  ...p,
+  kind: 'post',
+  ...(p.cid !== undefined ? {} : { cid: fakeCidFor(postUri(p)) }),
+}));
 const stories: StoryItem[] = storyFixture.stories.map((s) => ({ ...s }));
 const members: SpaceMember[] = memberFixture.members.map((m) => ({ ...m }));
-const media: MediaItem[] = mediaFixture.media.map((m) => ({ ...m }));
+const media: MediaItem[] = mediaFixture.media.map((m) => ({
+  ...m,
+  kind: 'media',
+  ...(m.cid !== undefined ? {} : { cid: fakeCidFor(mediaUri(m)) }),
+}));
 const profiles: ProfileItem[] = profileFixture.profiles.map((p) => ({ ...p }));
 
 // Fixture blob refs point at the deterministic fake blob store; register each
@@ -66,6 +76,21 @@ let communitySpace = spaceFixture.communitySpace;
 let postSeq = 0;
 let storySeq = 0;
 let mediaSeq = 0;
+
+// Fake writes get monotonically increasing timestamps so content created during
+// a session always sorts newest-first in the merged timeline, even if two
+// writes land in the same millisecond or the clock is behind fixture data.
+const fixtureTimes = [...posts, ...media]
+  .map((item) => Date.parse(item.createdAt))
+  .filter((value) => Number.isFinite(value));
+let lastWriteMs = fixtureTimes.length > 0 ? Math.max(...fixtureTimes) : 0;
+
+function nextTimestamp(): string {
+  const now = Date.now();
+  const ms = now > lastWriteMs ? now : lastWriteMs + 1;
+  lastWriteMs = ms;
+  return new Date(ms).toISOString();
+}
 
 function fakeWrite(collection: string, did: string, rkey: string): SpaceWriteOutput {
   return {
@@ -81,6 +106,10 @@ function fakeCidFor(uri: string): string {
 
 function postUri(item: Pick<FeedItem, 'repo' | 'rkey'>): string {
   return `at://${item.repo}/com.yapchat.post/${item.rkey}`;
+}
+
+function mediaUri(item: Pick<MediaItem, 'repo' | 'rkey'>): string {
+  return `at://${item.repo}/com.yapchat.media/${item.rkey}`;
 }
 
 function cloneReply(reply: ReplyRef): ReplyRef {
@@ -114,6 +143,10 @@ function cloneMedia(item: MediaItem): MediaItem {
   };
 }
 
+function authorMap(): Map<string, PublicProfile> {
+  return buildProfileMap(profiles);
+}
+
 function resolveReplyTarget(target: ReplyTarget): { parent: StrongRef; root: StrongRef } {
   const targetUri = typeof target === 'string' ? target : target.uri;
   const record = posts.find((p) => postUri(p) === targetUri);
@@ -133,10 +166,11 @@ async function createReply(did: string, text: string, target: ReplyTarget) {
   const rkey = `fakepost${++postSeq}`;
   const out = fakeWrite('com.yapchat.post', did, rkey);
   posts.push({
+    kind: 'post',
     repo: did,
     rkey,
     text: cleaned.text,
-    createdAt: new Date().toISOString(),
+    createdAt: nextTimestamp(),
     cid: out.cid,
     reply: { root, parent },
   });
@@ -152,15 +186,27 @@ async function listReplies(_did: string, rootUri: string): Promise<ReplyItem[]> 
 }
 
 export const fakeSpaceView: SpaceView = {
-  async listFeed(_did, limit = 50) {
-    return sortFeed(posts, limit).map(clonePost);
+  async listFeed(_did, opts = {}) {
+    const authors = authorMap();
+    const timeline = mergeTimeline<TimelineEntry>(
+      posts.map((p) => withAuthor(clonePost(p), authors)),
+      media.map((m) => withAuthor(cloneMedia(m), authors)),
+    );
+    return toListResult(timeline, opts, []);
   },
 
   async createPost(did, text) {
     const cleaned = decodePostPayload(encodePostPayload({ text }));
     const rkey = `fakepost${++postSeq}`;
     const out = fakeWrite('com.yapchat.post', did, rkey);
-    posts.push({ repo: did, rkey, text: cleaned.text, createdAt: new Date().toISOString(), cid: out.cid });
+    posts.push({
+      kind: 'post',
+      repo: did,
+      rkey,
+      text: cleaned.text,
+      createdAt: nextTimestamp(),
+      cid: out.cid,
+    });
     return out;
   },
 
@@ -172,9 +218,13 @@ export const fakeSpaceView: SpaceView = {
     return listReplies(did, rootUri);
   },
 
-  async listStories() {
+  async listStories(_did, opts = {}) {
     const now = new Date().toISOString();
-    return stories.filter((s) => s.expiresAt > now).map(cloneStory);
+    const authors = authorMap();
+    const active = stories
+      .filter((s) => s.expiresAt > now)
+      .map((s) => withAuthor(cloneStory(s), authors));
+    return toListResult(active, opts, []);
   },
 
   async createStory(did, image, mime, caption) {
@@ -203,19 +253,24 @@ export const fakeSpaceView: SpaceView = {
       blobs.push(await storeFakeBlob(did, upload.data, upload.mime));
     }
     const rkey = `fakemedia${++mediaSeq}`;
+    const out = fakeWrite('com.yapchat.media', did, rkey);
     media.push({
+      kind: 'media',
       repo: did,
       rkey,
       blobs,
       ...(decoded.caption !== undefined ? { caption: decoded.caption } : {}),
       ...(decoded.alt !== undefined ? { alt: decoded.alt } : {}),
-      createdAt: new Date().toISOString(),
+      createdAt: nextTimestamp(),
+      cid: out.cid,
     });
-    return fakeWrite('com.yapchat.media', did, rkey);
+    return out;
   },
 
-  async listMedia(_did, limit = 50) {
-    return sortFeed(media, limit).map(cloneMedia);
+  async listMedia(_did, opts = {}) {
+    const authors = authorMap();
+    const items = media.map((m) => withAuthor(cloneMedia(m), authors));
+    return toListResult(items, opts, []);
   },
 
   async putProfile(did, displayName, bio, avatar) {

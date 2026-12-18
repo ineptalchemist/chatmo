@@ -341,3 +341,31 @@ Encryption is deferred until there is a working app demo. This outline records t
 4. Update `SpaceView` / `src/server/space.ts` for `payload`-based posts/stories and add reply, media, and profile methods.
 5. Update `docs/` (`concepts.md`, `stories.md`, `shape.md`, `open-questions.md`) to match D14.
 6. Protocol test (#13): one member writes `com.yapchat.profile/self` in two community spaces; each space reads back its own record.
+
+## D15 - Feed timeline: merged posts and media with list contracts
+
+Decision: the feed is one merged timeline of `com.yapchat.post` and
+`com.yapchat.media` records as standalone entries, newest first. Ordering uses
+parsed `createdAt` descending (invalid/missing last) with a deterministic
+repo/rkey tie-break, so paging is stable even when timestamps are identical.
+Media is not folded into posts: a media record is its own entry with its own
+`repo`, `rkey` and `cid`.
+
+Decision: the feed, story and media list methods return a list contract instead
+of a bare array: `ListResult<T> = { items: T[]; cursor?: string; errors:
+ListError[] }`, with `ListError = { repo?: string; message: string }` and
+`ListOptions = { limit?: number; cursor?: string }`. `limit` defaults to 50 and
+is capped at 100. `cursor` is an opaque base64url token encoding the last
+returned item's position and is present only when more items exist; an invalid
+cursor throws `Error('invalid cursor')`. Per-repo read failures are returned in
+`errors` and the remaining repos/collections still load; malformed payloads are
+still skipped.
+
+Decision: `listFeed`, `listStories` and `listMedia` join author profiles
+server-side once per call into `author?: PublicProfile` (`displayName`, `bio`,
+`avatar`), so pages do not resolve profiles per DID. `listReplies` and
+`listThread` keep their existing array return types.
+
+Because: the feed needs media entries, predictable paging, visible partial
+failures and author names without N+1 page-side profile lookups. Revisit when:
+sync moves to a durable stream, or a list needs server-side search/filtering.

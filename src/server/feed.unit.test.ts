@@ -3,7 +3,7 @@ import { filterActiveStories, sortFeed } from './feed';
 import type { FeedItem } from './space-view';
 
 function item(repo: string, rkey: string, createdAt: string): FeedItem {
-  return { repo, rkey, text: `${repo}:${rkey}`, createdAt };
+  return { kind: 'post', repo, rkey, text: `${repo}:${rkey}`, createdAt };
 }
 
 describe('feed merge/sort', () => {

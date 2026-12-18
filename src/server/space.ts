@@ -13,7 +13,14 @@ import type { NodeOAuthClient } from '@atproto/oauth-client-node';
 import { oauthClient } from './oauth';
 import { communitySpace, media, post, profile, story } from './lexicons';
 import { loadConfig } from './config';
-import { filterActiveStories, sortFeed } from './feed';
+import { filterActiveStories } from './feed';
+import {
+  buildProfileMap,
+  collectPerRepo,
+  mergeTimeline,
+  toListResult,
+  withAuthor,
+} from './list';
 import {
   decodeMediaPayload,
   decodePostPayload,
@@ -30,15 +37,22 @@ import {
   validateStoryUpload,
   type BlobRefView,
   type Did,
+  type FeedItem,
+  type ListError,
+  type ListOptions,
+  type ListResult,
   type MediaItem,
   type MediaUpload,
   type ProfileAvatar,
   type ProfileItem,
+  type PublicProfile,
   type ReplyItem,
   type ReplyTarget,
   type SpaceMember,
   type SpaceView,
+  type StoryItem,
   type StrongRef,
+  type TimelineEntry,
 } from './space-view';
 
 export type { Did } from './space-view';
@@ -118,26 +132,128 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
     return writers;
   }
 
-  async function listFeed(did: string, limit = 50) {
+  async function collectPosts(
+    space: SpaceClient<typeof communitySpace>,
+    writers: readonly Did[],
+    errors: ListError[],
+  ): Promise<FeedItem[]> {
+    const items: FeedItem[] = [];
+    await collectPerRepo(
+      writers,
+      (repo) => space.listAll(post.$type, { repo }),
+      (r, repo) => {
+        if (!r.valid) return;
+        try {
+          const payload = decodePostPayload(r.value.payload);
+          items.push({
+            kind: 'post',
+            repo,
+            rkey: r.rkey,
+            text: payload.text,
+            createdAt: r.value.createdAt,
+            cid: r.cid,
+          });
+        } catch {
+          /* skip records whose payload does not decode */
+        }
+      },
+      errors,
+    );
+    return items;
+  }
+
+  async function collectMedia(
+    space: SpaceClient<typeof communitySpace>,
+    writers: readonly Did[],
+    errors: ListError[],
+  ): Promise<MediaItem[]> {
+    const items: MediaItem[] = [];
+    await collectPerRepo(
+      writers,
+      (repo) => space.listAll(media.$type, { repo }),
+      (r, repo) => {
+        if (!r.valid) return;
+        try {
+          const decoded = decodeMediaPayload(r.value.payload, r.value.blobs.length);
+          items.push({
+            kind: 'media',
+            repo,
+            rkey: r.rkey,
+            blobs: r.value.blobs.map(toBlobRefView),
+            ...(decoded.caption !== undefined ? { caption: decoded.caption } : {}),
+            ...(decoded.alt !== undefined ? { alt: decoded.alt } : {}),
+            createdAt: r.value.createdAt,
+            cid: r.cid,
+          });
+        } catch {
+          /* skip records whose payload does not decode */
+        }
+      },
+      errors,
+    );
+    return items;
+  }
+
+  async function collectStories(
+    space: SpaceClient<typeof communitySpace>,
+    writers: readonly Did[],
+    errors: ListError[],
+  ): Promise<StoryItem[]> {
+    const items: StoryItem[] = [];
+    await collectPerRepo(
+      writers,
+      (repo) => space.listAll(story.$type, { repo }),
+      (r, repo) => {
+        if (!r.valid) return;
+        try {
+          const payload = decodeStoryPayload(r.value.payload);
+          items.push({
+            repo,
+            rkey: r.rkey,
+            ...(payload.text !== undefined ? { text: payload.text } : {}),
+            image: toBlobRefView(r.value.image),
+            expiresAt: r.value.expiresAt,
+          });
+        } catch {
+          /* skip records whose payload does not decode */
+        }
+      },
+      errors,
+    );
+    return items;
+  }
+
+  // Join author profiles once per list call using the same per-repo profile
+  // reading as listProfiles.
+  async function loadProfileMap(
+    space: SpaceClient<typeof communitySpace>,
+    writers: readonly Did[],
+  ): Promise<Map<string, PublicProfile>> {
+    const profiles: ProfileItem[] = [];
+    for (const repo of writers) {
+      const item = await readProfile(space, repo);
+      if (item) profiles.push(item);
+    }
+    return buildProfileMap(profiles);
+  }
+
+  async function listFeed(
+    did: string,
+    opts: ListOptions = {},
+  ): Promise<ListResult<TimelineEntry>> {
     const opened = await openCommunitySpace(did);
-    if (!opened) return [];
+    if (!opened) return { items: [], errors: [] };
     const { space } = opened;
     const writers = await collectWriters(space);
-    const items: { repo: Did; rkey: string; text: string; createdAt: string }[] = [];
-    for (const repo of writers) {
-      try {
-        for await (const r of space.listAll(post.$type, { repo })) {
-          if (!r.valid) continue;
-          try {
-            const payload = decodePostPayload(r.value.payload);
-            items.push({ repo, rkey: r.rkey, text: payload.text, createdAt: r.value.createdAt });
-          } catch {
-            /* skip records whose payload does not decode */
-          }
-        }
-      } catch { /* a repo without records in this collection */ }
-    }
-    return sortFeed(items, limit);
+    const errors: ListError[] = [];
+    const posts = await collectPosts(space, writers, errors);
+    const mediaItems = await collectMedia(space, writers, errors);
+    const authors = await loadProfileMap(space, writers);
+    const timeline = mergeTimeline<TimelineEntry>(
+      posts.map((item) => withAuthor(item, authors)),
+      mediaItems.map((item) => withAuthor(item, authors)),
+    );
+    return toListResult(timeline, opts, errors);
   }
 
   async function createPost(did: string, text: string) {
@@ -202,6 +318,7 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
           try {
             const payload = decodePostPayload(r.value.payload);
             items.push({
+              kind: 'post',
               repo,
               rkey: r.rkey,
               text: payload.text,
@@ -239,33 +356,20 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
     }));
   }
 
-  async function listStories(did: string) {
+  async function listStories(
+    did: string,
+    opts: ListOptions = {},
+  ): Promise<ListResult<StoryItem>> {
     const opened = await openCommunitySpace(did);
-    if (!opened) return [];
+    if (!opened) return { items: [], errors: [] };
     const { space } = opened;
     const writers = await collectWriters(space);
+    const errors: ListError[] = [];
+    const stories = await collectStories(space, writers, errors);
+    const authors = await loadProfileMap(space, writers);
     const now = new Date().toISOString();
-    const active: { repo: Did; rkey: string; text?: string; image: BlobRefView; expiresAt: string }[] = [];
-    for (const repo of writers) {
-      try {
-        for await (const r of space.listAll(story.$type, { repo })) {
-          if (!r.valid) continue;
-          try {
-            const payload = decodeStoryPayload(r.value.payload);
-            active.push({
-              repo,
-              rkey: r.rkey,
-              text: payload.text,
-              image: toBlobRefView(r.value.image),
-              expiresAt: r.value.expiresAt,
-            });
-          } catch {
-            /* skip records whose payload does not decode */
-          }
-        }
-      } catch { /* ignore */ }
-    }
-    return filterActiveStories(active, now);
+    const active = filterActiveStories(stories, now).map((item) => withAuthor(item, authors));
+    return toListResult(active, opts, errors);
   }
 
   async function createMedia(
@@ -294,33 +398,19 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
     }));
   }
 
-  async function listMedia(did: string, limit = 50): Promise<MediaItem[]> {
+  async function listMedia(
+    did: string,
+    opts: ListOptions = {},
+  ): Promise<ListResult<MediaItem>> {
     const opened = await openCommunitySpace(did);
-    if (!opened) return [];
+    if (!opened) return { items: [], errors: [] };
     const { space } = opened;
     const writers = await collectWriters(space);
-    const items: MediaItem[] = [];
-    for (const repo of writers) {
-      try {
-        for await (const r of space.listAll(media.$type, { repo })) {
-          if (!r.valid) continue;
-          try {
-            const decoded = decodeMediaPayload(r.value.payload, r.value.blobs.length);
-            items.push({
-              repo,
-              rkey: r.rkey,
-              blobs: r.value.blobs.map(toBlobRefView),
-              ...(decoded.caption !== undefined ? { caption: decoded.caption } : {}),
-              ...(decoded.alt !== undefined ? { alt: decoded.alt } : {}),
-              createdAt: r.value.createdAt,
-            });
-          } catch {
-            /* skip records whose payload does not decode */
-          }
-        }
-      } catch { /* ignore */ }
-    }
-    return sortFeed(items, limit);
+    const errors: ListError[] = [];
+    const mediaItems = await collectMedia(space, writers, errors);
+    const authors = await loadProfileMap(space, writers);
+    const items = mediaItems.map((item) => withAuthor(item, authors));
+    return toListResult(items, opts, errors);
   }
 
   async function putProfile(
@@ -469,8 +559,8 @@ function service() {
   return (defaultService ??= createSpaceService());
 }
 
-export function listFeed(did: string, limit = 50) {
-  return service().listFeed(did, limit);
+export function listFeed(did: string, opts?: ListOptions) {
+  return service().listFeed(did, opts);
 }
 
 export function createPost(did: string, text: string) {
@@ -493,8 +583,8 @@ export function createStory(did: string, image: Uint8Array, mime: string, captio
   return service().createStory(did, image, mime, caption);
 }
 
-export function listStories(did: string) {
-  return service().listStories(did);
+export function listStories(did: string, opts?: ListOptions) {
+  return service().listStories(did, opts);
 }
 
 export function createMedia(
@@ -506,8 +596,8 @@ export function createMedia(
   return service().createMedia(did, uploads, caption, alt);
 }
 
-export function listMedia(did: string, limit = 50) {
-  return service().listMedia(did, limit);
+export function listMedia(did: string, opts?: ListOptions) {
+  return service().listMedia(did, opts);
 }
 
 export function putProfile(

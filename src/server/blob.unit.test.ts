@@ -29,7 +29,7 @@ describe('fake SpaceView blobs', () => {
   });
 
   it('serves fixture story, media and profile blobs and rejects unknown ones', async () => {
-    const stories = await fakeSpaceView.listStories(fakeViewerDid);
+    const stories = (await fakeSpaceView.listStories(fakeViewerDid)).items;
     const story = stories.find((s) => s.rkey === '3lbc8a1s2d3f');
     expect(story?.image).toEqual(fixturePngs.coral);
 
@@ -39,7 +39,7 @@ describe('fake SpaceView blobs', () => {
       Array.from(fakeBlobStore.get(fixturePngs.coral.cid)!.bytes),
     );
 
-    const media = await fakeSpaceView.listMedia(fakeViewerDid);
+    const media = (await fakeSpaceView.listMedia(fakeViewerDid)).items;
     const fixtureMedia = media.find((m) => m.rkey === '3lbc8m1a2b3c');
     expect(fixtureMedia?.blobs[0]).toEqual(fixturePngs.sky);
     const mediaBlob = await fakeSpaceView.getBlob(bob, fixtureMedia!.repo, fixturePngs.sky.cid);
@@ -60,7 +60,7 @@ describe('fake SpaceView blobs', () => {
     const bytes = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
     const written = await fakeSpaceView.createStory(did, bytes, 'image/png', 'A blob story');
     const rkey = written.uri.split('/').pop();
-    const story = (await fakeSpaceView.listStories(did)).find((s) => s.rkey === rkey);
+    const story = (await fakeSpaceView.listStories(did)).items.find((s) => s.rkey === rkey);
 
     const expectedCid = (await cidForRawBytes(bytes)).toString();
     expect(story?.image).toEqual({ cid: expectedCid, mimeType: 'image/png', size: bytes.byteLength });
@@ -87,7 +87,7 @@ describe('fake SpaceView blobs', () => {
 
     const mediaWrite = await fakeSpaceView.createMedia(did, [{ data: image, mime: 'image/png' }]);
     const rkey = mediaWrite.uri.split('/').pop();
-    const item = (await fakeSpaceView.listMedia(did)).find((m) => m.rkey === rkey);
+    const item = (await fakeSpaceView.listMedia(did)).items.find((m) => m.rkey === rkey);
     expect(item?.blobs[0]).toEqual({
       cid: (await cidForRawBytes(image)).toString(),
       mimeType: 'image/png',

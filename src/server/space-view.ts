@@ -20,13 +20,31 @@ export interface ReplyRef {
   parent: StrongRef;
 }
 
+export interface ListError {
+  repo?: string;
+  message: string;
+}
+
+export interface ListResult<T> {
+  items: T[];
+  cursor?: string;
+  errors: ListError[];
+}
+
+export interface ListOptions {
+  limit?: number;
+  cursor?: string;
+}
+
 export interface FeedItem {
+  kind: 'post';
   repo: string;
   rkey: string;
   text: string;
   createdAt: string;
   cid?: string;
   reply?: ReplyRef;
+  author?: PublicProfile;
 }
 
 export interface ReplyItem extends FeedItem {
@@ -37,6 +55,12 @@ export interface BlobRefView {
   cid: string;
   mimeType: string;
   size: number;
+}
+
+export interface PublicProfile {
+  displayName?: string;
+  bio?: string;
+  avatar?: BlobRefView;
 }
 
 // The BFF blob proxy route. DIDs contain `:` which is valid in a path segment
@@ -51,6 +75,7 @@ export interface StoryItem {
   text?: string;
   image: BlobRefView;
   expiresAt: string;
+  author?: PublicProfile;
 }
 
 export interface MediaUpload {
@@ -59,13 +84,18 @@ export interface MediaUpload {
 }
 
 export interface MediaItem {
+  kind: 'media';
   repo: string;
   rkey: string;
   blobs: BlobRefView[];
   caption?: string;
   alt?: string[];
   createdAt: string;
+  cid?: string;
+  author?: PublicProfile;
 }
+
+export type TimelineEntry = FeedItem | MediaItem;
 
 export interface ProfileAvatar {
   data: Uint8Array;
@@ -98,12 +128,12 @@ export interface SpaceWriteOutput {
 export type ReplyTarget = StrongRef | string;
 
 export interface SpaceView {
-  listFeed(did: string, limit?: number): Promise<FeedItem[]>;
+  listFeed(did: string, opts?: ListOptions): Promise<ListResult<TimelineEntry>>;
   createPost(did: string, text: string): Promise<SpaceWriteOutput>;
   createReply(did: string, text: string, target: ReplyTarget): Promise<SpaceWriteOutput>;
   listReplies(did: string, rootUri: string): Promise<ReplyItem[]>;
   listThread(did: string, rootUri: string): Promise<ReplyItem[]>;
-  listStories(did: string): Promise<StoryItem[]>;
+  listStories(did: string, opts?: ListOptions): Promise<ListResult<StoryItem>>;
   createStory(did: string, image: Uint8Array, mime: string, caption?: string): Promise<SpaceWriteOutput>;
   createMedia(
     did: string,
@@ -111,7 +141,7 @@ export interface SpaceView {
     caption?: string,
     alt?: string[],
   ): Promise<SpaceWriteOutput>;
-  listMedia(did: string, limit?: number): Promise<MediaItem[]>;
+  listMedia(did: string, opts?: ListOptions): Promise<ListResult<MediaItem>>;
   putProfile(
     did: string,
     displayName: string,
