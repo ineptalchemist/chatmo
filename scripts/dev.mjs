@@ -1,13 +1,11 @@
-// Starts the local PDS+PLC fixture and the Astro dev server, then optionally
-// drives the e2e test. Meant to run inside the private network namespace set up
-// by scripts/dev-netns.sh (which provides port 443, loopback, and the hosts
-// entry for yapchat.localtest.me).
+// Starts the local PDS+PLC fixture and the Astro dev server. Meant to run inside
+// the private network namespace set up by scripts/dev-netns.sh (which provides
+// port 443, loopback, and the hosts entry for yapchat.localtest.me).
 import { spawn } from 'node:child_process';
 import { connect } from 'node:net';
 import { setTimeout as sleep } from 'node:timers/promises';
 
 const args = process.argv.slice(2);
-const withE2e = args.includes('--e2e');
 const seeded = args.includes('--seeded');
 const origin = process.env.YAPCHAT_ORIGIN ?? 'https://yapchat.localtest.me';
 const certDir = process.env.YAPCHAT_DEV_CERT_DIR;
@@ -92,14 +90,6 @@ start('pnpm', ['exec', 'astro', 'dev'], {
 await ready(443);
 console.log('app ready at', origin);
 
-// 3. optional e2e
-if (withE2e) {
-  const e2e = start('node', ['scripts/e2e-signin.mjs', fixture.did, 'hunter2hunter2'], {
-    env: { YAPCHAT_ORIGIN: origin },
-  });
-  const code = await new Promise((resolve) => e2e.on('exit', resolve));
-  console.log('e2e exit:', code);
-  shutdown(code ?? 0);
-} else {
-  await sleep(Infinity).catch(() => {});
-}
+// `pnpm dev` and `pnpm dev:seeded` serve until interrupted. `pnpm e2e` runs the
+// Playwright test runner inside the same netns (see scripts/dev-netns.sh).
+await sleep(Infinity).catch(() => {});

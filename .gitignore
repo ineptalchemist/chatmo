@@ -32,3 +32,7 @@ data/
 .dev-keys/
 .astro/
 e2e-*.png
+
+# playwright
+playwright-report/
+test-results/

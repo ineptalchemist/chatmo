@@ -8,8 +8,8 @@
 #
 # Requirements: unprivileged user namespaces (unshare -r works). No root.
 # Usage: nix develop -c pnpm dev          (serves the app)
-#        nix develop -c pnpm dev:seeded   (same as dev for now; seeding pending #16)
-#        nix develop -c pnpm e2e          (runs the browser e2e)
+#        nix develop -c pnpm dev:seeded   (seeds then serves the app)
+#        nix develop -c pnpm e2e          (runs the Playwright e2e in the netns)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -26,6 +26,21 @@ cat >"$hosts_file" <<'EOF'
 EOF
 
 export HOSTS_FILE="$hosts_file"
+
+# The Playwright runner must itself run inside the namespace: its globalSetup
+# starts the PDS fixture, its webServer starts astro on port 443, and the
+# browser resolves https://yapchat.localtest.me there.
+if [ "${1:-}" = "--e2e" ]; then
+  shift
+  exec unshare -rmn -- bash -c '
+    set -euo pipefail
+    mount --bind "$HOSTS_FILE" /etc/hosts
+    sysctl -qw net.ipv4.ip_unprivileged_port_start=443
+    ip link set lo up
+    exec "$@"
+  ' bash pnpm exec playwright test "$@"
+fi
+
 exec unshare -rmn -- bash -c '
   set -euo pipefail
   mount --bind "$HOSTS_FILE" /etc/hosts
