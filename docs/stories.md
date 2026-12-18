@@ -13,7 +13,11 @@ app-level: clients stop showing a story, and the app deletes it best-effort.
 Because stories live in a space, they are never broadcast to the public network
 - the only copies are ones inside the community's infrastructure.
 
-## Lexicon sketch
+## Record shape
+
+The story lexicon follows D14: a plaintext envelope (`image`, `createdAt`,
+`expiresAt` - what expiry filtering and blob pinning need) plus an opaque
+`payload` string for the caption.
 
 ```json
 {
@@ -21,16 +25,20 @@ Because stories live in a space, they are never broadcast to the public network
   "id": "com.yapchat.story",
   "defs": { "main": { "type": "record", "key": "tid", "record": {
     "type": "object",
-    "required": ["image", "createdAt", "expiresAt"],
+    "required": ["image", "createdAt", "expiresAt", "payload"],
     "properties": {
-      "image":     { "type": "blob", "accept": ["image/jpeg", "image/png", "image/webp"], "maxSize": 10485760 },
-      "text":      { "type": "string", "maxLength": 2000 },
+      "image":     { "type": "blob", "accept": ["image/jpeg", "image/png", "image/webp", "application/octet-stream"], "maxSize": 10485760 },
       "createdAt": { "type": "string", "format": "datetime" },
-      "expiresAt": { "type": "string", "format": "datetime" }
+      "expiresAt": { "type": "string", "format": "datetime" },
+      "payload":   { "type": "string", "maxLength": 4000 }
     }
   }}}
 }
 ```
+
+Unencrypted `payload` is `{ "v": 1, "text": "..." }` - `text` up to 200
+graphemes / 2000 bytes; a caption-less story carries `{ "v": 1 }`. Full shapes,
+limits and the deferred encryption outline: [decisions.md](decisions.md) (D14).
 
 Precedent: `blue.flashes.story.post` (image blob + `expiresInMinutes`, default
 1440).

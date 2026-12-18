@@ -60,12 +60,24 @@ records from the writers' PDSes with a credential. Tooling:
 `@atproto/lex-space` (SpaceClient, SpaceReader) and the Go service
 `jetstream-spaces` (one Jetstream-shaped stream with a `space` field).
 
+## Records
+
+A space holds five record collections: `post`, `story`, `media`, `profile`,
+`member` (D14). Each content record is a typed plaintext envelope (timestamps,
+`reply` refs, blob refs, record key) plus one opaque `payload` string - a
+`{ "v": 1, ... }` JSON object today, a ciphertext string if a space later opts
+into encryption. `member` is the exception: a typed roster/policy record
+(`{ subject, role, addedAt }`), never opaque. The shapes are settled in
+[decisions.md](decisions.md) (D14); the encryption outline is deferred there.
+
 ## What "private" means here
 
-Access control, not confidentiality. No end-to-end encryption: the space host,
-each member's PDS, and any admitted app can read the data. Yapchat uses
-"members-only" or "exclusive" for this, and "private" only where encryption
-would be the point.
+Access control, not confidentiality. The space host, each member's PDS, and any
+admitted app can read the data. Yapchat uses "members-only" or "exclusive" for
+this, and "private" only where encryption would be the point. Records are
+shaped so app-level encryption can be turned on per space later without
+changing addressing or structure (D11) - but encryption itself is deferred
+(D14).
 
 ## Sources (read 2026-12-16)
 

@@ -32,7 +32,7 @@ yapchat/
 │   ├── dev.mjs          fixture + dev server + optional e2e
 │   ├── local-pds.mjs    local PDS + PLC fixture (dev-env, in-memory)
 │   └── e2e-signin.mjs   the Playwright flow
-├── lexicons/            published Lexicon JSON (empty until the domain exists)
+├── lexicons/            published Lexicon JSON (com.yapchat.*)
 ├── docs/                the reference layer (this page included)
 ├── plan/                dated working notes, may go stale
 └── .github/             workflows, templates, dependabot
@@ -55,6 +55,11 @@ server function and render its result.
 | UI | `src/pages/` (later `src/components/`) |
 | Configuration | `src/server/config.ts`, documented in `.env.example` |
 | Local tooling | `scripts/`, documented in `docs/development.md` |
+
+Record shapes are settled for v1 in [decisions.md](decisions.md) (D14: five
+collections - `post`, `story`, `media`, `profile`, `member` - each a typed
+plaintext envelope plus an opaque `payload` string). After v1 launch, new
+content means a new NSID, not a shape change (D8).
 
 ## Flows
 
