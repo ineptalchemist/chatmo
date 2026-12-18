@@ -11,8 +11,9 @@
     "start": "node ./dist/server/entry.mjs",
     "check": "astro check",
     "lex:build": "lex build --lexicons ./lexicons --out ./src/lexicons --import-ext .ts --index-file --clear",
-    "test": "vitest run",
+    "test": "pnpm test:unit && pnpm test:protocol",
     "test:unit": "vitest run",
+    "test:protocol": "vitest run --config vitest.protocol.config.ts",
     "test:lex": "node --test src/server/lexicons.test.ts",
     "pds": "node scripts/local-pds.mjs",
     "e2e": "scripts/dev-netns.sh --e2e"
