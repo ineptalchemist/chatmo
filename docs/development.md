@@ -25,7 +25,7 @@ set by hand.
 nix develop                     # Node 24, pnpm, mkcert, chromium, iproute2
 pnpm install                    # builds better-sqlite3 for Node 24
 pnpm dev                        # serve the app in the private netns
-pnpm dev:seeded                 # same as dev for now (seed script is #16)
+pnpm dev:seeded                 # seed the space (alice, bob, carol, dave) then serve
 pnpm e2e                        # run the browser sign-in/posting flow
 pnpm check                      # astro check (types + templates)
 pnpm test:lex                   # lexicon validation/type tests
@@ -38,6 +38,15 @@ Any of these can also be run non-interactively with `nix develop -c ...`, e.g.
 starts the local PDS+PLC fixture (`scripts/local-pds.mjs`) and the Astro dev
 server; with `--e2e` (used by `pnpm e2e`) it also runs the Playwright flow
 (`scripts/e2e-signin.mjs`) and exits with its status.
+
+With `--seeded` (`pnpm dev:seeded`), `scripts/dev.mjs` runs `scripts/seed.mjs`
+against the fresh in-memory fixture before starting the app: alice (space
+authority) creates the community space, admits alice, bob, carol and dave, and
+writes deterministic profiles, roster records, 20 posts (including replies) and
+4 stories (3 active, 1 expired). Fixture accounts are alice, bob, carol and dave
+(`*.test`, password `hunter2hunter2`), and dave never posts. Because the PDS is
+in-memory, every `pnpm dev:seeded` start reseeds from scratch with the same
+content (fixed timestamps, texts and TID rkeys).
 
 Notes:
 - Everything runs on Node 24 (the PDS fixture needs >= 24 for

@@ -8,10 +8,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 
 const args = process.argv.slice(2);
 const withE2e = args.includes('--e2e');
-const seeded = args.includes('--seeded'); // placeholder for `pnpm dev:seeded`; seeding is #16
-if (seeded) {
-  console.log('[dev] --seeded is not implemented yet (seed script is #16); starting an unseeded dev environment');
-}
+const seeded = args.includes('--seeded');
 const origin = process.env.YAPCHAT_ORIGIN ?? 'https://yapchat.localtest.me';
 const certDir = process.env.YAPCHAT_DEV_CERT_DIR;
 const ca = process.env.YAPCHAT_DEV_CA; // the mkcert root CA, for the PDS's HTTPS fetches
@@ -69,6 +66,20 @@ const fixture = await new Promise((resolve, reject) => {
   pds.on('exit', (code) => reject(new Error(`PDS fixture exited (${code}) before it was ready`)));
 });
 console.log('PDS fixture:', fixture);
+
+// 1b. optional deterministic seed before the app starts (`pnpm dev:seeded`)
+if (seeded) {
+  await new Promise((resolve, reject) => {
+    const seed = start('node', ['scripts/seed.mjs'], {
+      env: { YAPCHAT_FIXTURE: JSON.stringify(fixture) },
+    });
+    seed.on('exit', (code, signal) => {
+      if (code === 0) resolve();
+      else reject(new Error(`seed script exited (${code ?? signal})`));
+    });
+  });
+  console.log('[dev] seeded community space');
+}
 
 // 2. the app
 start('pnpm', ['exec', 'astro', 'dev'], {
