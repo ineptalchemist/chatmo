@@ -1,4 +1,6 @@
 ---
+import Base from '../layouts/Base.astro';
+import Alert from '../components/Alert.astro';
 import { resolveViewer } from '../server/space-view';
 
 const session = await resolveViewer(Astro.cookies.get('did')?.value);
@@ -18,15 +20,53 @@ if (Astro.request.method === 'POST') {
 }
 ---
 
-<html lang="en">
-  <head><meta charset="utf-8" /><title>yapchat - new post</title></head>
-  <body>
-    <h1>New post</h1>
-    {error && <p role="alert">{error}</p>}
-    <form method="POST">
-      <textarea name="text" rows="5" cols="60" maxlength="3000" required></textarea>
+<Base title="yapchat - new post" did={did} activeNav="post">
+  <h1>New post</h1>
+  {error && <Alert message={error} />}
+  <form method="POST" class="compose card">
+    <label for="post-text" class="visually-hidden">Post text</label>
+    <textarea
+      id="post-text"
+      name="text"
+      rows="6"
+      maxlength="3000"
+      placeholder="What's happening in the neighbourhood?"
+      required
+    ></textarea>
+    <p class="hint muted">Up to 3,000 characters. Visible to space members only.</p>
+    <div class="actions">
       <button type="submit">Post</button>
-    </form>
-    <p><a href="/feed">Feed</a></p>
-  </body>
-</html>
+      <a class="cancel" href="/feed">Cancel</a>
+    </div>
+  </form>
+</Base>
+
+<style>
+  .compose {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+  }
+
+  .compose textarea {
+    min-height: 8rem;
+  }
+
+  .hint {
+    margin: 0;
+  }
+
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-4);
+  }
+
+  .cancel {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.75rem;
+    font-size: var(--text-sm);
+  }
+</style>

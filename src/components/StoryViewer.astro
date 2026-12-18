@@ -1,0 +1,157 @@
+---
+import type { StoryItem } from '../server/space-view';
+import DidBadge from './DidBadge.astro';
+
+interface Props {
+  stories: StoryItem[];
+  activeIndex?: number;
+}
+
+const { stories, activeIndex = 0 } = Astro.props;
+
+const inRange = activeIndex >= 0 && activeIndex < stories.length;
+const story = inRange ? stories[activeIndex] : undefined;
+const prevIndex = activeIndex > 0 ? activeIndex - 1 : null;
+const nextIndex = activeIndex < stories.length - 1 ? activeIndex + 1 : null;
+
+function expires(stamp: string): string {
+  const parsed = new Date(stamp);
+  if (Number.isNaN(parsed.valueOf())) return stamp;
+  return new Intl.DateTimeFormat('en-US', {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+    timeZone: 'UTC',
+  }).format(parsed);
+}
+---
+
+{story ? (
+  <article class="viewer" aria-label="Story viewer">
+    <header class="viewer-bar">
+      <span class="bars" aria-hidden="true">
+        {stories.map((_, i) => (
+          <span class:list={['bar', { current: i === activeIndex }]} />
+        ))}
+      </span>
+      <time class="expires mono" datetime={story.expiresAt}>expires {expires(story.expiresAt)}</time>
+    </header>
+    <div class="viewer-author">
+      <DidBadge did={story.repo} truncate />
+    </div>
+    <div class="viewer-frame">
+      <span class="frame-label">Story image</span>
+    </div>
+    {story.text && <p class="caption">{story.text}</p>}
+    <footer class="viewer-nav">
+      {prevIndex !== null ? (
+        <a class="nav-btn" href={`/stories?story=${prevIndex}`} rel="prev">‹ Prev</a>
+      ) : (
+        <span />
+      )}
+      {nextIndex !== null ? (
+        <a class="nav-btn" href={`/stories?story=${nextIndex}`} rel="next">Next ›</a>
+      ) : (
+        <span />
+      )}
+    </footer>
+  </article>
+) : (
+  <section class="expired">
+    <h2>This story has expired</h2>
+    <p class="muted">Stories stay visible for 24 hours.</p>
+    <p><a href="/stories">Back to stories</a></p>
+  </section>
+)}
+
+<style>
+  .viewer {
+    background: var(--surface);
+    border: var(--border-width) solid var(--border);
+    border-radius: var(--radius-md);
+    padding: var(--space-4);
+    box-shadow: var(--shadow-overlay);
+  }
+
+  .viewer-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    margin-bottom: var(--space-3);
+  }
+
+  .bars {
+    display: flex;
+    flex: 1;
+    gap: var(--space-1);
+  }
+
+  .bar {
+    flex: 1;
+    height: 3px;
+    background: var(--border);
+    border-radius: var(--radius-full);
+  }
+
+  .bar.current {
+    background: var(--accent);
+  }
+
+  .expires {
+    color: var(--muted);
+    font-size: var(--text-xs);
+    white-space: nowrap;
+  }
+
+  .viewer-author {
+    margin-bottom: var(--space-3);
+  }
+
+  .viewer-frame {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    aspect-ratio: 4 / 5;
+    background: var(--bg);
+    border: var(--border-width) solid var(--border);
+    border-radius: var(--radius-md);
+    margin-bottom: var(--space-3);
+  }
+
+  .frame-label {
+    color: var(--muted);
+    font-size: var(--text-sm);
+  }
+
+  .caption {
+    margin: 0 0 var(--space-3);
+    font-size: var(--text-sm);
+    overflow-wrap: anywhere;
+  }
+
+  .viewer-nav {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--space-3);
+  }
+
+  .nav-btn {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.75rem;
+    padding: 0 var(--space-3);
+    border: var(--border-width) solid var(--border-strong);
+    border-radius: var(--radius-sm);
+    font-size: var(--text-sm);
+    text-decoration: none;
+  }
+
+  .expired {
+    background: var(--surface);
+    border: var(--border-width) solid var(--border);
+    border-radius: var(--radius-md);
+    padding: var(--space-5) var(--space-4);
+    text-align: center;
+  }
+</style>

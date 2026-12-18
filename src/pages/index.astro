@@ -1,33 +1,76 @@
 ---
+import Base from '../layouts/Base.astro';
 import { resolveViewer } from '../server/space-view';
 
 const session = await resolveViewer(Astro.cookies.get('did')?.value);
 const did = session?.did;
 ---
 
-<html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>yapchat</title>
-  </head>
-  <body>
-    <h1>yapchat</h1>
-    <p>A local community on the Atmosphere.</p>
-    {!did && (
-      <form method="POST" action="/login">
-        <input name="handle" placeholder="you.bsky.social" aria-label="Atmosphere handle" />
-        <button type="submit">Sign in</button>
+<Base title="yapchat" did={did}>
+  <h1>yapchat</h1>
+  <p class="lede">A local community on the Atmosphere.</p>
+
+  {!did && (
+    <section class="card sign-in" aria-labelledby="sign-in-heading">
+      <h2 id="sign-in-heading">Sign in</h2>
+      <form method="POST" action="/login" class="frow">
+        <label for="handle">Atmosphere handle</label>
+        <input
+          id="handle"
+          name="handle"
+          placeholder="you.bsky.social"
+          aria-label="Atmosphere handle"
+          autocomplete="username"
+          required
+        />
+        <div>
+          <button type="submit">Sign in</button>
+        </div>
       </form>
-    )}
-    {did && (
-      <ul>
-        <li><a href="/feed">Feed</a></li>
-        <li><a href="/stories">Stories</a></li>
-        <li><a href="/members">Members</a></li>
-        <li><a href="/post">New post</a></li>
-      </ul>
-    )}
-    <p><small>Signed in: {did ?? 'no'}</small></p>
-  </body>
-</html>
+      <p class="muted exclusivity">Members-only space. Posts stay inside this community.</p>
+    </section>
+  )}
+
+  {did && (
+    <ul class="quick-links">
+      <li><a href="/feed">Feed</a></li>
+      <li><a href="/stories">Stories</a></li>
+      <li><a href="/members">Members</a></li>
+      <li><a href="/post">New post</a></li>
+    </ul>
+  )}
+</Base>
+
+<style>
+  .lede {
+    color: var(--muted);
+  }
+
+  .sign-in {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    margin-bottom: var(--space-4);
+  }
+
+  .sign-in h2 {
+    margin: 0;
+  }
+
+  label {
+    font-size: var(--text-sm);
+    font-weight: 500;
+  }
+
+  .exclusivity {
+    margin: 0;
+  }
+
+  .quick-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-3);
+    list-style: none;
+    padding: 0;
+  }
+</style>

@@ -1,4 +1,7 @@
 ---
+import Base from '../layouts/Base.astro';
+import EmptyState from '../components/EmptyState.astro';
+import MemberList from '../components/MemberList.astro';
 import { resolveViewer } from '../server/space-view';
 
 const session = await resolveViewer(Astro.cookies.get('did')?.value);
@@ -6,17 +9,16 @@ if (!session) return Astro.redirect('/');
 const members = await session.view.listMembers(session.did);
 ---
 
-<html lang="en">
-  <head><meta charset="utf-8" /><title>yapchat - members</title></head>
-  <body>
-    <h1>Members</h1>
-    <p>Admission is an allowlist managed by the admin (docs/decisions.md D6).</p>
-    <ul>
-      {members.map((m) => (
-        <li>{m.did} <small>{m.read ? 'read' : 'no-read'} · {m.write ? 'write' : 'no-write'}</small></li>
-      ))}
-    </ul>
-    <p><small>Space members visible to the signed-in account (writers only).</small></p>
-    <p><a href="/">Home</a></p>
-  </body>
-</html>
+<Base title="yapchat - members" did={session.did} activeNav="members">
+  <h1>Members</h1>
+  <p class="muted">Admission is an allowlist managed by the admin (docs/decisions.md D6).</p>
+  {members.length === 0 ? (
+    <EmptyState
+      title="No members listed yet"
+      body="Members added to the allowlist will appear here."
+    />
+  ) : (
+    <MemberList members={members} />
+  )}
+  <p class="small">Space members visible to the signed-in account (writers only).</p>
+</Base>

@@ -1,0 +1,27 @@
+---
+import type { SpaceMember } from '../server/space-view';
+import MemberRow from './MemberRow.astro';
+
+interface Props {
+  members: SpaceMember[];
+}
+
+const { members } = Astro.props;
+---
+
+<ul class="member-list">
+  {members.map((member) => (
+    <MemberRow did={member.did} read={member.read} write={member.write} />
+  ))}
+</ul>
+
+<style>
+  .member-list {
+    list-style: none;
+    margin: 0 0 var(--space-4);
+    padding: 0;
+    background: var(--surface);
+    border: var(--border-width) solid var(--border);
+    border-radius: var(--radius-md);
+  }
+</style>

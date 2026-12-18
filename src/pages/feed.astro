@@ -1,24 +1,44 @@
 ---
+import Base from '../layouts/Base.astro';
+import EmptyState from '../components/EmptyState.astro';
+import PostCard from '../components/PostCard.astro';
+import StoryRing from '../components/StoryRing.astro';
 import { resolveViewer } from '../server/space-view';
 
 const session = await resolveViewer(Astro.cookies.get('did')?.value);
 if (!session) return Astro.redirect('/');
 const items = await session.view.listFeed(session.did);
+const stories = await session.view.listStories(session.did);
 ---
 
-<html lang="en">
-  <head><meta charset="utf-8" /><title>yapchat - feed</title></head>
-  <body>
-    <h1>Feed</h1>
-    {items.length === 0 && <p>Nothing here yet. <a href="/post">Write the first post.</a></p>}
-    <ul>
-      {items.map((i) => (
-        <li>
-          <p>{i.text}</p>
-          <small>{i.repo} · {i.createdAt}</small>
-        </li>
+<Base title="yapchat - feed" did={session.did} activeNav="feed">
+  <h1>Feed</h1>
+  <StoryRing stories={stories} showAdd />
+  {items.length === 0 ? (
+    <EmptyState
+      title="Nothing here yet"
+      body="Be the first neighbour to say hello in the space."
+      ctaLabel="Write the first post"
+      ctaHref="/post"
+    />
+  ) : (
+    <div class="post-list">
+      {items.map((item) => (
+        <PostCard
+          repo={item.repo}
+          rkey={item.rkey}
+          text={item.text}
+          createdAt={item.createdAt}
+        />
       ))}
-    </ul>
-    <p><a href="/">Home</a> · <a href="/post">New post</a></p>
-  </body>
-</html>
+    </div>
+  )}
+</Base>
+
+<style>
+  .post-list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+  }
+</style>

@@ -1,4 +1,9 @@
 ---
+import Base from '../layouts/Base.astro';
+import Alert from '../components/Alert.astro';
+import EmptyState from '../components/EmptyState.astro';
+import StoryRing from '../components/StoryRing.astro';
+import StoryViewer from '../components/StoryViewer.astro';
 import { resolveViewer } from '../server/space-view';
 
 const session = await resolveViewer(Astro.cookies.get('did')?.value);
@@ -16,28 +21,56 @@ if (Astro.request.method === 'POST') {
   } else error = 'Pick an image first.';
 }
 const active = await view.listStories(did);
+const requested = Number.parseInt(Astro.url.searchParams.get('story') ?? '0', 10);
+const activeIndex = Number.isNaN(requested) ? 0 : requested;
 ---
 
-<html lang="en">
-  <head><meta charset="utf-8" /><title>yapchat - stories</title></head>
-  <body>
-    <h1>Stories (24 hours)</h1>
-    {error && <p role="alert">{error}</p>}
-    <form method="POST" enctype="multipart/form-data">
-      <input type="file" name="image" accept="image/jpeg,image/png,image/webp" required />
-      <input name="text" placeholder="caption (optional)" />
-      <button type="submit">Post story</button>
+<Base title="yapchat - stories" did={did} activeNav="stories">
+  <h1>Stories (24 hours)</h1>
+  {error && <Alert message={error} />}
+
+  <section id="compose" class="card compose" aria-labelledby="story-compose-heading">
+    <h2 id="story-compose-heading">Share a story</h2>
+    <form method="POST" enctype="multipart/form-data" class="frow">
+      <label for="story-image">Choose image (JPEG, PNG, WebP)</label>
+      <input id="story-image" type="file" name="image" accept="image/jpeg,image/png,image/webp" required />
+      <label for="story-caption">Caption (optional)</label>
+      <input id="story-caption" name="text" placeholder="Caption (optional)" />
+      <div>
+        <button type="submit">Post story</button>
+      </div>
     </form>
-    <h2>Active</h2>
-    {active.length === 0 && <p>No active stories.</p>}
-    <ul>
-      {active.map((s) => (
-        <li>
-          {s.text && <p>{s.text}</p>}
-          <small>{s.repo} · expires {s.expiresAt}</small>
-        </li>
-      ))}
-    </ul>
-    <p><a href="/">Home</a></p>
-  </body>
-</html>
+  </section>
+
+  <h2>Active</h2>
+  {active.length === 0 ? (
+    <EmptyState
+      title="No active stories right now"
+      body="Share a photo that lasts 24 hours."
+      ctaLabel="Share a story"
+      ctaHref="#compose"
+    />
+  ) : (
+    <>
+      <StoryRing stories={active} />
+      <section aria-label="Active story">
+        <StoryViewer stories={active} activeIndex={activeIndex} />
+      </section>
+    </>
+  )}
+</Base>
+
+<style>
+  .compose {
+    margin-bottom: var(--space-5);
+  }
+
+  .compose h2 {
+    margin-bottom: var(--space-3);
+  }
+
+  label {
+    font-size: var(--text-sm);
+    font-weight: 500;
+  }
+</style>

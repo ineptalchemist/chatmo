@@ -1,0 +1,108 @@
+---
+import DidBadge from './DidBadge.astro';
+
+interface Props {
+  did?: string;
+  activeNav?: 'feed' | 'stories' | 'members' | 'post';
+}
+
+const { did, activeNav } = Astro.props;
+
+const links = [
+  { key: 'feed', href: '/feed', label: 'Feed' },
+  { key: 'stories', href: '/stories', label: 'Stories' },
+  { key: 'members', href: '/members', label: 'Members' },
+  { key: 'post', href: '/post', label: '+ New post' },
+] as const;
+---
+
+<header class="container topbar">
+  <div class="brand-row">
+    <a class="brand" href="/">yapchat</a>
+    {did && (
+      <span class="who">
+        <DidBadge did={did} truncate />
+      </span>
+    )}
+  </div>
+  {did && (
+    <nav aria-label="Primary">
+      <ul class="nav-list">
+        {links.map((link) => (
+          <li>
+            <a
+              class:list={['nav-link', { active: activeNav === link.key, new: link.key === 'post' }]}
+              href={link.href}
+              aria-current={activeNav === link.key ? 'page' : undefined}
+            >
+              {link.label}
+            </a>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  )}
+</header>
+
+<style>
+  .topbar {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    padding-bottom: var(--space-3);
+  }
+
+  .brand-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-2);
+  }
+
+  .brand {
+    color: var(--text);
+    font-weight: 700;
+    text-decoration: none;
+  }
+
+  .who {
+    min-width: 0;
+  }
+
+  .nav-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+
+  .nav-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.75rem;
+    padding: 0 var(--space-2);
+    color: var(--accent);
+    font-size: var(--text-sm);
+    text-decoration: none;
+  }
+
+  .nav-link:hover {
+    text-decoration: underline;
+  }
+
+  .nav-link.active {
+    color: var(--accent);
+    font-weight: 600;
+    text-decoration: underline;
+  }
+
+  .nav-link.new {
+    padding: 0 var(--space-3);
+    border: var(--border-width) solid var(--border-strong);
+    border-radius: var(--radius-full);
+    font-weight: 500;
+  }
+</style>
