@@ -8,12 +8,17 @@ import {
 } from '../../server/session';
 
 export const GET: APIRoute = async ({ url, cookies }) => {
-  const client = await oauthClient();
-  const { session } = await client.callback(url.searchParams);
-  const { sid } = await createAppSession(session.did);
   const origin = loadConfig().origin;
-  cookies.set(SESSION_COOKIE, sid, sessionCookieOptions(origin));
-  // The old unsigned DID cookie is no longer accepted.
-  cookies.delete('did', { path: '/' });
+  try {
+    const client = await oauthClient();
+    const { session } = await client.callback(url.searchParams);
+    const { sid } = await createAppSession(session.did);
+    cookies.set(SESSION_COOKIE, sid, sessionCookieOptions(origin));
+    // The old unsigned DID cookie is no longer accepted.
+    cookies.delete('did', { path: '/' });
+  } catch {
+    // Bad/expired OAuth state, denial or provider errors land signed out.
+    return Response.redirect(origin + '/', 302);
+  }
   return Response.redirect(origin + '/', 302);
 };

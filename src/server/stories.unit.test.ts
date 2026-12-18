@@ -9,7 +9,13 @@ const image = {
 };
 
 function story(rkey: string, expiresAt: string): StoryItem {
-  return { repo: 'did:plc:ewvi7nxzyoun6zhxrhs64oiz', rkey, image: { ...image }, expiresAt };
+  return {
+    repo: 'did:plc:ewvi7nxzyoun6zhxrhs64oiz',
+    rkey,
+    image: { ...image },
+    expiresAt,
+    createdAt: '2026-12-17T00:00:00.000Z',
+  };
 }
 
 afterEach(() => {

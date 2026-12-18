@@ -74,6 +74,8 @@ describe('fake SpaceView timeline contract', () => {
     expect(stories.errors).toEqual([]);
     expect(stories.items).toHaveLength(2);
     expect(stories.items.every((story) => story.author?.displayName)).toBe(true);
+    // Newest createdAt first (carol 08:15, bob 07:00), not repo/rkey order.
+    expect(stories.items.map((story) => story.rkey)).toEqual(['3lbc8b4g5h6j', '3lbc8a1s2d3f']);
     expect(stories.items.find((story) => story.rkey === '3lbc8a1s2d3f')?.author?.displayName).toBe(
       'Bob',
     );

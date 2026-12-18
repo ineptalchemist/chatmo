@@ -21,6 +21,7 @@ yapchat/
 │   │   ├── list.ts      list contracts: sort, cursor paging, profile join (D15)
 │   │   ├── feed.ts      pure feed-sort and story-expiry helpers
 │   │   ├── members.ts   roster from com.yapchat.member records + allowlist rules
+│   │   ├── story-cleanup.ts   best-effort deletion of the author's own expired stories
 │   │   ├── space-view.ts   SpaceView interface + fake-data selector
 │   │   ├── space.ts     space operations: feed, post, story, replies, media, profiles, members
 │   │   ├── fake-blobs.ts   deterministic fixture PNGs with real CIDv1 CIDs (dev only)
@@ -51,7 +52,8 @@ yapchat/
 │   ├── local-pds.mjs    local PDS + PLC fixture (dev-env, in-memory)
 │   └── seed.mjs         deterministic seeded community space
 ├── e2e/                 Playwright specs and global setup
-├── test/protocol/       protocol tests against @atproto/dev-env (in-process PDS)
+├── test/protocol/       protocol tests against @atproto/dev-env (in-process PDS;
+│                        community-space + real space-service coverage)
 ├── docs/                the reference layer (this page included)
 ├── plan/                dated working notes, may go stale
 └── .github/             workflows, templates, dependabot

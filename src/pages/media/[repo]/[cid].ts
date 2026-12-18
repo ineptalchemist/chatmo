@@ -6,7 +6,9 @@ import { resolveViewer } from '../../../server/space-view';
 
 const DID_PATTERN = /^did:[a-z0-9]+:[A-Za-z0-9._:%-]+$/;
 const IMAGE_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
-const CACHE_CONTROL = 'private, max-age=31536000, immutable';
+// Blobs are member-only: revalidate with ETag (304) so a signed-out or
+// removed viewer cannot keep reading cached images.
+const CACHE_CONTROL = 'private, no-cache';
 
 function matchesEtag(header: string, etag: string): boolean {
   return header.split(',').some((raw) => {

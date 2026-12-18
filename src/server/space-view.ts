@@ -75,6 +75,7 @@ export interface StoryItem {
   text?: string;
   image: BlobRefView;
   expiresAt: string;
+  createdAt: string;
   author?: PublicProfile;
 }
 
@@ -160,11 +161,12 @@ export interface SpaceView {
   ): Promise<{ data: Uint8Array; mimeType: string } | null>;
 }
 
+// D14: lexicons accept application/octet-stream for future encrypted blobs,
+// but until encryption exists the app accepts image types only.
 export const ACCEPTED_MEDIA_MIME_TYPES = [
   'image/jpeg',
   'image/png',
   'image/webp',
-  'application/octet-stream',
 ] as const;
 
 export const MAX_MEDIA_BLOBS = 4;

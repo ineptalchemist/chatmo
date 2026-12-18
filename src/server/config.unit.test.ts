@@ -11,9 +11,8 @@ describe('OAuth scopes', () => {
   it('names the community space type with every used grant', () => {
     expect(SCOPE).toContain('atproto');
     expect(SPACE_SCOPES).toEqual([
-      'space:com.yapchat.community?authority=*&collection=*&action=read_self',
       'space:com.yapchat.community?authority=*&collection=*&action=read',
-      'space:com.yapchat.community?authority=*&collection=*&manage=create',
+      'space:com.yapchat.community?authority=*&collection=*&action=read_self&manage=create',
       'space:com.yapchat.community?authority=*&collection=com.yapchat.post&action=create',
       'space:com.yapchat.community?authority=*&collection=com.yapchat.story&action=create',
       'space:com.yapchat.community?authority=*&collection=com.yapchat.story&action=delete',
@@ -27,7 +26,8 @@ describe('OAuth scopes', () => {
     }
   });
 
-  it('grants explicit blob scopes for every accepted media type', () => {
+  it('grants explicit blob scopes for every accepted media type and no others', () => {
+    expect(ACCEPTED_MEDIA_MIME_TYPES).not.toContain('application/octet-stream');
     const parts = SCOPE.split(' ');
     for (const mime of ACCEPTED_MEDIA_MIME_TYPES) {
       expect(parts).toContain(`blob:${mime}`);

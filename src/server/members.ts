@@ -48,16 +48,16 @@ export function buildMemberRoster(
 // the first member record exists. Any other DID, and any DID once the roster is
 // non-empty, must appear in the roster.
 export function isAllowlisted(
-  roster: readonly Pick<SpaceMember, 'did'>[],
+  roster: readonly (Pick<SpaceMember, 'did'> & { write?: boolean })[],
   did: string,
   authority?: string,
 ): boolean {
   if (roster.length === 0) return authority !== undefined && did === authority;
-  return roster.some((entry) => entry.did === did);
+  return roster.some((entry) => entry.did === did && entry.write !== false);
 }
 
 export function assertAllowlisted(
-  roster: readonly Pick<SpaceMember, 'did'>[],
+  roster: readonly (Pick<SpaceMember, 'did'> & { write?: boolean })[],
   did: string,
   authority?: string,
 ): void {

@@ -76,6 +76,9 @@ describe('fake SpaceView blobs', () => {
       /unsupported type/,
     );
     await expect(
+      fakeSpaceView.createStory(did, bytes, 'application/octet-stream'),
+    ).rejects.toThrow(/unsupported type/);
+    await expect(
       fakeSpaceView.createStory(did, new Uint8Array(10 * 1024 * 1024 + 1), 'image/jpeg'),
     ).rejects.toThrow(/exceeds/);
   });

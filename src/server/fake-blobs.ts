@@ -50,7 +50,9 @@ export async function storeFakeBlob(
 ): Promise<BlobRefView> {
   const cid = (await cidForRawBytes(bytes)).toString();
   const existing = fakeBlobStore.get(cid);
-  if (existing) existing.repos.add(repo);
-  else fakeBlobStore.set(cid, { bytes, mimeType, repos: new Set([repo]) });
+  if (existing) {
+    existing.repos.add(repo);
+    existing.mimeType = mimeType;
+  } else fakeBlobStore.set(cid, { bytes, mimeType, repos: new Set([repo]) });
   return { cid, mimeType, size: bytes.byteLength };
 }

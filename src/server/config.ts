@@ -10,9 +10,10 @@ import { dirname } from 'node:path';
 // reads and manage): the PDS resolves the space declaration for a bare named
 // type, which fails while `_lexicon` DNS publication is deferred.
 export const SPACE_SCOPES = [
-  'space:com.yapchat.community?authority=*&collection=*&action=read_self',
   'space:com.yapchat.community?authority=*&collection=*&action=read',
-  'space:com.yapchat.community?authority=*&collection=*&manage=create',
+  // `manage` is disjoint from `action`; specify read_self explicitly so the
+  // parser does not default to the broad read/create/update/delete action set.
+  'space:com.yapchat.community?authority=*&collection=*&action=read_self&manage=create',
   'space:com.yapchat.community?authority=*&collection=com.yapchat.post&action=create',
   'space:com.yapchat.community?authority=*&collection=com.yapchat.story&action=create',
   // Used only for opportunistic cleanup of the signed-in author's own expired
@@ -28,7 +29,6 @@ export const BLOB_SCOPES = [
   'blob:image/jpeg',
   'blob:image/png',
   'blob:image/webp',
-  'blob:application/octet-stream',
 ];
 export const SCOPE = ['atproto', ...BLOB_SCOPES, ...SPACE_SCOPES].join(' ');
 

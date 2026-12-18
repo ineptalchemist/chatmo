@@ -9,7 +9,7 @@ import {
 } from '@atproto/lex';
 import { SpaceClient, listSpaces } from '@atproto/lex-space';
 import { createDidResolver, type AtprotoDidResolver } from '@atproto-labs/did-resolver';
-import type { NodeOAuthClient } from '@atproto/oauth-client-node';
+import { isExpectedSessionError, type NodeOAuthClient } from '@atproto/oauth-client-node';
 import { oauthClient } from './oauth';
 import { communitySpace, media, member, post, profile, story } from './lexicons';
 import { loadConfig } from './config';
@@ -28,6 +28,7 @@ import {
 import {
   buildProfileMap,
   collectPerRepo,
+  decodeCursor,
   mergeTimeline,
   toListResult,
   withAuthor,
@@ -123,7 +124,13 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
 
   async function openCommunitySpace(did: string) {
     const client = await getOAuthClient();
-    const session = await client.restore(did as Did);
+    const session = await client.restore(did as Did).catch((error: unknown) => {
+      // A revoked/expired grant between resolveViewer and this call reads as
+      // signed out (no space) instead of surfacing as a 500.
+      if (isExpectedSessionError(error)) return null;
+      throw error;
+    });
+    if (!session) return null;
     const lexClient = new Client(session);
     const { spaces } = await lexClient.call(listSpaces, { spaceType: communitySpace.spaceType });
     const target = spaces.find((s) => s.space.includes(communitySpace.spaceType));
@@ -143,10 +150,18 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
     return writers;
   }
 
+  interface RosterReadResult {
+    roster: SpaceMember[];
+    failed: boolean;
+  }
+
   // The roster is the space authority's com.yapchat.member records in the
   // space. Role comes from the record; write capability from the writer set,
-  // when readable. Missing space or roster yields an empty roster.
-  async function readRoster(space: SpaceClient<typeof communitySpace>): Promise<SpaceMember[]> {
+  // when readable. A legitimately empty roster is not an error; a failed
+  // roster read is reported separately so writes can fail closed.
+  async function readRoster(
+    space: SpaceClient<typeof communitySpace>,
+  ): Promise<RosterReadResult> {
     let writers: Did[] = [];
     try {
       writers = await collectWriters(space);
@@ -160,20 +175,23 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
         const decoded = decodeMemberRecord(r.value);
         if (decoded) records.push(decoded);
       }
-    } catch {
-      /* authority repo has no roster yet */
+    } catch (error) {
+      console.warn('yapchat: could not read community roster:', error);
+      return { roster: [], failed: true };
     }
-    return buildMemberRoster(records, writers);
+    return { roster: buildMemberRoster(records, writers), failed: false };
   }
 
-  // Write allowlist: the DID must appear in the community roster. While the
-  // roster is empty, the space authority (whoever created the space) may still
-  // write so the space can be bootstrapped; everyone else is refused.
+  // Write allowlist: the DID must appear in the community roster as a writer.
+  // While the roster is legitimately empty, the space authority (whoever
+  // created the space) may write so the space can be bootstrapped; everyone
+  // else is refused. A failed roster read refuses every write.
   async function assertWriteAllowed(
     space: SpaceClient<typeof communitySpace>,
     did: string,
   ): Promise<void> {
-    const roster = await readRoster(space);
+    const { roster, failed } = await readRoster(space);
+    if (failed) throw new Error('community roster unavailable');
     assertAllowlisted(roster, did, space.ref.spaceDid);
   }
 
@@ -244,6 +262,31 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
   // repo as cleanup candidates. Only valid records are considered; the
   // expiresAt check runs before payload decoding so a malformed caption payload
   // does not leave an expired own record behind forever.
+  function toErrorMessage(error: unknown): string {
+    if (error instanceof Error && error.message) return error.message;
+    return String(error);
+  }
+
+  function validateCursor(opts: ListOptions): void {
+    if (opts.cursor !== undefined) decodeCursor(opts.cursor);
+  }
+
+  async function openForList(did: string) {
+    try {
+      return { opened: await openCommunitySpace(did), errors: [] as ListError[] };
+    } catch (error) {
+      return { opened: null, errors: [{ message: toErrorMessage(error) }] as ListError[] };
+    }
+  }
+
+  async function writersForList(space: SpaceClient<typeof communitySpace>) {
+    try {
+      return { writers: await collectWriters(space), errors: [] as ListError[] };
+    } catch (error) {
+      return { writers: [] as Did[], errors: [{ message: toErrorMessage(error) }] as ListError[] };
+    }
+  }
+
   interface StoryCleanupCandidates {
     viewerDid: string;
     now: string;
@@ -273,6 +316,7 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
             ...(payload.text !== undefined ? { text: payload.text } : {}),
             image: toBlobRefView(r.value.image),
             expiresAt: r.value.expiresAt,
+            createdAt: r.value.createdAt,
           });
         } catch {
           /* skip records whose payload does not decode */
@@ -288,10 +332,11 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
   async function loadProfileMap(
     space: SpaceClient<typeof communitySpace>,
     writers: readonly Did[],
+    errors: ListError[] = [],
   ): Promise<Map<string, PublicProfile>> {
     const profiles: ProfileItem[] = [];
     for (const repo of writers) {
-      const item = await readProfile(space, repo);
+      const item = await readProfile(space, repo, errors);
       if (item) profiles.push(item);
     }
     return buildProfileMap(profiles);
@@ -301,14 +346,17 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
     did: string,
     opts: ListOptions = {},
   ): Promise<ListResult<TimelineEntry>> {
-    const opened = await openCommunitySpace(did);
+    validateCursor(opts);
+    const { opened, errors: openErrors } = await openForList(did);
+    if (openErrors.length > 0) return { items: [], errors: openErrors };
     if (!opened) return { items: [], errors: [] };
     const { space } = opened;
-    const writers = await collectWriters(space);
+    const { writers, errors: writerErrors } = await writersForList(space);
+    if (writerErrors.length > 0) return { items: [], errors: writerErrors };
     const errors: ListError[] = [];
     const posts = await collectPosts(space, writers, errors);
     const mediaItems = await collectMedia(space, writers, errors);
-    const authors = await loadProfileMap(space, writers);
+    const authors = await loadProfileMap(space, writers, errors);
     const timeline = mergeTimeline<TimelineEntry>(
       posts.map((item) => withAuthor(item, authors)),
       mediaItems.map((item) => withAuthor(item, authors)),
@@ -366,10 +414,10 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
   }
 
   async function listReplies(did: string, rootUri: string): Promise<ReplyItem[]> {
-    const opened = await openCommunitySpace(did);
+    const { opened } = await openForList(did);
     if (!opened) return [];
     const { space } = opened;
-    const writers = await collectWriters(space);
+    const { writers } = await writersForList(space);
     const items: ReplyItem[] = [];
     for (const repo of writers) {
       try {
@@ -423,10 +471,13 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
     did: string,
     opts: ListOptions = {},
   ): Promise<ListResult<StoryItem>> {
-    const opened = await openCommunitySpace(did);
+    validateCursor(opts);
+    const { opened, errors: openErrors } = await openForList(did);
+    if (openErrors.length > 0) return { items: [], errors: openErrors };
     if (!opened) return { items: [], errors: [] };
     const { space } = opened;
-    const writers = await collectWriters(space);
+    const { writers, errors: writerErrors } = await writersForList(space);
+    if (writerErrors.length > 0) return { items: [], errors: writerErrors };
     const errors: ListError[] = [];
     const now = new Date().toISOString();
     const cleanup: StoryCleanupCandidates = { viewerDid: did, now, entries: [] };
@@ -442,7 +493,7 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
         warn: (message) => console.warn(message),
       });
     }
-    const authors = await loadProfileMap(space, writers);
+    const authors = await loadProfileMap(space, writers, errors);
     const active = filterActiveStories(stories, now).map((item) => withAuthor(item, authors));
     return toListResult(active, opts, errors);
   }
@@ -478,13 +529,16 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
     did: string,
     opts: ListOptions = {},
   ): Promise<ListResult<MediaItem>> {
-    const opened = await openCommunitySpace(did);
+    validateCursor(opts);
+    const { opened, errors: openErrors } = await openForList(did);
+    if (openErrors.length > 0) return { items: [], errors: openErrors };
     if (!opened) return { items: [], errors: [] };
     const { space } = opened;
-    const writers = await collectWriters(space);
+    const { writers, errors: writerErrors } = await writersForList(space);
+    if (writerErrors.length > 0) return { items: [], errors: writerErrors };
     const errors: ListError[] = [];
     const mediaItems = await collectMedia(space, writers, errors);
-    const authors = await loadProfileMap(space, writers);
+    const authors = await loadProfileMap(space, writers, errors);
     const items = mediaItems.map((item) => withAuthor(item, authors));
     return toListResult(items, opts, errors);
   }
@@ -520,6 +574,7 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
   async function readProfile(
     space: SpaceClient<typeof communitySpace>,
     repo: Did,
+    errors?: ListError[],
   ): Promise<ProfileItem | null> {
     try {
       for await (const r of space.listAll(profile.$type, { repo })) {
@@ -540,7 +595,10 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
           /* skip records whose payload does not decode */
         }
       }
-    } catch { /* no profile record in this repo */ }
+    } catch (error) {
+      // A missing profile just yields no records; surface real read failures.
+      if (errors) errors.push({ repo, message: toErrorMessage(error) });
+    }
     return null;
   }
 
@@ -551,9 +609,9 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
   }
 
   async function listProfiles(did: string): Promise<ProfileItem[]> {
-    const opened = await openCommunitySpace(did);
+    const { opened } = await openForList(did);
     if (!opened) return [];
-    const writers = await collectWriters(opened.space);
+    const { writers } = await writersForList(opened.space);
     const profiles: ProfileItem[] = [];
     for (const repo of writers) {
       const item = await readProfile(opened.space, repo);
@@ -580,9 +638,10 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
   // The roster is read from the authority's com.yapchat.member records. If
   // there is no space or no roster to read, return an empty list.
   async function listMembers(did: string): Promise<SpaceMember[]> {
-    const opened = await openCommunitySpace(did);
+    const { opened } = await openForList(did);
     if (!opened) return [];
-    return readRoster(opened.space);
+    const { roster } = await readRoster(opened.space);
+    return roster;
   }
 
   async function getBlob(did: string, repo: string, cid: string) {

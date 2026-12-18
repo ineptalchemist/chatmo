@@ -84,7 +84,13 @@ into encryption. `member` is the exception: a typed roster/policy record
   space.
 - **Blobs**: story and media images reach the browser through the app's
   `/media/{repo}/{cid}` proxy, fetched with the signed-in viewer's own space
-  credential. The browser never sees blob URLs or any app credential.
+  credential. The browser never sees blob URLs or any app credential. Until
+  encryption exists the app accepts image blobs only (the lexicons already
+  list `application/octet-stream` for future encrypted blobs).
+- **Story expiry**: expired stories are hidden on read; the signed-in author's
+  own expired story records are also deleted best-effort when their stories are
+  listed (only the author's session can delete their records), using the story
+  `action=delete` grant.
 
 ## What "private" means here
 

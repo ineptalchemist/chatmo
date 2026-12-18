@@ -9,7 +9,8 @@
         "mimeType": "image/png",
         "size": 74
       },
-      "expiresAt": "2030-01-02T06:00:00.000Z"
+      "expiresAt": "2030-01-02T06:00:00.000Z",
+      "createdAt": "2026-12-17T07:00:00.000Z"
     },
     {
       "repo": "did:plc:q3w5e7r9t2y4u6j8k2m4n6p7",
@@ -20,7 +21,8 @@
         "mimeType": "image/png",
         "size": 74
       },
-      "expiresAt": "2030-01-02T14:00:00.000Z"
+      "expiresAt": "2030-01-02T14:00:00.000Z",
+      "createdAt": "2026-12-17T08:15:00.000Z"
     }
   ]
 }

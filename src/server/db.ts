@@ -2,7 +2,7 @@
 // built-in SQLite module. Opened lazily so fake mode, the gallery and unit
 // tests that never touch auth do not create a database on disk.
 import { DatabaseSync } from 'node:sqlite';
-import { chmodSync, existsSync, mkdirSync } from 'node:fs';
+import { chmodSync, closeSync, existsSync, mkdirSync, openSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 
 const SCHEMA = `
@@ -37,13 +37,16 @@ export function databaseFile(env: NodeJS.ProcessEnv = process.env): string {
 export function openDatabase(file: string = databaseFile()): DatabaseSync {
   const dir = dirname(file);
   if (!existsSync(dir)) mkdirSync(dir, { recursive: true, mode: 0o700 });
-  const db = new DatabaseSync(file);
+  if (!existsSync(file)) closeSync(openSync(file, 'a', 0o600));
   chmodSync(file, 0o600);
-  db.exec('PRAGMA journal_mode = WAL');
+  const db = new DatabaseSync(file);
   db.exec('PRAGMA busy_timeout = 5000');
+  db.exec('PRAGMA journal_mode = WAL');
   db.exec(SCHEMA);
-  // Prune expired OAuth state on startup.
-  db.prepare('DELETE FROM oauth_state WHERE expires_at <= ?').run(Date.now());
+  // Prune expired OAuth state and app sessions on startup.
+  const now = Date.now();
+  db.prepare('DELETE FROM oauth_state WHERE expires_at <= ?').run(now);
+  db.prepare('DELETE FROM app_session WHERE expires_at <= ?').run(now);
   return db;
 }
 

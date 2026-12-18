@@ -5,7 +5,13 @@ import DidBadge from '../components/DidBadge.astro';
 import EmptyState from '../components/EmptyState.astro';
 import PostCard from '../components/PostCard.astro';
 import StoryRing from '../components/StoryRing.astro';
-import { blobUrl, resolveViewer, type ListResult, type TimelineEntry } from '../server/space-view';
+import {
+  blobUrl,
+  resolveViewer,
+  type ListResult,
+  type StoryItem,
+  type TimelineEntry,
+} from '../server/space-view';
 
 const session = await resolveViewer(Astro.cookies.get('sid')?.value);
 if (!session) return Astro.redirect('/');
@@ -18,7 +24,13 @@ try {
   listError = e instanceof Error ? e.message : 'Could not load the feed.';
 }
 const items = result.items;
-const storiesResult = await session.view.listStories(session.did);
+let storiesResult: ListResult<StoryItem> = { items: [], errors: [] };
+let storiesError: string | null = null;
+try {
+  storiesResult = await session.view.listStories(session.did);
+} catch (e) {
+  storiesError = e instanceof Error ? e.message : 'Could not load stories.';
+}
 const stories = storiesResult.items;
 
 function formatStamp(createdAt: string): string {
@@ -39,6 +51,8 @@ function formatStamp(createdAt: string): string {
   <h1>Feed</h1>
   {listError && <Alert message={listError} />}
   {result.errors.length > 0 && <Alert message="Some posts could not be loaded." />}
+  {storiesError && <Alert message={storiesError} />}
+  {storiesResult.errors.length > 0 && <Alert message="Some stories could not be loaded." />}
   <StoryRing stories={stories} showAdd />
   {items.length === 0 ? (
     !listError && (

@@ -85,4 +85,12 @@ describe('community allowlist', () => {
   it('requires the authority to be on a non-empty roster too', () => {
     expect(isAllowlisted([record(bob)], alice, alice)).toBe(false);
   });
+
+  it('refuses write:false roster entries even when the DID is listed', () => {
+    const readOnly = [{ did: bob, write: false }, { did: alice, write: true }];
+    expect(isAllowlisted(readOnly, bob)).toBe(false);
+    expect(isAllowlisted(readOnly, alice, alice)).toBe(true);
+    expect(() => assertAllowlisted(readOnly, bob)).toThrow(NOT_ALLOWLISTED_ERROR);
+    expect(() => assertAllowlisted([{ did: bob }], bob)).not.toThrow();
+  });
 });

@@ -438,6 +438,45 @@ describe('real space service against the dev-env PDS', () => {
     expect(Array.from(blob?.data ?? [])).toEqual(Array.from(PNG_BYTES));
   });
 
+  it("deletes the author's own expired stories on read without deleting other repos' stories", async () => {
+    const { service, alice, bob, spaceUri } = await setupCommunity();
+    const active = await service.createStory(bob.did, PNG_BYTES, 'image/png', 'still active');
+    const aliceStory = await service.createStory(alice.did, PNG_BYTES, 'image/png', 'alice active');
+    const bobSpace = openRawSpace(bob, spaceUri);
+    const aliceSpace = openRawSpace(alice, spaceUri);
+    const bobStored = await bobSpace.get(story.$type, {
+      repo: bob.did,
+      rkey: rkeyFromUri(active.uri),
+    });
+    const aliceStored = await aliceSpace.get(story.$type, {
+      repo: alice.did,
+      rkey: rkeyFromUri(aliceStory.uri),
+    });
+    const past = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+    const expired = (image: unknown) =>
+      story.build({
+        image: image as never,
+        createdAt: past as never,
+        expiresAt: past as never,
+        payload: encodeStoryPayload({ text: 'expired' }),
+      });
+    await bobSpace.create(expired(bobStored.value.image), { rkey: '3expired22222' });
+    await aliceSpace.create(expired(aliceStored.value.image), { rkey: '3expired33333' });
+
+    const listed = await service.listStories(bob.did);
+    expect(listed.errors).toEqual([]);
+    expect(listed.items.map((item) => item.rkey)).toContain(rkeyFromUri(active.uri));
+    await expect(
+      bobSpace.get(story.$type, { repo: bob.did, rkey: '3expired22222' }),
+    ).rejects.toThrow();
+    // Bob's listing must not delete Alice's expired story: only the author can.
+    const aliceExpired = await aliceSpace.get(story.$type, {
+      repo: alice.did,
+      rkey: '3expired33333',
+    });
+    expect(aliceExpired.value.expiresAt).toBe(past);
+  });
+
   it('merges posts and media newest-first with authors and CIDs, skips malformed payloads, and pages with cursors', async () => {
     const { service, alice, rawSpace } = await setupCommunity();
     await service.putProfile(alice.did, 'Alice', 'alice bio');

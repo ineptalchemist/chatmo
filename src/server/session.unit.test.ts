@@ -94,6 +94,16 @@ describe('app sessions', () => {
     ).toBeUndefined();
   });
 
+  it('does not count expired sessions for a DID', async () => {
+    let now = 1_700_000_000_000;
+    const store = createAppSessionStore({ now: () => now });
+    await store.create(DID);
+    expect(await store.countForDid(DID)).toBe(1);
+
+    now += SESSION_TTL_MS + 1;
+    expect(await store.countForDid(DID)).toBe(0);
+  });
+
   it('does not resolve a forged did value passed as the session id', async () => {
     const store = createAppSessionStore();
     await store.create(DID);

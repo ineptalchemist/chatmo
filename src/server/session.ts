@@ -49,11 +49,11 @@ export class AppSessionStore {
     const sid = createSid();
     const createdAt = this.#now();
     const expiresAt = createdAt + this.#ttlMs;
-    this.#database()
-      .prepare(
-        'INSERT INTO app_session (id_hash, did, created_at, expires_at) VALUES (?, ?, ?, ?)',
-      )
-      .run(hashSid(sid), did, createdAt, expiresAt);
+    const db = this.#database();
+    db.prepare('DELETE FROM app_session WHERE did = ? AND expires_at <= ?').run(did, createdAt);
+    db.prepare(
+      'INSERT INTO app_session (id_hash, did, created_at, expires_at) VALUES (?, ?, ?, ?)',
+    ).run(hashSid(sid), did, createdAt, expiresAt);
     return { sid, did, expiresAt };
   }
 
@@ -87,8 +87,8 @@ export class AppSessionStore {
 
   async countForDid(did: string): Promise<number> {
     const row = this.#database()
-      .prepare('SELECT COUNT(*) AS count FROM app_session WHERE did = ?')
-      .get(did) as { count: number };
+      .prepare('SELECT COUNT(*) AS count FROM app_session WHERE did = ? AND expires_at > ?')
+      .get(did, this.#now()) as { count: number };
     return Number(row.count);
   }
 }

@@ -35,6 +35,10 @@ export function timeValue(value: string | undefined): number {
   return Number.isNaN(parsed) ? -Infinity : parsed;
 }
 
+function plainCompare(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
 // Newest first; invalid/missing createdAt last; deterministic tie-break on
 // repo then rkey (and kind as a last resort). Never mutates the input.
 export function compareEntries(a: SortableListEntry, b: SortableListEntry): number {
@@ -45,11 +49,11 @@ export function compareEntries(a: SortableListEntry, b: SortableListEntry): numb
     if (tb === -Infinity) return -1;
     return tb - ta;
   }
-  const repo = a.repo.localeCompare(b.repo);
+  const repo = plainCompare(a.repo, b.repo);
   if (repo !== 0) return repo;
-  const rkey = a.rkey.localeCompare(b.rkey);
+  const rkey = plainCompare(a.rkey, b.rkey);
   if (rkey !== 0) return rkey;
-  return (a.kind ?? '').localeCompare(b.kind ?? '');
+  return plainCompare(a.kind ?? '', b.kind ?? '');
 }
 
 export function sortEntries<T extends SortableListEntry>(items: readonly T[]): T[] {
