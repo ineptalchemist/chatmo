@@ -7,8 +7,9 @@ import type { NodeOAuthClient } from '@atproto/oauth-client-node';
 import { oauthClient } from './oauth';
 import { communitySpace, post, story } from './lexicons';
 import { loadConfig } from './config';
+import type { Did, SpaceMember, SpaceView } from './space-view';
 
-export type Did = `did:${string}:${string}`;
+export type { Did } from './space-view';
 
 export interface SpaceServiceDeps {
   getOAuthClient?: () => Promise<Pick<NodeOAuthClient, 'restore'>>;
@@ -16,7 +17,7 @@ export interface SpaceServiceDeps {
   didResolver?: AtprotoDidResolver;
 }
 
-export function createSpaceService(deps: SpaceServiceDeps = {}) {
+export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
   const getOAuthClient = deps.getOAuthClient ?? oauthClient;
   let didResolver: AtprotoDidResolver | undefined;
   function getDidResolver(): AtprotoDidResolver | undefined {
@@ -121,7 +122,24 @@ export function createSpaceService(deps: SpaceServiceDeps = {}) {
     return space.uri;
   }
 
-  return { listFeed, createPost, createStory, listStories, createCommunitySpace };
+  // The writer set is readable by any member with a space credential, unlike
+  // the authority-only memberspace policy listing. It omits read-only members
+  // and cannot tell their grants, so each writer is reported as read+write.
+  async function listMembers(did: string): Promise<SpaceMember[]> {
+    const opened = await openCommunitySpace(did);
+    if (!opened) return [];
+    const { space } = opened;
+    const members: SpaceMember[] = [];
+    for await (const w of space.writers()) {
+      if (w.$type === 'com.atproto.space.defs#repoWrite') {
+        members.push({ did: w.repo, read: true, write: true });
+      }
+    }
+    members.sort((a, b) => a.did.localeCompare(b.did));
+    return members;
+  }
+
+  return { listFeed, createPost, createStory, listStories, createCommunitySpace, listMembers };
 }
 
 let defaultService: ReturnType<typeof createSpaceService> | undefined;
@@ -147,4 +165,8 @@ export function listStories(did: string) {
 
 export function createCommunitySpace(did: string) {
   return service().createCommunitySpace(did);
+}
+
+export function listMembers(did: string) {
+  return service().listMembers(did);
 }

@@ -1,8 +1,9 @@
 ---
-import { createPost } from '../server/space';
+import { resolveViewer } from '../server/space-view';
 
-const did = Astro.cookies.get('did')?.value;
-if (!did) return Astro.redirect('/');
+const session = await resolveViewer(Astro.cookies.get('did')?.value);
+if (!session) return Astro.redirect('/');
+const { did, view } = session;
 let error: string | null = null;
 if (Astro.request.method === 'POST') {
   const form = await Astro.request.formData();
@@ -10,7 +11,7 @@ if (Astro.request.method === 'POST') {
   if (!text) error = 'Write something first.';
   else {
     try {
-      await createPost(did, text);
+      await view.createPost(did, text);
       return Astro.redirect('/feed');
     } catch (e) { error = (e as Error).message; }
   }

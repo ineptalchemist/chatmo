@@ -1,0 +1,28 @@
+{
+  "stories": [
+    {
+      "repo": "did:plc:p4n7w3x2q6z5v4b3m2k7r6yf",
+      "rkey": "3lbc8a1s2d3f",
+      "text": "Morning fog over the community garden",
+      "image": {
+        "$type": "blob",
+        "ref": "bafkreihdwdcefgh4dqkjv67uzcmw7ojee6xedzdetojuzjevtenxquvyku",
+        "mimeType": "image/jpeg",
+        "size": 184320
+      },
+      "expiresAt": "2026-12-19T06:00:00.000Z"
+    },
+    {
+      "repo": "did:plc:q3w5e7r9t2y4u6j8k2m4n6p7",
+      "rkey": "3lbc8b4g5h6j",
+      "text": "Fresh loaves at the corner bakery",
+      "image": {
+        "$type": "blob",
+        "ref": "bafkreibm6jg3ux5qumhcn2b3byvzbqk7l6wqy3f3s3n7m4k5p6r7t8v9x",
+        "mimeType": "image/png",
+        "size": 96256
+      },
+      "expiresAt": "2026-12-19T14:00:00.000Z"
+    }
+  ]
+}

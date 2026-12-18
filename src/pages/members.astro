@@ -1,9 +1,9 @@
 ---
-import { sessionStore } from '../server/stores';
+import { resolveViewer } from '../server/space-view';
 
-const did = Astro.cookies.get('did')?.value;
-if (!did) return Astro.redirect('/');
-const sessions = sessionStore.keys();
+const session = await resolveViewer(Astro.cookies.get('did')?.value);
+if (!session) return Astro.redirect('/');
+const members = await session.view.listMembers(session.did);
 ---
 
 <html lang="en">
@@ -11,8 +11,12 @@ const sessions = sessionStore.keys();
   <body>
     <h1>Members</h1>
     <p>Admission is an allowlist managed by the admin (docs/decisions.md D6).</p>
-    <ul>{sessions.map((s) => <li>{s}</li>)}</ul>
-    <p><small>Accounts with a session on this server.</small></p>
+    <ul>
+      {members.map((m) => (
+        <li>{m.did} <small>{m.read ? 'read' : 'no-read'} · {m.write ? 'write' : 'no-write'}</small></li>
+      ))}
+    </ul>
+    <p><small>Space members visible to the signed-in account (writers only).</small></p>
     <p><a href="/">Home</a></p>
   </body>
 </html>

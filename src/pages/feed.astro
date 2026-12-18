@@ -1,9 +1,9 @@
 ---
-import { listFeed } from '../server/space';
+import { resolveViewer } from '../server/space-view';
 
-const did = Astro.cookies.get('did')?.value;
-if (!did) return Astro.redirect('/');
-const items = await listFeed(did);
+const session = await resolveViewer(Astro.cookies.get('did')?.value);
+if (!session) return Astro.redirect('/');
+const items = await session.view.listFeed(session.did);
 ---
 
 <html lang="en">

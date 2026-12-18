@@ -49,3 +49,16 @@ Notes:
 - The app needs `YAPCHAT_DEV_PLC_URL`, `YAPCHAT_ORIGIN`, and
   `YAPCHAT_DEV_CERT_DIR`; the devShell and `scripts/dev.mjs` wire these
   themselves.
+
+## Fake data mode
+
+Pages depend on the `SpaceView` interface (`src/server/space-view.ts`). With
+`YAPCHAT_DATA=fake` in development, the selector returns an in-memory view
+seeded from `fixtures/*.json` (`src/server/fake-space.ts`) instead of the
+PDS-backed one, so UI work needs no OAuth or PDS. In fake mode a missing `did`
+cookie is treated as the fixture viewer from `fixtures/space.json`; posts and
+stories made through the pages live only in memory for that dev server process.
+The branch is gated on `import.meta.env.DEV`, so production builds drop it.
+
+Run it by exporting the variable in the shell - `YAPCHAT_DATA=fake pnpm dev`
+(Astro's dev server does not load `.env` into `process.env`).

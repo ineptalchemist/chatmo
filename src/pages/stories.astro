@@ -1,20 +1,21 @@
 ---
-import { listStories, createStory } from '../server/space';
+import { resolveViewer } from '../server/space-view';
 
-const did = Astro.cookies.get('did')?.value;
-if (!did) return Astro.redirect('/');
+const session = await resolveViewer(Astro.cookies.get('did')?.value);
+if (!session) return Astro.redirect('/');
+const { did, view } = session;
 let error: string | null = null;
 if (Astro.request.method === 'POST') {
   const form = await Astro.request.formData();
   const file = form.get('image');
   if (file instanceof File && file.size > 0) {
     try {
-      await createStory(did, new Uint8Array(await file.arrayBuffer()), file.type || 'image/jpeg', String(form.get('text') ?? ''));
+      await view.createStory(did, new Uint8Array(await file.arrayBuffer()), file.type || 'image/jpeg', String(form.get('text') ?? ''));
       return Astro.redirect('/stories');
     } catch (e) { error = (e as Error).message; }
   } else error = 'Pick an image first.';
 }
-const active = await listStories(did);
+const active = await view.listStories(did);
 ---
 
 <html lang="en">
