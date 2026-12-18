@@ -7,6 +7,7 @@ import type { NodeOAuthClient } from '@atproto/oauth-client-node';
 import { oauthClient } from './oauth';
 import { communitySpace, post, story } from './lexicons';
 import { loadConfig } from './config';
+import { filterActiveStories, sortFeed } from './feed';
 import {
   decodePostPayload,
   decodeStoryPayload,
@@ -70,8 +71,7 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
         }
       } catch { /* a repo without records in this collection */ }
     }
-    items.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-    return items.slice(0, limit);
+    return sortFeed(items, limit);
   }
 
   async function createPost(did: string, text: string) {
@@ -114,7 +114,7 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
     for (const repo of writers) {
       try {
         for await (const r of space.listAll(story.$type, { repo })) {
-          if (!r.valid || r.value.expiresAt <= now) continue;
+          if (!r.valid) continue;
           try {
             const payload = decodeStoryPayload(r.value.payload);
             active.push({
@@ -130,7 +130,7 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
         }
       } catch { /* ignore */ }
     }
-    return active;
+    return filterActiveStories(active, now);
   }
 
   async function createCommunitySpace(did: string) {

@@ -11,6 +11,8 @@
     "start": "node ./dist/server/entry.mjs",
     "check": "astro check",
     "lex:build": "lex build --lexicons ./lexicons --out ./src/lexicons --import-ext .ts --index-file --clear",
+    "test": "vitest run",
+    "test:unit": "vitest run",
     "test:lex": "node --test src/server/lexicons.test.ts",
     "pds": "node scripts/local-pds.mjs",
     "e2e": "scripts/dev-netns.sh --e2e"
@@ -29,6 +31,7 @@
     "@atproto/dev-env": "^0.9.1",
     "@types/node": "^24.0.0",
     "playwright": "^1.66.0",
-    "typescript": "~6.0.3"
+    "typescript": "~6.0.3",
+    "vitest": "^5.1.2"
   }
 }
