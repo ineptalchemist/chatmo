@@ -15,6 +15,9 @@ export const SPACE_SCOPES = [
   'space:com.yapchat.community?authority=*&collection=*&manage=create',
   'space:com.yapchat.community?authority=*&collection=com.yapchat.post&action=create',
   'space:com.yapchat.community?authority=*&collection=com.yapchat.story&action=create',
+  // Used only for opportunistic cleanup of the signed-in author's own expired
+  // stories; another repo's records cannot be deleted by the space authority.
+  'space:com.yapchat.community?authority=*&collection=com.yapchat.story&action=delete',
   'space:com.yapchat.community?authority=*&collection=com.yapchat.media&action=create',
   'space:com.yapchat.community?authority=*&collection=com.yapchat.profile&action=create',
   'space:com.yapchat.community?authority=*&collection=com.yapchat.profile&action=update',

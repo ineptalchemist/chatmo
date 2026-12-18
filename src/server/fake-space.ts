@@ -33,6 +33,8 @@ import {
 } from './payload';
 import { buildProfileMap, mergeTimeline, toListResult, withAuthor } from './list';
 import { assertAllowlisted } from './members';
+import { filterActiveStories } from './feed';
+import { deleteExpiredStories } from './story-cleanup';
 
 interface SpaceFixture {
   viewerDid: string;
@@ -221,12 +223,24 @@ export const fakeSpaceView: SpaceView = {
     return listReplies(did, rootUri);
   },
 
-  async listStories(_did, opts = {}) {
+  async listStories(did, opts = {}) {
     const now = new Date().toISOString();
+    // Same opportunistic cleanup as the real service: expired stories owned by
+    // the listing viewer are removed; other repos and active stories remain.
+    await deleteExpiredStories({
+      entries: stories.slice(),
+      viewerDid: did,
+      now,
+      deleteRecord: ({ repo, rkey }) => {
+        const index = stories.findIndex((s) => s.repo === repo && s.rkey === rkey);
+        if (index >= 0) stories.splice(index, 1);
+      },
+      warn: (message) => console.warn(message),
+    });
     const authors = authorMap();
-    const active = stories
-      .filter((s) => s.expiresAt > now)
-      .map((s) => withAuthor(cloneStory(s), authors));
+    const active = filterActiveStories(stories, now).map((s) =>
+      withAuthor(cloneStory(s), authors),
+    );
     return toListResult(active, opts, []);
   },
 

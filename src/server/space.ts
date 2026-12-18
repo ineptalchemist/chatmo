@@ -21,6 +21,11 @@ import {
 } from './members';
 import { filterActiveStories } from './feed';
 import {
+  deleteExpiredStories,
+  isExpiredStory,
+  type ExpirableStoryEntry,
+} from './story-cleanup';
+import {
   buildProfileMap,
   collectPerRepo,
   mergeTimeline,
@@ -235,10 +240,21 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
     return items;
   }
 
+  // While collecting stories, also gather expired records in the viewer's own
+  // repo as cleanup candidates. Only valid records are considered; the
+  // expiresAt check runs before payload decoding so a malformed caption payload
+  // does not leave an expired own record behind forever.
+  interface StoryCleanupCandidates {
+    viewerDid: string;
+    now: string;
+    entries: ExpirableStoryEntry[];
+  }
+
   async function collectStories(
     space: SpaceClient<typeof communitySpace>,
     writers: readonly Did[],
     errors: ListError[],
+    cleanup: StoryCleanupCandidates,
   ): Promise<StoryItem[]> {
     const items: StoryItem[] = [];
     await collectPerRepo(
@@ -246,6 +262,9 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
       (repo) => space.listAll(story.$type, { repo }),
       (r, repo) => {
         if (!r.valid) return;
+        if (repo === cleanup.viewerDid && isExpiredStory(r.value.expiresAt, cleanup.now)) {
+          cleanup.entries.push({ repo, rkey: r.rkey, expiresAt: r.value.expiresAt });
+        }
         try {
           const payload = decodeStoryPayload(r.value.payload);
           items.push({
@@ -409,9 +428,21 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
     const { space } = opened;
     const writers = await collectWriters(space);
     const errors: ListError[] = [];
-    const stories = await collectStories(space, writers, errors);
-    const authors = await loadProfileMap(space, writers);
     const now = new Date().toISOString();
+    const cleanup: StoryCleanupCandidates = { viewerDid: did, now, entries: [] };
+    const stories = await collectStories(space, writers, errors, cleanup);
+    if (cleanup.entries.length > 0) {
+      // Deletes run through the author's own session; failures are warned about
+      // and never turned into list errors or abort the listing.
+      await deleteExpiredStories({
+        entries: cleanup.entries,
+        viewerDid: did,
+        now,
+        deleteRecord: ({ rkey }) => space.delete(story.$type, { rkey }),
+        warn: (message) => console.warn(message),
+      });
+    }
+    const authors = await loadProfileMap(space, writers);
     const active = filterActiveStories(stories, now).map((item) => withAuthor(item, authors));
     return toListResult(active, opts, errors);
   }
