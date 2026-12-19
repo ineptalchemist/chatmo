@@ -457,3 +457,90 @@ as a space host for ordinary accounts (then we need a space-host fallback or
 self-hosted PDS). Open details before building: the exact comment record shape
 (new NSID vs a story-targeted reply), invite/accept storage and offline
 membership sync, and the invite/unfriend UX.
+
+## D18 - Record shapes and handshake for personal story spaces
+
+Decision (2026-12-19): settles the record shapes and app rules for D17.
+
+### Story comments
+
+- New record `com.yapchat.storyComment`, key `tid`, added to the
+  `com.yapchat.community` space type's `collections`. Fields: `story` (required
+  strongRef to the target `com.yapchat.story` record), `createdAt` (datetime),
+  `expiresAt` (datetime, copied server-side from the target story), `payload`
+  (string, maxLength 5000). Comments are flat (no `reply` field), text-only (no
+  blob), and carry no author field (the repo identifies the commenter). Payload
+  is the D14 opaque envelope: `{ "v": 1, "text": "..." }`, text 1..300
+  graphemes and at most 3000 UTF-8 bytes, control characters stripped except
+  newline/tab; `enc1:` stays reserved for future encryption.
+- Server rules: the target must be an active story owned by the space
+  authority; the commenter must be a mutual with write membership in the
+  story owner's personal space; the server fetches the target story, validates
+  it and copies its `expiresAt`. Comments are written in the commenter's repo
+  inside the owner's space and listed chronologically, skipping malformed
+  records and collecting per-repo errors.
+- Expiry/cleanup: comments are hidden once `expiresAt` passes (or the story is
+  gone). Story authors' existing cleanup deletes only their own story;
+  commenters may delete their own expired comments best-effort while still
+  members (`storyComment` delete scope); records that cannot be removed stay
+  hidden. Story views expose the story `cid` so comments can form the strongRef
+  target.
+- OAuth scopes: add
+  `space:com.yapchat.community?authority=*&collection=com.yapchat.storyComment&action=create`
+  and `action=delete`.
+
+### Mutual invitations and membership handshake
+
+- Invitations are app state, not atproto records: a pending/accepted/declined/
+  cancelled invitation table in the app SQLite database plus a pending
+  space-membership-change queue. No public invite/friend records and no Bluesky
+  follow-graph mutuals. Single shared app instance for the MVP; accepted access
+  lives in spaces, so losing the database loses only pending UI state.
+- Invite: the inviter enters a handle/DID and the app stores a pending row. No
+  space action happens at invite time - the invitee gets no membership or
+  credential before accepting.
+- Accept: after both sides agreed (inviter at invite, invitee at accept), the
+  app applies both halves idempotently. The invitee's current session adds the
+  inviter to the invitee's personal space via `putMembers` (read + write) and
+  writes the inviter's `com.yapchat.member` record in the invitee's space. The
+  inviter's stored OAuth session adds the invitee to the inviter's space and
+  writes the invitee's member record. If the inviter's session is unavailable
+  or revoked, the invitee's half applies now and the inviter's half is queued
+  for automatic application on the inviter's next sign-in. Stories are shown
+  only when the actual membership exists both ways. Simultaneous cross-invites
+  collapse into one mutual relation.
+- Decline/cancel: mark the database row; nothing changed in any space, so there
+  is no cleanup.
+- Unfriend: the person acting removes the other from their own space and roster
+  with their session immediately; the other side's removal is queued for that
+  person's next sign-in. The app stops showing non-mutual stories immediately.
+- Roster: reuse the existing `com.yapchat.member` shape with `role: "friend"`;
+  the owner is implicit (no owner member record; the space authority is always
+  allowed to write in its own space). Add `manage=update` to the space OAuth
+  scopes for `putMembers` / `removeMembers`.
+
+### Personal space type and owner-only stories
+
+- Reuse `com.yapchat.community` (`key: literal:self`): one personal space per
+  account authority, URI `at:space/<did>/com.yapchat.community/self`, hosted by
+  the account's PDS and created lazily on first sign-in/accept. Keep the
+  `community` NSID for now (rename optional before launch).
+- Collections: add `com.yapchat.storyComment`; `story`, `profile` and `member`
+  stay active; keep `post` and `media` listed but dormant for the stories MVP
+  UI. Profile remains `literal:self` per space; the app joins a person's
+  profile from their own space onto their stories/comments.
+- Owner-only stories is an app/service rule, not a record field: listing
+  accepts `com.yapchat.story` records only from the space authority's repo;
+  story creation is rejected for non-owners; non-owner story records are
+  ignored. Friends have space write membership so they can comment, but the app
+  offers no friend UI for posting stories into another space and only writes
+  `storyComment` records on their behalf.
+- App view: stop selecting a single global space; enumerate the viewer's
+  `com.yapchat.community` spaces, identify each by authority, lazily create the
+  viewer's own, and aggregate active owner-authored stories from each mutual's
+  space into the home ring. Comments are read in the story owner's space.
+
+Revisit/unverified: real PDS ordinary-account space hosting and `listSpaces`
+visibility; exact `manage=update` scope spelling against the scope parser;
+existing tests that assume single-space resolution. Implementation follows
+after this decision.
