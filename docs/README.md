@@ -9,7 +9,7 @@ The reference layer for yapchat. Start with concepts, then architecture and shap
 | [shape.md](shape.md) | The repository outline: modules, where a change goes, flows |
 | [development.md](development.md) | Running the dev environment (the netns, the fixture, the e2e) |
 | [smoke-test.md](smoke-test.md) | Real-network smoke check: cloudflared quick tunnel, gates, runbook |
-| [ux.md](ux.md) | What a member sees: sign-in, feed, nothing escaping to Bluesky |
+| [ux.md](ux.md) | What a member sees: sign-in, stories, friends, nothing escaping to Bluesky |
 | [design.md](design.md) | Visual direction: mood, colour tokens, type, layouts, components |
 | [stories.md](stories.md) | 24-hour stories: record shape, expiry strategy |
 | [security.md](security.md) | Threat model, secret handling, audit and supply-chain policy |

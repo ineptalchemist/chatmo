@@ -21,22 +21,26 @@ yapchat/
 │   │   ├── list.ts      list contracts: sort, cursor paging, profile join (D15)
 │   │   ├── feed.ts      pure feed-sort and story-expiry helpers
 │   │   ├── members.ts   roster from com.yapchat.member records + allowlist rules
+│   │   ├── friends.ts   mutual invitations: friend_invite rows, accepted edges,
+│   │   │                queued membership changes (pending_membership)
 │   │   ├── story-cleanup.ts   best-effort deletion of the author's own expired stories
 │   │   ├── space-view.ts   SpaceView interface + fake-data selector
-│   │   ├── space.ts     space operations: feed, post, story, replies, media, profiles, members
+│   │   ├── space.ts     space operations: stories, comments, friends' spaces,
+│   │   │                media, profiles, members, blob reads
 │   │   ├── fake-blobs.ts   deterministic fixture PNGs with real CIDv1 CIDs (dev only)
 │   │   └── fake-space.ts   in-memory SpaceView backed by fixtures/ (dev only)
 │   ├── lexicons/        generated schemas from lexicons/ (pnpm lex:build; do not edit)
-│   ├── components/      Astro components (PostCard, StoryRing, StoryViewer, MemberList, ...)
+│   ├── components/      Astro components (PostCard, StoryRing, StoryViewer,
+│   │                    StoryComments, MemberList, ...)
 │   ├── layouts/Base.astro  HTML shell, nav, skip link, token imports
 │   ├── styles/          tokens.css, global.css
 │   ├── middleware.ts    gates /dev/* to dev builds (404 in production)
 │   └── pages/           Astro routes - the HTTP surface
-│       ├── index.astro  home (sign-in form or links)
-│       ├── feed.astro   the merged post+media timeline
-│       ├── post.astro   compose
-│       ├── stories.astro  24-hour media
-│       ├── members.astro  the roster (roles from member records)
+│       ├── index.astro  home: sign-in form; redirects signed-in viewers to /stories
+│       ├── stories.astro  your story ring + friends' stories, compose, comments
+│       ├── friends.astro  invite by handle/DID, accept/decline/cancel, unfriend
+│       ├── feed.astro, post.astro, members.astro   legacy shared-space pages:
+│       │                still compile, but the nav no longer links them
 │       ├── media/[repo]/[cid].ts   BFF blob proxy for signed-in image views
 │       ├── login.ts        POST handle -> OAuth redirect
 │       ├── logout.ts       POST sign-out: drop the session row, clear the cookie
@@ -44,13 +48,15 @@ yapchat/
 │       ├── client-metadata.json.ts   OAuth client metadata
 │       ├── jwks.json.ts            the client's public keys
 │       └── dev/gallery.astro, dev/create-space.ts   development-only helpers
-├── fixtures/            fake-mode JSON (feed, stories, members, media, profiles, space)
-├── lexicons/            Lexicon JSON: com.yapchat.* and com.atproto.repo.strongRef
+├── fixtures/            fake-mode JSON (space, profiles, stories, feed, media,
+│                        members, friends, comments)
+├── lexicons/            Lexicon JSON: com.yapchat.* (incl. storyComment),
+│                        com.atproto.repo.strongRef, com.atproto.identity.resolveHandle
 ├── scripts/
 │   ├── dev-netns.sh     dev server or Playwright runner in a private netns (port 443)
 │   ├── dev.mjs          fixture + dev server (--seeded runs scripts/seed.mjs first)
 │   ├── local-pds.mjs    local PDS + PLC fixture (dev-env, in-memory)
-│   └── seed.mjs         deterministic seeded community space
+│   └── seed.mjs         deterministic personal-story-space seed (D17)
 ├── e2e/                 Playwright specs and global setup
 ├── test/protocol/       protocol tests against @atproto/dev-env (in-process PDS;
 │                        community-space + real space-service coverage)
@@ -79,10 +85,13 @@ server function and render its result.
 | Local tooling | `scripts/`, documented in `docs/development.md` |
 | Tests | `src/**/*.unit.test.ts` (Vitest), `test/protocol/` (dev-env PDS), `e2e/` (Playwright via `pnpm e2e`) |
 
-Record shapes are settled for v1 in [decisions.md](decisions.md) (D14: five
-collections - `post`, `story`, `media`, `profile`, `member` - each a typed
-plaintext envelope plus an opaque `payload` string). After v1 launch, new
-content means a new NSID, not a shape change (D8).
+Record shapes are settled for v1 in [decisions.md](decisions.md) (D14: six
+collections - `post`, `story`, `media`, `profile`, `member`, `storyComment` -
+each a typed plaintext envelope plus an opaque `payload` string, except the
+typed `member` roster record). The stories MVP lists stories and comments only:
+`post` and `media` stay in the lexicon and the space declaration, but no page
+writes or links to them yet. After v1 launch, new content means a new NSID,
+not a shape change (D8).
 
 ## Flows
 
@@ -91,17 +100,31 @@ Sign in:
 ```
 browser --POST /login--> app --authorize--> member's PDS (consent)
        <--302------ app <--callback(code)-- PDS
-app stores the session in SQLite, sets an opaque sid cookie
+app stores the session in SQLite, sets an opaque sid cookie, redirects to /stories
 ```
 
-A space action (`/feed`, `/post`, `/stories`):
+Stories (`/stories`): the signed-in viewer's personal space
+(`at:space/<did>/com.yapchat.community/self`) is created lazily on first load
+(`createCommunitySpace`), their own stories and friends' stories are listed,
+and each story's comments load from the commenters' repos inside the owner's
+space.
+
+Friends (`/friends`): inviting by handle (resolved through
+`com.atproto.identity.resolveHandle`) or DID writes only app-DB rows -
+`friend_invite` for the invite, `pending_membership` for space membership
+changes the other side's session must still apply. Accepting an invite adds
+both sides: the acting session does its own space write immediately and queues
+the counterpart's if that session is unavailable or revoked; queued changes
+are retried on the next `/friends` or `/stories` load.
+
+A space action (stories, comments, friends):
 
 ```
 browser --cookie--> app --restore session--> PDS
                         --delegation token--> PDS
                         --space credential--> space host
                         --read/write------> member repos (their PDSes)
-       <--HTML----- app renders the combined view
+       <--HTML----- app renders the view
 ```
 
 ## Growth plan

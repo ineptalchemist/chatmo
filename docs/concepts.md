@@ -7,7 +7,7 @@ Yapchat is built on atproto spaces. These are the pieces, in the order they nest
 ## The five layers
 
 ```
-identities   alice (did:plc:...), the yapchat community (did:plc:...)
+identities   alice (did:plc:...) - each account is also its own space authority
    |
 servers      bsky.social / blacksky / northsky (PDS hosts); a space host
    |
@@ -32,8 +32,9 @@ groups       optional: a DID that owns roles, membership and many spaces
 - **Space authority**: the DID at the root of a space, deciding who is admitted.
 - **Group**: a DID that collectively owns spaces and formalizes membership,
   roles, invites and moderation. A group always has at least `meta/self` and
-  `members/self` spaces. Yapchat's first version does not need one - a plain
-  `memberspace` under a community authority DID is enough.
+  `members/self` spaces. Yapchat does not use one - each account owns its own
+  `com.yapchat.community` space with key `literal:self`
+  (`at:space/<did>/com.yapchat.community/self`).
 
 ## Access control
 
@@ -62,35 +63,58 @@ records from the writers' PDSes with a credential. Tooling:
 
 ## Records
 
-A space holds five record collections: `post`, `story`, `media`, `profile`,
-`member` (D14). Each content record is a typed plaintext envelope (timestamps,
-`reply` refs, blob refs, record key) plus one opaque `payload` string - a
-`{ "v": 1, ... }` JSON object today, a ciphertext string if a space later opts
-into encryption. `member` is the exception: a typed roster/policy record
-(`{ subject, role, addedAt }`), never opaque. The shapes are settled in
-[decisions.md](decisions.md) (D14); the encryption outline is deferred there.
+A yapchat space holds six record collections: `post`, `story`, `media`,
+`profile`, `member`, `storyComment` (D14, D18). Each content record is a typed
+plaintext envelope (timestamps, `reply` refs, blob refs, record key) plus one
+opaque `payload` string - a `{ "v": 1, ... }` JSON object today, a ciphertext
+string if a space later opts into encryption. `member` is the exception: a
+typed roster/policy record (`{ subject, role, addedAt }`), never opaque.
+`storyComment` references the story it replies to with a strongRef and carries
+a server-copied `expiresAt`. The shapes are settled in
+[decisions.md](decisions.md) (D14, D18); the encryption outline is deferred
+there.
 
 ## What yapchat does with them
 
-- **Timeline**: the feed is one merged, newest-first timeline of `post` and
-  `media` records, paged by an opaque cursor (`ListResult { items, cursor?,
-  errors }`, D15). `profile` records are joined server-side so feed cards can
-  show the author's display name and avatar.
-- **Roster**: members are the `com.yapchat.member` records in the space
-  authority's repo - `{ subject, role, addedAt }` with a role string (the
-  fixtures use `admin` and `member`). Writes are allowlist-enforced: a DID not
-  on the roster cannot post, reply, upload media, or write its profile. While
-  the roster is empty the authority may still write, so it can bootstrap the
+- **Personal story spaces**: every account has one `com.yapchat.community`
+  space of its own, created lazily on the first stories load. Stories live
+  only in the owner's personal space and the app lists only owner-authored
+  stories; a signed-in viewer sees their own stories plus their friends'. Each
+  account is the authority of its own space - there is no shared community
   space.
-- **Blobs**: story and media images reach the browser through the app's
-  `/media/{repo}/{cid}` proxy, fetched with the signed-in viewer's own space
-  credential. The browser never sees blob URLs or any app credential. Until
-  encryption exists the app accepts image blobs only (the lexicons already
-  list `application/octet-stream` for future encrypted blobs).
+- **Friends**: a friendship is mutual and starts with an invitation
+  (`/friends`), made by handle (resolved through
+  `com.atproto.identity.resolveHandle`) or DID. The invite writes only app
+  database rows (`friend_invite`, `pending_membership`) - the consent is
+  explicit. Accepting an invite creates an accepted `friend_invite` row - the
+  authoritative edge - and adds each side to the other's space; a side whose
+  OAuth session is unavailable or revoked gets its change queued and applied
+  when its session next loads `/friends` or `/stories`. Unfriending removes
+  the edge, applies the removals (same queue fallback) and hides stories and
+  comments immediately.
+- **Roster**: within a space, membership is the friend relation. Accepting an
+  invite adds a `com.yapchat.member` record (`role: friend`) in the space
+  authority's repo; the roster is enforced on writes, so only the owner and
+  accepted mutuals can write in a personal space.
+- **Comments**: a mutual comments on the owner's active story by writing a
+  `storyComment` record into the owner's space from the commenter's own repo.
+  Comments are hidden once the story expires or the commenter stops being a
+  mutual; the commenter deletes their own expired comments best-effort with
+  their `storyComment action=delete` scope. The commenter's profile text is
+  copied into the owner's space (no avatar) so comments can show a display
+  name.
+- **Blobs**: story and comment images reach the browser through the app's
+  `/media/{repo}/{cid}` proxy, which reads the author's personal space first
+  and falls back to the legacy shared space; it fetches with the signed-in
+  viewer's own space credential, and the browser never sees blob URLs or any
+  app credential. Until encryption exists the app accepts image blobs only
+  (the lexicons already list `application/octet-stream` for future encrypted
+  blobs).
 - **Story expiry**: expired stories are hidden on read; the signed-in author's
-  own expired story records are also deleted best-effort when their stories are
-  listed (only the author's session can delete their records), using the story
-  `action=delete` grant.
+  own expired story records are also deleted best-effort when their stories
+  are listed (only the author's session can delete their records), using the
+  story `action=delete` grant. Comments inherit the story's `expiresAt`, so
+  they expire with it.
 
 ## What "private" means here
 

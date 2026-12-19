@@ -26,7 +26,7 @@ nix develop                     # Node 24, pnpm, mkcert, chromium, iproute2
 pnpm install                    # builds better-sqlite3 for Node 24
 pnpm dev                        # serve the app in the private netns
 pnpm dev:seeded                 # seed the space (alice, bob, carol, dave) then serve
-pnpm e2e                        # run the Playwright browser flow (7 tests) in the netns
+pnpm e2e                        # run the Playwright browser flow (8 tests) in the netns
 pnpm check                      # astro check (types + templates)
 pnpm test                       # unit + protocol + node tests
 pnpm test:unit                  # vitest unit tests (src/server/*.unit.test.ts)
@@ -60,13 +60,17 @@ webServer starts Astro on 443, and Chromium comes from `CHROMIUM_BIN`. A failure
 leaves a trace under `test-results/` (ignored).
 
 With `--seeded` (`pnpm dev:seeded`), `scripts/dev.mjs` runs `scripts/seed.mjs`
-against the fresh in-memory fixture before starting the app: alice (space
-authority) creates the community space, admits alice, bob, carol and dave, and
-writes deterministic profiles, roster records, 20 posts (including replies) and
-4 stories (3 active, 1 expired). Fixture accounts are alice, bob, carol and dave
-(`*.test`, password `hunter2hunter2`), and dave never posts. Because the PDS is
-in-memory, every `pnpm dev:seeded` start reseeds from scratch with the same
-content (fixed timestamps, texts and TID rkeys).
+against the fresh in-memory fixture before starting the app (D17 seed): alice,
+bob, carol and dave each get their own personal `com.yapchat.community` space
+and profile, with accepted mutual pairs alice-bob, alice-carol and bob-carol
+(spoken in both directions as space memberships, `role: friend` roster records
+and profile copies, plus `friend_invite` rows in the app database). Bob and
+Carol each have one active story in their own space and three seeded comments
+sit on those stories. Dave has no mutuals and no stories, and the fake fixtures
+give him one incoming pending invite. Fixture accounts are alice, bob, carol
+and dave (`*.test`, password `hunter2hunter2`). Because the PDS is in-memory,
+every `pnpm dev:seeded` start reseeds from scratch with the same content (fixed
+timestamps, texts and TID rkeys).
 
 Notes:
 - Everything runs on Node 24 (the PDS fixture needs >= 24 for
@@ -81,13 +85,18 @@ Notes:
 
 ## State on disk
 
-App sessions and OAuth state/sessions persist in SQLite through the built-in
-`node:sqlite` module (`src/server/db.ts`): `data/yapchat.sqlite` by default,
-with `YAPCHAT_DATA_DIR` overriding the directory. The database is opened
+App sessions, OAuth state/sessions, friend invitations and queued membership
+changes persist in SQLite through the built-in `node:sqlite` module
+(`src/server/db.ts`): `data/yapchat.sqlite` by default, with
+`YAPCHAT_DATA_DIR` overriding the directory. The database is opened
 lazily - fake mode and routes that never touch auth leave no file behind - and
 is created 0600 with WAL. `src/server/session.ts` maps the browser's opaque
 `sid` cookie to a DID through a SHA-256 session id stored in the database; the
-cookie never carries a DID, and the browser sees no credential.
+cookie never carries a DID, and the browser sees no credential. The friend
+tables (`src/server/friends.ts`) are `friend_invite` (the pending/accepted
+invitation rows; an accepted row is the authoritative mutual edge) and
+`pending_membership` (desired-state add/remove entries per owner+friend that
+the app retries when the owner's session is next available).
 
 ## Fake data mode
 
@@ -97,7 +106,10 @@ seeded from `fixtures/*.json` (`src/server/fake-space.ts`) instead of the
 PDS-backed one, so UI work needs no OAuth session or space data (dev still
 boots the fixture). In fake mode there is no OAuth login: with no `sid` cookie
 the viewer is the fixture viewer from `fixtures/space.json`; the cookie never
-carries a DID. Story images come from `src/server/fake-blobs.ts` -
+carries a DID. The personal-space fake view covers friends and comments too -
+`fixtures/friends.json` holds the fixture viewer's friends, incoming and
+outgoing invites, and `fixtures/comments.json` the comments on the fixture
+stories. Story images come from `src/server/fake-blobs.ts` -
 deterministic PNG bytes with real CIDv1 raw sha256 CIDs, served through the
 same `/media/[repo]/[cid]` route as real blobs. Posts and
 stories made through the pages live only in memory for that dev server process.

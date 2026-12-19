@@ -106,26 +106,41 @@ are marked.
    ```
 
    Pass: `client_id` is exactly `https://<tunnel>/client-metadata.json`,
-   `redirect_uris` is `["https://<tunnel>/oauth/callback"]`, `jwks_uri` matches
-   `https://<tunnel>/jwks.json`, the scope contains `atproto`, the explicit
-   `blob:` scopes and the `space:com.yapchat.community?...` scopes, and
-   `jwks.json` returns the ES256
-   key. *(expected values from `src/server/oauth.ts` and `src/server/config.ts`)*
+   `redirect_uris` is `["https://<tunnel>/oauth/callback"]`, `jwks_uri`
+   matches `https://<tunnel>/jwks.json`, the scope contains `atproto`, the
+   explicit `blob:` scopes and the `space:com.yapchat.community?...` scopes
+   (read + `read_self`, `manage` create/update, and the per-collection
+   create/delete actions - compare with `SPACE_SCOPES` in
+   `src/server/config.ts`), and `jwks.json` returns the ES256 key. *(expected
+   values from `src/server/oauth.ts` and `src/server/config.ts`)*
 6. **Sign in.** Browser to `https://<tunnel>/`, submit the test account's
    handle, approve the PDS consent screen, land back on the app with an opaque
-   `sid` cookie. *(unverified: consent screen wording for a real PDS, and how long
-   the round trip takes)*
-7. **Exercise what exists today**, in order:
+   `sid` cookie and a redirect to `/stories`. *(unverified: consent screen
+   wording for a real PDS, and how long the round trip takes)* The first
+   `/stories` load lazily creates the account's personal space
+   (`at:space/<did>/com.yapchat.community/self`, service
+   `createCommunitySpace`) - the smoke check therefore exercises exactly the
+   key D17 assumption: a real PDS hosts and serves a personal space for an
+   ordinary account (no `@atproto/lex-space` listSpaces/memberspace
+   machinery involved). A session signed in before the D18 scope changes is
+   cleared and asked to re-consent (`sessionHasCurrentScope`,
+   `src/server/config.ts`).
+7. **Exercise what exists today**, in order (all under D17/D18: personal
+   story spaces, mutuals, comments):
 
    | Do | Pass when |
    |---|---|
-   | `GET /dev/create-space` (creates the community space; dev builds only, but any signed-in session can call it during a dev/smoke run) | JSON with the space URI |
-   | `/post` - write one post | redirect to `/feed`, the post is listed with the account's DID |
-   | `/stories` - upload one image | the story appears in the list |
-   | `/members` | the test account's DID is listed |
+   | `/stories` - first signed-in load | the page renders (own story ring, initially empty); no space-creation error |
+   | `/stories` - upload one image with a caption | the story appears in your own ring, served through `/media/...` |
+   | `/friends` - invite a second test account by handle | the invite is pending in the app database only (no space write yet) |
+   | Second account: sign in, `/friends`, accept | both `/friends` pages list the pair as mutuals |
+   | Second account: `/stories` - view the first account's story and comment on it | the story renders with its image; the comment is accepted |
+   | First account: `/stories` | the comment is listed with the second account's display name |
 
-   Each write lands in the account's real repo on the real PDS - use a
-   throwaway test account, and expect the records to stay there.
+   Each write lands in the account's real repo inside its own personal space
+   on the real PDS - use throwaway test accounts, and expect the records to
+   stay there. The legacy `/feed`, `/post` and `/members` pages still compile
+   but are not linked from the nav; exercising them is optional.
 8. **Leak check** (same as the spike's checklist): devtools, page source and
    response headers contain no OAuth session tokens, no delegation token, no
    space credential - only rendered HTML and the `sid` cookie.
@@ -166,8 +181,10 @@ set up here; unverified, and not worth doing until a run needs it.
 - Cadence: manual, before releases and after any auth or space-credential
   change - not CI, while the browser steps stay human.
 - `/dev/*` is gated to dev builds (`src/middleware.ts`, 404 in production); a
-  smoke run uses `astro dev`, so `/dev/create-space` stays reachable to
-  signed-in test sessions during the run.
+  smoke run uses `astro dev`, so the helpers stay reachable to signed-in test
+  sessions during the run. They are optional now: `/stories` creates the
+  personal space lazily, so `/dev/create-space` is only a manual inspection
+  shortcut.
 
 ## Decision record
 

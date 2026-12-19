@@ -1,29 +1,32 @@
 # yapchat
 
-A local community for the Atmosphere: a web app where anyone with an AT Protocol
-account (Bluesky, Blacksky, Northsky, ...) can join one shared, non-broadcast
-space and chat, share media, and post 24-hour stories.
+A members-only story app for the Atmosphere: a web app where anyone with an AT
+Protocol account (Bluesky, Blacksky, Northsky, ...) signs in, adds their
+mutuals, and shares 24-hour stories and comments with just those people. Each
+account owns its own personal space - there is no shared community feed.
 
 Yapchat is built on [atproto Spaces](https://atproto.com/guides/spaces) - the
 access-controlled sibling of the public AT Protocol network - rather than on a
-public repo. Space data is not rebroadcast by relays, so what is posted here
-stays here: only members of the space can fetch it.
+public repo. Every account's stories live in its own space, membership is the
+mutual-friend relation, and space data is not rebroadcast by relays: only the
+owner and their accepted mutuals can fetch it.
 
-**Status: Foundation in progress.** The Astro app in `src/` renders the feed,
-stories, members and compose pages; `docs/shape.md` maps the code and
-`docs/decisions.md` records the settled choices.
+**Status: Foundation in progress.** The Astro app in `src/` renders the
+stories, friends, sign-in and sign-out flows; `docs/shape.md` maps the code
+and `docs/decisions.md` records the settled choices.
 
 ## Why spaces
 
 - Exclusivity by construction: a record belongs to exactly one space, and the
   space authority decides who may read it. There is no firehose for space data.
-- Portable identity: members keep their own accounts on their own PDSes; the
-  community is a space over many people's repos, not a walled-off server.
-- Interoperable: any app admitted to the space can read the same data.
+- Portable identity: members keep their own accounts on their own PDSes; each
+  member is the authority of their own story space over their own repo, not a
+  walled-off server.
+- Interoperable: any app admitted to a space can read the same data.
 
 Spaces provide **access control, not confidentiality**: data is not end-to-end
 encrypted, and the space host and each member's PDS can read what they store.
-Yapchat is a private clubhouse, not a sealed envelope.
+Yapchat is members-only, not a sealed envelope.
 
 ## Layout
 

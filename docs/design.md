@@ -2,6 +2,12 @@
 
 Status: settled
 
+> Superseded in parts by D17/D18: the nav is now Stories (`/stories`) and
+> Friends (`/friends`) only, `/` redirects signed-in viewers to `/stories`,
+> and the Feed / Members / New post surfaces described below are dormant (not
+> linked, still compilable). The token and component guidance here still
+> stands.
+
 This document records the v1 visual direction for yapchat so implementation (#20: base layout, CSS tokens, and Astro component split) can proceed without re-deciding typography, colour, spacing, or page layouts.
 
 ## 1. Mood and Principles
