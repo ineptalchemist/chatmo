@@ -36,7 +36,7 @@ SHA with its tag in a comment (Dependabot updates the pins).
 nix shell nixpkgs#gitleaks  --command gitleaks git --redact .
 nix shell nixpkgs#zizmor    --command zizmor .github/workflows
 nix shell nixpkgs#actionlint --command actionlint
-nix shell nixpkgs#nodejs_22 nixpkgs#pnpm --command pnpm audit --prod
+nix shell nixpkgs#nodejs_24 nixpkgs#pnpm --command pnpm audit --prod
 ```
 
 ## Current audit state (2026-12-17)
