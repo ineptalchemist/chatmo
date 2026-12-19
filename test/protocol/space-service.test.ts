@@ -740,6 +740,21 @@ describe('real space service against the dev-env PDS', () => {
     const bobMembers = await service.listMembers(bob.did);
     expect(bobMembers.map((m) => m.did)).toEqual([alice.did]);
 
+    // D18 mutual connection also copies each member's current profile/self into
+    // their repo inside the other's space (text fields; used for author joins).
+    const aliceSpaceForProfiles = openRawSpace(alice, spaceUris.get(alice.did)!);
+    let bobProfileInAlice = 0;
+    for await (const r of aliceSpaceForProfiles.listAll(profile.$type, { repo: bob.did })) {
+      if (r.valid) bobProfileInAlice += 1;
+    }
+    expect(bobProfileInAlice).toBe(1);
+    const bobSpaceForProfiles = openRawSpace(bob, spaceUris.get(bob.did)!);
+    let aliceProfileInBob = 0;
+    for await (const r of bobSpaceForProfiles.listAll(profile.$type, { repo: alice.did })) {
+      if (r.valid) aliceProfileInBob += 1;
+    }
+    expect(aliceProfileInBob).toBe(1);
+
     const feed = await service.getStoryFeed(bob.did);
     expect(feed.errors).toEqual([]);
     expect(feed.own).toEqual([]);

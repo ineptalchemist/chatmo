@@ -13,6 +13,10 @@ import {
   listSpaces,
   SpaceManager,
   MemberspacePolicyManager,
+  buildSpaceCredentialProvider,
+  delegationTokenProviderFor,
+  type SpaceCredential,
+  type SpaceCredentialProvider,
 } from '@atproto/lex-space';
 import { createDidResolver, type AtprotoDidResolver } from '@atproto-labs/did-resolver';
 import { isExpectedSessionError, type NodeOAuthClient } from '@atproto/oauth-client-node';
@@ -96,6 +100,17 @@ import {
 
 export type { Did } from './space-view';
 
+interface SpaceCredentialCacheEntry {
+  credential?: SpaceCredential;
+  pending?: Promise<SpaceCredential>;
+}
+
+// D18 process-level space credential cache keyed by viewer DID + space URI.
+// SpaceClient.openSpace otherwise builds a fresh provider (and its own cache)
+// per reader, causing N delegation-token + authorizeSpaceSync exchanges when a
+// request opens N mutuals' personal spaces.
+const spaceCredentialCache = new Map<string, SpaceCredentialCacheEntry>();
+
 export interface SpaceServiceDeps {
   getOAuthClient?: () => Promise<Pick<NodeOAuthClient, 'restore'>>;
   devPlcUrl?: string;
@@ -170,6 +185,7 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
     const space = SpaceClient.openSpace(communitySpace, target.space, {
       agent: lexClient.agent,
       didResolver: getDidResolver(),
+      credentialProvider: credentialProviderFor(lexClient.agent),
     });
     return { space, lexClient };
   }
@@ -729,6 +745,41 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
     return { session, lexClient: new Client(session as never) };
   }
 
+  function credentialProviderFor(agent: Client['agent']): SpaceCredentialProvider {
+    const viewerDid = String((agent as { did?: unknown }).did ?? '');
+    return async (space, options = {}) => {
+      const key = `${viewerDid}\0${space.toString()}`;
+      let entry = spaceCredentialCache.get(key);
+      if (!entry) {
+        entry = {};
+        spaceCredentialCache.set(key, entry);
+      }
+      if (!options.renew && entry.credential && !entry.credential.needsRenewal) {
+        return entry.credential;
+      }
+      if (entry.pending) return entry.pending;
+      const current = entry;
+      const renew = Boolean(options.renew || current.credential?.needsRenewal);
+      const mint = buildSpaceCredentialProvider({
+        didResolver: getDidResolver(),
+        delegationTokenProvider: delegationTokenProviderFor(agent),
+      });
+      const promise = mint(space, { ...options, renew }).then(
+        (credential) => {
+          current.credential = credential;
+          current.pending = undefined;
+          return credential;
+        },
+        (error: unknown) => {
+          current.pending = undefined;
+          throw error;
+        },
+      );
+      current.pending = promise;
+      return promise;
+    };
+  }
+
   function spaceFromLexClient(
     lexClient: Client,
     ownerDid: string,
@@ -736,7 +787,11 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
     return SpaceClient.openSpace(
       communitySpace,
       personalSpaceUriFor(ownerDid) as SpaceRefString,
-      { agent: lexClient.agent, didResolver: getDidResolver() },
+      {
+        agent: lexClient.agent,
+        didResolver: getDidResolver(),
+        credentialProvider: credentialProviderFor(lexClient.agent),
+      },
     );
   }
 
@@ -761,9 +816,12 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
       return { uri: ownUri, space: spaceFromLexClient(lexClient, did) };
     }
     const { memberspace } = await import('@atproto/lex-space');
-    const created = await SpaceClient.createSpace(lexClient.agent, communitySpace, {
-      policy: memberspace.policy.$build({}),
-    });
+    const created = await SpaceClient.createSpace(
+      lexClient.agent,
+      communitySpace,
+      { policy: memberspace.policy.$build({}) },
+      { didResolver: getDidResolver(), credentialProvider: credentialProviderFor(lexClient.agent) },
+    );
     return { uri: created.uri, space: created as SpaceClient<typeof communitySpace> };
   }
 
@@ -1142,6 +1200,37 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
     }
   }
 
+  // D18: when a mutual connection is applied, make sure each member's current
+  // profile/self record exists in their repo inside the other's space (text
+  // fields only; avatars are not copied). Failures are best-effort so a
+  // missing membership (e.g. the other half is queued) does not fail the add.
+  async function syncProfilesForMembership(
+    ownerDid: string,
+    ownerLexClient: Client,
+    friendDid: string,
+  ): Promise<void> {
+    try {
+      await ensureProfileInSpace(
+        ownerLexClient,
+        ownerDid,
+        spaceFromLexClient(ownerLexClient, friendDid),
+      );
+    } catch (error) {
+      console.warn('yapchat: could not sync owner profile into friend space:', error);
+    }
+    try {
+      const friendRestored = await restoreSessionFor(friendDid);
+      if (!friendRestored) return;
+      await ensureProfileInSpace(
+        friendRestored.lexClient,
+        friendDid,
+        spaceFromLexClient(friendRestored.lexClient, ownerDid),
+      );
+    } catch (error) {
+      console.warn('yapchat: could not sync friend profile into owner space:', error);
+    }
+  }
+
   // Apply the desired membership state in `ownerDid`'s personal space: add
   // `friendDid` (putMembers + member roster record) or remove them. Returns
   // 'queued' when the owner's session is unavailable/revoked and the caller
@@ -1170,6 +1259,7 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
     try {
       if (action === 'add') {
         await addMemberInOwnSpace(ownerDid, restored.lexClient, friendDid);
+        await syncProfilesForMembership(ownerDid, restored.lexClient, friendDid);
       } else {
         await removeMemberFromOwnSpace(ownerDid, restored.lexClient, friendDid);
       }
