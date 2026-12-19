@@ -179,7 +179,7 @@ Plaintext routing envelope (`createdAt`, optional `reply` thread ref so reply tr
         "properties": {
           "createdAt": { "type": "string", "format": "datetime" },
           "reply": { "type": "ref", "ref": "#replyRef" },
-          "payload": { "type": "string", "maxLength": 5000 }
+          "payload": { "type": "string", "maxLength": 9000 }
         }
       }
     },
@@ -222,7 +222,7 @@ Plaintext `image` blob, `createdAt`, and `expiresAt` (so expiry filtering in `sr
           },
           "createdAt": { "type": "string", "format": "datetime" },
           "expiresAt": { "type": "string", "format": "datetime" },
-          "payload": { "type": "string", "maxLength": 4000 }
+          "payload": { "type": "string", "maxLength": 6000 }
         }
       }
     }
@@ -259,7 +259,7 @@ Plaintext blob ref(s) and `createdAt` in the envelope; alt text and caption in `
             }
           },
           "createdAt": { "type": "string", "format": "datetime" },
-          "payload": { "type": "string", "maxLength": 10000 }
+          "payload": { "type": "string", "maxLength": 20000 }
         }
       }
     }
@@ -313,7 +313,7 @@ Update `collections` in `lexicons/com/yapchat/community.json` to include:
 #### Payload conventions
 
 - **Version field (`v`):** Every unencrypted `payload` JSON object includes `"v": 1` at the root so app-level decoders can evolve fields without changing Lexicons.
-- **Size limits:** atproto lexicon `maxLength` counts UTF-8 **bytes**, not characters; where users see a counter, a matching `maxGraphemes` is enforced in app validation. Content fields carry both: `post.text` 300 graphemes / 3000 bytes, `story.text` 200 / 2000, `media.caption` 300 / 3000, `media.alt` each 300 / 1000, `profile.displayName` 64 / 256, `profile.bio` 256 / 1000. The envelope `payload` `maxLength` budgets the encrypted, base64 form - `ceil(4/3 x (JSON bytes + 28))` (28 = nonce + tag) - rounded up: post 3,017 B JSON -> 4,060 B (limit 5000); story 2,017 B -> 2,728 B (4000); media ~7,040 B -> 9,424 B (10000); profile ~1,289 B -> 1,756 B (4000). App validation strips control characters other than newline and tab, and checks the encoded `payload` string length before writing.
+- **Size limits (amended 2026-12-19, D18):** atproto lexicon `maxLength` counts UTF-8 **bytes**, not characters; where users see a counter, a matching `maxGraphemes` is enforced in app validation. Content fields carry both: `post.text` 300 graphemes / 3000 bytes, `story.text` 200 / 2000, `media.caption` 300 / 3000, `media.alt` each 300 / 1000, `profile.displayName` 64 / 256, `profile.bio` 256 / 1000. The envelope `payload` `maxLength` must accept both the unencrypted JSON and the future marked ciphertext for the **worst-case JSON escaping** - quotes, backslashes and newline/tab can double a byte's escaped size. Marked ciphertext length is `5 + 4 x ceil((JSON bytes + 28) / 3)` (5-byte `enc1:` marker, 28-byte nonce + tag, base64). Worst-case budgets: post 6,017 B JSON -> 8,065 B ciphertext (limit 9000); story 4,017 -> 5,401 (6000); media 14,040 -> 18,765 (20000); profile 2,545 -> 3,437 (4000, unchanged); D18 `storyComment` 6,017 -> 8,065 (9000). App validation strips control characters other than newline and tab, checks the encoded `payload` string length before writing, and rejects a payload that exceeds the record's `maxLength`.
 - **Blob ref handling:** AT Protocol PDSes only pin blobs referenced by `type: "blob"` fields in the Lexicon record. Blob refs (`story.image`, `media.blobs`, `profile.avatar`) therefore stay in the plaintext envelope; captions and alt text live in `payload`. The blob `accept` lists include `application/octet-stream` now so an encrypted space can upload ciphertext blobs later without a schema change; until encryption exists the app accepts only the image types.
 - **Required vs optional:** Envelope fields needed for routing, expiry, or blob pinning (`createdAt`, `updatedAt`, `expiresAt`, `image`/`blobs`) are required in the Lexicon; `reply` is optional; `payload` is required on every content record (`post`, `story`, `media`, `profile`) and is `{ "v": 1 }` when there is no text. Inside `payload`, `v` is always required; `post.text` and `profile.displayName` are required.
 - **Plaintext routing vs encrypted later:** Record keys (`tid` / `literal:self`), timestamps (`createdAt`, `updatedAt`, `expiresAt`), `reply` refs, blob refs, and `com.yapchat.member` stay plaintext; only `payload` switches from JSON string to ciphertext string per D11.
@@ -460,7 +460,9 @@ membership sync, and the invite/unfriend UX.
 
 ## D18 - Record shapes and handshake for personal story spaces
 
-Decision (2026-12-19): settles the record shapes and app rules for D17.
+Decision (2026-12-19; amended 2026-12-19 after independent review): settles the
+record shapes and app rules for D17, and amends the D14 payload length budgets
+for worst-case JSON escaping.
 
 ### Story comments
 
@@ -468,34 +470,49 @@ Decision (2026-12-19): settles the record shapes and app rules for D17.
   `com.yapchat.community` space type's `collections`. Fields: `story` (required
   strongRef to the target `com.yapchat.story` record), `createdAt` (datetime),
   `expiresAt` (datetime, copied server-side from the target story), `payload`
-  (string, maxLength 5000). Comments are flat (no `reply` field), text-only (no
+  (string, maxLength 9000). Comments are flat (no `reply` field), text-only (no
   blob), and carry no author field (the repo identifies the commenter). Payload
   is the D14 opaque envelope: `{ "v": 1, "text": "..." }`, text 1..300
   graphemes and at most 3000 UTF-8 bytes, control characters stripped except
   newline/tab; `enc1:` stays reserved for future encryption.
 - Server rules: the target must be an active story owned by the space
-  authority; the commenter must be a mutual with write membership in the
-  story owner's personal space; the server fetches the target story, validates
-  it and copies its `expiresAt`. Comments are written in the commenter's repo
-  inside the owner's space and listed chronologically, skipping malformed
-  records and collecting per-repo errors.
+  authority; the commenter must be a mutual with write membership in the story
+  owner's personal space; the server fetches the target story, validates it and
+  copies its `expiresAt`. Comments are written in the commenter's repo inside
+  the owner's space and listed chronologically, skipping malformed records and
+  collecting per-repo errors. The story view exposes the story's `cid`; because
+  `space.listAll` records expose `cid` but no full URI, the target URI is built
+  as `at:space/<owner>/com.yapchat.community/self/<owner>/com.yapchat.story/<rkey>`
+  (confirm the exact form in protocol tests) and the fetched record's `cid`
+  must match.
 - Expiry/cleanup: comments are hidden once `expiresAt` passes (or the story is
-  gone). Story authors' existing cleanup deletes only their own story;
+  gone), and the app view hides comments from authors who are no longer
+  mutuals. Story authors' existing cleanup deletes only their own story;
   commenters may delete their own expired comments best-effort while still
   members (`storyComment` delete scope); records that cannot be removed stay
-  hidden. Story views expose the story `cid` so comments can form the strongRef
-  target.
+  hidden.
 - OAuth scopes: add
   `space:com.yapchat.community?authority=*&collection=com.yapchat.storyComment&action=create`
   and `action=delete`.
+- Implementation impact: adding the collection touches
+  `lexicons/com/yapchat/community.json`, `pnpm lex:build`,
+  `src/server/lexicons.ts`, exact collection lists in lexicon tests, the payload
+  kind helpers, fake-space and fixtures. No PDS lexicon publication is needed
+  because the scopes name explicit collections. Existing single-space tests
+  need updating for multi-space resolution.
 
 ### Mutual invitations and membership handshake
 
 - Invitations are app state, not atproto records: a pending/accepted/declined/
   cancelled invitation table in the app SQLite database plus a pending
   space-membership-change queue. No public invite/friend records and no Bluesky
-  follow-graph mutuals. Single shared app instance for the MVP; accepted access
-  lives in spaces, so losing the database loses only pending UI state.
+  follow-graph mutuals. For this single shared app instance the database is
+  **authoritative for accepted mutual edges**, not just pending UI state,
+  because a member's PDS `listSpaces` does not list spaces they were added to
+  but have not yet written in. Treat the database as important state (back it
+  up); if recovery is ever needed, current mutuals can be rebuilt from each
+  viewer's own personal-space roster plus membership probes of candidate
+  personal spaces.
 - Invite: the inviter enters a handle/DID and the app stores a pending row. No
   space action happens at invite time - the invitee gets no membership or
   credential before accepting.
@@ -503,21 +520,46 @@ Decision (2026-12-19): settles the record shapes and app rules for D17.
   app applies both halves idempotently. The invitee's current session adds the
   inviter to the invitee's personal space via `putMembers` (read + write) and
   writes the inviter's `com.yapchat.member` record in the invitee's space. The
-  inviter's stored OAuth session adds the invitee to the inviter's space and
-  writes the invitee's member record. If the inviter's session is unavailable
-  or revoked, the invitee's half applies now and the inviter's half is queued
-  for automatic application on the inviter's next sign-in. Stories are shown
-  only when the actual membership exists both ways. Simultaneous cross-invites
-  collapse into one mutual relation.
+  inviter's stored OAuth session (restored server-side) adds the invitee to the
+  inviter's space and writes the invitee's member record. If the inviter's
+  session is unavailable, revoked, or lacks the new scopes (old grants must
+  re-consent), the invitee's half applies now and the inviter's half is queued
+  for automatic application on the inviter's next sign-in; treat insufficient
+  scope like an unavailable session and force re-consent. Stories are shown
+  only when the actual membership exists both ways.
+- Races and idempotence: store one row per normalized unordered pair
+  (`min(did), max(did)`) with a unique constraint; check status transitions in a
+  SQLite transaction before any space write, so simultaneous cross-invites
+  collapse to one mutual relation and a cancel/decline cannot race an accept
+  into applying a stale invite.
 - Decline/cancel: mark the database row; nothing changed in any space, so there
   is no cleanup.
 - Unfriend: the person acting removes the other from their own space and roster
-  with their session immediately; the other side's removal is queued for that
-  person's next sign-in. The app stops showing non-mutual stories immediately.
-- Roster: reuse the existing `com.yapchat.member` shape with `role: "friend"`;
-  the owner is implicit (no owner member record; the space authority is always
-  allowed to write in its own space). Add `manage=update` to the space OAuth
-  scopes for `putMembers` / `removeMembers`.
+  with their session immediately, and also attempts the other side immediately
+  using the other person's stored OAuth session. Only if that session is
+  unavailable/revoked is the other side's removal queued for their next sign-in.
+  The app stops showing non-mutual stories and comments immediately.
+- Roster: reuse the existing `com.yapchat.member` shape with `role: "friend"`.
+  The owner is implicit: the space authority is always allowed to write in its
+  own space even when the roster is non-empty, with no owner member record.
+  Friend write trust comes from the accepted mutual membership/roster intent,
+  not the space writer set (a newly added friend has no writer-set row until
+  their first write, so the current writer-set check would reject their first
+  comment). Update the allowlist helpers and unit/protocol tests accordingly.
+- OAuth scopes: add the explicit `read_self` manage grant
+  `space:com.yapchat.community?authority=*&collection=*&action=read_self&manage=update`
+  (without explicit `action=read_self` the parser defaults `action` to
+  read/create/update/delete, re-broadening the grant), plus
+  `space:com.yapchat.community?authority=*&collection=com.yapchat.member&action=create`,
+  `action=update` and `action=delete` for writing/removing friend roster
+  records. `manage=update` is valid and is exactly what `putMembers` /
+  `removeMembers` assert. Existing sessions lacking the new scopes must
+  re-consent; protocol tests currently use bearer tokens and bypass scope
+  checks, so scope coverage needs a real-token or parser test.
+- Unverified/environment: ordinary real-PDS space hosting and memberspace
+  support are not yet confirmed. A friend whose PDS does not support spaces or
+  memberspaces must get a clear error at accept/invite time instead of a
+  half-applied handshake.
 
 ### Personal space type and owner-only stories
 
@@ -527,20 +569,31 @@ Decision (2026-12-19): settles the record shapes and app rules for D17.
   `community` NSID for now (rename optional before launch).
 - Collections: add `com.yapchat.storyComment`; `story`, `profile` and `member`
   stay active; keep `post` and `media` listed but dormant for the stories MVP
-  UI. Profile remains `literal:self` per space; the app joins a person's
-  profile from their own space onto their stories/comments.
+  UI.
+- Profiles: keep `com.yapchat.profile` (`literal:self`) per space, and do not
+  read a commenter's profile from their personal space (the viewer may not be a
+  mutual of that commenter and cannot open it). When applying a mutual
+  connection or posting a comment into a space, the member's session ensures
+  their current `profile/self` record exists in their repo inside that space;
+  views join profiles from the space itself and fall back to the DID when a
+  profile record is missing.
 - Owner-only stories is an app/service rule, not a record field: listing
   accepts `com.yapchat.story` records only from the space authority's repo;
   story creation is rejected for non-owners; non-owner story records are
   ignored. Friends have space write membership so they can comment, but the app
   offers no friend UI for posting stories into another space and only writes
   `storyComment` records on their behalf.
-- App view: stop selecting a single global space; enumerate the viewer's
-  `com.yapchat.community` spaces, identify each by authority, lazily create the
-  viewer's own, and aggregate active owner-authored stories from each mutual's
-  space into the home ring. Comments are read in the story owner's space.
+- App view: do not rely on `listSpaces` to find mutuals' spaces - it only
+  returns spaces the caller is the authority of or already holds a repo in, so
+  a freshly added friend's space is absent until they write there. Enumerate
+  the accepted mutuals from app state, construct each space URI from their DID,
+  and use `listSpaces` only to find/confirm the viewer's own personal space by
+  authority (paginate if needed). Aggregate active owner-authored stories from
+  each mutual's space into the home ring; read comments in the story owner's
+  space. Keep a process-level credential cache keyed by viewer DID + space URI
+  so loading N mutuals does not perform N credential exchanges per request.
 
-Revisit/unverified: real PDS ordinary-account space hosting and `listSpaces`
-visibility; exact `manage=update` scope spelling against the scope parser;
-existing tests that assume single-space resolution. Implementation follows
-after this decision.
+Revisit/unverified: real PDS ordinary-account space hosting and memberspace
+support; exact space-record URI form and `cid` matching for story comments;
+existing tests that assume single-space resolution; new OAuth scopes require
+re-consent of existing sessions. Implementation follows after this decision.
