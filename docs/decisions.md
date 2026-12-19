@@ -409,3 +409,51 @@ members will share sensitive content; confidentiality becomes a product
 promise; a community or partner requires E2EE. D3 (dedicated community
 authority account) stays on the alpha path because future key custody belongs
 to the authority.
+
+## D17 - Working product idea: personal story spaces with mutual invitations
+
+Decision (2026-12-19): the first product is a friends-only stories app built
+around each account's personal story space, reached through explicit mutual
+invitations. This supersedes the single central community space as the default
+shape for this product; the protocol pieces stay the same.
+
+- **Personal space per account.** Each atproto account gets one personal
+  community space (authority = the account DID; space host = the account's PDS,
+  subject to real-PDS smoke-test verification), created lazily when they first
+  sign in. Stories, the space's comments and the member roster live there; each
+  member's records and blobs live in their own repo on their own PDS. Rooms are
+  not a UI concept: nobody browses or switches spaces; the personal space is
+  hidden plumbing.
+- **Mutual invitations are explicit in-app connections, not Bluesky follows.**
+  A user invites another by handle/DID; when both sides accept, the app adds
+  each account to the other's personal space (read access to watch stories;
+  write access to comment), signed with each account's own authority session
+  (needs `manage=update` in the space OAuth scopes). Removing a mutual removes
+  them from your space; membership is dropped when the relevant account next
+  signs in. Public follow graphs, AppView mutuals and follow-to-membership
+  automation are out of scope for the MVP.
+- **Only the owner posts stories in their space.** A user's stories are always
+  written to their own personal space. Mutuals may comment on those stories
+  (comment records in the author's space) but never post stories into someone
+  else's space; the app does not display non-owner stories from a space.
+  Stories expire after 24 hours as before, with the existing opportunistic
+  cleanup.
+- **One aggregated story feed.** The home screen lists active stories from the
+  viewer's mutuals in one ring / feed (one bubble per mutual with active
+  stories), opens a story with its comments, and posts new stories to the
+  viewer's own space. No room switcher, no member directory, no general public
+  feed, no messaging/chat spaces, no discovery, no notifications/push in the
+  MVP. At a small friends scale the app reads each mutual's space on demand;
+  caching/indexing is a later scale step.
+- **Trust and cost.** D16 applies unchanged: content is members-only/exclusive,
+  not confidential from PDSes, space hosts or the app operator. Hosting stays a
+  single tiny web app (OAuth, sessions, rendering, blob proxy; one shared
+  instance) plus a domain; data and photos stay on members' PDSes; no media
+  bucket, feed indexer, sync stream or chat service is required for the MVP.
+
+Revisit when: room-style multi-circle sharing is wanted (multiple spaces per
+account), a public or community space is reintroduced, or a real PDS cannot act
+as a space host for ordinary accounts (then we need a space-host fallback or
+self-hosted PDS). Open details before building: the exact comment record shape
+(new NSID vs a story-targeted reply), invite/accept storage and offline
+membership sync, and the invite/unfriend UX.
