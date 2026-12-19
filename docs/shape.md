@@ -39,8 +39,8 @@ yapchat/
 │       ├── index.astro  home: sign-in form; redirects signed-in viewers to /stories
 │       ├── stories.astro  your story ring + friends' stories, compose, comments
 │       ├── friends.astro  invite by handle/DID, accept/decline/cancel, unfriend
-│       ├── feed.astro, post.astro, members.astro   legacy shared-space pages:
-│       │                still compile, but the nav no longer links them
+│       ├── feed.astro, post.astro, members.astro   retired shared-space routes:
+│       │                redirect to /stories (legacy service methods remain only for tests)
 │       ├── media/[repo]/[cid].ts   BFF blob proxy for signed-in image views
 │       ├── login.ts        POST handle -> OAuth redirect
 │       ├── logout.ts       POST sign-out: drop the session row, clear the cookie
@@ -85,7 +85,7 @@ server function and render its result.
 | Local tooling | `scripts/`, documented in `docs/development.md` |
 | Tests | `src/**/*.unit.test.ts` (Vitest), `test/protocol/` (dev-env PDS), `e2e/` (Playwright via `pnpm e2e`) |
 
-Record shapes are settled for v1 in [decisions.md](decisions.md) (D14: six
+Record shapes are settled for v1 in [decisions.md](decisions.md) (D14, D18: six
 collections - `post`, `story`, `media`, `profile`, `member`, `storyComment` -
 each a typed plaintext envelope plus an opaque `payload` string, except the
 typed `member` roster record). The stories MVP lists stories and comments only:

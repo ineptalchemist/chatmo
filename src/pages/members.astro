@@ -1,24 +1,4 @@
 ---
-import Base from '../layouts/Base.astro';
-import EmptyState from '../components/EmptyState.astro';
-import MemberList from '../components/MemberList.astro';
-import { resolveViewer } from '../server/space-view';
-
-const session = await resolveViewer(Astro.cookies.get('sid')?.value);
-if (!session) return Astro.redirect('/');
-const members = await session.view.listMembers(session.did);
+// Legacy shared-community page; D17/D18 home is /stories.
+return Astro.redirect('/stories');
 ---
-
-<Base title="yapchat - members" did={session.did} activeNav="members">
-  <h1>Members</h1>
-  <p class="muted">Admission is an allowlist managed by the admin (docs/decisions.md D6).</p>
-  {members.length === 0 ? (
-    <EmptyState
-      title="No members listed yet"
-      body="Members added to the allowlist will appear here."
-    />
-  ) : (
-    <MemberList members={members} />
-  )}
-  <p class="small">Space members and their roles from the community roster.</p>
-</Base>

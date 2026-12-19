@@ -95,21 +95,23 @@ there.
 - **Roster**: within a space, membership is the friend relation. Accepting an
   invite adds a `com.yapchat.member` record (`role: friend`) in the space
   authority's repo; the roster is enforced on writes, so only the owner and
-  accepted mutuals can write in a personal space.
+  accepted mutuals can write in a personal space. When a mutual connection is
+  applied, each member's current profile/self text is copied into their repo
+  inside the other's space (no avatar; views fall back to the DID).
 - **Comments**: a mutual comments on the owner's active story by writing a
   `storyComment` record into the owner's space from the commenter's own repo.
   Comments are hidden once the story expires or the commenter stops being a
   mutual; the commenter deletes their own expired comments best-effort with
-  their `storyComment action=delete` scope. The commenter's profile text is
-  copied into the owner's space (no avatar) so comments can show a display
-  name.
-- **Blobs**: story and comment images reach the browser through the app's
-  `/media/{repo}/{cid}` proxy, which reads the author's personal space first
-  and falls back to the legacy shared space; it fetches with the signed-in
-  viewer's own space credential, and the browser never sees blob URLs or any
-  app credential. Until encryption exists the app accepts image blobs only
-  (the lexicons already list `application/octet-stream` for future encrypted
-  blobs).
+  their `storyComment action=delete` scope. Posting a comment also ensures the
+  commenter's profile text is present in the owner's space so comments can show
+  a display name.
+- **Blobs**: story images (and legacy media/profile blobs; comments are
+  text-only) reach the browser through the app's `/media/{repo}/{cid}` proxy,
+  which reads the author's personal space first and falls back to the legacy
+  shared space; it fetches with the signed-in viewer's own space credential,
+  and the browser never sees blob URLs or any app credential. Until encryption
+  exists the app accepts image blobs only (the lexicons already list
+  `application/octet-stream` for future encrypted blobs).
 - **Story expiry**: expired stories are hidden on read; the signed-in author's
   own expired story records are also deleted best-effort when their stories
   are listed (only the author's session can delete their records), using the

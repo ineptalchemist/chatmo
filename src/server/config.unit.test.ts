@@ -50,10 +50,38 @@ describe('session scope re-consent check (D18)', () => {
     expect(scopeCoversConfig('atproto blob:image/jpeg', 'atproto blob:image/png')).toBe(false);
   });
 
-  it('treats sessions without a scope string (test agents) as current, others by scope', () => {
-    expect(sessionHasCurrentScope({ scope: SCOPE })).toBe(true);
-    expect(sessionHasCurrentScope({ scope: 'atproto transition:generic' })).toBe(false);
-    expect(sessionHasCurrentScope({ did: 'did:plc:test' })).toBe(true);
-    expect(sessionHasCurrentScope(null)).toBe(false);
+  it('treats sessions without a scope string (test agents) as current, others by scope', async () => {
+    expect(await sessionHasCurrentScope({ scope: SCOPE })).toBe(true);
+    expect(await sessionHasCurrentScope({ scope: 'atproto transition:generic' })).toBe(false);
+    expect(await sessionHasCurrentScope({ did: 'did:plc:test' })).toBe(true);
+    expect(await sessionHasCurrentScope(null)).toBe(false);
+    expect(scopeCoversConfig(undefined)).toBe(false);
+  });
+
+  it('reads the scope of real OAuthSession-like objects via getTokenInfo(false)', async () => {
+    const calls: unknown[] = [];
+    const session = {
+      did: 'did:plc:test',
+      getTokenInfo: async (refresh?: boolean | 'auto') => {
+        calls.push(refresh);
+        return { scope: SCOPE };
+      },
+    };
+    expect(await sessionHasCurrentScope(session)).toBe(true);
+    expect(calls).toEqual([false]);
+
+    expect(
+      await sessionHasCurrentScope({ getTokenInfo: async () => ({ scope: 'atproto' }) }),
+    ).toBe(false);
+    expect(
+      await sessionHasCurrentScope({
+        getTokenInfo: async () => {
+          throw new Error('token revoked');
+        },
+      }),
+    ).toBe(false);
+    expect(
+      await sessionHasCurrentScope({ getTokenInfo: async () => undefined }),
+    ).toBe(false);
   });
 });

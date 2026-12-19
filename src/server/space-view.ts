@@ -337,7 +337,7 @@ export async function resolveViewer(cookieSid: string | undefined): Promise<View
   try {
     const client = await oauthClient();
     const session = await client.restore(did as Did);
-    if (!sessionHasCurrentScope(session)) {
+    if (!(await sessionHasCurrentScope(session))) {
       await sessionStore.del(did);
       await destroyAppSession(cookieSid);
       return null;

@@ -130,8 +130,8 @@ are marked.
 
    | Do | Pass when |
    |---|---|
-   | `/stories` - first signed-in load | the page renders (own story ring, initially empty); no space-creation error |
-   | `/stories` - upload one image with a caption | the story appears in your own ring, served through `/media/...` |
+   | `/stories` - first signed-in load | the page renders (friends ring empty, compose form available, no own story yet); no space-creation error |
+   | `/stories` - upload one image with a caption | the story appears under Your story and in the viewer, served through `/media/...` |
    | `/friends` - invite a second test account by handle | the invite is pending in the app database only (no space write yet) |
    | Second account: sign in, `/friends`, accept | both `/friends` pages list the pair as mutuals |
    | Second account: `/stories` - view the first account's story and comment on it | the story renders with its image; the comment is accepted |
@@ -139,8 +139,8 @@ are marked.
 
    Each write lands in the account's real repo inside its own personal space
    on the real PDS - use throwaway test accounts, and expect the records to
-   stay there. The legacy `/feed`, `/post` and `/members` pages still compile
-   but are not linked from the nav; exercising them is optional.
+   stay there. The retired `/feed`, `/post` and `/members` routes redirect to
+   `/stories`.
 8. **Leak check** (same as the spike's checklist): devtools, page source and
    response headers contain no OAuth session tokens, no delegation token, no
    space credential - only rendered HTML and the `sid` cookie.

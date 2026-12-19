@@ -17,15 +17,15 @@ same, because the handle resolves to that member's server.
 
 ## Inside
 
-- Stories at `/stories`: your own story ring plus your friends' current
-  stories, a compose form for a new 24-hour story, and comments on each
-  friend's story.
+- Stories at `/stories`: a ring of your friends' current stories, links to
+  your own active story, a compose form for a new 24-hour story, and comments
+  on the selected story.
 - Friends at `/friends`: invite by handle or DID, accept/decline incoming
   invites, cancel outgoing ones, and unfriend (which immediately hides that
   person's stories and comments).
 - The legacy shared-space surfaces (feed, posting, media, the members roster)
-  still exist but are dormant: not linked from the nav, and the stories MVP
-  lists only stories and comments.
+  are retired: `/feed`, `/post` and `/members` redirect to `/stories`, and the
+  stories MVP lists only stories and comments.
 
 ## What members do NOT get
 

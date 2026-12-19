@@ -93,14 +93,29 @@ export async function saveDevClientJwk(
 // scope must re-consent; test agents and session stubs without a scope string
 // are treated as current.
 export function scopeCoversConfig(scope: unknown, requiredScope = loadConfig().scope): boolean {
-  if (typeof scope !== 'string') return true;
+  if (typeof scope !== 'string') return false;
   const granted = new Set(scope.split(/\s+/).filter(Boolean));
   const required = requiredScope.split(/\s+/).filter(Boolean);
   return required.every((token) => granted.has(token));
 }
 
-export function sessionHasCurrentScope(session: unknown): boolean {
+// Real OAuthSession instances expose no `scope` property: the granted scope
+// lives in the stored token set and is read through async getTokenInfo(false).
+// Test agents/session stubs without either shape are treated as current.
+export async function sessionHasCurrentScope(session: unknown): Promise<boolean> {
   if (!session || typeof session !== 'object') return false;
-  if (!('scope' in session)) return true;
-  return scopeCoversConfig((session as { scope?: unknown }).scope);
+  const candidate = session as {
+    scope?: unknown;
+    getTokenInfo?: (refresh?: boolean | 'auto') => Promise<{ scope?: unknown } | undefined>;
+  };
+  if ('scope' in candidate) return scopeCoversConfig(candidate.scope);
+  if (typeof candidate.getTokenInfo === 'function') {
+    try {
+      const info = await candidate.getTokenInfo(false);
+      return scopeCoversConfig(info?.scope);
+    } catch {
+      return false;
+    }
+  }
+  return true;
 }

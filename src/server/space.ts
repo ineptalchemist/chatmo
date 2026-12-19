@@ -685,7 +685,7 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
     // live in that account's own personal space. Open it directly as the
     // signed-in viewer (members can read blobs in spaces they belong to).
     const restored = await restoreSessionFor(did);
-    if (restored) {
+    if (restored && (repo === did || friends.isMutual(did, repo))) {
       try {
         const personalSpace = spaceFromLexClient(restored.lexClient, repo);
         const response = await personalSpace.getBlob({ repo: repo as Did, cid });
@@ -741,16 +741,24 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
       if (isExpectedSessionError(error)) return null;
       throw error;
     }
-    if (!sessionHasCurrentScope(session)) return null;
+    if (!(await sessionHasCurrentScope(session))) return null;
     return { session, lexClient: new Client(session as never) };
   }
 
   function credentialProviderFor(agent: Client['agent']): SpaceCredentialProvider {
-    const viewerDid = String((agent as { did?: unknown }).did ?? '');
+    const rawDid = (agent as { did?: unknown }).did;
+    if (typeof rawDid !== 'string' || rawDid.length === 0) {
+      throw new Error('viewer agent is missing a DID');
+    }
+    const viewerDid = rawDid;
     return async (space, options = {}) => {
       const key = `${viewerDid}\0${space.toString()}`;
       let entry = spaceCredentialCache.get(key);
       if (!entry) {
+        if (spaceCredentialCache.size >= 256) {
+          const oldest = spaceCredentialCache.keys().next().value;
+          if (oldest !== undefined) spaceCredentialCache.delete(oldest);
+        }
         entry = {};
         spaceCredentialCache.set(key, entry);
       }
@@ -850,10 +858,27 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
 
   function isAuthUnavailableError(error: unknown): boolean {
     if (!error || typeof error !== 'object') return false;
-    const candidate = error as { status?: unknown; error?: unknown };
-    if (candidate.status === 401) return true;
-    const code = typeof candidate.error === 'string' ? candidate.error : '';
-    return ['AuthenticationRequired', 'ExpiredToken', 'InvalidToken', 'InvalidRequest'].includes(code);
+    const candidate = error as { status?: unknown; error?: unknown; message?: unknown };
+    // PDS ScopeMissingError is an HTTP 403 ("Missing required scope ..."), and
+    // 401 covers expired/revoked tokens. Either means the stored session lacks
+    // current grants and the change should queue until re-consent.
+    if (candidate.status === 401 || candidate.status === 403) return true;
+    const code = typeof candidate.error === 'string' ? candidate.error.toLowerCase() : '';
+    const message = typeof candidate.message === 'string' ? candidate.message : '';
+    return (
+      [
+        'authenticationrequired',
+        'expiredtoken',
+        'invalidtoken',
+        'tokenrevoked',
+        'insufficient_scope',
+        'insufficientscope',
+        'scopemissing',
+        'missing_scope',
+        'credentialrevoked',
+        'invalidcredential',
+      ].includes(code) || /missing required scope|insufficient scope|token .*revoked/i.test(message)
+    );
   }
 
   function parseStoryRecordUri(uri: string): { owner: string; rkey: string } {
@@ -944,8 +969,17 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
     }
 
     const mutuals: StoryItem[] = [];
+    // If either side's membership half is still queued (e.g. the viewer's own
+    // add of this friend could not be applied yet), do not show stories from
+    // the DB edge alone: wait until the actual membership exists both ways.
+    const pendingAdds = new Set(
+      friends
+        .listPendingChanges(did)
+        .filter((change) => change.action === 'add')
+        .map((change) => change.friendDid),
+    );
     for (const mutualDid of friends.listAcceptedMutuals(did)) {
-      if (mutualDid === did) continue;
+      if (mutualDid === did || pendingAdds.has(mutualDid)) continue;
       try {
         const space = spaceFromLexClient(restored.lexClient, mutualDid);
         const raw = await collectOwnerStories(space, mutualDid, now);
@@ -1272,12 +1306,32 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
   }
 
   async function completeAcceptedPair(inviteeDid: string, inviterDid: string): Promise<void> {
+    // Pre-queue both desired membership adds before any write. If the process
+    // dies (or a write throws unexpectedly) after the DB transition, the queue
+    // still carries the accepted edge's membership work for the next visit.
+    friends.queueMembershipChange(inviteeDid, inviterDid, 'add');
+    friends.queueMembershipChange(inviterDid, inviteeDid, 'add');
     try {
       // Invitee (acting now) adds inviter to the invitee's personal space;
       // inviter's stored session adds invitee to the inviter's space.
-      await applyDirection(inviteeDid, inviterDid, 'add', { allowQueue: true });
-      await applyDirection(inviterDid, inviteeDid, 'add', { allowQueue: true });
+      await applyDirection(inviteeDid, inviterDid, 'add', { allowQueue: true, fromQueue: true });
+      await applyDirection(inviterDid, inviteeDid, 'add', { allowQueue: true, fromQueue: true });
     } catch (error) {
+      // Best-effort rollback so a friend whose PDS does not support spaces or
+      // memberspaces gets a clear error instead of a half-applied handshake.
+      // Only thrown errors reach here (unavailable sessions queue and return).
+      await applyDirection(inviteeDid, inviterDid, 'remove', { allowQueue: false }).catch(
+        (cleanupError: unknown) => {
+          console.warn('yapchat: could not roll back invitee membership after accept failure:', cleanupError);
+        },
+      );
+      await applyDirection(inviterDid, inviteeDid, 'remove', { allowQueue: false }).catch(
+        (cleanupError: unknown) => {
+          console.warn('yapchat: could not roll back inviter membership after accept failure:', cleanupError);
+        },
+      );
+      friends.clearMembershipChange(inviteeDid, inviterDid);
+      friends.clearMembershipChange(inviterDid, inviteeDid);
       friends.revertAccept(inviteeDid, inviterDid);
       throw error;
     }
@@ -1381,8 +1435,26 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
   async function unfriend(did: string, friendDid: string): Promise<void> {
     const removed = friends.removeFriend(did, friendDid);
     if (!removed) throw new Error('not a mutual');
-    await applyDirection(did, friendDid, 'remove', { allowQueue: true });
-    await applyDirection(friendDid, did, 'remove', { allowQueue: true });
+    // Desired-state queue rows are written before either attempt, so a
+    // failure/crash on the first side cannot lose the second removal.
+    friends.queueMembershipChange(did, friendDid, 'remove');
+    friends.queueMembershipChange(friendDid, did, 'remove');
+    let firstError: unknown;
+    for (const [ownerDid, otherDid] of [
+      [did, friendDid],
+      [friendDid, did],
+    ] as const) {
+      try {
+        await applyDirection(ownerDid, otherDid, 'remove', {
+          allowQueue: true,
+          fromQueue: true,
+        });
+      } catch (error) {
+        if (firstError === undefined) firstError = error;
+        console.warn('yapchat: membership removal queued after unfriend error:', error);
+      }
+    }
+    if (firstError !== undefined) throw firstError;
   }
 
   return {
