@@ -22,37 +22,37 @@ export function decodeMemberRecord(value: unknown): RosterRecord | null {
   return { did: subject, role, addedAt };
 }
 
-// Build the sorted member roster from decoded member records. `read` is true
-// for every roster entry; `write` is true only for DIDs in the space writer
-// set. A subject listed more than once appears once (first record wins).
-export function buildMemberRoster(
-  records: readonly RosterRecord[],
-  writers: Iterable<string> = [],
-): SpaceMember[] {
-  const writerSet = new Set(writers);
+// Build the sorted member roster from decoded member records. `read` and
+// `write` are true for every roster entry: the roster itself is the accepted
+// friend/membership intent, not the space writer set (a freshly added friend
+// has no writer-set row until their first write). A subject listed more than
+// once appears once (first record wins).
+export function buildMemberRoster(records: readonly RosterRecord[]): SpaceMember[] {
   const byDid = new Map<string, SpaceMember>();
   for (const record of records) {
     if (byDid.has(record.did)) continue;
     byDid.set(record.did, {
       did: record.did,
       read: true,
-      write: writerSet.has(record.did),
+      write: true,
       role: record.role,
     });
   }
   return [...byDid.values()].sort((a, b) => a.did.localeCompare(b.did));
 }
 
-// Bootstrap rule: while the roster is empty, the space authority (the account
-// that created the space) may still write, so it can set the space up before
-// the first member record exists. Any other DID, and any DID once the roster is
-// non-empty, must appear in the roster.
+// Allowlist rule: the space authority (the owner) is always allowed in its own
+// space, whether or not a roster exists. Other DIDs must appear in the roster
+// (with write not explicitly disabled) - including while the roster is empty,
+// when nobody else is allowed. A failed roster read is handled by the caller
+// (deny all) before this check.
 export function isAllowlisted(
   roster: readonly (Pick<SpaceMember, 'did'> & { write?: boolean })[],
   did: string,
   authority?: string,
 ): boolean {
-  if (roster.length === 0) return authority !== undefined && did === authority;
+  if (authority !== undefined && did === authority) return true;
+  if (roster.length === 0) return false;
   return roster.some((entry) => entry.did === did && entry.write !== false);
 }
 

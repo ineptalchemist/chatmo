@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { l, parseCid } from '@atproto/lex';
-import { communitySpace, media, member, post, profile, story } from './lexicons';
+import { communitySpace, media, member, post, profile, story, storyComment } from './lexicons';
 
 const createdAt = l.currentDatetimeString();
 const did = 'did:plc:ewvi7nxzyoun6zhxrhs64oiz';
@@ -65,13 +65,13 @@ describe('lexicon validation', () => {
         .success,
     ).toBe(false);
     expect(
-      post.$safeParse({ $type: 'com.yapchat.post', payload: 'x'.repeat(5001), createdAt }).success,
+      post.$safeParse({ $type: 'com.yapchat.post', payload: 'x'.repeat(9001), createdAt }).success,
     ).toBe(false);
     expect(
-      post.$safeParse({ $type: 'com.yapchat.post', payload: 'é'.repeat(2501), createdAt }).success,
+      post.$safeParse({ $type: 'com.yapchat.post', payload: 'é'.repeat(4501), createdAt }).success,
     ).toBe(false);
     expect(
-      post.$safeParse({ $type: 'com.yapchat.post', payload: 'é'.repeat(2500), createdAt }).success,
+      post.$safeParse({ $type: 'com.yapchat.post', payload: 'é'.repeat(4500), createdAt }).success,
     ).toBe(true);
   });
 
@@ -117,7 +117,7 @@ describe('lexicon validation', () => {
       }).success,
     ).toBe(false);
     expect(
-      story.$safeParse({ $type: 'com.yapchat.story', image, createdAt, expiresAt: createdAt, payload: 'x'.repeat(4001) })
+      story.$safeParse({ $type: 'com.yapchat.story', image, createdAt, expiresAt: createdAt, payload: 'x'.repeat(6001) })
         .success,
     ).toBe(false);
   });
@@ -171,7 +171,7 @@ describe('lexicon validation', () => {
     ).toBe(false);
   });
 
-  it('keeps the community space type and its five recommended records', () => {
+  it('keeps the community space type and its six recommended records', () => {
     expect(communitySpace.spaceType).toBe('com.yapchat.community');
     expect(communitySpace.collections.map((c) => c.$type)).toEqual([
       'com.yapchat.post',
@@ -179,6 +179,21 @@ describe('lexicon validation', () => {
       'com.yapchat.media',
       'com.yapchat.profile',
       'com.yapchat.member',
+      'com.yapchat.storyComment',
     ]);
+  });
+
+  it('validates storyComment refs, timestamps, and the 9000-byte payload cap', () => {
+    const value = {
+      $type: 'com.yapchat.storyComment',
+      story: strongRef,
+      createdAt,
+      expiresAt: createdAt,
+      payload: JSON.stringify({ v: 1, text: 'hello' }),
+    };
+    expect(storyComment.$safeParse(value).success).toBe(true);
+    expect(storyComment.$safeParse({ ...value, story: { ...strongRef, uri: 'bad' } }).success).toBe(false);
+    expect(storyComment.$safeParse({ ...value, expiresAt: 'nope' }).success).toBe(false);
+    expect(storyComment.$safeParse({ ...value, payload: 'x'.repeat(9001) }).success).toBe(false);
   });
 });

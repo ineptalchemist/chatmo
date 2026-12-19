@@ -3,16 +3,14 @@ import DidBadge from './DidBadge.astro';
 
 interface Props {
   did?: string;
-  activeNav?: 'feed' | 'stories' | 'members' | 'post';
+  activeNav?: 'feed' | 'stories' | 'friends' | 'members' | 'post';
 }
 
 const { did, activeNav } = Astro.props;
 
 const links = [
-  { key: 'feed', href: '/feed', label: 'Feed' },
   { key: 'stories', href: '/stories', label: 'Stories' },
-  { key: 'members', href: '/members', label: 'Members' },
-  { key: 'post', href: '/post', label: '+ New post' },
+  { key: 'friends', href: '/friends', label: 'Friends' },
 ] as const;
 ---
 
@@ -34,7 +32,7 @@ const links = [
         {links.map((link) => (
           <li>
             <a
-              class:list={['nav-link', { active: activeNav === link.key, new: link.key === 'post' }]}
+              class:list={['nav-link', { active: activeNav === link.key }]}
               href={link.href}
               aria-current={activeNav === link.key ? 'page' : undefined}
             >

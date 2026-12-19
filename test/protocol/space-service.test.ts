@@ -8,6 +8,7 @@
 // production code path in `src/server/space.ts` stays unchanged: the service
 // still calls `restore`, `new Client(...)`, `listSpaces`, and `SpaceClient`.
 import { existsSync, readdirSync, rmSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
 import { dirname, join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { TestNetworkNoAppView } from '@atproto/dev-env';
@@ -25,11 +26,14 @@ import {
   post,
   profile,
   story,
+  storyComment,
 } from '../../src/server/lexicons';
+import { FriendStore, initFriendsSchema } from '../../src/server/friends';
 import { NOT_ALLOWLISTED_ERROR } from '../../src/server/members';
 import {
   encodeMediaPayload,
   encodePostPayload,
+  encodeStoryCommentPayload,
   encodeStoryPayload,
 } from '../../src/server/payload';
 import { createSpaceService } from '../../src/server/space';
@@ -112,9 +116,19 @@ async function createAccount(label: string): Promise<TestAccount> {
 // The only production seam needed for tests: restore returns a session-like
 // value. `Client` treats a test agent exactly like an OAuthSession because
 // both expose `did` + `fetchHandler`.
-function createTestService(): SpaceView {
+function createFriendStore(): FriendStore {
+  const db = new DatabaseSync(':memory:');
+  initFriendsSchema(db);
+  return new FriendStore({ db });
+}
+
+function createTestService(
+  friendStore: FriendStore = createFriendStore(),
+  unavailableDids: Set<string> = new Set(),
+): SpaceView {
   const getOAuthClient = async () => ({
     restore: async (did: string) => {
+      if (unavailableDids.has(did)) throw new Error('session unavailable');
       const account = accounts.get(did);
       if (!account) throw new Error(`no test account for ${did}`);
       return account.agent;
@@ -123,6 +137,7 @@ function createTestService(): SpaceView {
   return createSpaceService({
     getOAuthClient: getOAuthClient as never,
     devPlcUrl: network.plc.url,
+    friendStore,
   });
 }
 
@@ -647,5 +662,256 @@ describe('real space service against the dev-env PDS', () => {
     expect(
       feed.items.filter((item) => item.kind === 'post').map((item) => item.text),
     ).toEqual(['bob is allowlisted']);
+  });
+
+  async function setupPersonal(names: string[]) {
+    const unavailable = new Set<string>();
+    const friends = createFriendStore();
+    const service = createTestService(friends, unavailable);
+    const people: Record<string, TestAccount> = {};
+    const spaceUris = new Map<string, SpaceRefString>();
+    for (const name of names) {
+      const account = await createAccount(name);
+      people[name] = account;
+      const uri = (await service.createCommunitySpace(account.did)) as SpaceRefString;
+      expect(uri).toBe(`at:space/${account.did}/com.yapchat.community/self`);
+      spaceUris.set(account.did, uri);
+      await service.putProfile(account.did, name[0].toUpperCase() + name.slice(1), `${name} bio`);
+    }
+    return { service, friends, unavailable, people, spaceUris };
+  }
+
+  async function makeMutuals(
+    service: SpaceView,
+    a: TestAccount,
+    b: TestAccount,
+    by: 'handle' | 'did' = 'did',
+  ): Promise<void> {
+    const target = by === 'handle' ? b.handle : b.did;
+    const result = await service.inviteFriend(a.did, target);
+    expect(result.did).toBe(b.did);
+    expect(result.status).toBe('pending');
+    await service.acceptInvite(b.did, a.did);
+  }
+
+  it('D18 invitations are consent-first, resolve handles, and apply both personal spaces on accept', async () => {
+    const { service, people, spaceUris } = await setupPersonal(['alice', 'bob', 'carol']);
+    const { alice, bob, carol } = people;
+
+    // Alice posts a story before inviting anyone.
+    const created = await service.createOwnStory(alice.did, PNG_BYTES, 'image/png', 'before invite');
+    expect(created.uri).toBe(
+      `at:space/${alice.did}/com.yapchat.community/self/${alice.did}/com.yapchat.story/${created.uri.split('/').pop()}`,
+    );
+
+    const invite = await service.inviteFriend(alice.did, bob.handle);
+    expect(invite).toEqual({ status: 'pending', did: bob.did });
+    const aliceState = await service.getFriendsState(alice.did);
+    expect(aliceState.friends).toEqual([]);
+    expect(aliceState.outgoing.map((i) => i.did)).toEqual([bob.did]);
+    const bobState = await service.getFriendsState(bob.did);
+    expect(bobState.friends).toEqual([]);
+    expect(bobState.incoming.map((i) => i.did)).toEqual([alice.did]);
+
+    // Consent-first: before accept neither personal space has any member write
+    // record for the other side, and Bob's feed shows no Alice story. The
+    // invite only wrote an app-database row (no space actions).
+    const aliceRaw = openRawSpace(alice, spaceUris.get(alice.did)!);
+    const rosterBefore: string[] = [];
+    for await (const r of aliceRaw.listAll(member.$type, { repo: alice.did })) {
+      if (r.valid) rosterBefore.push(r.value.subject);
+    }
+    expect(rosterBefore).toEqual([]);
+    expect((await service.getStoryFeed(bob.did)).mutuals).toEqual([]);
+
+    // Accepting adds each side to the other's space and writes friend roster
+    // records; Alice's story now shows up in Bob's aggregated feed.
+    await service.acceptInvite(bob.did, alice.did);
+    const afterAlice = await service.getFriendsState(alice.did);
+    const afterBob = await service.getFriendsState(bob.did);
+    expect(afterAlice.friends.map((f) => f.did)).toEqual([bob.did]);
+    expect(afterAlice.friends[0]?.displayName).toBe('Bob');
+    expect(afterBob.friends.map((f) => f.did)).toEqual([alice.did]);
+    expect(afterBob.friends[0]?.displayName).toBe('Alice');
+
+    const aliceMembers = await service.listMembers(alice.did);
+    expect(aliceMembers.map((m) => m.did)).toEqual([bob.did]);
+    expect(aliceMembers[0]).toMatchObject({ role: 'friend', read: true, write: true });
+    const bobMembers = await service.listMembers(bob.did);
+    expect(bobMembers.map((m) => m.did)).toEqual([alice.did]);
+
+    const feed = await service.getStoryFeed(bob.did);
+    expect(feed.errors).toEqual([]);
+    expect(feed.own).toEqual([]);
+    expect(feed.mutuals).toHaveLength(1);
+    expect(feed.mutuals[0]).toMatchObject({
+      repo: alice.did,
+      uri: created.uri,
+      cid: created.cid,
+      text: 'before invite',
+      author: { displayName: 'Alice' },
+    });
+
+    // Retrieving Alice's blob as Bob works from Alice's personal space.
+    const blob = await service.getBlob(bob.did, alice.did, feed.mutuals[0]!.image.cid);
+    expect(blob?.data).toEqual(PNG_BYTES);
+    expect(blob?.mimeType).toBe('image/png');
+
+    // A pending invitation may be declined/cancelled; non-mutuals cannot read
+    // comments and cannot comment.
+    await service.inviteFriend(carol.did, alice.did);
+    const pendingFromCarol = await service.getFriendsState(alice.did);
+    expect(pendingFromCarol.incoming.map((i) => i.did)).toEqual([carol.did]);
+    await service.declineInvite(alice.did, carol.did);
+    expect((await service.getFriendsState(carol.did)).outgoing).toEqual([]);
+    const ref = { uri: feed.mutuals[0]!.uri!, cid: feed.mutuals[0]!.cid! };
+    await expect(service.createStoryComment(carol.did, ref, 'not a mutual')).rejects.toThrow(
+      'only mutuals can comment',
+    );
+    await expect(service.createStoryComment(alice.did, ref, 'own story')).rejects.toThrow(
+      'cannot comment on your own story',
+    );
+    await expect(service.listStoryComments(carol.did, ref)).rejects.toThrow('not a mutual');
+    expect((await service.listMembers(alice.did)).map((m) => m.did)).toEqual([bob.did]);
+  });
+
+  it('D18 aggregates stories from multiple mutual spaces, syncs profiles, cleans up expired comments, and unfriends', async () => {
+    const { service, people, spaceUris } = await setupPersonal(['alice', 'bob', 'carol']);
+    const { alice, bob, carol } = people;
+    await makeMutuals(service, alice, bob);
+    await makeMutuals(service, carol, bob);
+
+    // Bob has two mutuals with personal spaces; he writes stories in his own.
+    const aliceStory = await service.createOwnStory(alice.did, PNG_BYTES, 'image/png', 'alice story');
+    const carolStory = await service.createOwnStory(carol.did, PNG_BYTES, 'image/png', 'carol story');
+    const bobStory = await service.createOwnStory(bob.did, PNG_BYTES, 'image/png', 'bob story');
+    const bobFeed = await service.getStoryFeed(bob.did);
+    expect(bobFeed.errors).toEqual([]);
+    expect(bobFeed.own.map((s) => s.uri)).toEqual([bobStory.uri]);
+    expect(bobFeed.mutuals.map((s) => s.uri).sort()).toEqual([aliceStory.uri, carolStory.uri].sort());
+    expect(bobFeed.mutuals.every((s) => s.author && s.cid && s.uri)).toBe(true);
+
+    const ref = { uri: aliceStory.uri, cid: aliceStory.cid };
+    const comment = await service.createStoryComment(bob.did, ref, 'great shot');
+    expect(comment.uri).toContain(`/self/${bob.did}/${storyComment.$type}/`);
+    expect(comment.uri).toContain(`at:space/${alice.did}/`);
+    const bobComments = await service.listStoryComments(bob.did, ref);
+    expect(bobComments.items).toHaveLength(1);
+    expect(bobComments.items[0]).toMatchObject({
+      repo: bob.did,
+      text: 'great shot',
+      storyUri: ref.uri,
+      author: { displayName: 'Bob' },
+    });
+    const aliceComments = await service.listStoryComments(alice.did, ref);
+    expect(aliceComments.items.map((c) => c.repo)).toEqual([bob.did]);
+
+    // Owner-only story rule: a member's record in another repo/space is ignored
+    // (only the space authority's story records are listed). Bob is a member of
+    // Carol's space, so inject a Bob story record there as raw repo owner; Carol's
+    // feed still shows only her own story.
+    const bobOnCarol = openRawSpace(bob, spaceUris.get(carol.did)!);
+    const upload = await bob.lexClient.uploadBlob(PNG_BYTES, { encoding: 'image/png' });
+    await bobOnCarol.create(
+      story.build({
+        image: upload.body.blob,
+        createdAt: new Date().toISOString() as never,
+        expiresAt: new Date(Date.now() + 60000).toISOString() as never,
+        payload: encodeStoryPayload({ text: 'not owner story' }),
+      }),
+    );
+    const carolFeed = await service.getStoryFeed(carol.did);
+    expect(carolFeed.own.some((s) => s.text === 'not owner story')).toBe(false);
+    expect(carolFeed.mutuals.some((s) => s.text === 'not owner story')).toBe(false);
+
+    // Commenter's own expired comments are hidden and cleaned up opportunistically.
+    const bobOnAlice = openRawSpace(bob, spaceUris.get(alice.did)!);
+    const oldComment = await bobOnAlice.create(
+      storyComment.build({
+        story: { uri: ref.uri, cid: ref.cid } as never,
+        createdAt: '2020-01-01T00:00:00.000Z' as never,
+        expiresAt: '2020-01-02T00:00:00.000Z' as never,
+        payload: encodeStoryCommentPayload({ text: 'stale comment' }),
+      }),
+    );
+    const oldRkey = rkeyFromUri(oldComment.uri);
+    const afterCleanup = await service.listStoryComments(bob.did, ref);
+    expect(afterCleanup.items.map((c) => c.text)).toEqual(['great shot']);
+    const remainingComments: string[] = [];
+    for await (const r of bobOnAlice.listAll(storyComment.$type, { repo: bob.did })) {
+      remainingComments.push(r.rkey);
+    }
+    expect(remainingComments).not.toContain(oldRkey);
+
+    // Unfriend removes both memberships/rosters immediately and hides each
+    // side's stories and comments from the other.
+    await service.unfriend(bob.did, alice.did);
+    expect((await service.getFriendsState(bob.did)).friends.map((f) => f.did)).toEqual([carol.did]);
+    expect((await service.getFriendsState(alice.did)).friends).toEqual([]);
+    expect((await service.getStoryFeed(bob.did)).mutuals.map((s) => s.repo)).toEqual([carol.did]);
+    expect((await service.getStoryFeed(alice.did)).mutuals).toEqual([]);
+    await expect(service.listStoryComments(bob.did, ref)).rejects.toThrow('not a mutual');
+    expect((await service.listStoryComments(alice.did, ref)).items).toEqual([]);
+    const aliceAfter: string[] = [];
+    for await (const r of openRawSpace(alice, spaceUris.get(alice.did)!).listAll(member.$type, { repo: alice.did })) {
+      if (r.valid) aliceAfter.push(r.value.subject);
+    }
+    expect(aliceAfter).toEqual([]);
+    const bobAfter: string[] = [];
+    for await (const r of openRawSpace(bob, spaceUris.get(bob.did)!).listAll(member.$type, { repo: bob.did })) {
+      if (r.valid) bobAfter.push(r.value.subject);
+    }
+    expect(bobAfter).toEqual([carol.did]);
+  });
+
+  it('D18 queues the inviter half when their stored session is unavailable and retries on next visit', async () => {
+    const { service, friends, unavailable, people, spaceUris } = await setupPersonal(['alice', 'bob']);
+    const { alice, bob } = people;
+    await service.createOwnStory(alice.did, PNG_BYTES, 'image/png', 'alice queued story');
+
+    const invite = await service.inviteFriend(alice.did, bob.did);
+    expect(invite.status).toBe('pending');
+    unavailable.add(alice.did);
+    await service.acceptInvite(bob.did, alice.did);
+
+    // Bob's side applied immediately (Alice added to Bob's space); Alice's
+    // stored session is unavailable, so her half is queued.
+    expect((await service.listMembers(bob.did)).map((m) => m.did)).toEqual([alice.did]);
+    const aliceRosterDuring: string[] = [];
+    for await (const r of openRawSpace(alice, spaceUris.get(alice.did)!).listAll(member.$type, {
+      repo: alice.did,
+    })) {
+      if (r.valid) aliceRosterDuring.push(r.value.subject);
+    }
+    expect(aliceRosterDuring).toEqual([]);
+    expect(friends.listPendingChanges(alice.did).map((c) => [c.friendDid, c.action])).toEqual([
+      [bob.did, 'add'],
+    ]);
+    expect((await service.getStoryFeed(bob.did)).mutuals).toEqual([]);
+
+    // Alice's next visit processes the queue with her stored session; then
+    // Bob can read her story.
+    unavailable.delete(alice.did);
+    const aliceState = await service.getFriendsState(alice.did);
+    expect(aliceState.friends.map((f) => f.did)).toEqual([bob.did]);
+    expect(friends.listPendingChanges(alice.did)).toEqual([]);
+    expect((await service.listMembers(alice.did)).map((m) => m.did)).toEqual([bob.did]);
+    const bobFeed = await service.getStoryFeed(bob.did);
+    expect(bobFeed.mutuals.map((s) => s.text)).toEqual(['alice queued story']);
+  });
+
+  it('D18 collapses simultaneous cross-invites into one mutual edge', async () => {
+    const { service, people } = await setupPersonal(['alice', 'bob']);
+    const { alice, bob } = people;
+    const [first, second] = await Promise.all([
+      service.inviteFriend(alice.did, bob.did),
+      service.inviteFriend(bob.did, alice.did),
+    ]);
+    const statuses = [first.status, second.status].sort();
+    expect(statuses).toEqual(['accepted', 'pending']);
+    expect((await service.getFriendsState(alice.did)).friends.map((f) => f.did)).toEqual([bob.did]);
+    expect((await service.getFriendsState(bob.did)).friends.map((f) => f.did)).toEqual([alice.did]);
+    expect((await service.listMembers(alice.did)).map((m) => m.did)).toEqual([bob.did]);
+    expect((await service.listMembers(bob.did)).map((m) => m.did)).toEqual([alice.did]);
   });
 });

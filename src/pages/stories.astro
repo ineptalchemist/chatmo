@@ -2,11 +2,14 @@
 import Base from '../layouts/Base.astro';
 import Alert from '../components/Alert.astro';
 import EmptyState from '../components/EmptyState.astro';
+import StoryComments from '../components/StoryComments.astro';
 import StoryRing from '../components/StoryRing.astro';
 import StoryViewer from '../components/StoryViewer.astro';
 import {
   resolveViewer,
-  type ListResult,
+  type ListError,
+  type StoryCommentItem,
+  type StoryFeedResult,
   type StoryItem,
 } from '../server/space-view';
 
@@ -14,64 +17,152 @@ const session = await resolveViewer(Astro.cookies.get('sid')?.value);
 if (!session) return Astro.redirect('/');
 const { did, view } = session;
 let error: string | null = null;
+
+function rkeyFromUri(uri: string): string {
+  return uri.split('/').filter(Boolean).pop() ?? '';
+}
+
 if (Astro.request.method === 'POST') {
   const form = await Astro.request.formData();
-  const file = form.get('image');
-  if (file instanceof File && file.size > 0) {
+  const intent = String(form.get('intent') ?? 'story');
+  if (intent === 'comment') {
+    const storyUri = String(form.get('storyUri') ?? '');
+    const storyCid = String(form.get('storyCid') ?? '');
+    const text = String(form.get('text') ?? '');
     try {
-      await view.createStory(did, new Uint8Array(await file.arrayBuffer()), file.type || 'image/jpeg', String(form.get('text') ?? ''));
-      return Astro.redirect('/stories');
-    } catch (e) { error = (e as Error).message; }
-  } else error = 'Pick an image first.';
+      await view.createStoryComment(did, { uri: storyUri, cid: storyCid }, text);
+      const parts = storyUri.split('/');
+      const owner = parts[1] ?? '';
+      const rkey = parts[parts.length - 1] ?? '';
+      return Astro.redirect(`/stories?story=${encodeURIComponent(`${owner}/${rkey}`)}`);
+    } catch (e) {
+      error = e instanceof Error ? e.message : 'Could not add comment.';
+    }
+  } else {
+    const file = form.get('image');
+    if (file instanceof File && file.size > 0) {
+      try {
+        const created = await view.createOwnStory(
+          did,
+          new Uint8Array(await file.arrayBuffer()),
+          file.type || 'image/jpeg',
+          String(form.get('text') ?? ''),
+        );
+        return Astro.redirect(
+          `/stories?story=${encodeURIComponent(`${did}/${rkeyFromUri(created.uri)}`)}`,
+        );
+      } catch (e) {
+        error = e instanceof Error ? e.message : 'Could not post story.';
+      }
+    } else {
+      error = 'Pick an image first.';
+    }
+  }
 }
-let listResult: ListResult<StoryItem> = { items: [], errors: [] };
-let listError: string | null = null;
+
+let feed: StoryFeedResult = { own: [], mutuals: [], errors: [] };
+let feedError: string | null = null;
 try {
-  listResult = await view.listStories(did);
+  feed = await view.getStoryFeed(did);
 } catch (e) {
-  listError = e instanceof Error ? e.message : 'Could not load stories.';
+  feedError = e instanceof Error ? e.message : 'Could not load stories.';
 }
-const active = listResult.items;
+
+const display: StoryItem[] = [...feed.mutuals, ...feed.own];
 const requested = Astro.url.searchParams.get('story');
-const activeIndex = requested === null
-  ? (active.length > 0 ? 0 : -1)
-  : active.findIndex((s) => `${s.repo}/${s.rkey}` === requested);
+const activeIndex =
+  requested === null
+    ? display.length > 0
+      ? 0
+      : -1
+    : display.findIndex((s) => `${s.repo}/${s.rkey}` === requested);
+const selected = activeIndex >= 0 ? display[activeIndex] : undefined;
+
+let comments: StoryCommentItem[] = [];
+let commentErrors: ListError[] = [];
+if (selected?.uri && selected.cid) {
+  try {
+    const result = await view.listStoryComments(did, { uri: selected.uri, cid: selected.cid });
+    comments = result.items;
+    commentErrors = result.errors;
+  } catch (e) {
+    commentErrors = [{ message: e instanceof Error ? e.message : 'Could not load comments.' }];
+  }
+}
+const ownActive = feed.own.filter((s) => Date.parse(s.expiresAt) > Date.now());
 ---
 
 <Base title="yapchat - stories" did={did} activeNav="stories">
-  <h1>Stories (24 hours)</h1>
+  <h1>Stories</h1>
+  <p class="muted">Share a photo for 24 hours with your mutuals.</p>
+
   {error && <Alert message={error} />}
-  {listError && <Alert message={listError} />}
-  {listResult.errors.length > 0 && <Alert message="Some stories could not be loaded." />}
+  {feedError && <Alert message={feedError} />}
+  {!feedError && feed.errors.length > 0 && <Alert message="Some stories could not be loaded." />}
 
   <section id="compose" class="card compose" aria-labelledby="story-compose-heading">
     <h2 id="story-compose-heading">Share a story</h2>
     <form method="POST" enctype="multipart/form-data" class="frow">
+      <input type="hidden" name="intent" value="story" />
       <label for="story-image">Choose image (JPEG, PNG, WebP)</label>
       <input id="story-image" type="file" name="image" accept="image/jpeg,image/png,image/webp" required />
       <label for="story-caption">Caption (optional)</label>
-      <input id="story-caption" name="text" placeholder="Caption (optional)" />
+      <input id="story-caption" name="text" maxlength="200" placeholder="Caption (optional)" />
       <div>
         <button type="submit">Post story</button>
       </div>
+      <p class="small">Only your mutuals can see and comment on your story. It disappears after 24 hours.</p>
     </form>
   </section>
 
-  <h2>Active</h2>
-  {active.length === 0 ? (
-    <EmptyState
-      title="No active stories right now"
-      body="Share a photo that lasts 24 hours."
-      ctaLabel="Share a story"
-      ctaHref="#compose"
-    />
-  ) : (
-    <>
-      <StoryRing stories={active} />
-      <section aria-label="Active story">
-        <StoryViewer stories={active} activeIndex={activeIndex} />
-      </section>
-    </>
+  <section aria-labelledby="friends-stories-heading">
+    <h2 id="friends-stories-heading">Friends' stories</h2>
+    {feed.mutuals.length > 0 ? (
+      <StoryRing stories={feed.mutuals} />
+    ) : (
+      <p class="muted">
+        No active stories from your mutuals yet. <a href="/friends">Manage friends</a> to invite someone.
+      </p>
+    )}
+
+    {display.length === 0 ? (
+      <EmptyState
+        title="No active stories right now"
+        body="Share a photo that lasts 24 hours, or invite a friend to see their stories here."
+        ctaLabel="Share a story"
+        ctaHref="#compose"
+      />
+    ) : (
+      <>
+        <section aria-label="Active story">
+          <StoryViewer stories={display} activeIndex={activeIndex} />
+        </section>
+        {selected && (
+          <StoryComments
+            story={selected}
+            comments={comments}
+            errors={commentErrors}
+            canComment={selected.repo !== did}
+            storyKey={`${selected.repo}/${selected.rkey}`}
+          />
+        )}
+      </>
+    )}
+  </section>
+
+  {ownActive.length > 0 && (
+    <section class="own-stories card" aria-labelledby="own-stories-heading">
+      <h2 id="own-stories-heading">Your story</h2>
+      <ul class="own-list">
+        {ownActive.map((story) => (
+          <li>
+            <a href={`/stories?story=${encodeURIComponent(`${story.repo}/${story.rkey}`)}`}>
+              View your active story{story.text ? ` — ${story.text}` : ''}
+            </a>
+          </li>
+        ))}
+      </ul>
+    </section>
   )}
 </Base>
 
@@ -87,5 +178,13 @@ const activeIndex = requested === null
   label {
     font-size: var(--text-sm);
     font-weight: 500;
+  }
+
+  .own-stories {
+    margin-top: var(--space-5);
+  }
+
+  .own-list {
+    margin: 0;
   }
 </style>

@@ -4,6 +4,7 @@
 
 import { l } from "@atproto/lex";
 import * as YapchatProfile from "./profile.defs.ts";
+import * as YapchatStoryComment from "./storyComment.defs.ts";
 import * as YapchatMedia from "./media.defs.ts";
 import * as YapchatPost from "./post.defs.ts";
 import * as YapchatMember from "./member.defs.ts";
@@ -15,7 +16,7 @@ type $nsid = typeof $nsid;
 
 export { $nsid };
 
-const main = /*#__PURE__*/ l.space("literal:self", $nsid, [/*#__PURE__*/ l.typedRef(() => YapchatPost.main),/*#__PURE__*/ l.typedRef(() => YapchatStory.main),/*#__PURE__*/ l.typedRef(() => YapchatMedia.main),/*#__PURE__*/ l.typedRef(() => YapchatProfile.main),/*#__PURE__*/ l.typedRef(() => YapchatMember.main)]);
+const main = /*#__PURE__*/ l.space("literal:self", $nsid, [/*#__PURE__*/ l.typedRef(() => YapchatPost.main),/*#__PURE__*/ l.typedRef(() => YapchatStory.main),/*#__PURE__*/ l.typedRef(() => YapchatMedia.main),/*#__PURE__*/ l.typedRef(() => YapchatProfile.main),/*#__PURE__*/ l.typedRef(() => YapchatMember.main),/*#__PURE__*/ l.typedRef(() => YapchatStoryComment.main)]);
 
 export { main };
 

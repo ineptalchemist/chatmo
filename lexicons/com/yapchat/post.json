@@ -11,7 +11,7 @@
         "properties": {
           "createdAt": { "type": "string", "format": "datetime" },
           "reply": { "type": "ref", "ref": "#replyRef" },
-          "payload": { "type": "string", "maxLength": 5000 }
+          "payload": { "type": "string", "maxLength": 9000 }
         }
       }
     },

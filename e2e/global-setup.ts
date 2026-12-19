@@ -4,6 +4,9 @@
 // (YAPCHAT_DEV_PLC_URL, YAPCHAT_E2E_DID) is inherited by the project
 // webServer and the test workers.
 import { spawn, type ChildProcess } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 
 interface Fixture {
@@ -45,6 +48,10 @@ function runSeed(fixture: Fixture): Promise<void> {
 
 export default async function globalSetup(): Promise<() => Promise<void>> {
   const ca = process.env.YAPCHAT_DEV_CA;
+  // Isolate app state (sessions, invitations, mutual edges) per e2e run so
+  // stale local databases cannot leak into the fixture.
+  const dataDir = mkdtempSync(join(tmpdir(), 'yapchat-e2e-data-'));
+  process.env.YAPCHAT_DATA_DIR = dataDir;
   // @atproto/dev-env needs Node >= 24 (AsyncDisposableStack), so run the
   // fixture with this process's own binary; YAPCHAT_PDS_NODE can override it.
   const pdsNode = process.env.YAPCHAT_PDS_NODE ?? process.execPath;
@@ -52,7 +59,7 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
     stdio: ['ignore', 'pipe', 'inherit'],
     env: { ...process.env, ...(ca ? { NODE_EXTRA_CA_CERTS: ca } : {}) },
   });
-  const stop = async () => {
+  const stopPds = async () => {
     if (pds.exitCode !== null) return;
     pds.kill('SIGTERM');
     await Promise.race([
@@ -60,6 +67,10 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
       sleep(2000),
     ]);
     if (pds.exitCode === null) pds.kill('SIGKILL');
+  };
+  const stop = async () => {
+    await stopPds();
+    rmSync(dataDir, { recursive: true, force: true });
   };
 
   try {
@@ -69,10 +80,12 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
     process.env.YAPCHAT_ORIGIN ??= 'https://yapchat.localtest.me';
     process.env.YAPCHAT_E2E_DID = fixture.did;
     process.env.YAPCHAT_E2E_HANDLE = fixture.handle;
+    process.env.YAPCHAT_E2E_MEMBERS = JSON.stringify(fixture.members);
     await runSeed(fixture);
-    console.log('[e2e] seeded community space');
+    console.log('[e2e] seeded personal story spaces and mutual edges');
   } catch (error) {
-    await stop();
+    await stopPds();
+    rmSync(dataDir, { recursive: true, force: true });
     throw error;
   }
   return stop;

@@ -1,0 +1,13 @@
+{
+  "friends": [
+    "did:plc:k72mqx4v5tz2b3n7w6r4yf2a",
+    "did:plc:q3w5e7r9t2y4u6j8k2m4n6p7"
+  ],
+  "incoming": [
+    {
+      "did": "did:plc:y8z2a4b6c8d2e4f6g8h2j4k6",
+      "createdAt": "2026-12-17T16:00:00.000Z"
+    }
+  ],
+  "outgoing": []
+}

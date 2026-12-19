@@ -47,21 +47,18 @@ describe('member record decoding', () => {
 });
 
 describe('member roster building', () => {
-  it('sorts by DID, keeps roles, marks read true and derives write from writers', () => {
-    const roster = buildMemberRoster(
-      [record(carol), record(alice, 'admin'), record(bob)],
-      [alice, bob],
-    );
+  it('sorts by DID, keeps roles, and treats every roster entry as a writer (D18)', () => {
+    const roster = buildMemberRoster([record(carol), record(alice, 'admin'), record(bob)]);
     expect(roster).toEqual([
       { did: alice, read: true, write: true, role: 'admin' },
       { did: bob, read: true, write: true, role: 'member' },
-      { did: carol, read: true, write: false, role: 'member' },
+      { did: carol, read: true, write: true, role: 'member' },
     ]);
   });
 
-  it('reports write false when the writer set is unavailable and dedupes subjects', () => {
+  it('dedupes subjects without needing the writer set', () => {
     const roster = buildMemberRoster([record(alice, 'admin'), record(alice, 'member')]);
-    expect(roster).toEqual([{ did: alice, read: true, write: false, role: 'admin' }]);
+    expect(roster).toEqual([{ did: alice, read: true, write: true, role: 'admin' }]);
   });
 });
 
@@ -75,15 +72,16 @@ describe('community allowlist', () => {
     expect(() => assertAllowlisted(roster, bob)).not.toThrow();
   });
 
-  it('bootstraps an empty roster only for the space authority', () => {
+  it('always allows the space authority, even with an empty roster', () => {
     expect(isAllowlisted([], alice, alice)).toBe(true);
     expect(isAllowlisted([], bob, alice)).toBe(false);
     expect(isAllowlisted([], alice)).toBe(false);
     expect(() => assertAllowlisted([], bob, alice)).toThrow('not on the community allowlist');
   });
 
-  it('requires the authority to be on a non-empty roster too', () => {
-    expect(isAllowlisted([record(bob)], alice, alice)).toBe(false);
+  it('allows the authority without an owner record when the roster is non-empty', () => {
+    expect(isAllowlisted([record(bob)], alice, alice)).toBe(true);
+    expect(isAllowlisted([record(bob)], carol, alice)).toBe(false);
   });
 
   it('refuses write:false roster entries even when the DID is listed', () => {

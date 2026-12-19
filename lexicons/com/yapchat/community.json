@@ -10,7 +10,8 @@
         "com.yapchat.story",
         "com.yapchat.media",
         "com.yapchat.profile",
-        "com.yapchat.member"
+        "com.yapchat.member",
+        "com.yapchat.storyComment"
       ]
     }
   }

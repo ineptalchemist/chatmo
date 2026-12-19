@@ -1,0 +1,219 @@
+---
+import Base from '../layouts/Base.astro';
+import Alert from '../components/Alert.astro';
+import DidBadge from '../components/DidBadge.astro';
+import EmptyState from '../components/EmptyState.astro';
+import { resolveViewer, type FriendsState } from '../server/space-view';
+
+const session = await resolveViewer(Astro.cookies.get('sid')?.value);
+if (!session) return Astro.redirect('/');
+const { did, view } = session;
+let error: string | null = null;
+
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  const intent = String(form.get('intent') ?? '');
+  const target = String(form.get('did') ?? '');
+  try {
+    if (intent === 'invite') await view.inviteFriend(did, String(form.get('handle') ?? ''));
+    else if (intent === 'accept') await view.acceptInvite(did, target);
+    else if (intent === 'decline') await view.declineInvite(did, target);
+    else if (intent === 'cancel') await view.cancelInvite(did, target);
+    else if (intent === 'unfriend') await view.unfriend(did, target);
+    else throw new Error('Unknown action.');
+    return Astro.redirect('/friends');
+  } catch (e) {
+    error = e instanceof Error ? e.message : 'Something went wrong.';
+  }
+}
+
+let state: FriendsState = { friends: [], incoming: [], outgoing: [] };
+let loadError: string | null = null;
+try {
+  state = await view.getFriendsState(did);
+} catch (e) {
+  loadError = e instanceof Error ? e.message : 'Could not load friends.';
+}
+
+function dateLabel(stamp: string): string {
+  const date = new Date(stamp);
+  if (Number.isNaN(date.valueOf())) return stamp;
+  return new Intl.DateTimeFormat('en-US', {
+    month: 'short',
+    day: 'numeric',
+    timeZone: 'UTC',
+  }).format(date);
+}
+---
+
+<Base title="yapchat - friends" did={did} activeNav="friends">
+  <h1>Friends</h1>
+  <p class="muted">
+    Invite friends to your personal story space. When both of you accept, you become mutuals:
+    you can see each other's stories and comment on them.
+  </p>
+
+  {error && <Alert message={error} />}
+  {loadError && <Alert message={loadError} />}
+
+  <section class="card invite-card" aria-labelledby="invite-heading">
+    <h2 id="invite-heading">Invite a friend</h2>
+    <form method="POST" class="frow">
+      <input type="hidden" name="intent" value="invite" />
+      <label for="invite-handle">Handle or DID</label>
+      <input
+        id="invite-handle"
+        name="handle"
+        placeholder="friend.bsky.social or did:plc:…"
+        autocomplete="off"
+        required
+      />
+      <div>
+        <button type="submit">Send invite</button>
+      </div>
+      <p class="small">No one gets access to your space until they accept.</p>
+    </form>
+  </section>
+
+  {state.incoming.length > 0 && (
+    <section class="card list-card" aria-labelledby="incoming-heading">
+      <h2 id="incoming-heading">Invitations for you</h2>
+      <ul class="row-list">
+        {state.incoming.map((invite) => (
+          <li class="row-item">
+            <div class="row-person">
+              <DidBadge did={invite.did} truncate={false} />
+              <span class="small">invited {dateLabel(invite.createdAt)}</span>
+            </div>
+            <div class="row-actions">
+              <form method="POST">
+                <input type="hidden" name="intent" value="accept" />
+                <input type="hidden" name="did" value={invite.did} />
+                <button type="submit">Accept</button>
+              </form>
+              <form method="POST">
+                <input type="hidden" name="intent" value="decline" />
+                <input type="hidden" name="did" value={invite.did} />
+                <button type="submit" class="secondary">Decline</button>
+              </form>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )}
+
+  {state.outgoing.length > 0 && (
+    <section class="card list-card" aria-labelledby="outgoing-heading">
+      <h2 id="outgoing-heading">Pending invites you sent</h2>
+      <ul class="row-list">
+        {state.outgoing.map((invite) => (
+          <li class="row-item">
+            <div class="row-person">
+              <DidBadge did={invite.did} truncate={false} />
+              <span class="small">sent {dateLabel(invite.createdAt)}</span>
+            </div>
+            <form method="POST" class="row-actions">
+              <input type="hidden" name="intent" value="cancel" />
+              <input type="hidden" name="did" value={invite.did} />
+              <button type="submit" class="secondary">Cancel</button>
+            </form>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )}
+
+  <section aria-labelledby="friends-heading">
+    <h2 id="friends-heading">Mutuals</h2>
+    {state.friends.length === 0 ? (
+      <EmptyState
+        title="No mutuals yet"
+        body="Invite a friend by handle or DID. Once they accept, their stories appear on your home feed."
+        ctaLabel="Invite a friend"
+        ctaHref="#invite-handle"
+      />
+    ) : (
+      <ul class="card row-list">
+        {state.friends.map((friend) => (
+          <li class="row-item">
+            <div class="row-person">
+              {friend.displayName && <strong class="friend-name">{friend.displayName}</strong>}
+              <DidBadge did={friend.did} truncate={false} />
+            </div>
+            <form method="POST" class="row-actions">
+              <input type="hidden" name="intent" value="unfriend" />
+              <input type="hidden" name="did" value={friend.did} />
+              <button type="submit" class="secondary">Remove</button>
+            </form>
+          </li>
+        ))}
+      </ul>
+    )}
+  </section>
+</Base>
+
+<style>
+  .invite-card,
+  .list-card {
+    margin-bottom: var(--space-4);
+  }
+
+  .invite-card h2,
+  .list-card h2 {
+    margin-bottom: var(--space-3);
+  }
+
+  label {
+    font-size: var(--text-sm);
+    font-weight: 500;
+  }
+
+  .row-list {
+    list-style: none;
+    margin: 0 0 var(--space-4);
+    padding: 0;
+  }
+
+  .row-item {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    padding: var(--space-3) var(--space-4);
+    border-bottom: var(--border-width) solid var(--border);
+  }
+
+  .row-item:last-child {
+    border-bottom: 0;
+  }
+
+  .row-person {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+    min-width: 0;
+  }
+
+  .friend-name {
+    font-size: var(--text-sm);
+  }
+
+  .row-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    margin: 0;
+  }
+
+  .row-actions form {
+    margin: 0;
+  }
+
+  .secondary {
+    background: var(--surface);
+    color: var(--accent);
+  }
+</style>

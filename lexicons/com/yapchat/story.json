@@ -16,7 +16,7 @@
           },
           "createdAt": { "type": "string", "format": "datetime" },
           "expiresAt": { "type": "string", "format": "datetime" },
-          "payload": { "type": "string", "maxLength": 4000 }
+          "payload": { "type": "string", "maxLength": 6000 }
         }
       }
     }

@@ -1,0 +1,28 @@
+{
+  "comments": [
+    {
+      "repo": "did:plc:q3w5e7r9t2y4u6j8k2m4n6p7",
+      "rkey": "comment0001",
+      "storyRepo": "did:plc:p4n7w3x2q6z5v4b3m2k7r6yf",
+      "storyRkey": "3lbc8a1s2d3f",
+      "text": "That fog looks magical!",
+      "createdAt": "2026-12-17T07:12:00.000Z"
+    },
+    {
+      "repo": "did:plc:k72mqx4v5tz2b3n7w6r4yf2a",
+      "rkey": "comment0002",
+      "storyRepo": "did:plc:p4n7w3x2q6z5v4b3m2k7r6yf",
+      "storyRkey": "3lbc8a1s2d3f",
+      "text": "Wish I had seen it before work.",
+      "createdAt": "2026-12-17T07:25:00.000Z"
+    },
+    {
+      "repo": "did:plc:p4n7w3x2q6z5v4b3m2k7r6yf",
+      "rkey": "comment0003",
+      "storyRepo": "did:plc:q3w5e7r9t2y4u6j8k2m4n6p7",
+      "storyRkey": "3lbc8b4g5h6j",
+      "text": "Those look incredible.",
+      "createdAt": "2026-12-17T08:30:00.000Z"
+    }
+  ]
+}

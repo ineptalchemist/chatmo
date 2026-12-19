@@ -14,6 +14,9 @@ export const SPACE_SCOPES = [
   // `manage` is disjoint from `action`; specify read_self explicitly so the
   // parser does not default to the broad read/create/update/delete action set.
   'space:com.yapchat.community?authority=*&collection=*&action=read_self&manage=create',
+  // D18: manage=update adds/removes friends in your own personal space
+  // (putMembers / removeMembers). Keep action=read_self explicit.
+  'space:com.yapchat.community?authority=*&collection=*&action=read_self&manage=update',
   'space:com.yapchat.community?authority=*&collection=com.yapchat.post&action=create',
   'space:com.yapchat.community?authority=*&collection=com.yapchat.story&action=create',
   // Used only for opportunistic cleanup of the signed-in author's own expired
@@ -22,6 +25,13 @@ export const SPACE_SCOPES = [
   'space:com.yapchat.community?authority=*&collection=com.yapchat.media&action=create',
   'space:com.yapchat.community?authority=*&collection=com.yapchat.profile&action=create',
   'space:com.yapchat.community?authority=*&collection=com.yapchat.profile&action=update',
+  // D18 story comments: create own comments; delete own expired comments.
+  'space:com.yapchat.community?authority=*&collection=com.yapchat.storyComment&action=create',
+  'space:com.yapchat.community?authority=*&collection=com.yapchat.storyComment&action=delete',
+  // D18 friend roster records in each space authority's repo.
+  'space:com.yapchat.community?authority=*&collection=com.yapchat.member&action=create',
+  'space:com.yapchat.community?authority=*&collection=com.yapchat.member&action=update',
+  'space:com.yapchat.community?authority=*&collection=com.yapchat.member&action=delete',
 ];
 // Explicit blob scopes replace transition:generic, which grants nothing in
 // spaces; these match ACCEPTED_MEDIA_MIME_TYPES in space-view.ts.
@@ -76,4 +86,21 @@ export async function saveDevClientJwk(
 ): Promise<void> {
   mkdirSync(dirname(devKeyPath), { recursive: true });
   writeFileSync(devKeyPath, JSON.stringify(jwk), { mode: 0o600 });
+}
+
+// D18: old grants predate the manage=update / member / storyComment scopes.
+// A restored OAuth session whose scope does not cover the current configured
+// scope must re-consent; test agents and session stubs without a scope string
+// are treated as current.
+export function scopeCoversConfig(scope: unknown, requiredScope = loadConfig().scope): boolean {
+  if (typeof scope !== 'string') return true;
+  const granted = new Set(scope.split(/\s+/).filter(Boolean));
+  const required = requiredScope.split(/\s+/).filter(Boolean);
+  return required.every((token) => granted.has(token));
+}
+
+export function sessionHasCurrentScope(session: unknown): boolean {
+  if (!session || typeof session !== 'object') return false;
+  if (!('scope' in session)) return true;
+  return scopeCoversConfig((session as { scope?: unknown }).scope);
 }

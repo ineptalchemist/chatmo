@@ -3,11 +3,14 @@
 import { readFileSync } from 'node:fs';
 import {
   buildReplyRef,
+  storyRecordUri,
   validateAvatarUpload,
   validateMediaUploads,
   validateStoryUpload,
   type BlobRefView,
   type FeedItem,
+  type FriendInfo,
+  type FriendInviteInfo,
   type MediaItem,
   type ProfileItem,
   type PublicProfile,
@@ -17,6 +20,7 @@ import {
   type SpaceMember,
   type SpaceView,
   type SpaceWriteOutput,
+  type StoryCommentItem,
   type StoryItem,
   type StrongRef,
   type TimelineEntry,
@@ -26,10 +30,12 @@ import {
   decodeMediaPayload,
   decodePostPayload,
   decodeProfilePayload,
+  decodeStoryCommentPayload,
   decodeStoryPayload,
   encodeMediaPayload,
   encodePostPayload,
   encodeProfilePayload,
+  encodeStoryCommentPayload,
 } from './payload';
 import { buildProfileMap, mergeTimeline, toListResult, withAuthor } from './list';
 import { assertAllowlisted } from './members';
@@ -52,6 +58,23 @@ const storyFixture = readFixture<{ stories: StoryItem[] }>('stories.json');
 const memberFixture = readFixture<{ members: SpaceMember[] }>('members.json');
 const mediaFixture = readFixture<{ media: MediaItem[] }>('media.json');
 const profileFixture = readFixture<{ profiles: ProfileItem[] }>('profiles.json');
+interface FriendsFixture {
+  friends: string[];
+  incoming: { did: string; createdAt: string }[];
+  outgoing: { did: string; createdAt: string }[];
+}
+const friendsFixture = readFixture<FriendsFixture>('friends.json');
+interface CommentsFixture {
+  comments: {
+    repo: string;
+    rkey: string;
+    storyRepo: string;
+    storyRkey: string;
+    text: string;
+    createdAt: string;
+  }[];
+}
+const commentsFixture = readFixture<CommentsFixture>('comments.json');
 
 export const fakeViewerDid = spaceFixture.viewerDid;
 const fakeAuthorityDid =
@@ -62,7 +85,11 @@ const posts: FeedItem[] = feedFixture.posts.map((p) => ({
   kind: 'post',
   ...(p.cid !== undefined ? {} : { cid: fakeCidFor(postUri(p)) }),
 }));
-const stories: StoryItem[] = storyFixture.stories.map((s) => ({ ...s }));
+const stories: StoryItem[] = storyFixture.stories.map((s) => ({
+  ...s,
+  uri: storyRecordUri(s.repo, s.rkey),
+  cid: s.cid ?? fakeCidFor(storyRecordUri(s.repo, s.rkey)),
+}));
 const members: SpaceMember[] = memberFixture.members.map((m) => ({ ...m }));
 const media: MediaItem[] = mediaFixture.media.map((m) => ({
   ...m,
@@ -81,6 +108,75 @@ let communitySpace = spaceFixture.communitySpace;
 let postSeq = 0;
 let storySeq = 0;
 let mediaSeq = 0;
+let commentSeq = 0;
+
+function pairKey(a: string, b: string): string {
+  return a < b ? `${a}\0${b}` : `${b}\0${a}`;
+}
+
+/** Accepted mutual pairs keyed by normalized unordered pair. */
+const fakeAcceptedPairs = new Set<string>();
+for (const friendDid of friendsFixture.friends) {
+  fakeAcceptedPairs.add(pairKey(spaceFixture.viewerDid, friendDid));
+}
+interface FakePendingInvite {
+  inviterDid: string;
+  inviteeDid: string;
+  createdAt: string;
+}
+const fakePendingInvites: FakePendingInvite[] = [
+  ...friendsFixture.incoming.map((i) => ({
+    inviterDid: i.did,
+    inviteeDid: spaceFixture.viewerDid,
+    createdAt: i.createdAt,
+  })),
+  ...friendsFixture.outgoing.map((o) => ({
+    inviterDid: spaceFixture.viewerDid,
+    inviteeDid: o.did,
+    createdAt: o.createdAt,
+  })),
+];
+
+const storyCommentItems: (StoryCommentItem & { ownerDid: string })[] = [];
+for (const c of commentsFixture.comments) {
+  const target = stories.find((s) => s.repo === c.storyRepo && s.rkey === c.storyRkey);
+  if (!target) continue;
+  const uri = storyRecordUri(c.storyRepo, c.storyRkey);
+  storyCommentItems.push({
+    ownerDid: c.storyRepo,
+    repo: c.repo,
+    rkey: c.rkey,
+    storyUri: uri,
+    text: c.text,
+    createdAt: c.createdAt,
+    expiresAt: target.expiresAt,
+    cid: fakeCidFor(uri + '/comment/' + c.rkey),
+  });
+}
+
+function cloneComment(item: StoryCommentItem): StoryCommentItem {
+  return { ...item };
+}
+
+function fakeAcceptedMutuals(did: string): string[] {
+  const out: string[] = [];
+  for (const key of fakeAcceptedPairs) {
+    const [a, b] = key.split('\0');
+    if (a === did) out.push(b);
+    else if (b === did) out.push(a);
+  }
+  return out.sort((a, b) => a.localeCompare(b));
+}
+
+function fakeIsMutual(a: string, b: string): boolean {
+  return fakeAcceptedPairs.has(pairKey(a, b));
+}
+
+const fakeHandles = new Map<string, string>();
+for (const profile of profiles) {
+  const base = profile.displayName?.toLowerCase().replace(/[^a-z0-9]/g, '');
+  if (base) fakeHandles.set(`${base}.test`, profile.did);
+}
 
 // Fake writes get monotonically increasing timestamps so content created during
 // a session always sorts newest-first in the merged timeline, even if two
@@ -191,6 +287,33 @@ async function listReplies(_did: string, rootUri: string): Promise<ReplyItem[]> 
     .map((p) => clonePost(p) as ReplyItem);
 }
 
+
+function fakeResolveTarget(input: string): string {
+  const trimmed = input.trim().replace(/^@/, '');
+  if (/^did:[a-z]+:[a-zA-Z0-9._:%-]+$/i.test(trimmed)) return trimmed;
+  const resolved = fakeHandles.get(trimmed.toLowerCase());
+  if (!resolved) throw new Error('enter a valid handle or DID');
+  return resolved;
+}
+
+function fakeFindStory(ownerOrUri: string, rkey?: string): StoryItem | undefined {
+  if (rkey === undefined) {
+    return stories.find((s) => storyRecordUri(s.repo, s.rkey) === ownerOrUri);
+  }
+  return stories.find((s) => s.repo === ownerOrUri && s.rkey === rkey);
+}
+
+function fakeSortStories(items: StoryItem[]): StoryItem[] {
+  return items.slice().sort((a, b) => {
+    const ta = Date.parse(a.createdAt);
+    const tb = Date.parse(b.createdAt);
+    const va = Number.isNaN(ta) ? -Infinity : ta;
+    const vb = Number.isNaN(tb) ? -Infinity : tb;
+    if (va !== vb) return vb - va;
+    return a.repo.localeCompare(b.repo) || a.rkey.localeCompare(b.rkey);
+  });
+}
+
 export const fakeSpaceView: SpaceView = {
   async listFeed(_did, opts = {}) {
     const authors = authorMap();
@@ -254,6 +377,8 @@ export const fakeSpaceView: SpaceView = {
     const rkey = `fakestory${++storySeq}`;
     const now = new Date();
     const expires = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+    const uri = storyRecordUri(did, rkey);
+    const out = fakeWrite('com.yapchat.story', did, rkey);
     stories.push({
       repo: did,
       rkey,
@@ -261,8 +386,10 @@ export const fakeSpaceView: SpaceView = {
       image: imageRef,
       expiresAt: expires.toISOString(),
       createdAt: now.toISOString(),
+      cid: out.cid,
+      uri,
     });
-    return fakeWrite('com.yapchat.story', did, rkey);
+    return out;
   },
 
   async createMedia(did, uploads, caption, alt) {
@@ -336,6 +463,190 @@ export const fakeSpaceView: SpaceView = {
 
   async listMembers() {
     return members.map((m) => ({ ...m }));
+  },
+
+  async listStoryComments(did, storyRef) {
+    const story = fakeFindStory(storyRef.uri);
+    if (!story) return { items: [], errors: [] };
+    if (did !== story.repo && !fakeIsMutual(did, story.repo)) throw new Error('not a mutual');
+    if (story.uri !== storyRef.uri) return { items: [], errors: [] };
+    if (storyRef.cid && story.cid !== storyRef.cid) return { items: [], errors: [] };
+    const now = Date.now();
+    if (!(Date.parse(story.expiresAt) > now)) return { items: [], errors: [] };
+    // Opportunistic cleanup of the viewer's own expired comments in this space.
+    for (let i = storyCommentItems.length - 1; i >= 0; i -= 1) {
+      const c = storyCommentItems[i];
+      if (
+        c.ownerDid === story.repo &&
+        c.repo === did &&
+        !(Date.parse(c.expiresAt) > now)
+      ) {
+        storyCommentItems.splice(i, 1);
+      }
+    }
+    const authors = authorMap();
+    const items = storyCommentItems
+      .filter((c) => c.storyUri === storyRef.uri && c.ownerDid === story.repo)
+      .filter((c) => fakeIsMutual(story.repo, c.repo))
+      .filter((c) => Date.parse(c.expiresAt) > now)
+      .slice()
+      .sort(
+        (a, b) =>
+          Date.parse(a.createdAt) - Date.parse(b.createdAt) ||
+          a.repo.localeCompare(b.repo) ||
+          a.rkey.localeCompare(b.rkey),
+      )
+      .map((c) => withAuthor(cloneComment(c), authors));
+    return { items, errors: [] };
+  },
+
+  async createStoryComment(did, storyRef, text) {
+    const payload = encodeStoryCommentPayload({ text });
+    const cleaned = decodeStoryCommentPayload(payload);
+    const story = fakeFindStory(storyRef.uri);
+    if (!story) throw new Error('story not found');
+    if (story.repo === did) throw new Error('cannot comment on your own story');
+    if (!fakeIsMutual(did, story.repo)) throw new Error('only mutuals can comment on this story');
+    if (storyRef.cid !== story.cid) throw new Error('story reference mismatch');
+    if (!(Date.parse(story.expiresAt) > Date.now())) throw new Error('story has expired');
+    const rkey = `fakecomment${++commentSeq}`;
+    const out = {
+      uri: `at:space/${story.repo}/com.yapchat.community/self/${did}/com.yapchat.storyComment/${rkey}`,
+      cid: fakeCidFor(`${did}/${rkey}/${Date.now()}`),
+      validationStatus: 'valid',
+    };
+    storyCommentItems.push({
+      ownerDid: story.repo,
+      repo: did,
+      rkey,
+      storyUri: story.uri ?? storyRef.uri,
+      text: cleaned.text,
+      createdAt: nextTimestamp(),
+      expiresAt: story.expiresAt,
+      cid: out.cid,
+    });
+    return out;
+  },
+
+  async getStoryFeed(did) {
+    const now = new Date().toISOString();
+    await deleteExpiredStories({
+      entries: stories.filter((s) => s.repo === did),
+      viewerDid: did,
+      now,
+      deleteRecord: ({ repo, rkey }) => {
+        const index = stories.findIndex((s) => s.repo === repo && s.rkey === rkey);
+        if (index >= 0) stories.splice(index, 1);
+      },
+      warn: (message) => console.warn(message),
+    });
+    const authors = authorMap();
+    const active = filterActiveStories(stories, now);
+    const own = fakeSortStories(
+      active
+        .filter((s) => s.repo === did)
+        .map((s) => withAuthor(cloneStory(s), authors)),
+    );
+    const mutualDids = new Set(fakeAcceptedMutuals(did));
+    const mutuals = fakeSortStories(
+      active
+        .filter((s) => s.repo !== did && mutualDids.has(s.repo))
+        .map((s) => withAuthor(cloneStory(s), authors)),
+    );
+    return { own, mutuals, errors: [] };
+  },
+
+  async createOwnStory(did, image, mime, caption) {
+    const payload = validateStoryUpload(image, mime, caption);
+    const cleaned = decodeStoryPayload(payload);
+    const imageRef = await storeFakeBlob(did, image, mime);
+    const rkey = `fakestory${++storySeq}`;
+    const now = new Date();
+    const expires = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+    const uri = storyRecordUri(did, rkey);
+    const out = { uri, cid: fakeCidFor(uri), validationStatus: 'valid' };
+    stories.push({
+      repo: did,
+      rkey,
+      text: cleaned.text,
+      image: imageRef,
+      expiresAt: expires.toISOString(),
+      createdAt: now.toISOString(),
+      cid: out.cid,
+      uri,
+    });
+    return out;
+  },
+
+  async getFriendsState(did) {
+    const friends: FriendInfo[] = fakeAcceptedMutuals(did).map((friendDid) => {
+      const p = profiles.find((x) => x.did === friendDid);
+      return {
+        did: friendDid,
+        ...(p?.displayName !== undefined ? { displayName: p.displayName } : {}),
+        ...(p?.avatar !== undefined ? { avatar: { ...p.avatar } } : {}),
+      };
+    });
+    const incoming: FriendInviteInfo[] = fakePendingInvites
+      .filter((i) => i.inviteeDid === did)
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.inviterDid.localeCompare(b.inviterDid))
+      .map((i) => ({ did: i.inviterDid, createdAt: i.createdAt }));
+    const outgoing: FriendInviteInfo[] = fakePendingInvites
+      .filter((i) => i.inviterDid === did)
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.inviteeDid.localeCompare(b.inviteeDid))
+      .map((i) => ({ did: i.inviteeDid, createdAt: i.createdAt }));
+    return { friends, incoming, outgoing };
+  },
+
+  async inviteFriend(did, handleOrDid) {
+    const target = fakeResolveTarget(handleOrDid);
+    if (target === did) throw new Error('cannot invite yourself');
+    if (fakeIsMutual(did, target)) return { status: 'already_mutual', did: target };
+    const reverseIndex = fakePendingInvites.findIndex(
+      (i) => i.inviterDid === target && i.inviteeDid === did,
+    );
+    if (reverseIndex >= 0) {
+      fakePendingInvites.splice(reverseIndex, 1);
+      fakeAcceptedPairs.add(pairKey(did, target));
+      return { status: 'accepted', did: target };
+    }
+    const existing = fakePendingInvites.find(
+      (i) => i.inviterDid === did && i.inviteeDid === target,
+    );
+    if (existing) return { status: 'pending', did: target };
+    fakePendingInvites.push({ inviterDid: did, inviteeDid: target, createdAt: new Date().toISOString() });
+    return { status: 'pending', did: target };
+  },
+
+  async acceptInvite(did, inviterDid) {
+    const index = fakePendingInvites.findIndex(
+      (i) => i.inviterDid === inviterDid && i.inviteeDid === did,
+    );
+    if (index < 0) throw new Error('invitation not found or already answered');
+    fakePendingInvites.splice(index, 1);
+    fakeAcceptedPairs.add(pairKey(did, inviterDid));
+  },
+
+  async declineInvite(did, inviterDid) {
+    const index = fakePendingInvites.findIndex(
+      (i) => i.inviterDid === inviterDid && i.inviteeDid === did,
+    );
+    if (index < 0) throw new Error('invitation not found or already answered');
+    fakePendingInvites.splice(index, 1);
+  },
+
+  async cancelInvite(did, inviteeDid) {
+    const index = fakePendingInvites.findIndex(
+      (i) => i.inviterDid === did && i.inviteeDid === inviteeDid,
+    );
+    if (index < 0) throw new Error('invitation not found or already answered');
+    fakePendingInvites.splice(index, 1);
+  },
+
+  async unfriend(did, friendDid) {
+    const key = pairKey(did, friendDid);
+    if (!fakeAcceptedPairs.has(key)) throw new Error('not a mutual');
+    fakeAcceptedPairs.delete(key);
   },
 
   async getBlob(_did, repo, cid) {

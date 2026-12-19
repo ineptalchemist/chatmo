@@ -14,7 +14,7 @@ type Main = { $type: "com.yapchat.story";"image":l.BlobRef;"createdAt":l.Datetim
 
 export type { Main };
 
-const main = /*#__PURE__*/ l.record<"tid", Main>("tid", $nsid, /*#__PURE__*/ l.object({"image":/*#__PURE__*/ l.blob({"accept":["image/jpeg","image/png","image/webp","application/octet-stream"],"maxSize":10485760}),"createdAt":/*#__PURE__*/ l.string({"format":"datetime"}),"expiresAt":/*#__PURE__*/ l.string({"format":"datetime"}),"payload":/*#__PURE__*/ l.string({"maxLength":4000})}));
+const main = /*#__PURE__*/ l.record<"tid", Main>("tid", $nsid, /*#__PURE__*/ l.object({"image":/*#__PURE__*/ l.blob({"accept":["image/jpeg","image/png","image/webp","application/octet-stream"],"maxSize":10485760}),"createdAt":/*#__PURE__*/ l.string({"format":"datetime"}),"expiresAt":/*#__PURE__*/ l.string({"format":"datetime"}),"payload":/*#__PURE__*/ l.string({"maxLength":6000})}));
 
 export { main };
 

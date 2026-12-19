@@ -1,0 +1,131 @@
+---
+import Alert from './Alert.astro';
+import DidBadge from './DidBadge.astro';
+import type { ListError, StoryCommentItem, StoryItem } from '../server/space-view';
+
+interface Props {
+  story: StoryItem;
+  comments: StoryCommentItem[];
+  errors: ListError[];
+  canComment: boolean;
+  storyKey: string;
+}
+
+const { story, comments, errors, canComment, storyKey } = Astro.props;
+
+function timeLabel(stamp: string): string {
+  const date = new Date(stamp);
+  if (Number.isNaN(date.valueOf())) return stamp;
+  return new Intl.DateTimeFormat('en-US', {
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+    timeZone: 'UTC',
+  }).format(date);
+}
+---
+
+<section class="comments card" aria-labelledby="comments-heading">
+  <h2 id="comments-heading">Comments</h2>
+  {errors.length > 0 && <Alert message="Some comments could not be loaded." />}
+  {comments.length === 0 ? (
+    <p class="muted">No comments yet.</p>
+  ) : (
+    <ul class="comment-list">
+      {comments.map((comment) => (
+        <li class="comment-row">
+          <div class="comment-author">
+            {comment.author?.displayName && <strong class="comment-name">{comment.author.displayName}</strong>}
+            <DidBadge did={comment.repo} truncate />
+          </div>
+          <p class="comment-text">{comment.text}</p>
+          <time class="small mono" datetime={comment.createdAt}>{timeLabel(comment.createdAt)}</time>
+        </li>
+      ))}
+    </ul>
+  )}
+
+  {canComment ? (
+    <form
+      method="POST"
+      action={`/stories?story=${encodeURIComponent(storyKey)}`}
+      class="frow comment-form"
+    >
+      <input type="hidden" name="intent" value="comment" />
+      <input type="hidden" name="storyUri" value={story.uri ?? ''} />
+      <input type="hidden" name="storyCid" value={story.cid ?? ''} />
+      <label for="comment-text">Add a comment</label>
+      <input
+        id="comment-text"
+        name="text"
+        type="text"
+        maxlength="300"
+        placeholder="Say something kind…"
+        required
+      />
+      <div>
+        <button type="submit">Comment</button>
+      </div>
+    </form>
+  ) : (
+    <p class="muted comment-note">Only your mutuals can comment on your story.</p>
+  )}
+</section>
+
+<style>
+  .comments {
+    margin-top: var(--space-4);
+  }
+
+  .comments h2 {
+    margin-bottom: var(--space-3);
+  }
+
+  .comment-list {
+    list-style: none;
+    margin: 0 0 var(--space-4);
+    padding: 0;
+  }
+
+  .comment-row {
+    padding: var(--space-3) 0;
+    border-bottom: var(--border-width) solid var(--border);
+  }
+
+  .comment-row:last-child {
+    border-bottom: 0;
+  }
+
+  .comment-author {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+    margin-bottom: var(--space-1);
+  }
+
+  .comment-name {
+    font-size: var(--text-sm);
+  }
+
+  .comment-text {
+    margin: 0 0 var(--space-1);
+    font-size: var(--text-sm);
+    overflow-wrap: anywhere;
+  }
+
+  .comment-form {
+    margin-top: var(--space-3);
+  }
+
+  label {
+    font-size: var(--text-sm);
+    font-weight: 500;
+  }
+
+  .comment-note {
+    margin: var(--space-3) 0 0;
+  }
+</style>

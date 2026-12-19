@@ -5,6 +5,7 @@ import { isExpectedSessionError } from '@atproto/oauth-client-node';
 import { createSpaceService } from './space';
 import { encodeStoryPayload } from './payload';
 import { oauthClient } from './oauth';
+import { sessionHasCurrentScope } from './config';
 import { destroyAppSession, resolveAppSession } from './session';
 import { sessionStore } from './stores';
 
@@ -76,7 +77,55 @@ export interface StoryItem {
   image: BlobRefView;
   expiresAt: string;
   createdAt: string;
+  cid?: string;
+  uri?: string;
   author?: PublicProfile;
+}
+
+// D18: canonical record URI for a story in its owner's personal space:
+// at:space/<owner>/com.yapchat.community/self/<owner>/com.yapchat.story/<rkey>.
+export function storyRecordUri(owner: string, rkey: string): string {
+  return `at:space/${owner}/com.yapchat.community/self/${owner}/com.yapchat.story/${rkey}`;
+}
+
+export interface StoryCommentItem {
+  repo: string;
+  rkey: string;
+  storyUri: string;
+  text: string;
+  createdAt: string;
+  expiresAt: string;
+  cid?: string;
+  author?: PublicProfile;
+}
+
+export interface StoryFeedResult {
+  own: StoryItem[];
+  mutuals: StoryItem[];
+  errors: ListError[];
+}
+
+export interface FriendInfo {
+  did: string;
+  displayName?: string;
+  avatar?: BlobRefView;
+}
+
+export interface FriendInviteInfo {
+  did: string;
+  createdAt: string;
+  displayName?: string;
+}
+
+export interface FriendsState {
+  friends: FriendInfo[];
+  incoming: FriendInviteInfo[];
+  outgoing: FriendInviteInfo[];
+}
+
+export interface InviteResult {
+  status: 'pending' | 'accepted' | 'already_mutual';
+  did: string;
 }
 
 export interface MediaUpload {
@@ -159,6 +208,22 @@ export interface SpaceView {
     repo: string,
     cid: string,
   ): Promise<{ data: Uint8Array; mimeType: string } | null>;
+  // D17/D18 personal story spaces, mutual invitations and story comments.
+  getStoryFeed(did: string): Promise<StoryFeedResult>;
+  createOwnStory(
+    did: string,
+    image: Uint8Array,
+    mime: string,
+    caption?: string,
+  ): Promise<SpaceWriteOutput>;
+  listStoryComments(did: string, story: StrongRef): Promise<ListResult<StoryCommentItem>>;
+  createStoryComment(did: string, story: StrongRef, text: string): Promise<SpaceWriteOutput>;
+  getFriendsState(did: string): Promise<FriendsState>;
+  inviteFriend(did: string, handleOrDid: string): Promise<InviteResult>;
+  acceptInvite(did: string, inviterDid: string): Promise<void>;
+  declineInvite(did: string, inviterDid: string): Promise<void>;
+  cancelInvite(did: string, inviteeDid: string): Promise<void>;
+  unfriend(did: string, friendDid: string): Promise<void>;
 }
 
 // D14: lexicons accept application/octet-stream for future encrypted blobs,
@@ -271,7 +336,12 @@ export async function resolveViewer(cookieSid: string | undefined): Promise<View
   }
   try {
     const client = await oauthClient();
-    await client.restore(did as Did);
+    const session = await client.restore(did as Did);
+    if (!sessionHasCurrentScope(session)) {
+      await sessionStore.del(did);
+      await destroyAppSession(cookieSid);
+      return null;
+    }
   } catch (err) {
     if (isExpectedSessionError(err)) {
       await destroyAppSession(cookieSid);

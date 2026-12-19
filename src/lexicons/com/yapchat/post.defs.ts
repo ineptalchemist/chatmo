@@ -15,7 +15,7 @@ type Main = { $type: "com.yapchat.post";"createdAt":l.DatetimeString;"reply"?:Re
 
 export type { Main };
 
-const main = /*#__PURE__*/ l.record<"tid", Main>("tid", $nsid, /*#__PURE__*/ l.object({"createdAt":/*#__PURE__*/ l.string({"format":"datetime"}),"reply":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.ref<ReplyRef>((() => replyRef) as any)),"payload":/*#__PURE__*/ l.string({"maxLength":5000})}));
+const main = /*#__PURE__*/ l.record<"tid", Main>("tid", $nsid, /*#__PURE__*/ l.object({"createdAt":/*#__PURE__*/ l.string({"format":"datetime"}),"reply":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.ref<ReplyRef>((() => replyRef) as any)),"payload":/*#__PURE__*/ l.string({"maxLength":9000})}));
 
 export { main };
 

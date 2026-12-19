@@ -6,13 +6,28 @@ import {
   getBlobMime,
   getBlobSize,
   type BlobRef,
+  type SpaceRefString,
 } from '@atproto/lex';
-import { SpaceClient, listSpaces } from '@atproto/lex-space';
+import {
+  SpaceClient,
+  listSpaces,
+  SpaceManager,
+  MemberspacePolicyManager,
+} from '@atproto/lex-space';
 import { createDidResolver, type AtprotoDidResolver } from '@atproto-labs/did-resolver';
 import { isExpectedSessionError, type NodeOAuthClient } from '@atproto/oauth-client-node';
 import { oauthClient } from './oauth';
-import { communitySpace, media, member, post, profile, story } from './lexicons';
-import { loadConfig } from './config';
+import {
+  communitySpace,
+  media,
+  member,
+  post,
+  profile,
+  resolveHandle,
+  story,
+  storyComment,
+} from './lexicons';
+import { loadConfig, sessionHasCurrentScope } from './config';
 import {
   assertAllowlisted,
   buildMemberRoster,
@@ -30,6 +45,8 @@ import {
   collectPerRepo,
   decodeCursor,
   mergeTimeline,
+  sortEntries,
+  timeValue,
   toListResult,
   withAuthor,
 } from './list';
@@ -37,19 +54,27 @@ import {
   decodeMediaPayload,
   decodePostPayload,
   decodeProfilePayload,
+  decodeStoryCommentPayload,
   decodeStoryPayload,
   encodeMediaPayload,
   encodePostPayload,
   encodeProfilePayload,
+  encodeStoryCommentPayload,
 } from './payload';
+import { FriendStore, friendStore } from './friends';
 import {
   buildReplyRef,
+  storyRecordUri,
   validateAvatarUpload,
   validateMediaUploads,
   validateStoryUpload,
   type BlobRefView,
   type Did,
   type FeedItem,
+  type FriendInfo,
+  type FriendInviteInfo,
+  type FriendsState,
+  type InviteResult,
   type ListError,
   type ListOptions,
   type ListResult,
@@ -62,6 +87,8 @@ import {
   type ReplyTarget,
   type SpaceMember,
   type SpaceView,
+  type StoryCommentItem,
+  type StoryFeedResult,
   type StoryItem,
   type StrongRef,
   type TimelineEntry,
@@ -73,6 +100,7 @@ export interface SpaceServiceDeps {
   getOAuthClient?: () => Promise<Pick<NodeOAuthClient, 'restore'>>;
   devPlcUrl?: string;
   didResolver?: AtprotoDidResolver;
+  friendStore?: FriendStore;
 }
 
 function parsePostUri(uri: string): { repo: Did; rkey: string } {
@@ -113,6 +141,7 @@ function isBlobUnavailableError(error: unknown): boolean {
 
 export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
   const getOAuthClient = deps.getOAuthClient ?? oauthClient;
+  const friends = deps.friendStore ?? friendStore();
   let didResolver: AtprotoDidResolver | undefined;
   function getDidResolver(): AtprotoDidResolver | undefined {
     if (deps.didResolver) return deps.didResolver;
@@ -133,7 +162,10 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
     if (!session) return null;
     const lexClient = new Client(session);
     const { spaces } = await lexClient.call(listSpaces, { spaceType: communitySpace.spaceType });
-    const target = spaces.find((s) => s.space.includes(communitySpace.spaceType));
+    const ownPrefix = `at:space/${did}/${communitySpace.spaceType}/`;
+    const target =
+      spaces.find((s) => s.space.startsWith(ownPrefix)) ??
+      spaces.find((s) => s.space.includes(communitySpace.spaceType));
     if (!target) return null;
     const space = SpaceClient.openSpace(communitySpace, target.space, {
       agent: lexClient.agent,
@@ -156,18 +188,13 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
   }
 
   // The roster is the space authority's com.yapchat.member records in the
-  // space. Role comes from the record; write capability from the writer set,
-  // when readable. A legitimately empty roster is not an error; a failed
-  // roster read is reported separately so writes can fail closed.
+  // space. Role comes from the record; the roster itself is the accepted
+  // membership intent (D18), so write is true for every roster entry. A
+  // legitimately empty roster is not an error; a failed roster read is
+  // reported separately so writes can fail closed.
   async function readRoster(
     space: SpaceClient<typeof communitySpace>,
   ): Promise<RosterReadResult> {
-    let writers: Did[] = [];
-    try {
-      writers = await collectWriters(space);
-    } catch {
-      /* writer set unavailable; roster entries still list as read-only */
-    }
     const records: RosterRecord[] = [];
     try {
       for await (const r of space.listAll(member.$type, { repo: space.ref.spaceDid })) {
@@ -179,7 +206,7 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
       console.warn('yapchat: could not read community roster:', error);
       return { roster: [], failed: true };
     }
-    return { roster: buildMemberRoster(records, writers), failed: false };
+    return { roster: buildMemberRoster(records), failed: false };
   }
 
   // Write allowlist: the DID must appear in the community roster as a writer.
@@ -622,17 +649,10 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
   }
 
   async function createCommunitySpace(did: string) {
-    const client = await getOAuthClient();
-    const session = await client.restore(did as Did);
-    const lexClient = new Client(session);
-    const { spaces } = await lexClient.call(listSpaces, { spaceType: communitySpace.spaceType });
-    const existing = spaces.find((s) => s.space.includes(communitySpace.spaceType));
-    if (existing) return existing.space;
-    const { memberspace } = await import('@atproto/lex-space');
-    const space = await SpaceClient.createSpace(lexClient.agent, communitySpace, {
-      policy: memberspace.policy.$build({}),
-    });
-    return space.uri;
+    const restored = await restoreSessionFor(did);
+    if (!restored) throw new Error('sign-in session unavailable');
+    const { uri } = await ensureOwnSpaceWith(did, restored.lexClient);
+    return uri;
   }
 
   // The roster is read from the authority's com.yapchat.member records. If
@@ -645,6 +665,29 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
   }
 
   async function getBlob(did: string, repo: string, cid: string) {
+    // D17 personal spaces: blobs in a story/comment/profile authored by `repo`
+    // live in that account's own personal space. Open it directly as the
+    // signed-in viewer (members can read blobs in spaces they belong to).
+    const restored = await restoreSessionFor(did);
+    if (restored) {
+      try {
+        const personalSpace = spaceFromLexClient(restored.lexClient, repo);
+        const response = await personalSpace.getBlob({ repo: repo as Did, cid });
+        const body = response.body;
+        if (body) {
+          return {
+            data: body instanceof Uint8Array ? body : new Uint8Array(body),
+            mimeType: response.encoding ?? 'application/octet-stream',
+          };
+        }
+      } catch (error) {
+        if (!isBlobUnavailableError(error)) {
+          // Fall through to the legacy shared-space lookup below; if that
+          // also fails, the caller still gets a clean null/error instead of a
+          // misleading personal-space error for old records.
+        }
+      }
+    }
     const opened = await openCommunitySpace(did);
     if (!opened) return null;
     const { space } = opened;
@@ -660,6 +703,596 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
       if (isBlobUnavailableError(error)) return null;
       throw error;
     }
+  }
+
+
+  // ---------------------------------------------------------------------
+  // D17/D18: personal story spaces, mutual invitations and story comments
+  // ---------------------------------------------------------------------
+
+  function personalSpaceUriFor(did: string): string {
+    return `at:space/${did}/${communitySpace.spaceType}/self`;
+  }
+
+  async function restoreSessionFor(
+    did: string,
+  ): Promise<{ session: unknown; lexClient: Client } | null> {
+    const client = await getOAuthClient();
+    let session: Awaited<ReturnType<typeof client.restore>>;
+    try {
+      session = await client.restore(did as Did);
+    } catch (error) {
+      if (isExpectedSessionError(error)) return null;
+      throw error;
+    }
+    if (!sessionHasCurrentScope(session)) return null;
+    return { session, lexClient: new Client(session as never) };
+  }
+
+  function spaceFromLexClient(
+    lexClient: Client,
+    ownerDid: string,
+  ): SpaceClient<typeof communitySpace> {
+    return SpaceClient.openSpace(
+      communitySpace,
+      personalSpaceUriFor(ownerDid) as SpaceRefString,
+      { agent: lexClient.agent, didResolver: getDidResolver() },
+    );
+  }
+
+  // Find the caller's own personal space (filtering by authority, paginating
+  // if needed) and create it lazily with a memberspace policy when absent.
+  async function ensureOwnSpaceWith(
+    did: string,
+    lexClient: Client,
+  ): Promise<{ uri: string; space: SpaceClient<typeof communitySpace> }> {
+    const ownPrefix = `at:space/${did}/${communitySpace.spaceType}/`;
+    let cursor: string | undefined;
+    let ownUri: string | undefined;
+    do {
+      const result = await lexClient.call(listSpaces, {
+        spaceType: communitySpace.spaceType,
+        ...(cursor ? { cursor } : {}),
+      });
+      ownUri = result.spaces.find((s) => s.space.startsWith(ownPrefix))?.space;
+      cursor = (result as { cursor?: string }).cursor;
+    } while (!ownUri && cursor);
+    if (ownUri) {
+      return { uri: ownUri, space: spaceFromLexClient(lexClient, did) };
+    }
+    const { memberspace } = await import('@atproto/lex-space');
+    const created = await SpaceClient.createSpace(lexClient.agent, communitySpace, {
+      policy: memberspace.policy.$build({}),
+    });
+    return { uri: created.uri, space: created as SpaceClient<typeof communitySpace> };
+  }
+
+  function isMembershipNotReadyError(error: unknown): boolean {
+    if (!error || typeof error !== 'object') return false;
+    const candidate = error as { status?: unknown; error?: unknown };
+    if (candidate.status === 403 || candidate.status === 404) return true;
+    const code = typeof candidate.error === 'string' ? candidate.error : '';
+    return [
+      'SpaceNotFound',
+      'RepoNotFound',
+      'Forbidden',
+      'PermissionDenied',
+      'AccessDenied',
+      'NotFound',
+    ].includes(code);
+  }
+
+  function isSpaceMissingError(error: unknown): boolean {
+    if (!error || typeof error !== 'object') return false;
+    const candidate = error as { status?: unknown; error?: unknown };
+    if (candidate.status === 404) return true;
+    const code = typeof candidate.error === 'string' ? candidate.error : '';
+    return ['SpaceNotFound', 'RepoNotFound', 'NotFound'].includes(code);
+  }
+
+  function isAuthUnavailableError(error: unknown): boolean {
+    if (!error || typeof error !== 'object') return false;
+    const candidate = error as { status?: unknown; error?: unknown };
+    if (candidate.status === 401) return true;
+    const code = typeof candidate.error === 'string' ? candidate.error : '';
+    return ['AuthenticationRequired', 'ExpiredToken', 'InvalidToken', 'InvalidRequest'].includes(code);
+  }
+
+  function parseStoryRecordUri(uri: string): { owner: string; rkey: string } {
+    const parts = uri.split('/');
+    if (
+      parts.length !== 7 ||
+      parts[0] !== 'at:space' ||
+      parts[2] !== communitySpace.spaceType ||
+      parts[3] !== 'self' ||
+      parts[4] !== parts[1] ||
+      parts[5] !== story.$type ||
+      !parts[1] ||
+      !parts[6]
+    ) {
+      throw new Error(`invalid story URI: ${uri}`);
+    }
+    return { owner: parts[1], rkey: parts[6] };
+  }
+
+  async function authorsForRepository(
+    space: SpaceClient<typeof communitySpace>,
+    repo: string,
+    errors?: ListError[],
+  ): Promise<Map<string, PublicProfile>> {
+    const profileItem = await readProfile(space, repo as Did, errors);
+    return profileItem ? buildProfileMap([profileItem]) : new Map<string, PublicProfile>();
+  }
+
+  async function collectOwnerStories(
+    space: SpaceClient<typeof communitySpace>,
+    ownerDid: string,
+    now: string,
+    cleanupEntries?: ExpirableStoryEntry[],
+  ): Promise<StoryItem[]> {
+    const items: StoryItem[] = [];
+    for await (const r of space.listAll(story.$type, { repo: ownerDid as Did })) {
+      if (!r.valid) continue;
+      if (cleanupEntries && isExpiredStory(r.value.expiresAt, now)) {
+        cleanupEntries.push({ repo: ownerDid, rkey: r.rkey, expiresAt: r.value.expiresAt });
+      }
+      try {
+        const payload = decodeStoryPayload(r.value.payload);
+        items.push({
+          repo: ownerDid,
+          rkey: r.rkey,
+          ...(payload.text !== undefined ? { text: payload.text } : {}),
+          image: toBlobRefView(r.value.image),
+          expiresAt: r.value.expiresAt,
+          createdAt: r.value.createdAt,
+          cid: r.cid,
+          uri: storyRecordUri(ownerDid, r.rkey),
+        });
+      } catch {
+        /* skip records whose payload does not decode */
+      }
+    }
+    return items;
+  }
+
+  async function getStoryFeed(did: string): Promise<StoryFeedResult> {
+    await processPendingFriendChanges(did).catch((error: unknown) => {
+      console.warn('yapchat: could not process pending friend changes:', error);
+    });
+    const errors: ListError[] = [];
+    const restored = await restoreSessionFor(did);
+    if (!restored) {
+      return { own: [], mutuals: [], errors: [{ message: 'sign-in session unavailable' }] };
+    }
+    const now = new Date().toISOString();
+    let own: StoryItem[] = [];
+    try {
+      const opened = await ensureOwnSpaceWith(did, restored.lexClient);
+      const cleanup: ExpirableStoryEntry[] = [];
+      const rawOwn = await collectOwnerStories(opened.space, did, now, cleanup);
+      if (cleanup.length > 0) {
+        await deleteExpiredStories({
+          entries: cleanup,
+          viewerDid: did,
+          now,
+          deleteRecord: ({ rkey }) => opened.space.delete(story.$type, { rkey }),
+          warn: (message) => console.warn(message),
+        });
+      }
+      const authors = await authorsForRepository(opened.space, did, errors);
+      own = sortEntries(filterActiveStories(rawOwn, now).map((item) => withAuthor(item, authors)));
+    } catch (error) {
+      errors.push({ repo: did, message: toErrorMessage(error) });
+    }
+
+    const mutuals: StoryItem[] = [];
+    for (const mutualDid of friends.listAcceptedMutuals(did)) {
+      if (mutualDid === did) continue;
+      try {
+        const space = spaceFromLexClient(restored.lexClient, mutualDid);
+        const raw = await collectOwnerStories(space, mutualDid, now);
+        const authors = await authorsForRepository(space, mutualDid);
+        mutuals.push(
+          ...filterActiveStories(raw, now).map((item) => withAuthor(item, authors)),
+        );
+      } catch (error) {
+        if (!isMembershipNotReadyError(error)) {
+          errors.push({ repo: mutualDid, message: toErrorMessage(error) });
+        }
+      }
+    }
+    return { own, mutuals: sortEntries(mutuals), errors };
+  }
+
+  async function createOwnStory(
+    did: string,
+    image: Uint8Array,
+    mime: string,
+    caption?: string,
+  ): Promise<Awaited<ReturnType<SpaceView['createOwnStory']>>> {
+    const payload = validateStoryUpload(image, mime, caption);
+    const restored = await restoreSessionFor(did);
+    if (!restored) throw new Error('sign-in session unavailable');
+    const opened = await ensureOwnSpaceWith(did, restored.lexClient);
+    await opened.space.authorize();
+    const blob = await restored.lexClient.uploadBlob(image, {
+      encoding: mime as `${string}/${string}`,
+    });
+    const now = new Date();
+    const expires = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+    return opened.space.create(
+      story.build({
+        image: blob.body.blob,
+        createdAt: now.toISOString() as never,
+        expiresAt: expires.toISOString() as never,
+        payload,
+      }),
+    );
+  }
+
+  // D18 profile sync: copy the member's own-space profile text into their repo
+  // inside the space where they interact. Avatars are omitted in the copy.
+  async function ensureProfileInSpace(
+    lexClient: Client,
+    viewerDid: string,
+    targetSpace: SpaceClient<typeof communitySpace>,
+  ): Promise<void> {
+    try {
+      const ownSpace = spaceFromLexClient(lexClient, viewerDid);
+      const ownProfile = await readProfile(ownSpace, viewerDid as Did);
+      if (!ownProfile) return;
+      const payload = encodeProfilePayload({
+        displayName: ownProfile.displayName,
+        ...(ownProfile.bio !== undefined ? { bio: ownProfile.bio } : {}),
+      });
+      await targetSpace.put(
+        profile.build({
+          updatedAt: new Date().toISOString() as never,
+          payload,
+        }),
+        { rkey: 'self' },
+      );
+    } catch (error) {
+      console.warn('yapchat: could not copy profile into space:', error);
+    }
+  }
+
+  async function listStoryComments(
+    did: string,
+    storyRef: StrongRef,
+  ): Promise<ListResult<StoryCommentItem>> {
+    const { owner, rkey } = parseStoryRecordUri(storyRef.uri);
+    if (did !== owner && !friends.isMutual(did, owner)) {
+      throw new Error('not a mutual');
+    }
+    const restored = await restoreSessionFor(did);
+    if (!restored) return { items: [], errors: [{ message: 'sign-in session unavailable' }] };
+    const space = spaceFromLexClient(restored.lexClient, owner);
+    let target;
+    try {
+      target = await space.get(story.$type, { repo: owner as Did, rkey });
+    } catch (error) {
+      if (isMembershipNotReadyError(error)) return { items: [], errors: [] };
+      throw error;
+    }
+    if (target.uri !== storyRef.uri) return { items: [], errors: [] };
+    if (storyRef.cid && target.cid !== storyRef.cid) return { items: [], errors: [] };
+    const nowMs = Date.now();
+    if (!(timeValue(target.value.expiresAt) > nowMs)) return { items: [], errors: [] };
+
+    const errors: ListError[] = [];
+    const items: StoryCommentItem[] = [];
+    const ownExpired: ExpirableStoryEntry[] = [];
+    const commenters = friends.listAcceptedMutuals(owner).filter((d) => d !== owner);
+    const nowIso = new Date(nowMs).toISOString();
+    for (const commenter of commenters) {
+      try {
+        for await (const r of space.listAll(storyComment.$type, { repo: commenter as Did })) {
+          if (!r.valid) continue;
+          // Opportunistic cleanup: a commenter removes their own expired
+          // comments in this space when they still have membership.
+          if (commenter === did && isExpiredStory(r.value.expiresAt, nowIso)) {
+            ownExpired.push({ repo: commenter, rkey: r.rkey, expiresAt: r.value.expiresAt });
+            continue;
+          }
+          if (r.value.story.uri !== target.uri || r.value.story.cid !== target.cid) continue;
+          if (!(timeValue(r.value.expiresAt) > nowMs)) continue;
+          try {
+            const payload = decodeStoryCommentPayload(r.value.payload);
+            items.push({
+              repo: commenter,
+              rkey: r.rkey,
+              storyUri: r.value.story.uri,
+              text: payload.text,
+              createdAt: r.value.createdAt,
+              expiresAt: r.value.expiresAt,
+              cid: r.cid,
+            });
+          } catch {
+            /* skip malformed payload */
+          }
+        }
+      } catch (error) {
+        if (!isMembershipNotReadyError(error)) {
+          errors.push({ repo: commenter, message: toErrorMessage(error) });
+        }
+      }
+    }
+    if (ownExpired.length > 0) {
+      await deleteExpiredStories({
+        entries: ownExpired,
+        viewerDid: did,
+        now: nowIso,
+        deleteRecord: ({ rkey }) => space.delete(storyComment.$type, { rkey }),
+        warn: (message) => console.warn(message),
+      });
+    }
+    const allAuthors = new Map<string, PublicProfile>();
+    for (const commenter of new Set(items.map((item) => item.repo))) {
+      const authors = await authorsForRepository(space, commenter);
+      for (const [key, value] of authors) allAuthors.set(key, value);
+    }
+    const ordered = items
+      .sort(
+        (a, b) =>
+          timeValue(a.createdAt) - timeValue(b.createdAt) ||
+          a.repo.localeCompare(b.repo) ||
+          a.rkey.localeCompare(b.rkey),
+      )
+      .map((item) => withAuthor(item, allAuthors));
+    return { items: ordered, errors };
+  }
+
+  async function createStoryComment(
+    did: string,
+    storyRef: StrongRef,
+    text: string,
+  ): Promise<Awaited<ReturnType<SpaceView['createStoryComment']>>> {
+    const payload = encodeStoryCommentPayload({ text });
+    const { owner, rkey } = parseStoryRecordUri(storyRef.uri);
+    if (did === owner) throw new Error('cannot comment on your own story');
+    if (!friends.isMutual(did, owner)) throw new Error('only mutuals can comment on this story');
+    const restored = await restoreSessionFor(did);
+    if (!restored) throw new Error('sign-in session unavailable');
+    const space = spaceFromLexClient(restored.lexClient, owner);
+    let target;
+    try {
+      target = await space.get(story.$type, { repo: owner as Did, rkey });
+    } catch {
+      throw new Error('story not found');
+    }
+    if (target.uri !== storyRef.uri) throw new Error('story reference mismatch');
+    if (target.cid !== storyRef.cid) throw new Error('story reference mismatch');
+    if (!(timeValue(target.value.expiresAt) > Date.now())) throw new Error('story has expired');
+    await ensureProfileInSpace(restored.lexClient, did, space);
+    return space.create(
+      storyComment.build({
+        story: { uri: target.uri, cid: target.cid } as never,
+        createdAt: new Date().toISOString() as never,
+        expiresAt: target.value.expiresAt as never,
+        payload,
+      }),
+    );
+  }
+
+  async function addMemberInOwnSpace(
+    ownerDid: string,
+    lexClient: Client,
+    friendDid: string,
+  ): Promise<void> {
+    const opened = await ensureOwnSpaceWith(ownerDid, lexClient);
+    const manager = await SpaceManager.open(lexClient.agent, opened.uri as SpaceRefString, {
+      policies: [MemberspacePolicyManager],
+    });
+    if (!(manager instanceof MemberspacePolicyManager)) {
+      throw new Error('space memberspace policy is not supported');
+    }
+    await manager.putMembers([{ did: friendDid as never, read: true, write: true }]);
+    let existing = false;
+    for await (const r of opened.space.listAll(member.$type, { repo: ownerDid as Did })) {
+      if (r.valid && decodeMemberRecord(r.value)?.did === friendDid) {
+        existing = true;
+        break;
+      }
+    }
+    if (!existing) {
+      await opened.space.create(
+        member.build({
+          subject: friendDid as never,
+          role: 'friend',
+          addedAt: new Date().toISOString() as never,
+        }),
+      );
+    }
+  }
+
+  async function removeMemberFromOwnSpace(
+    ownerDid: string,
+    lexClient: Client,
+    friendDid: string,
+  ): Promise<void> {
+    let manager;
+    try {
+      manager = await SpaceManager.open(
+        lexClient.agent,
+        personalSpaceUriFor(ownerDid) as SpaceRefString,
+        { policies: [MemberspacePolicyManager] },
+      );
+    } catch (error) {
+      if (isSpaceMissingError(error)) return;
+      throw error;
+    }
+    if (!(manager instanceof MemberspacePolicyManager)) {
+      throw new Error('space memberspace policy is not supported');
+    }
+    try {
+      await manager.removeMembers([friendDid as never]);
+    } catch (error) {
+      if (!isSpaceMissingError(error)) throw error;
+    }
+    const space = spaceFromLexClient(lexClient, ownerDid);
+    try {
+      for await (const r of space.listAll(member.$type, { repo: ownerDid as Did })) {
+        if (r.valid && decodeMemberRecord(r.value)?.did === friendDid) {
+          await space.delete(member.$type, { rkey: r.rkey });
+        }
+      }
+    } catch (error) {
+      if (!isSpaceMissingError(error)) throw error;
+    }
+  }
+
+  // Apply the desired membership state in `ownerDid`'s personal space: add
+  // `friendDid` (putMembers + member roster record) or remove them. Returns
+  // 'queued' when the owner's session is unavailable/revoked and the caller
+  // allowed queueing; otherwise throws (including unsupported PDS errors).
+  async function applyDirection(
+    ownerDid: string,
+    friendDid: string,
+    action: 'add' | 'remove',
+    options: { allowQueue: boolean; fromQueue?: boolean },
+  ): Promise<'applied' | 'queued'> {
+    const queue = (): 'queued' => {
+      if (!options.fromQueue) friends.queueMembershipChange(ownerDid, friendDid, action);
+      return 'queued';
+    };
+    let restored: Awaited<ReturnType<typeof restoreSessionFor>>;
+    try {
+      restored = await restoreSessionFor(ownerDid);
+    } catch (error) {
+      if (options.allowQueue) return queue();
+      throw error;
+    }
+    if (!restored) {
+      if (options.allowQueue) return queue();
+      throw new Error('sign-in session unavailable');
+    }
+    try {
+      if (action === 'add') {
+        await addMemberInOwnSpace(ownerDid, restored.lexClient, friendDid);
+      } else {
+        await removeMemberFromOwnSpace(ownerDid, restored.lexClient, friendDid);
+      }
+      friends.clearMembershipChange(ownerDid, friendDid);
+      return 'applied';
+    } catch (error) {
+      if (options.allowQueue && isAuthUnavailableError(error)) return queue();
+      throw error;
+    }
+  }
+
+  async function completeAcceptedPair(inviteeDid: string, inviterDid: string): Promise<void> {
+    try {
+      // Invitee (acting now) adds inviter to the invitee's personal space;
+      // inviter's stored session adds invitee to the inviter's space.
+      await applyDirection(inviteeDid, inviterDid, 'add', { allowQueue: true });
+      await applyDirection(inviterDid, inviteeDid, 'add', { allowQueue: true });
+    } catch (error) {
+      friends.revertAccept(inviteeDid, inviterDid);
+      throw error;
+    }
+  }
+
+  async function processPendingFriendChanges(ownerDid: string): Promise<void> {
+    for (const change of friends.listPendingChanges(ownerDid)) {
+      try {
+        await applyDirection(ownerDid, change.friendDid, change.action, {
+          allowQueue: true,
+          fromQueue: true,
+        });
+      } catch (error) {
+        console.warn('yapchat: could not apply queued membership change:', error);
+      }
+    }
+  }
+
+  async function resolveInviteTarget(did: string, handleOrDid: string): Promise<string> {
+    const input = handleOrDid.trim().replace(/^@/, '');
+    if (/^did:[a-z]+:[a-zA-Z0-9._:%-]+$/i.test(input)) return input;
+    if (!/^[a-zA-Z0-9](?:[a-zA-Z0-9.-]*[a-zA-Z0-9])?\.[a-zA-Z]{2,}$/.test(input)) {
+      throw new Error('enter a valid handle or DID');
+    }
+    const restored = await restoreSessionFor(did);
+    if (!restored) throw new Error('sign-in session unavailable');
+    const result = (await restored.lexClient.call(resolveHandle, {
+      handle: input as `${string}.${string}`,
+    })) as { did?: string };
+    if (!result.did) throw new Error('could not resolve that handle');
+    return result.did;
+  }
+
+  async function getFriendsState(did: string): Promise<FriendsState> {
+    await processPendingFriendChanges(did).catch((error: unknown) => {
+      console.warn('yapchat: could not process pending friend changes:', error);
+    });
+    const rows = friends.listState(did);
+    const restored = await restoreSessionFor(did);
+    async function profileFor(otherDid: string): Promise<Partial<FriendInfo>> {
+      if (!restored) return {};
+      try {
+        const space = spaceFromLexClient(restored.lexClient, otherDid);
+        const p = await readProfile(space, otherDid as Did);
+        if (!p) return {};
+        return {
+          ...(p.displayName !== undefined ? { displayName: p.displayName } : {}),
+          ...(p.avatar !== undefined ? { avatar: p.avatar } : {}),
+        };
+      } catch {
+        return {};
+      }
+    }
+    const friendList: FriendInfo[] = [];
+    for (const edge of rows.friends) {
+      friendList.push({ did: edge.did, ...(await profileFor(edge.did)) });
+    }
+    const incoming: FriendInviteInfo[] = rows.incoming.map((edge) => ({
+      did: edge.did,
+      createdAt: new Date(edge.createdAt).toISOString(),
+    }));
+    const outgoing: FriendInviteInfo[] = rows.outgoing.map((edge) => ({
+      did: edge.did,
+      createdAt: new Date(edge.createdAt).toISOString(),
+    }));
+    return { friends: friendList, incoming, outgoing };
+  }
+
+  async function inviteFriend(did: string, handleOrDid: string): Promise<InviteResult> {
+    const target = await resolveInviteTarget(did, handleOrDid);
+    if (target === did) throw new Error('cannot invite yourself');
+    const status = friends.invite(did, target);
+    if (status === 'accepted') {
+      // Cross-invite collapse: the existing pending invite was from `target`
+      // to `did`, now accepted by both sides agreeing.
+      await completeAcceptedPair(did, target);
+      return { status: 'accepted', did: target };
+    }
+    return { status, did: target };
+  }
+
+  async function acceptInvite(did: string, inviterDid: string): Promise<void> {
+    if (did === inviterDid) throw new Error('cannot accept your own invitation');
+    const accepted = friends.accept(did, inviterDid);
+    if (!accepted) throw new Error('invitation not found or already answered');
+    await completeAcceptedPair(did, inviterDid);
+  }
+
+  async function declineInvite(did: string, inviterDid: string): Promise<void> {
+    if (!friends.decline(did, inviterDid)) {
+      throw new Error('invitation not found or already answered');
+    }
+  }
+
+  async function cancelInvite(did: string, inviteeDid: string): Promise<void> {
+    if (!friends.cancel(did, inviteeDid)) {
+      throw new Error('invitation not found or already answered');
+    }
+  }
+
+  async function unfriend(did: string, friendDid: string): Promise<void> {
+    const removed = friends.removeFriend(did, friendDid);
+    if (!removed) throw new Error('not a mutual');
+    await applyDirection(did, friendDid, 'remove', { allowQueue: true });
+    await applyDirection(friendDid, did, 'remove', { allowQueue: true });
   }
 
   return {
@@ -678,6 +1311,16 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
     createCommunitySpace,
     listMembers,
     getBlob,
+    getStoryFeed,
+    createOwnStory,
+    listStoryComments,
+    createStoryComment,
+    getFriendsState,
+    inviteFriend,
+    acceptInvite,
+    declineInvite,
+    cancelInvite,
+    unfriend,
   };
 }
 
@@ -754,4 +1397,43 @@ export function listMembers(did: string) {
 
 export function getBlob(did: string, repo: string, cid: string) {
   return service().getBlob(did, repo, cid);
+}
+export function getStoryFeed(did: string) {
+  return service().getStoryFeed(did);
+}
+
+export function createOwnStory(did: string, image: Uint8Array, mime: string, caption?: string) {
+  return service().createOwnStory(did, image, mime, caption);
+}
+
+export function listStoryComments(did: string, story: StrongRef) {
+  return service().listStoryComments(did, story);
+}
+
+export function createStoryComment(did: string, story: StrongRef, text: string) {
+  return service().createStoryComment(did, story, text);
+}
+
+export function getFriendsState(did: string) {
+  return service().getFriendsState(did);
+}
+
+export function inviteFriend(did: string, handleOrDid: string) {
+  return service().inviteFriend(did, handleOrDid);
+}
+
+export function acceptInvite(did: string, inviterDid: string) {
+  return service().acceptInvite(did, inviterDid);
+}
+
+export function declineInvite(did: string, inviterDid: string) {
+  return service().declineInvite(did, inviterDid);
+}
+
+export function cancelInvite(did: string, inviteeDid: string) {
+  return service().cancelInvite(did, inviteeDid);
+}
+
+export function unfriend(did: string, friendDid: string) {
+  return service().unfriend(did, friendDid);
 }

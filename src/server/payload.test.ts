@@ -10,11 +10,13 @@ import {
   decodePayload,
   decodePostPayload,
   decodeProfilePayload,
+  decodeStoryCommentPayload,
   decodeStoryPayload,
   encodeMediaPayload,
   encodePayload,
   encodePostPayload,
   encodeProfilePayload,
+  encodeStoryCommentPayload,
   encodeStoryPayload,
   stripControlCharacters,
   utf8ByteLength,
@@ -38,13 +40,14 @@ function assertPayloadError(fn: () => unknown, pattern: RegExp, label: string) {
 }
 
 test('limits and payload maxLengths match D14', () => {
-  assert.deepEqual(PAYLOAD_MAX_LENGTH, { post: 5000, story: 4000, media: 10000, profile: 4000 });
+  assert.deepEqual(PAYLOAD_MAX_LENGTH, { post: 9000, story: 6000, media: 20000, profile: 4000, storyComment: 9000 });
   assert.deepEqual(PAYLOAD_LIMITS.post.text, { minGraphemes: 1, maxGraphemes: 300, maxBytes: 3000 });
   assert.deepEqual(PAYLOAD_LIMITS.story.text, { minGraphemes: 0, maxGraphemes: 200, maxBytes: 2000 });
   assert.deepEqual(PAYLOAD_LIMITS.media.caption, { minGraphemes: 0, maxGraphemes: 300, maxBytes: 3000 });
   assert.deepEqual(PAYLOAD_LIMITS.media.alt, { minGraphemes: 0, maxGraphemes: 300, maxBytes: 1000 });
   assert.deepEqual(PAYLOAD_LIMITS.profile.displayName, { minGraphemes: 1, maxGraphemes: 64, maxBytes: 256 });
   assert.deepEqual(PAYLOAD_LIMITS.profile.bio, { minGraphemes: 0, maxGraphemes: 256, maxBytes: 1000 });
+  assert.deepEqual(PAYLOAD_LIMITS.storyComment.text, { minGraphemes: 1, maxGraphemes: 300, maxBytes: 3000 });
   assert.equal(ENC1_PREFIX, 'enc1:');
 });
 
@@ -264,13 +267,13 @@ test('control characters other than newline and tab are stripped on encode and d
 test('encoded payload must fit the record payload maxLength', () => {
   const overlongPost = '{"v":1}' + ' '.repeat(PAYLOAD_MAX_LENGTH.post);
   assert.ok(utf8ByteLength(overlongPost) > PAYLOAD_MAX_LENGTH.post);
-  assertPayloadError(() => decodePostPayload(overlongPost), /exceeds 5000 UTF-8 bytes/, 'post maxLength');
+  assertPayloadError(() => decodePostPayload(overlongPost), /exceeds 9000 UTF-8 bytes/, 'post maxLength');
 
   const overlongStory = '{"v":1}' + ' '.repeat(PAYLOAD_MAX_LENGTH.story);
-  assertPayloadError(() => decodeStoryPayload(overlongStory), /exceeds 4000 UTF-8 bytes/, 'story maxLength');
+  assertPayloadError(() => decodeStoryPayload(overlongStory), /exceeds 6000 UTF-8 bytes/, 'story maxLength');
 
   const overlongMedia = '{"v":1}' + ' '.repeat(PAYLOAD_MAX_LENGTH.media);
-  assertPayloadError(() => decodeMediaPayload(overlongMedia), /exceeds 10000 UTF-8 bytes/, 'media maxLength');
+  assertPayloadError(() => decodeMediaPayload(overlongMedia), /exceeds 20000 UTF-8 bytes/, 'media maxLength');
 
   const overlongProfile = '{"v":1}' + ' '.repeat(PAYLOAD_MAX_LENGTH.profile);
   assertPayloadError(
@@ -290,6 +293,7 @@ test('the reserved enc1: ciphertext marker is rejected as unsupported', () => {
   for (const decode of [
     decodePostPayload,
     decodeStoryPayload,
+    decodeStoryCommentPayload,
     decodeMediaPayload,
     decodeProfilePayload,
   ]) {
@@ -351,5 +355,54 @@ test('malformed payload JSON and envelopes are rejected', () => {
     () => decodeMediaPayload('{"v":1,"caption":[]}'),
     /media\.caption must be a string/,
     'caption wrong type',
+  );
+});
+
+test('storyComment payload carries 1..300 graphemes and at most 3000 UTF-8 bytes', () => {
+  assert.equal(
+    encodeStoryCommentPayload({ text: 'nice one' }),
+    '{"v":1,"text":"nice one"}',
+  );
+  assert.deepEqual(decodeStoryCommentPayload('{"v":1,"text":"nice one"}'), {
+    v: 1,
+    text: 'nice one',
+  });
+  assert.equal(
+    decodeStoryCommentPayload(encodeStoryCommentPayload({ text: 'a'.repeat(300) })).text.length,
+    300,
+  );
+  assertPayloadError(
+    () => encodeStoryCommentPayload({ text: '' }),
+    /storyComment\.text/,
+    'empty comment',
+  );
+  assertPayloadError(
+    () => encodeStoryCommentPayload({ text: 'a'.repeat(301) }),
+    /300 graphemes/,
+    'comment graphemes',
+  );
+  assertPayloadError(
+    () => encodeStoryCommentPayload({ text: heavyGrapheme.repeat(121) }),
+    /3000 UTF-8 bytes/,
+    'comment bytes',
+  );
+  assert.equal(
+    decodeStoryCommentPayload(encodeStoryCommentPayload({ text: heavyGrapheme.repeat(120) })).text,
+    heavyGrapheme.repeat(120),
+  );
+});
+
+test('storyComment payload fits the D18 worst-case ciphertext budget in maxLength 9000', () => {
+  const worstCasePlaintext = 'a'.repeat(3000);
+  const jsonBytes = utf8ByteLength(JSON.stringify({ v: 1, text: worstCasePlaintext }));
+  const ciphertextBytes = 5 + 4 * Math.ceil((jsonBytes + 28) / 3);
+  assert.ok(ciphertextBytes <= PAYLOAD_MAX_LENGTH.storyComment);
+  const atLimit = '{"v":1,"text":"x"}' + ' '.repeat(PAYLOAD_MAX_LENGTH.storyComment - 18);
+  assert.equal(utf8ByteLength(atLimit), PAYLOAD_MAX_LENGTH.storyComment);
+  assert.equal(decodeStoryCommentPayload(atLimit).text, 'x');
+  assertPayloadError(
+    () => decodeStoryCommentPayload('{"v":1,"text":"x"}' + ' '.repeat(PAYLOAD_MAX_LENGTH.storyComment)),
+    /exceeds 9000 UTF-8 bytes/,
+    'storyComment maxLength',
   );
 });

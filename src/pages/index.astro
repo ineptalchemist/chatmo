@@ -3,15 +3,14 @@ import Base from '../layouts/Base.astro';
 import { resolveViewer } from '../server/space-view';
 
 const session = await resolveViewer(Astro.cookies.get('sid')?.value);
-const did = session?.did;
+if (session) return Astro.redirect('/stories');
 ---
 
-<Base title="yapchat" did={did}>
+<Base title="yapchat">
   <h1>yapchat</h1>
-  <p class="lede">A local community on the Atmosphere.</p>
+  <p class="lede">A members-only story space for you and your mutuals on the Atmosphere.</p>
 
-  {!did && (
-    <section class="card sign-in" aria-labelledby="sign-in-heading">
+  <section class="card sign-in" aria-labelledby="sign-in-heading">
       <h2 id="sign-in-heading">Sign in</h2>
       <form method="POST" action="/login" class="frow">
         <label for="handle">Atmosphere handle</label>
@@ -27,18 +26,9 @@ const did = session?.did;
           <button type="submit">Sign in</button>
         </div>
       </form>
-      <p class="muted exclusivity">Members-only space. Posts stay inside this community.</p>
-    </section>
-  )}
+      <p class="muted exclusivity">Members-only story spaces. Share 24-hour stories with mutuals; nothing goes to the public network.</p>
+  </section>
 
-  {did && (
-    <ul class="quick-links">
-      <li><a href="/feed">Feed</a></li>
-      <li><a href="/stories">Stories</a></li>
-      <li><a href="/members">Members</a></li>
-      <li><a href="/post">New post</a></li>
-    </ul>
-  )}
 </Base>
 
 <style>
@@ -66,11 +56,4 @@ const did = session?.did;
     margin: 0;
   }
 
-  .quick-links {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-3);
-    list-style: none;
-    padding: 0;
-  }
 </style>

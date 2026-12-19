@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { l, parseCid } from '@atproto/lex';
-import { post, story, media, profile, member, communitySpace } from './lexicons.ts';
+import { post, story, media, profile, member, communitySpace, storyComment } from './lexicons.ts';
 
 const createdAt = l.currentDatetimeString();
 const did = 'did:plc:ewvi7nxzyoun6zhxrhs64oiz';
@@ -71,12 +71,12 @@ test('invalid post records are rejected', () => {
   assertRejected(post, { $type: 'com.yapchat.post', payload: postPayload }, 'missing createdAt');
   assertRejected(
     post,
-    { $type: 'com.yapchat.post', payload: 'x'.repeat(5001), createdAt },
-    'payload exceeds 5000 bytes',
+    { $type: 'com.yapchat.post', payload: 'x'.repeat(9001), createdAt },
+    'payload exceeds 9000 bytes',
   );
   assertRejected(
     post,
-    { $type: 'com.yapchat.post', payload: 'é'.repeat(2501), createdAt },
+    { $type: 'com.yapchat.post', payload: 'é'.repeat(4501), createdAt },
     'payload maxLength counts UTF-8 bytes',
   );
   assertRejected(
@@ -116,8 +116,8 @@ test('invalid post records are rejected', () => {
   );
 });
 
-test('post payload accepts exactly 5000 UTF-8 bytes', () => {
-  const value = { $type: 'com.yapchat.post', createdAt, payload: 'é'.repeat(2500) };
+test('post payload accepts exactly 9000 UTF-8 bytes', () => {
+  const value = { $type: 'com.yapchat.post', createdAt, payload: 'é'.repeat(4500) };
   assert.equal(post.$safeParse(value).success, true);
 });
 
@@ -189,8 +189,8 @@ test('invalid story records are rejected', () => {
   );
   assertRejected(
     story,
-    { $type: 'com.yapchat.story', image, createdAt, expiresAt: createdAt, payload: 'x'.repeat(4001) },
-    'payload exceeds 4000 bytes',
+    { $type: 'com.yapchat.story', image, createdAt, expiresAt: createdAt, payload: 'x'.repeat(6001) },
+    'payload exceeds 6000 bytes',
   );
   assertRejected(
     story,
@@ -199,13 +199,13 @@ test('invalid story records are rejected', () => {
   );
 });
 
-test('story payload accepts exactly 4000 bytes', () => {
+test('story payload accepts exactly 6000 bytes', () => {
   const value = {
     $type: 'com.yapchat.story',
     image,
     createdAt,
     expiresAt: createdAt,
-    payload: 'é'.repeat(2000),
+    payload: 'é'.repeat(3000),
   };
   assert.equal(story.$safeParse(value).success, true);
 });
@@ -270,8 +270,8 @@ test('invalid media records are rejected', () => {
   );
   assertRejected(
     media,
-    { $type: 'com.yapchat.media', blobs: [image], createdAt, payload: 'x'.repeat(10001) },
-    'payload exceeds 10000 bytes',
+    { $type: 'com.yapchat.media', blobs: [image], createdAt, payload: 'x'.repeat(20001) },
+    'payload exceeds 20000 bytes',
   );
 });
 
@@ -320,8 +320,8 @@ test('invalid profile records are rejected', () => {
   );
   assertRejected(
     profile,
-    { $type: 'com.yapchat.profile', updatedAt: createdAt, payload: 'x'.repeat(4001) },
-    'payload exceeds 4000 bytes',
+    { $type: 'com.yapchat.profile', updatedAt: createdAt, payload: 'x'.repeat(6001) },
+    'payload exceeds 6000 bytes',
   );
 });
 
@@ -376,7 +376,7 @@ test('invalid member records are rejected', () => {
   );
 });
 
-test('community space keeps its space type and recommends all five records', () => {
+test('community space keeps its space type and recommends all six records', () => {
   assert.equal(communitySpace.spaceType, 'com.yapchat.community');
   assert.deepEqual(
     communitySpace.collections.map((c) => c.$type),
@@ -386,6 +386,44 @@ test('community space keeps its space type and recommends all five records', () 
       'com.yapchat.media',
       'com.yapchat.profile',
       'com.yapchat.member',
+      'com.yapchat.storyComment',
     ],
   );
+});
+
+test('valid storyComment passes $safeParse, $validate, and $build', () => {
+  const spaceRef = {
+    uri: `at:space/${did}/com.yapchat.community/self/${did}/com.yapchat.story/3n4tvsdxz2222` as l.AtUriString,
+    cid: cidString as l.CidString,
+  };
+  const value = {
+    $type: 'com.yapchat.storyComment',
+    story: spaceRef,
+    createdAt,
+    expiresAt: createdAt,
+    payload: JSON.stringify({ v: 1, text: 'nice one' }),
+  };
+  const parsed = storyComment.$safeParse(value);
+  assert.equal(parsed.success, true);
+  assert.equal(storyComment.$validate(value), value);
+  const built = storyComment.$build({
+    story: spaceRef,
+    createdAt,
+    expiresAt: createdAt,
+    payload: JSON.stringify({ v: 1, text: 'nice one' }),
+  });
+  assert.equal(built.$type, 'com.yapchat.storyComment');
+});
+
+test('invalid storyComment records are rejected', () => {
+  const payload = JSON.stringify({ v: 1, text: 'nice one' });
+  const base = { $type: 'com.yapchat.storyComment', story: strongRef, createdAt, expiresAt: createdAt, payload };
+  assertRejected(storyComment, { ...base, payload: undefined }, 'missing payload');
+  assertRejected(storyComment, { ...base, story: undefined }, 'missing story ref');
+  assertRejected(storyComment, { ...base, story: { ...strongRef, uri: 'not-an-at-uri' } }, 'bad story uri');
+  assertRejected(storyComment, { ...base, story: { ...strongRef, cid: 'not-a-cid' } }, 'bad story cid');
+  assertRejected(storyComment, { ...base, createdAt: 'never' }, 'bad createdAt');
+  assertRejected(storyComment, { ...base, expiresAt: 'never' }, 'bad expiresAt');
+  assertRejected(storyComment, { ...base, payload: 'x'.repeat(9001) }, 'payload exceeds 9000 bytes');
+  assert.equal(storyComment.$safeParse({ ...base, payload: 'x'.repeat(9000) }).success, true);
 });

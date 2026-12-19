@@ -18,7 +18,7 @@ export const GET: APIRoute = async ({ url, cookies }) => {
     cookies.delete('did', { path: '/' });
   } catch {
     // Bad/expired OAuth state, denial or provider errors land signed out.
-    return Response.redirect(origin + '/', 302);
+    return Response.redirect(origin + '/stories', 302);
   }
-  return Response.redirect(origin + '/', 302);
+  return Response.redirect(origin + '/stories', 302);
 };
