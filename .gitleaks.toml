@@ -1,0 +1,33 @@
+# gitleaks configuration for yapchat.
+#
+# All default gitleaks rules stay active. The single allowlist below is scoped
+# to the `generic-api-key` rule only and clears its false positives on
+# synthetic AT Protocol record keys (TIDs): 12-character lowercase-alnum
+# values such as "3lbc7e6r2t8m". gitleaks reads them as high-entropy "key"
+# values (the key name contains "key", entropy ~3.58). Real secrets never
+# look like a bare 12-char lowercase-alnum TID, and nothing else is allowed
+# through:
+#
+#   fixtures/feed.json          "rkey": "3lbc7e6r2t8m"
+#   src/server/*.unit.test.ts   item.rkey === '3lbc7e6r2t8m'
+#   src/server/*.unit.test.ts   at://did:plc:<did>/com.yapchat.post/<tid>
+#
+# The allowlist targets the extracted secret, not the match or the line:
+# gitleaks matches `regexTarget: match`/`line` only in git-history scans, so a
+# line-based allowlist would leave the same findings in `gitleaks dir` runs.
+#
+# Deliberately NOT used: .gitleaksignore fingerprints (they embed commit SHAs
+# and break on every jj rebase). Keep new entries this narrow: rule-scoped,
+# TID-shaped only.
+[extend]
+useDefault = true
+
+[[rules]]
+id = "generic-api-key"
+
+[[rules.allowlists]]
+description = "synthetic ATProto TID record keys in fixtures and tests"
+regexTarget = "secret"
+regexes = [
+  '''^[a-z0-9]{12}$''',
+]
