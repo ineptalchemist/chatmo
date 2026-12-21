@@ -3,6 +3,8 @@
 Working notes from design sessions, newest first. Unlike `docs/`, these carry
 the status of unfinished work and may go stale.
 
+- [`2026-12-21-production-hosting-and-costs.md`](2026-12-21-production-hosting-and-costs.md) - hypothetical
+  production hosting shape, responsibilities and rough running costs.
 - [`2026-12-16-app-skeleton.md`](2026-12-16-app-skeleton.md) - done: the spike
   became the app skeleton, with what was verified and the known gaps.
 - [`2026-12-16-client-spike.md`](2026-12-16-client-spike.md) - the Astro-first

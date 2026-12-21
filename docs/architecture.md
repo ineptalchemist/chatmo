@@ -1,55 +1,162 @@
 # Architecture
 
-Status: sketch
+Status: settled (reflects the implementation on `main`, 2026-12-21).
 
-## Shape
+How Yapchat is put together and how a request moves through it. The code map is
+[shape.md](shape.md); the settled choices are in [decisions.md](decisions.md)
+(D9, D11, D12, D14, D16, D17, D18). The production outlook and rough hosting
+costs are in [the production hosting note](../plan/2026-12-21-production-hosting-and-costs.md).
+
+## The shape
 
 ```
-browser  (the yapchat web app: SvelteKit or similar)
-   |  atproto OAuth (sign in with handle)
-   v
-member's PDS  (any: bsky.social, blacksky, northsky, ...)
-   |  getDelegationToken
-   v
-space host  (the yapchat community authority's PDS, or a small host)
-   |  authorizeSpaceSync -> 10-minute space credential
-   v
-the shared space  (reads and writes across members' repos)
+browser
+  |  HTTPS; rendered HTML + opaque sid cookie (no credential)
+  v
+yapchat web app  (Astro 7 SSR on Node; confidential OAuth client)
+  |  server-side OAuth session; space credential per (viewer, space)
+  v
+member's PDS  (OAuth provider, repo + blobs, host of the member's personal space)
+  ^
+  |  records in each member's own repo inside the owner's space
+other members' PDSes (accepted mutuals)
 ```
+
+One small web app does everything: sign-in, rendered pages, the media proxy and
+the space calls. Every record and blob lives on members' PDSes; the app's
+SQLite database holds only app state. There is no community server, media
+bucket, feed indexer, sync stream or chat service in v1.
 
 ## Pieces
 
-| Piece | What | Who runs it |
+| Piece | What it is | Who runs it |
 |---|---|---|
-| Web app | UI, OAuth client, credential cache, the view over the space | us |
-| Space authority | The community account; decides admission (allowlist, requests) | community admin |
-| Space host | Issues credentials, keeps the writer set | the authority's PDS, or a small host |
-| Sync service (later) | Durable index and live stream via `jetstream-spaces` | optional |
-| Chat (optional) | Existing `chat.bsky.convo` for messaging | Bluesky's chat service |
+| Web app | Pages, OAuth client, session store, credential cache, blob proxy, the view over spaces | us (one shared instance) |
+| Member's PDS | OAuth provider; stores that member's repos and blobs; hosts their personal space | the member's PDS host (bsky.social, Blacksky, ...) |
+| Personal space | Access boundary `at:space/<did>/com.yapchat.community/self`; authority is the account DID | hosted by the member's PDS |
+| Space credential | Short-lived proof exchanged from a delegation token that authorizes space reads/writes | issued by the space host (the member's PDS in v1) |
+| App database | `data/yapchat.sqlite`: app sessions, OAuth state/sessions, friend invitations, pending membership changes | us |
+| Relay / AppView | Indexes the public network only; carries no space data | not involved |
 
-The first version needs **no sync service**: for a small community, list the
-allowlist and read each member's repo on demand. Add `jetstream-spaces` when a
-live feed and notifications matter.
+The "space" is not a server. It is an authorization and sync boundary over each
+member's own repo: the story owner's records sit in the owner's repo, and a
+friend's comment sits in the commenter's repo *inside the owner's space*
+(`docs/decisions.md:417`).
 
-## The view
+## Sign-in and sessions
 
-The Bluesky AppView cannot show space content - it only indexes the public
-network. The app's own view merges member repos by `createdAt`, builds reply
-trees client-side, and renders. This is small: the SDK does the protocol work.
+- Any atproto account works on any PDS. `POST /login` posts a handle and
+  redirects to that account's PDS via atproto OAuth (`src/pages/login.ts`).
+- Yapchat is a confidential OAuth client: `client_id` is
+  `https://<origin>/client-metadata.json`, authentication is `private_key_jwt`
+  (ES256) with `/jwks.json`, tokens are DPoP-bound, and the private JWK comes
+  from `YAPCHAT_CLIENT_KEY` (development writes `.dev-keys/client-key.json`)
+  (`src/server/oauth.ts`, `src/server/config.ts`).
+- The OAuth callback stores the OAuth session in SQLite (`oauth_session`) and
+  sets an opaque random `sid` cookie; only its SHA-256 hash is stored
+  (`app_session`, 30 days) (`src/server/session.ts`,
+  `src/pages/oauth/callback.ts`). The browser never supplies a trusted DID and
+  never receives an OAuth token, delegation token or space credential.
+- Restoring a session checks that its granted scope covers the currently
+  configured scope list; otherwise the viewer is signed out and must re-consent
+  (`src/server/config.ts`, `src/server/space-view.ts:337`).
+- Signing out drops that browser's `app_session` and revokes the OAuth grant
+  only when no other app session remains for the DID (`src/pages/logout.ts`).
+- Consent covers `atproto`, image blob scopes, and 14 space grants: 9
+  own-space grants with `authority=self` and 5 cross-space grants with
+  `authority=*` (read friends' spaces, profile copies, story-comment
+  create/delete).
 
-## Deployment
+## Spaces and credentials
 
-- One origin for the app: `client_id` and `redirect_uri` must share it, e.g.
-  `https://club.example.com/oauth-client-metadata.json` and
-  `https://club.example.com/oauth/callback`.
-- A domain with TLS for the app. Development needs none:
-  `http://localhost` is the sanctioned OAuth exception.
-- If we later run our own PDS/space host, give it its own subdomain (group
-  hosts want a wildcard for handles).
-- Media storage is the main cost; records live on members' PDSes.
+- Each account is the authority of its own personal space,
+  `at:space/<did>/com.yapchat.community/self`, hosted by its own PDS (ordinary
+  third-party PDS hosting and memberspace support is still unverified, D18).
+  The space is created lazily on the first `/stories` load with a memberspace
+  policy (`ensureOwnSpaceWith`, `src/server/space.ts:808`).
+- Space access uses the protocol's credential dance (`docs/concepts.md`): the
+  member's PDS issues a single-use ~60 s delegation token; the space host
+  exchanges it (`authorizeSpaceSync`) for a ~10-minute, P-256-bound space
+  credential that can be renewed.
+- The app uses `@atproto/lex-space` providers and keeps a process-level cache
+  keyed by viewer DID + space URI (bounded to 256 entries, pending calls
+  deduplicated), so reading N mutuals' spaces does not repeat the exchange N
+  times per request (`src/server/space.ts:103`, `src/server/space.ts:748`).
 
-## Trust model
+## Records
 
-Members-only, unencrypted. To match a Mastodon instance's single-operator trust,
-self-host the PDS/space host too. Otherwise the authority's host and each
-member's PDS can read the content.
+Six collections under the `com.yapchat.community` space type: `story`,
+`storyComment`, `profile`, `member`, plus dormant `post` and `media`
+([decisions.md](decisions.md) D14, D18).
+
+Content records are a plaintext typed envelope (timestamps, strong refs, blob
+refs) plus one opaque `payload` string - today a JSON object such as
+`{"v":1,"text":"..."}`, validated and normalized by `src/server/payload.ts`
+with explicit grapheme and UTF-8 byte limits and control-character stripping.
+`enc1:` is reserved for a future encryption layer; the envelope seams keep that
+a per-space policy rather than a rewrite (D11, D16). `member` is a typed roster
+record (`subject`, `role`, `addedAt`), not a payload envelope.
+
+D16 ships v1 unencrypted: **members-only / exclusive is access control, not
+confidentiality.** The member's PDS, the space host and the app operator can
+read stored content.
+
+## Friends
+
+Friendships are explicit mutual invitations - not Bluesky follows and not
+protocol records. The app's SQLite database is authoritative for accepted
+mutual edges: `friend_invite` (one row per normalized unordered DID pair,
+status pending/accepted/declined/cancelled) and `pending_membership`
+(`src/server/db.ts:10`, `src/server/friends.ts`).
+
+Accepting an invite applies both halves: each side adds the other to its own
+personal space as a member with read + write (`putMembers` through
+`MemberspacePolicyManager`) and writes a `com.yapchat.member` record with
+`role: "friend"` (`src/server/space.ts:1170`). If the counterpart's session is
+absent, revoked or lacks the current scope, that half is queued and retried on
+their next `/friends` or `/stories` load. Stories are shown only once the
+actual membership exists both ways (`src/server/space.ts:941`). Unfriending
+reverses both sides the same way (`src/server/space.ts:1201`).
+
+## Stories, comments, blobs and expiry
+
+- **Story:** validate the upload (JPEG/PNG/WebP, max 10 MB, caption limits),
+  restore the author's session, ensure their personal space, upload the blob to
+  their PDS, and create `com.yapchat.story` with `createdAt` and
+  `expiresAt = now + 24h` (`src/server/space.ts:999`).
+- **Read:** `/stories` processes pending friend changes, reads the viewer's own
+  space plus each accepted mutual's space on demand, keeps records with
+  `expiresAt > now`, joins profiles from inside that space, sorts, and reports
+  per-repo errors (`src/server/space.ts:941`).
+- **Comments:** a mutual writes `com.yapchat.storyComment` into the story
+  owner's space from the commenter's repo. The server checks the mutual edge in
+  SQLite, fetches the target story, verifies its URI and CID and that it is
+  active, copies `expiresAt`, and ensures the commenter's profile record exists
+  in the owner's space (`src/server/space.ts:1138`). Comments are hidden once
+  expired or when their author is no longer a mutual.
+- **Expiry:** app-level, not protocol-level. Reads filter expired stories and
+  comments; the author's own expired stories and commenters' own expired
+  comments are deleted best-effort when their session is available
+  (`src/server/story-cleanup.ts`). Deleted records may persist in PDS or sync
+  infrastructure.
+- **Blobs:** the browser only requests `/media/{repo}/{cid}`. The route
+  requires a signed-in viewer, fetches the blob through the viewer's space
+  credential (the author's personal space first, legacy fallback), serves
+  images only, and sets ETag, `Cache-Control: private, no-cache`,
+  `X-Content-Type-Options: nosniff` and a restrictive CSP
+  (`src/pages/media/[repo]/[cid].ts`).
+
+## App state and deployment
+
+- `data/yapchat.sqlite` (`node:sqlite`, WAL, mode 0600) holds `app_session`,
+  `oauth_state`, `oauth_session`, `friend_invite` and `pending_membership`.
+  No records or blobs live in the app database; the friendship edges are
+  authoritative app state and must be backed up.
+- The app is one Astro SSR (`output: 'server'`) Node standalone process
+  (`astro.config.mjs`, `@astrojs/node`), with a domain and TLS on an `https`
+  origin with no port so `client_id` is valid. It needs outbound HTTPS to
+  members' PDSes and space hosts, plus the client private key and a persistent
+  data directory.
+- Development substitutes a local PDS fixture and mkcert certificates inside a
+  private network namespace (`docs/development.md`); `YAPCHAT_DATA=fake` renders
+  fixtures with no PDS.
