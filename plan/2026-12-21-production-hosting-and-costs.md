@@ -68,9 +68,9 @@ outbound HTTPS --> members' PDSes and space hosts
   host or our own PDS - a second service and recurring cost.
 - **What stays true:** members-only is access control, not confidentiality
   (D16); the PDS, space host and app operator can read stored content.
-- **Pending small follow-up:** the `docs` CI job's harden-runner pin is still
-  `v2.24.0` (`a0aec960...`) while the other jobs moved to `v2.24.1`
-  (`2729a7c6...`) in PR #42.
+- **Pending small follow-up:** the `docs` CI job and the CodeQL workflow still
+  pin harden-runner `v2.24.0` (`a0aec960...`); PR #42 moved only the four
+  original `ci.yml` jobs to `v2.24.1` (`2729a7c6...`).
 
 ## Cost estimates (rough, USD/month, Dec 2026)
 
