@@ -32,6 +32,10 @@ spaces have no multi-signature authority today.
 
 Revisit when: a group host can formalize collective control.
 
+D17 amendment (2026-12-21): with personal story spaces each account is the
+authority of its own space; this dedicated account stays a future option for a
+reintroduced shared space or key custody, not a v1 requirement.
+
 ## D4 - Messaging: message records in the space
 
 The community room is space records, so messages stay inside the members-only
@@ -457,6 +461,20 @@ as a space host for ordinary accounts (then we need a space-host fallback or
 self-hosted PDS). Open details before building: the exact comment record shape
 (new NSID vs a story-targeted reply), invite/accept storage and offline
 membership sync, and the invite/unfriend UX.
+
+### Amendment (2026-12-21): scopes and authorities
+
+Each account creates and is the authority of its own personal space, so the
+OAuth scope list splits by what the signed-in member is touching: own-space
+grants (creating the space, managing the roster, creating/updating/deleting
+their own records) use `authority=self`; only reads of spaces where the member
+is a member (friends' spaces) keep `authority=*`, deliberately - there is no
+single community authority DID to name. D3's dedicated community account stays
+a future option for key custody or a reintroduced shared space, not a v1
+requirement. The lexicon NSIDs stay `com.yapchat.*` as a placeholder:
+publishing them (DNS `_lexicon` TXT plus `com.atproto.lexicon.schema` records)
+waits for a real domain, and until then every grant names an explicit
+`collection` (`collection=*` where the action is collection-independent).
 
 ## D18 - Record shapes and handshake for personal story spaces
 

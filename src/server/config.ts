@@ -3,35 +3,46 @@ import { readFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 
 // The app's space scopes, narrowed to the named community space type and the
-// collections/actions the app currently uses. `authority=*` remains until a
-// fixed community authority DID exists (#32 publication/D3): client metadata
-// is static and the authority DID is created dynamically. Every grant names an
-// explicit collection (`*` where the action is collection-independent, as for
-// reads and manage): the PDS resolves the space declaration for a bare named
-// type, which fails while `_lexicon` DNS publication is deferred.
+// collections/actions the app currently uses. Under D17/D18 every account is
+// the authority of its own personal space: grants that only ever touch the
+// signed-in member's own space use `authority=self`, while grants that act in
+// another member's space keep `authority=*` because there is no single
+// community authority DID to name (#32/D3). Every grant names an explicit
+// collection (`*` where the action is collection-independent, as for reads
+// and manage): the PDS resolves the space declaration for a bare named type,
+// which fails while `_lexicon` DNS publication is deferred.
 export const SPACE_SCOPES = [
+  // Reads friends' personal spaces (and own), so authority=*.
   'space:com.yapchat.community?authority=*&collection=*&action=read',
   // `manage` is disjoint from `action`; specify read_self explicitly so the
   // parser does not default to the broad read/create/update/delete action set.
-  'space:com.yapchat.community?authority=*&collection=*&action=read_self&manage=create',
+  // Creates the signed-in member's own personal space.
+  'space:com.yapchat.community?authority=self&collection=*&action=read_self&manage=create',
   // D18: manage=update adds/removes friends in your own personal space
   // (putMembers / removeMembers). Keep action=read_self explicit.
-  'space:com.yapchat.community?authority=*&collection=*&action=read_self&manage=update',
-  'space:com.yapchat.community?authority=*&collection=com.yapchat.post&action=create',
-  'space:com.yapchat.community?authority=*&collection=com.yapchat.story&action=create',
+  'space:com.yapchat.community?authority=self&collection=*&action=read_self&manage=update',
+  // Posts go to the signed-in member's own space (openCommunitySpace opens
+  // at:space/<own did>/...).
+  'space:com.yapchat.community?authority=self&collection=com.yapchat.post&action=create',
+  'space:com.yapchat.community?authority=self&collection=com.yapchat.story&action=create',
   // Used only for opportunistic cleanup of the signed-in author's own expired
   // stories; another repo's records cannot be deleted by the space authority.
-  'space:com.yapchat.community?authority=*&collection=com.yapchat.story&action=delete',
-  'space:com.yapchat.community?authority=*&collection=com.yapchat.media&action=create',
+  'space:com.yapchat.community?authority=self&collection=com.yapchat.story&action=delete',
+  'space:com.yapchat.community?authority=self&collection=com.yapchat.media&action=create',
+  // The profile is also copied into the other member's space
+  // (ensureProfileInSpace), so authority=*.
   'space:com.yapchat.community?authority=*&collection=com.yapchat.profile&action=create',
   'space:com.yapchat.community?authority=*&collection=com.yapchat.profile&action=update',
-  // D18 story comments: create own comments; delete own expired comments.
+  // D18 story comments live in the story owner's space: create own comments;
+  // delete own expired comments while still a member (createStoryComment and
+  // expired comment cleanup), so authority=*.
   'space:com.yapchat.community?authority=*&collection=com.yapchat.storyComment&action=create',
   'space:com.yapchat.community?authority=*&collection=com.yapchat.storyComment&action=delete',
-  // D18 friend roster records in each space authority's repo.
-  'space:com.yapchat.community?authority=*&collection=com.yapchat.member&action=create',
-  'space:com.yapchat.community?authority=*&collection=com.yapchat.member&action=update',
-  'space:com.yapchat.community?authority=*&collection=com.yapchat.member&action=delete',
+  // D18 friend roster records live in the owner's own space
+  // (addMemberInOwnSpace / removeMemberFromOwnSpace).
+  'space:com.yapchat.community?authority=self&collection=com.yapchat.member&action=create',
+  'space:com.yapchat.community?authority=self&collection=com.yapchat.member&action=update',
+  'space:com.yapchat.community?authority=self&collection=com.yapchat.member&action=delete',
 ];
 // Explicit blob scopes replace transition:generic, which grants nothing in
 // spaces; these match ACCEPTED_MEDIA_MIME_TYPES in space-view.ts.
@@ -91,12 +102,27 @@ export async function saveDevClientJwk(
 // D18: old grants predate the manage=update / member / storyComment scopes.
 // A restored OAuth session whose scope does not cover the current configured
 // scope must re-consent; test agents and session stubs without a scope string
-// are treated as current.
-export function scopeCoversConfig(scope: unknown, requiredScope = loadConfig().scope): boolean {
+// are treated as current. The PDS resolves `authority=self` in space grants to
+// the granting account's DID at token issuance, so resolve the configured
+// tokens the same way when the session DID is known.
+export function scopeCoversConfig(
+  scope: unknown,
+  requiredScope = loadConfig().scope,
+  userDid?: string,
+): boolean {
   if (typeof scope !== 'string') return false;
   const granted = new Set(scope.split(/\s+/).filter(Boolean));
   const required = requiredScope.split(/\s+/).filter(Boolean);
-  return required.every((token) => granted.has(token));
+  return required.every(
+    (token) =>
+      granted.has(token) ||
+      (userDid !== undefined && granted.has(resolveSelfAuthority(token, userDid))),
+  );
+}
+
+function resolveSelfAuthority(token: string, userDid: string): string {
+  if (!token.startsWith('space:')) return token;
+  return token.replace(/([?&]authority=)self(?=$|&)/, `$1${userDid}`);
 }
 
 // Real OAuthSession instances expose no `scope` property: the granted scope
@@ -105,14 +131,16 @@ export function scopeCoversConfig(scope: unknown, requiredScope = loadConfig().s
 export async function sessionHasCurrentScope(session: unknown): Promise<boolean> {
   if (!session || typeof session !== 'object') return false;
   const candidate = session as {
+    did?: unknown;
     scope?: unknown;
     getTokenInfo?: (refresh?: boolean | 'auto') => Promise<{ scope?: unknown } | undefined>;
   };
-  if ('scope' in candidate) return scopeCoversConfig(candidate.scope);
+  const userDid = typeof candidate.did === 'string' ? candidate.did : undefined;
+  if ('scope' in candidate) return scopeCoversConfig(candidate.scope, undefined, userDid);
   if (typeof candidate.getTokenInfo === 'function') {
     try {
       const info = await candidate.getTokenInfo(false);
-      return scopeCoversConfig(info?.scope);
+      return scopeCoversConfig(info?.scope, undefined, userDid);
     } catch {
       return false;
     }

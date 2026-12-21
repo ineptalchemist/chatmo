@@ -53,7 +53,7 @@ Root font size is the browser default (`1rem` = `16px`).
 
 ## 3. Colour Tokens
 
-Six core CSS custom properties define the palette, with two semantic helpers (`--accent-ink`, `--danger`, `--danger-bg`) for accessible button text and `role="alert"` banners. Light mode is the default; dark mode activates automatically via `@media (prefers-color-scheme: dark)`.
+Six core CSS custom properties define the palette, with semantic helpers (`--accent-ink`, `--danger`, `--danger-bg`, `--border-strong`, `--focus`) for accessible button text, `role="alert"` banners, form-control boundaries and focus rings. Light mode is the default; dark mode activates automatically via `@media (prefers-color-scheme: dark)`.
 
 ```css
 :root {
@@ -71,6 +71,7 @@ Six core CSS custom properties define the palette, with two semantic helpers (`-
   --accent-ink: #ffffff;
   --danger: #a62626;
   --danger-bg: #fdf2f2;
+  --border-strong: #857c70; /* Control boundaries: inputs, buttons, cards (>= 3:1) */
   --focus: var(--accent);
 }
 
@@ -86,6 +87,7 @@ Six core CSS custom properties define the palette, with two semantic helpers (`-
     --accent-ink: #171512;
     --danger: #f08080;
     --danger-bg: #2e1b1b;
+    --border-strong: #857b6e; /* Control boundaries: inputs, buttons, cards (>= 3:1) */
     --focus: var(--accent);
   }
 }
@@ -93,7 +95,7 @@ Six core CSS custom properties define the palette, with two semantic helpers (`-
 
 ### Contrast verification (WCAG 2.1 AA)
 
-Target: `>= 4.5:1` for normal body/muted text, `>= 3:1` for large text and UI components.
+Target: `>= 4.5:1` for normal body/muted text, `>= 3:1` for large text and UI component boundaries (`--border-strong`). `--border` is a decorative hairline (below 3:1) and never the only boundary of a control.
 
 | Pair | Light ratio | Dark ratio | Status |
 |---|---:|---:|---|
@@ -105,6 +107,8 @@ Target: `>= 4.5:1` for normal body/muted text, `>= 3:1` for large text and UI co
 | `--accent` on `--surface` (links) | `6.02:1` | `5.60:1` | Pass (AA) |
 | `--accent-ink` on `--accent` (buttons) | `6.02:1` | `6.14:1` | Pass (AA) |
 | `--danger` on `--danger-bg` (alerts) | `~6.5:1` | `~6.1:1` | Pass (AA) |
+| `--border-strong` on `--bg` (control boundaries) | `3.84:1` | `4.39:1` | Pass (AA non-text) |
+| `--border-strong` on `--surface` (control boundaries) | `4.11:1` | `4.00:1` | Pass (AA non-text) |
 
 ---
 
@@ -139,6 +143,7 @@ Target: `>= 4.5:1` for normal body/muted text, `>= 3:1` for large text and UI co
 ```
 
 - **Cards & containers** use `border: var(--border-width) solid var(--border)` on `--surface` with `border-radius: var(--radius-md)` and `0` box-shadow.
+- **Form controls** (inputs, textareas, buttons, focusable rows) use `border: var(--border-width) solid var(--border-strong)`; `--border` is decorative only (cards, dividers, chip rings).
 - **Elevation** is reserved for overlays (such as an expanded story viewer modal/panel) using `--shadow-overlay`.
 
 ---
@@ -333,7 +338,7 @@ Matches `SpaceMember = { did: string, read: boolean, write: boolean }`.
 
 - **Mobile-first (`320px`+):** Single column with `1rem` horizontal gutter. Navigation wraps cleanly without a hamburger drawer. All interactive targets (nav links, buttons, story ring items) meet `min-height: 2.75rem` (`44px`) or `44x44px` hit area.
 - **Focus:** Every interactive element uses `:focus-visible { outline: var(--focus-ring); outline-offset: var(--focus-offset); }`. Include a visually-hidden `Skip to content` link targeting `<main id="main">`.
-- **Contrast:** All text and UI controls meet WCAG 2.1 AA in both light and dark modes (see section 3).
+- **Contrast:** All text meets WCAG 2.1 AA and control boundaries use `--border-strong` (`>= 3:1`) in both light and dark modes (see section 3).
 - **Reduced motion:**
   ```css
   @media (prefers-reduced-motion: reduce) {
@@ -359,8 +364,8 @@ Matches `SpaceMember = { did: string, read: boolean, write: boolean }`.
 | `src/components/Nav.astro` | `did?: string`, `activeNav?: string` | Top bar, brand link, nav links, signed-in `<DidBadge />` |
 | `src/components/DidBadge.astro` | `did: string`, `truncate?: boolean` | 2-char initial chip + mono DID (`title` has full DID) |
 | `src/components/PostCard.astro` | `repo: string`, `rkey: string`, `text: string`, `createdAt: string` | Single feed post card |
-| `src/components/StoryRing.astro` | `stories: Story[]`, `showAdd?: boolean` | Horizontal story ring strip |
-| `src/components/StoryViewer.astro` | `stories: Story[]`, `activeIndex?: number` | Story viewer frame, caption, prev/next, expired fallback |
+| `src/components/StoryRing.astro` | `stories: StoryItem[]`, `showAdd?: boolean` | Horizontal story ring strip |
+| `src/components/StoryViewer.astro` | `stories: StoryItem[]`, `activeIndex?: number` | Story viewer frame, caption, prev/next, expired fallback |
 | `src/components/MemberRow.astro` | `did: string`, `read: boolean`, `write: boolean` | Member row with `<DidBadge />` and `Writer`/`Reader` badge |
 | `src/components/MemberList.astro` | `members: SpaceMember[]` | Member roster list with empty state |
 | `src/components/EmptyState.astro` | `title: string`, `body: string`, `ctaLabel?: string`, `ctaHref?: string` | Consistent empty-state card |
@@ -378,13 +383,8 @@ Matches `SpaceMember = { did: string, read: boolean, write: boolean }`.
 
 ## 8. Follow-ups
 
-**3.5 scope confirmed:** Issue #20 covers implementing `tokens.css`, `global.css`, `Base.astro`, and the component split above across `index.astro`, `feed.astro`, `post.astro`, `stories.astro`, and `members.astro` using the exact tokens and layouts in this document.
+Issue #20 (done) implemented `tokens.css`, `global.css`, `BaseLayoutBase.astro`, and the component split above across `index.astro`, `feed.astro`, `post.astro`, `stories.astro`, and `members.astro` using the exact tokens and layouts in this document. The story blob proxy (`src/pages/media/[repo]/[cid].ts`) and the deterministic screenshot checks (`e2e/gallery.spec.ts`, baselines in `e2e/__screenshots__/`, generated on Linux CI) are also done.
 
 ### Issues to file next
 
-1. **#20 — Base layout, CSS tokens, and Astro component split:** Implement `src/styles/tokens.css`, `src/styles/global.css`, `src/layouts/Base.astro`, and `src/components/*`, and wire them into the five existing pages.
-2. **Story blob proxy & viewer wiring (done):** `src/pages/media/[repo]/[cid].ts`
-   serves image blobs through the BFF with the signed-in viewer's own space
-   credential, and `<StoryRing />` / `<StoryViewer />` render them.
-3. **Handle resolution cache (optional v1.x):** Resolve member DIDs to `@handle` server-side with caching so `DidBadge` can display handles alongside truncated DIDs.
-4. **Deterministic screenshot checks:** Add Playwright/visual snapshot checks against fixture data (`feed`, `stories`, `members`, empty states) in both light and dark `prefers-color-scheme`.
+1. **Handle resolution cache (optional v1.x):** Resolve member DIDs to `@handle` server-side with caching so `DidBadge` can display handles alongside truncated DIDs.

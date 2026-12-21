@@ -11,9 +11,10 @@ public repo. Every account's stories live in its own space, membership is the
 mutual-friend relation, and space data is not rebroadcast by relays: only the
 owner and their accepted mutuals can fetch it.
 
-**Status: Foundation in progress.** The Astro app in `src/` renders the
-stories, friends, sign-in and sign-out flows; `docs/shape.md` maps the code
-and `docs/decisions.md` records the settled choices.
+**Status: Foundation complete.** The Astro app in `src/` renders the
+stories, friends, sign-in and sign-out flows; CI runs the typecheck, the
+unit/protocol/e2e tests and the gallery screenshot checks; `docs/shape.md`
+maps the code and `docs/decisions.md` records the settled choices.
 
 ## Why spaces
 

@@ -8,6 +8,10 @@ const ORIGIN = process.env.YAPCHAT_ORIGIN ?? 'https://yapchat.localtest.me';
 export default defineConfig({
   testDir: './e2e',
   outputDir: './test-results',
+  // Gallery screenshot baselines live next to the specs in e2e/__screenshots__/
+  // with deterministic names (no project/platform suffix): they are generated
+  // and compared only in the Linux CI `screenshots` job, see e2e/gallery.spec.ts.
+  snapshotPathTemplate: '{testDir}/__screenshots__/{arg}{ext}',
   timeout: 90_000,
   expect: { timeout: 15_000 },
   fullyParallel: false,

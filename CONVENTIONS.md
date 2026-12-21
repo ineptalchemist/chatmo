@@ -28,6 +28,38 @@ line in `docs/README.md`, not a section buried in another.
 Documents start with `Status: sketch | draft | settled | superseded`. `plan/`
 entries are dated (`YYYY-MM-DD-short-name.md`).
 
+## Testing
+
+Every change adds or updates tests at the level that would catch its failure:
+
+- **Unit** (`src/**/*.unit.test.ts`, Vitest, `pnpm test:unit`) - pure logic:
+  lexicon validation, payload encode/decode and limits, feed merge/sort,
+  story expiry, scope config, formatting helpers.
+- **Protocol** (`test/protocol/*.test.ts`, `pnpm test:protocol`) - real space
+  service and PDS behaviour against the in-process `@atproto/dev-env`
+  TestNetwork: records, scopes, membership, blob uploads, list contracts.
+- **Node** (`src/server/lexicons.test.ts`, `src/server/payload.test.ts`,
+  `pnpm test:node`) - lexicon schemas validate and payload limits match the
+  decisions in `docs/decisions.md` (D14, D18).
+- **End-to-end** (`e2e/*.spec.ts`, `pnpm e2e`) - browser flows against the
+  local PDS fixture: sign-in, post, story, comment, invite/accept/remove. A
+  new page or user flow needs an e2e case.
+- **Screenshots** (`e2e/gallery.spec.ts`) - only a few
+  `e2e/__screenshots__/` gallery states (design call 5), with baselines
+  generated on Linux CI and committed from a CI artifact; local runs skip
+  them. Never generate baselines locally.
+
+Rules:
+
+- Before calling a change done, run `nix develop -c pnpm check` and
+  `nix develop -c pnpm test` (and `nix develop -c pnpm e2e` when a browser flow
+  changed); report the commands run and their real results.
+- Never weaken, skip, or delete a test to make it pass.
+- New suites and test files must run in CI (`.github/workflows/ci.yml`); a test
+  that only exists locally rots.
+- Regenerate `src/lexicons/` with `pnpm lex:build`; never hand-edit generated
+  files.
+
 ## Privacy vocabulary
 
 Use "exclusive" or "members-only" for access control, and reserve "private" or

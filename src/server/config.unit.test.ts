@@ -12,19 +12,19 @@ describe('OAuth scopes', () => {
     expect(SCOPE).toContain('atproto');
     expect(SPACE_SCOPES).toEqual([
       'space:com.yapchat.community?authority=*&collection=*&action=read',
-      'space:com.yapchat.community?authority=*&collection=*&action=read_self&manage=create',
-      'space:com.yapchat.community?authority=*&collection=*&action=read_self&manage=update',
-      'space:com.yapchat.community?authority=*&collection=com.yapchat.post&action=create',
-      'space:com.yapchat.community?authority=*&collection=com.yapchat.story&action=create',
-      'space:com.yapchat.community?authority=*&collection=com.yapchat.story&action=delete',
-      'space:com.yapchat.community?authority=*&collection=com.yapchat.media&action=create',
+      'space:com.yapchat.community?authority=self&collection=*&action=read_self&manage=create',
+      'space:com.yapchat.community?authority=self&collection=*&action=read_self&manage=update',
+      'space:com.yapchat.community?authority=self&collection=com.yapchat.post&action=create',
+      'space:com.yapchat.community?authority=self&collection=com.yapchat.story&action=create',
+      'space:com.yapchat.community?authority=self&collection=com.yapchat.story&action=delete',
+      'space:com.yapchat.community?authority=self&collection=com.yapchat.media&action=create',
       'space:com.yapchat.community?authority=*&collection=com.yapchat.profile&action=create',
       'space:com.yapchat.community?authority=*&collection=com.yapchat.profile&action=update',
       'space:com.yapchat.community?authority=*&collection=com.yapchat.storyComment&action=create',
       'space:com.yapchat.community?authority=*&collection=com.yapchat.storyComment&action=delete',
-      'space:com.yapchat.community?authority=*&collection=com.yapchat.member&action=create',
-      'space:com.yapchat.community?authority=*&collection=com.yapchat.member&action=update',
-      'space:com.yapchat.community?authority=*&collection=com.yapchat.member&action=delete',
+      'space:com.yapchat.community?authority=self&collection=com.yapchat.member&action=create',
+      'space:com.yapchat.community?authority=self&collection=com.yapchat.member&action=update',
+      'space:com.yapchat.community?authority=self&collection=com.yapchat.member&action=delete',
     ]);
     for (const scope of SPACE_SCOPES) {
       expect(scope).toMatch(/^space:com\.yapchat\.community\?/);
@@ -83,5 +83,22 @@ describe('session scope re-consent check (D18)', () => {
     expect(
       await sessionHasCurrentScope({ getTokenInfo: async () => undefined }),
     ).toBe(false);
+  });
+
+  it('accepts authority=self grants resolved to the session DID at token issuance', async () => {
+    const did = 'did:plc:alice';
+    const granted = SCOPE.split(' ')
+      .map((token) => token.replace(/([?&]authority=)self(?=$|&)/, `$1${did}`))
+      .join(' ');
+    expect(granted).not.toBe(SCOPE);
+    expect(scopeCoversConfig(granted, SCOPE, did)).toBe(true);
+    expect(scopeCoversConfig(granted, SCOPE, 'did:plc:bob')).toBe(false);
+    expect(scopeCoversConfig(granted, SCOPE)).toBe(false);
+    expect(
+      await sessionHasCurrentScope({
+        did,
+        getTokenInfo: async () => ({ scope: granted }),
+      }),
+    ).toBe(true);
   });
 });
