@@ -15,15 +15,23 @@ security issue publicly.
 | Workflow | Job | What it catches |
 |---|---|---|
 | `ci.yml` | check | typecheck (`astro check`) - the app must compile clean |
+| `ci.yml` | test | unit (Vitest), protocol (in-process dev-env PDS) and node (lexicon/payload) suites |
+| `ci.yml` | e2e | Playwright browser flow against the seeded local PDS fixture |
+| `ci.yml` | screenshots | gallery screenshots compared with the Linux CI baselines |
 | `security.yml` | secrets | **gitleaks** over full git history: committed keys, tokens, passwords |
 | `security.yml` | dependencies | **pnpm audit --prod**: known vulnerabilities in shipped dependencies |
 | `security.yml` | actions | **actionlint**: malformed or unsafe workflow syntax |
+| `codeql.yml` | analyze | GitHub **CodeQL** (javascript-typescript, security-and-quality) |
 | `dependabot.yml` | - | weekly grouped PRs for npm and GitHub Actions |
 
-CodeQL is not run right now: code scanning is not enabled for this private
-repository. Restore a `codeql.yml` workflow (javascript-typescript,
-security-and-quality, with a concurrency group) if the repo becomes public or
-GitHub Code Security is enabled.
+Code scanning comes from `codeql.yml` on push, pull requests and a weekly
+schedule; it and branch protection are available now that the repository is
+public (branch protection on `main` requires the `check`, `test`, `e2e`,
+`screenshots`, `secrets`, `dependencies` and `actions` checks).
+
+Repository settings that back this up: secret scanning and push protection,
+Dependabot alerts and security updates, private vulnerability reporting for
+`SECURITY.md`, `sha_pinning_required` for actions, and delete-branch-on-merge.
 
 `ci.yml` runs `step-security/harden-runner` (egress monitoring). Every workflow
 declares minimal `permissions:` (`contents: read` unless a job needs more),
