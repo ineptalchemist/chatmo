@@ -18,7 +18,7 @@ security issue publicly.
 | `security.yml` | secrets | **gitleaks** over full git history: committed keys, tokens, passwords |
 | `security.yml` | dependencies | **pnpm audit --prod**: known vulnerabilities in shipped dependencies |
 | `security.yml` | actions | **actionlint**: malformed or unsafe workflow syntax |
-| `dependabot.yml` | - | weekly grouped PRs for npm, GitHub Actions and devcontainers |
+| `dependabot.yml` | - | weekly grouped PRs for npm and GitHub Actions |
 
 CodeQL is not run right now: code scanning is not enabled for this private
 repository. Restore a `codeql.yml` workflow (javascript-typescript,

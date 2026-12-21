@@ -22,9 +22,3 @@ updates:
       actions:
         patterns: ["*"]
     labels: [dependencies]
-
-  - package-ecosystem: devcontainers
-    directory: /
-    schedule:
-      interval: monthly
-    labels: [dependencies]
