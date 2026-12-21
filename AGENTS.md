@@ -1,8 +1,9 @@
 # yapchat - working on this repository
 
-A local community app on atproto spaces: one shared space, many members' PDSes,
-a web app as the only view. No code yet; this repo is a design sketch in
-progress.
+A local community app on atproto spaces: each account owns its own personal
+story space, shared with mutual followers' mutuals through members' own PDSes,
+with the web app as the only view. The Astro app lives in `src/` (`docs/shape.md`
+maps it), and `docs/decisions.md` records the settled choices.
 
 ## Where things are
 
@@ -16,12 +17,12 @@ progress.
 
 ## The project in one paragraph
 
-Yapchat is a web app at `club.example.com` (say). A visitor signs in with their
-AT Protocol account; their PDS (Bluesky, Blacksky, Northsky, anything) mints a
-delegation token; the space authority exchanges it for a short-lived space
-credential. Reads and writes then go to the shared space: posts, media, and
-stories are records in each member's own repo, in that space. The app is the
-only view; nothing is broadcast to the public network.
+Yapchat is a web app where a visitor signs in with their AT Protocol account
+(Bluesky, Blacksky, Northsky, anything). Their PDS mints a delegation token and
+the app exchanges it for a short-lived space credential. Stories, comments and
+friendships are records in each member's own repo, in their personal space,
+visible only to accepted mutuals. The app is the only view; nothing is broadcast
+to the public network.
 
 ## Rules
 
@@ -33,5 +34,22 @@ only view; nothing is broadcast to the public network.
 
 ## The loop
 
-Not settled yet. Once there is code, this section gets the build, test and lint
-commands, and the CI workflow mirrors them.
+Run everything from `nix develop` (Node 24 + pnpm; setup details in
+`docs/development.md`). The three commands that define the loop:
+
+- `nix develop -c pnpm dev:seeded` - seed the local PDS fixture (alice, bob,
+  carol, dave), serve the app at `https://yapchat.localtest.me`, and give you a
+  populated space to look at. `pnpm dev` serves without seeding;
+  `YAPCHAT_DATA=fake pnpm dev` renders from `fixtures/*.json` with no PDS.
+- `nix develop -c pnpm test` - unit (`test:unit`), in-process protocol
+  (`test:protocol`) and node (`test:node`) suites.
+- `nix develop -c pnpm e2e` - the Playwright browser flow against the local PDS
+  fixture, in a private network namespace.
+
+`nix develop -c pnpm check` is the Astro typecheck (the bar is 0 errors), and
+`nix develop -c pnpm lex:build` regenerates `src/lexicons/` after editing
+`lexicons/**` - never hand-edit generated files. CI
+(`.github/workflows/ci.yml`) runs `pnpm check`, the unit and protocol tests,
+and the e2e and screenshot jobs. The first local run needs the one-time
+`mkcert` certificate from `docs/development.md`; screenshot baselines are
+generated on Linux CI, never locally. Testing rules are in `CONVENTIONS.md`.
