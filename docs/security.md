@@ -18,6 +18,7 @@ security issue publicly.
 | `ci.yml` | test | unit (Vitest), protocol (in-process dev-env PDS) and node (lexicon/payload) suites |
 | `ci.yml` | e2e | Playwright browser flow against the seeded local PDS fixture |
 | `ci.yml` | screenshots | gallery screenshots compared with the Linux CI baselines |
+| `ci.yml` | docs | relative markdown links resolve (`scripts/check-doc-links.mjs`) |
 | `security.yml` | secrets | **gitleaks** over full git history: committed keys, tokens, passwords |
 | `security.yml` | dependencies | **pnpm audit --prod**: known vulnerabilities in shipped dependencies |
 | `security.yml` | actions | **actionlint**: malformed or unsafe workflow syntax |
@@ -26,8 +27,9 @@ security issue publicly.
 
 Code scanning comes from `codeql.yml` on push, pull requests and a weekly
 schedule; it and branch protection are available now that the repository is
-public (branch protection on `main` requires the `check`, `test`, `e2e`,
-`screenshots`, `secrets`, `dependencies` and `actions` checks).
+public (branch protection on `main` requires the four `ci.yml` checks, the three
+`security.yml` checks and `analyze (javascript-typescript)` on an up-to-date
+branch; the newer `docs` relative-link job is not required yet).
 
 Repository settings that back this up: secret scanning and push protection,
 Dependabot alerts and security updates, private vulnerability reporting for
