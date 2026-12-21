@@ -26,8 +26,9 @@ security issue publicly.
 
 Code scanning comes from `codeql.yml` on push, pull requests and a weekly
 schedule; it and branch protection are available now that the repository is
-public (branch protection on `main` requires the `check`, `test`, `e2e`,
-`screenshots`, `secrets`, `dependencies` and `actions` checks).
+public (branch protection on `main` requires the four `ci.yml` checks, the three
+`security.yml` checks and `analyze (javascript-typescript)` on an up-to-date
+branch).
 
 Repository settings that back this up: secret scanning and push protection,
 Dependabot alerts and security updates, private vulnerability reporting for
