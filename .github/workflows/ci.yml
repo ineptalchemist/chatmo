@@ -49,6 +49,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm test:unit
       - run: pnpm test:protocol
+      - run: pnpm test:node
 
   e2e:
     runs-on: ubuntu-latest
