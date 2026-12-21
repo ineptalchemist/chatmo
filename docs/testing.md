@@ -1,0 +1,66 @@
+# Testing
+
+Status: current
+
+Every change is checked at the layer that would catch its failure. What to run
+before calling a change done - and what never to do (weaken, skip, or delete a
+test; hand-generate screenshot baselines) - is in
+[CONVENTIONS.md](../CONVENTIONS.md). The dev environment itself is in
+[development.md](development.md).
+
+## The layers
+
+Commands run from the repo root. Inside the dev shell they run as written;
+outside it, prefix `nix develop -c` (the shell provides Node 24 and pnpm).
+
+| Layer | Files | Command | What it checks |
+|---|---|---|---|
+| Unit | `src/**/*.unit.test.ts` (Vitest) | `pnpm test:unit` | Pure logic: payload encode/decode and limits, feed merge/sort, story expiry, scope config, helpers |
+| Protocol | `test/protocol/*.test.ts` | `pnpm test:protocol` | Real space service and PDS behaviour against the in-process `@atproto/dev-env` TestNetwork: records, scopes, membership, blob uploads, list contracts |
+| Node | `src/server/lexicons.test.ts`, `src/server/payload.test.ts` | `pnpm test:node` | Lexicon schemas validate and payload limits match `docs/decisions.md` |
+| End-to-end | `e2e/yapchat.spec.ts` (Playwright) | `pnpm e2e` | Browser flows against the seeded local PDS fixture inside the private netns: sign-in, post, story, comment, invite/accept/remove |
+| Screenshots | `e2e/gallery.spec.ts` | CI only | A few gallery states against the committed baselines in `e2e/__screenshots__/` |
+
+`pnpm test` runs unit + protocol + node together. Screenshot baselines are
+generated on Linux CI and committed from a CI artifact; local runs skip them,
+and baselines are never generated locally. CI does the mkcert certificate and
+user-namespace setup for `pnpm e2e` that [development.md](development.md)
+describes for the local machine.
+
+## Where CI runs them
+
+`.github/workflows/ci.yml` runs on every push to main and every pull request:
+
+| Job | Runs |
+|---|---|
+| `check` | `pnpm check` (the Astro typecheck) |
+| `test` | `pnpm test:unit`, `pnpm test:protocol`, `pnpm test:node` |
+| `e2e` | `pnpm e2e e2e/yapchat.spec.ts` |
+| `screenshots` | `pnpm e2e e2e/gallery.spec.ts` |
+
+Security scanning (CodeQL) belongs to the Security policy in
+[security.md](security.md), not this workflow.
+
+## Property tests
+
+Property suites use the `fast-check` dev-dependency and run inside the unit
+suite: files named `src/server/*.properties.unit.test.ts` match the unit glob
+(`src/**/*.unit.test.ts`), so `pnpm test:unit` picks them up. The first
+examples are `payload.properties.unit.test.ts` and
+`list.properties.unit.test.ts`. Run one focused:
+
+```sh
+nix develop -c pnpm exec vitest run src/server/payload.properties.unit.test.ts
+```
+
+When a property fails, fast-check prints the failing seed and the shrunk
+counterexample. Reproduce with that seed, then pin the counterexample as a tiny
+deterministic regression test.
+
+Keep suites fast (~1s each): bounded runs, small finite pools, one law per
+test, and no wall-clock, locale, timezone or network assumptions. Where
+practical, pin documented contract values with a reference oracle that computes
+them independently. Never weaken or skip a test to make it pass.
+
+If a property finds a production bug, shrink it and report/block for a decision
+instead of fixing production in the same change.

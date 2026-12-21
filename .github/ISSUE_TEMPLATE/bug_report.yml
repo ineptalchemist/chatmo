@@ -16,6 +16,10 @@ body:
     id: repro
     attributes:
       label: Steps to reproduce
+      description: >-
+        The minimal way to trigger it, including any seed or fixture. If a
+        property test found it, include the failing seed and the shrunk
+        counterexample.
     validations:
       required: true
   - type: input
