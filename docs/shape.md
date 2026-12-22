@@ -40,13 +40,16 @@ yapchat/
 │   │                    Legacy EmptyState, StoryComments, PostCard,
 │   │                    StoryRing, StoryViewer, MemberList, ... remain
 │   │                    until J6 retires them.
-│   ├── layouts/Base.astro  HTML shell, nav, skip link, token imports
+│   ├── layouts/Base.astro  HTML shell, nav (skipped with bare), skip link,
+│   │                    token imports
 │   ├── styles/          tokens.css (generated from design/tokens.json by
 │   │                    scripts/build-tokens.mjs, D19), global.css
 │   ├── middleware.ts    gates /dev/* to dev builds (404 in production)
 │   └── pages/           Astro routes - the HTTP surface
 │       ├── index.astro  home: sign-in form; redirects signed-in viewers to /stories
-│       ├── stories.astro  your story ring + friends' stories, compose, comments
+│       ├── stories.astro  rail-first stories home, bare full-screen shell
+│       │                (top bar, story rail, expanded story + comments,
+│       │                composer, empty states; no Base Nav)
 │       ├── friends.astro  invite by handle/DID, accept/decline/cancel, unfriend
 │       ├── feed.astro, post.astro, members.astro   retired shared-space routes:
 │       │                redirect to /stories (legacy service methods remain only for tests)

@@ -15,10 +15,16 @@ handoff, not copied raw).
 
 The J3 kit exists in `src/components/` with a deterministic preview at
 `/dev/stories` (fixed `NOW`, local fixture scenes, `?screen=<key>` frames).
-The `/stories` route still renders the old warm layout until J4 wires these
-components; J5 adds the desktop v2 overlay to the preview. Browser-native only
-— CSS scroll-snap, links and forms; no client framework and no JS carousel
-(owner, 2026-12-21/22).
+The `/stories` route renders the rail-first v1.7 mobile layout through these
+components (J4: rail, expanded story + comments, composer, empty/expired
+states); J5 still owns the desktop v2 overlay composition and preview.
+`/stories` is a bare full-screen shell (`Base` `bare` opt-out): it renders no
+shared `Nav` and no centered `.container`, so the stories top bar is the only
+header and the screen fills `100dvh`. The Base Nav chrome stays on `/`,
+`/friends` and legacy routes; sign-out is reached via the dock `friends` link
+to `/friends`, whose Nav carries `Sign out`.
+Browser-native only — CSS scroll-snap, links and forms; no client framework
+and no JS carousel (owner, 2026-12-21/22).
 
 ## 1. Route and state model
 
@@ -263,12 +269,11 @@ not an in-page overlay, so back/forward and refresh work).
 
 The J3 kit exists in `src/components/` (9 components) and
 `src/server/story-cards.ts`; `src/pages/dev/stories.astro` renders the
-deterministic preview. `src/pages/stories.astro` is still the old route until
-J4 wires these components; J5 adds the desktop v2 overlay composition and
-preview state below. `StoryCard`, `StoryRail` and `StoryDock` replace the
-retired `StoryRing` / `StoryViewer` components (legacy `EmptyState`,
-`StoryComments`, `StoryRing`, `StoryViewer`, `PostCard`, `MemberList` remain
-until J6 removes them).
+deterministic preview. `src/pages/stories.astro` is wired to these components
+(J4); J5 adds the desktop v2 overlay composition and preview state below.
+`StoryCard`, `StoryRail` and `StoryDock` replace the retired `StoryRing` /
+`StoryViewer` components (legacy `EmptyState`, `StoryComments`, `StoryRing`,
+`StoryViewer`, `PostCard`, `MemberList` remain until J6 removes them).
 
 | Path | Props | Responsibility |
 |---|---|---|

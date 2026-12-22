@@ -1,10 +1,15 @@
 ---
 import Base from '../layouts/Base.astro';
 import Alert from '../components/Alert.astro';
-import EmptyState from '../components/EmptyState.astro';
-import StoryComments from '../components/StoryComments.astro';
-import StoryRing from '../components/StoryRing.astro';
-import StoryViewer from '../components/StoryViewer.astro';
+import StoriesTopBar from '../components/StoriesTopBar.astro';
+import StoryRail from '../components/StoryRail.astro';
+import StoryCard from '../components/StoryCard.astro';
+import StoryIndicator from '../components/StoryIndicator.astro';
+import StoryDock from '../components/StoryDock.astro';
+import StoriesComments from '../components/StoriesComments.astro';
+import CommentBar from '../components/CommentBar.astro';
+import StoryComposer from '../components/StoryComposer.astro';
+import StoriesEmptyState from '../components/StoriesEmptyState.astro';
 import {
   resolveViewer,
   type ListError,
@@ -12,11 +17,13 @@ import {
   type StoryFeedResult,
   type StoryItem,
 } from '../server/space-view';
+import { groupStoryCards } from '../server/story-cards';
 
 const session = await resolveViewer(Astro.cookies.get('sid')?.value);
 if (!session) return Astro.redirect('/');
 const { did, view } = session;
 let error: string | null = null;
+let composeFailed = false;
 
 function rkeyFromUri(uri: string): string {
   return uri.split('/').filter(Boolean).pop() ?? '';
@@ -52,9 +59,11 @@ if (Astro.request.method === 'POST') {
           `/stories?story=${encodeURIComponent(`${did}/${rkeyFromUri(created.uri)}`)}`,
         );
       } catch (e) {
+        composeFailed = true;
         error = e instanceof Error ? e.message : 'Could not post story.';
       }
     } else {
+      composeFailed = true;
       error = 'Pick an image first.';
     }
   }
@@ -68,15 +77,32 @@ try {
   feedError = e instanceof Error ? e.message : 'Could not load stories.';
 }
 
-const display: StoryItem[] = [...feed.mutuals, ...feed.own];
-const requested = Astro.url.searchParams.get('story');
-const activeIndex =
-  requested === null
-    ? display.length > 0
-      ? 0
-      : -1
-    : display.findIndex((s) => `${s.repo}/${s.rkey}` === requested);
-const selected = activeIndex >= 0 ? display[activeIndex] : undefined;
+// One clock for the whole render so card grouping, time-left labels and the
+// expired target check all agree.
+const now = Date.now();
+const cards = groupStoryCards({ own: feed.own, mutuals: feed.mutuals }, now, {
+  viewerDid: did,
+});
+
+const composeRequested = Astro.url.searchParams.get('compose') === '1';
+const composeOpen = composeRequested || composeFailed;
+const requestedStory = Astro.url.searchParams.get('story');
+const requestedStoryHref =
+  requestedStory !== null
+    ? `/stories?story=${encodeURIComponent(requestedStory)}`
+    : '/stories';
+const composeAction = `/stories?compose=1${
+  requestedStory !== null ? `&story=${encodeURIComponent(requestedStory)}` : ''
+}`;
+const composerCancelHref = requestedStory !== null ? requestedStoryHref : '/stories';
+
+const activeStories: StoryItem[] = cards.cards.flatMap((card) => card.stories);
+// Composer wins over an expanded story, so don't resolve or load comments for
+// a story target while composing.
+const selected =
+  composeOpen || requestedStory === null
+    ? undefined
+    : activeStories.find((story) => `${story.repo}/${story.rkey}` === requestedStory);
 
 let comments: StoryCommentItem[] = [];
 let commentErrors: ListError[] = [];
@@ -89,102 +115,236 @@ if (selected?.uri && selected.cid) {
     commentErrors = [{ message: e instanceof Error ? e.message : 'Could not load comments.' }];
   }
 }
-const ownActive = feed.own.filter((s) => Date.parse(s.expiresAt) > Date.now());
+
+const selectedOwn = selected ? selected.repo === did : false;
+const canComment = selected ? selected.repo !== did : false;
+const storyAction = selected
+  ? `/stories?story=${encodeURIComponent(`${selected.repo}/${selected.rkey}`)}`
+  : '/stories';
+
+// Both empty bodies (mutuals exist but nobody is active vs no mutuals at all)
+// come from the same empty story feed. Only ask the friends state when that
+// choice actually matters, so a normal page load keeps its single feed read.
+let hasMutuals: boolean | null = null;
+if (!composeOpen && requestedStory === null && !feedError && cards.cards.length === 0) {
+  try {
+    const friends = await view.getFriendsState(did);
+    hasMutuals = friends.friends.length > 0;
+  } catch {
+    hasMutuals = null;
+  }
+}
+
+const closeHref = composeOpen
+  ? requestedStory !== null
+    ? requestedStoryHref
+    : '/stories'
+  : requestedStory !== null
+    ? '/stories'
+    : undefined;
+const hasAlerts = Boolean(error || feedError || (!feedError && feed.errors.length > 0));
 ---
 
-<Base title="yapchat - stories" did={did} activeNav="stories">
-  <h1>Stories</h1>
-  <p class="muted">Share a photo for 24 hours with your mutuals.</p>
+<Base title="yapchat - stories" bare>
+  <h1 class="visually-hidden">Stories</h1>
+  <div class="stories-screen">
+    <StoriesTopBar activeCount={cards.activeMutualCount} closeHref={closeHref} />
 
-  {error && <Alert message={error} />}
-  {feedError && <Alert message={feedError} />}
-  {!feedError && feed.errors.length > 0 && <Alert message="Some stories could not be loaded." />}
-
-  <section id="compose" class="card compose" aria-labelledby="story-compose-heading">
-    <h2 id="story-compose-heading">Share a story</h2>
-    <form method="POST" enctype="multipart/form-data" class="frow">
-      <input type="hidden" name="intent" value="story" />
-      <label for="story-image">Choose image (JPEG, PNG, WebP)</label>
-      <input id="story-image" type="file" name="image" accept="image/jpeg,image/png,image/webp" required />
-      <label for="story-caption">Caption (optional)</label>
-      <input id="story-caption" name="text" maxlength="200" placeholder="Caption (optional)" />
-      <div>
-        <button type="submit">Post story</button>
+    {hasAlerts && (
+      <div class="stories-alerts">
+        {error && <Alert message={error} />}
+        {feedError && <Alert message={feedError} />}
+        {!feedError && feed.errors.length > 0 && (
+          <Alert message="Some stories could not be loaded." />
+        )}
       </div>
-      <p class="small">Only your mutuals can see and comment on your story. It disappears after 24 hours.</p>
-    </form>
-  </section>
-
-  <section aria-labelledby="friends-stories-heading">
-    <h2 id="friends-stories-heading">Friends' stories</h2>
-    {feed.mutuals.length > 0 ? (
-      <StoryRing stories={feed.mutuals} />
-    ) : (
-      <p class="muted">
-        No active stories from your mutuals yet. <a href="/friends">Manage friends</a> to invite someone.
-      </p>
     )}
 
-    {display.length === 0 ? (
-      <EmptyState
-        title="No active stories right now"
-        body="Share a photo that lasts 24 hours, or invite a friend to see their stories here."
-        ctaLabel="Share a story"
-        ctaHref="#compose"
-      />
+    {composeOpen ? (
+      <div class="compose-body">
+        {requestedStory !== null && (
+          <a class="compose-back" href={requestedStoryHref}>
+            Back to the story
+          </a>
+        )}
+        <StoryComposer action={composeAction} cancelHref={composerCancelHref} />
+      </div>
+    ) : requestedStory !== null ? (
+      feedError ? null : selected ? (
+        <div class="expanded-body">
+          <div class="expanded-card">
+            <StoryCard story={selected} variant="expanded" own={selectedOwn} now={now} />
+          </div>
+          <div class="expanded-comment">
+            <CommentBar
+              action={storyAction}
+              storyUri={selected.uri ?? ''}
+              storyCid={selected.cid ?? ''}
+              disabled={!canComment}
+            />
+          </div>
+          <div class="expanded-comments">
+            <StoriesComments comments={comments} errors={commentErrors} ownStory={selectedOwn} />
+          </div>
+        </div>
+      ) : (
+        <div class="stories-empty-wrap">
+          <StoriesEmptyState
+            variant="expired"
+            title="This story has expired"
+            body="Stories stay visible for 24 hours."
+            ctaLabel="Back to the circle"
+            ctaHref="/stories"
+            headingId="stories-expired-heading"
+          />
+        </div>
+      )
+    ) : feedError ? (
+      <div class="stories-dock">
+        <StoryDock active="gallery" />
+      </div>
+    ) : cards.cards.length > 0 ? (
+      <>
+        <div class="rail-body">
+          <StoryRail items={cards.cards} now={now} />
+          <div class="stories-indicator">
+            <StoryIndicator count={cards.cards.length} active={0} />
+          </div>
+        </div>
+        <div class="stories-dock">
+          <StoryDock active="gallery" />
+        </div>
+      </>
     ) : (
       <>
-        <section aria-label="Active story">
-          <StoryViewer stories={display} activeIndex={activeIndex} />
-        </section>
-        {selected && (
-          <StoryComments
-            story={selected}
-            comments={comments}
-            errors={commentErrors}
-            canComment={selected.repo !== did}
-            storyKey={`${selected.repo}/${selected.rkey}`}
-          />
-        )}
+        <div class="stories-empty-wrap">
+          {hasMutuals === false ? (
+            <StoriesEmptyState
+              variant="no-mutuals"
+              title="Your circle is empty"
+              body="Invite a friend to start sharing stories."
+              ctaLabel="Invite friends"
+              ctaHref="/friends"
+              headingId="stories-no-mutuals-heading"
+            />
+          ) : (
+            <StoriesEmptyState
+              variant="empty"
+              title="Nothing in the circle right now"
+              body="Be the first to share a moment today — your mutuals will see it for 24 hours."
+              ctaLabel="Share a story"
+              ctaHref="/stories?compose=1"
+              headingId="stories-empty-heading"
+            />
+          )}
+        </div>
+        <div class="stories-dock">
+          <StoryDock active="gallery" />
+        </div>
       </>
     )}
-  </section>
-
-  {ownActive.length > 0 && (
-    <section class="own-stories card" aria-labelledby="own-stories-heading">
-      <h2 id="own-stories-heading">Your story</h2>
-      <ul class="own-list">
-        {ownActive.map((story) => (
-          <li>
-            <a href={`/stories?story=${encodeURIComponent(`${story.repo}/${story.rkey}`)}`}>
-              View your active story{story.text ? ` — ${story.text}` : ''}
-            </a>
-          </li>
-        ))}
-      </ul>
-    </section>
-  )}
+  </div>
 </Base>
 
 <style>
-  .compose {
-    margin-bottom: var(--space-5);
+  .stories-screen {
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
+    min-height: 100dvh;
+    width: 100%;
+    overflow-x: clip;
+    background: var(--color-bg);
+    font-family: var(--typography-family-ui);
   }
 
-  .compose h2 {
-    margin-bottom: var(--space-3);
+  .stories-alerts {
+    width: 100%;
+    max-width: 52rem;
+    margin: var(--space-5) auto 0;
+    padding-inline: var(--space-5);
   }
 
-  label {
-    font-size: var(--text-sm);
-    font-weight: 500;
+  .rail-body {
+    margin-top: var(--space-8);
   }
 
-  .own-stories {
+  .stories-indicator {
+    display: flex;
+    justify-content: flex-start;
+    margin-top: var(--space-6);
+    padding-inline: var(--space-5);
+  }
+
+  .stories-dock {
+    margin-top: auto;
+    padding-top: var(--space-8);
+    padding-bottom: var(--space-4);
+  }
+
+  .stories-empty-wrap {
+    display: flex;
+    justify-content: center;
+    margin-top: var(--space-8);
+    padding-inline: var(--space-5);
+  }
+
+  .expanded-body {
+    margin-top: var(--space-4);
+    padding-inline: var(--space-5);
+  }
+
+  .expanded-card,
+  .expanded-comment,
+  .expanded-comments {
+    display: flex;
+    justify-content: center;
+    width: 100%;
+  }
+
+  .expanded-comment {
     margin-top: var(--space-5);
   }
 
-  .own-list {
-    margin: 0;
+  .expanded-comments {
+    margin-top: var(--space-12);
+  }
+
+  .compose-body {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--space-4);
+    margin-top: var(--space-8);
+    padding-inline: var(--space-5);
+  }
+
+  .compose-back {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--size-hit-target);
+    color: var(--color-berry);
+    font-size: var(--typography-size-body);
+    font-weight: var(--typography-weight-bold);
+    text-decoration: none;
+  }
+
+  .compose-back:hover {
+    text-decoration: underline;
+  }
+
+  @media (min-width: 1024px) {
+    .stories-indicator {
+      justify-content: center;
+      padding-inline: 0;
+    }
+
+    .rail-body {
+      margin-top: var(--space-12);
+    }
+
+    .stories-dock {
+      padding-bottom: var(--space-8);
+    }
   }
 </style>

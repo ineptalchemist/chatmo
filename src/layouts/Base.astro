@@ -7,9 +7,11 @@ interface Props {
   title: string;
   did?: string;
   activeNav?: 'feed' | 'stories' | 'friends' | 'members' | 'post';
+  /** Full-screen routes (e.g. /stories) own their chrome: skip Nav and .container. */
+  bare?: boolean;
 }
 
-const { title, did, activeNav } = Astro.props;
+const { title, did, activeNav, bare = false } = Astro.props;
 ---
 
 <!doctype html>
@@ -22,8 +24,8 @@ const { title, did, activeNav } = Astro.props;
   </head>
   <body>
     <a class="skip-link" href="#main">Skip to content</a>
-    <Nav did={did} activeNav={activeNav} />
-    <main id="main" class="container">
+    {!bare && <Nav did={did} activeNav={activeNav} />}
+    <main id="main" class={bare ? undefined : 'container'}>
       <slot />
     </main>
   </body>
