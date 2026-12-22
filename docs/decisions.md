@@ -651,7 +651,7 @@ an active story, and a floating 286×64 glass dock (`gallery` / camera /
 links/forms, no client framework, no JS carousel. The camera button opens the
 existing image-picker upload form (JPEG/PNG/WebP only, no video); the
 `gallery` dock label links to `/stories`. The full spec with states, routes
-and planned components is `docs/design-stories.md`.
+and components is `docs/design-stories.md`.
 
 Because: the owner approved the rail-first model from the design project and
 wants the app to stay minimal and framework-free - native scroll, links and
@@ -660,6 +660,10 @@ forms are enough for these interactions.
 Revisit when: a state is needed that links/forms/scroll-snap genuinely cannot
 express (e.g. live indicator sync), or a client framework decision changes.
 
+Superseded on desktop by D23 (v1.8 desktop v2): the desktop expanded view is
+the 1000×640 overlay rather than the 760×660 composition above; the mobile
+rail-first layout stands.
+
 ## D21 - Theme follows the system; minimal app for the stories MVP
 
 Decision (2026-12-21/22): theming follows `prefers-color-scheme` only - light
@@ -667,17 +671,16 @@ and dark are a designed pair, and there is no manual theme toggle for now.
 Deferred as low-priority future work: the manual toggle and any seen/unread
 state utility (the v1.4 unread-dot design exists but waits for data). The app
 stays minimal for the stories MVP: no unread indicators, no video capture
-(image stories only), and the unused shared-space surfaces stay on the J6
-cleanup path (`/feed`, `/post`, `/members` redirect-only; old `PostCard`,
-`MemberList`, `MemberRow` and story-ring UI retired then), with server legacy
-modules and tests kept.
+(image stories only). J6 retired the unused shared-space surfaces: `/feed`,
+`/post` and `/members` are removed and the old `PostCard`, `MemberList`,
+`MemberRow`, `StoryRing`, `StoryViewer` and `StoryComments` UI is gone, with
+server legacy modules and tests kept.
 
 Because: the owner wants the smallest thing that demonstrates the friends
 stories loop, and every deferred feature has a clean seam to add later without
 rework.
 
-Revisit when: unread state or a theme toggle is actually wanted, or J6
-cleanup starts.
+Revisit when: unread state or a theme toggle is actually wanted.
 
 ## D22 - Typography: self-hosted mono fonts now
 

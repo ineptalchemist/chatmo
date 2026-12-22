@@ -3,81 +3,12 @@ import Base from '../../layouts/Base.astro';
 import Alert from '../../components/Alert.astro';
 import DidBadge from '../../components/DidBadge.astro';
 import EmptyState from '../../components/EmptyState.astro';
-import MemberList from '../../components/MemberList.astro';
-import MemberRow from '../../components/MemberRow.astro';
 import Nav from '../../components/Nav.astro';
-import PostCard from '../../components/PostCard.astro';
-import StoryRing from '../../components/StoryRing.astro';
-import StoryViewer from '../../components/StoryViewer.astro';
-import type { SpaceMember, StoryItem } from '../../server/space-view';
 
 // Development-only component gallery. Every state below uses explicit props
 // so the page works with or without YAPCHAT_DATA=fake.
 const viewerDid = 'did:plc:p4n7w3x2q6z5v4b3m2k7r6yf';
 const longDid = 'did:plc:y8z2a4b6c8d2e4f6g8h2j4k6m8n2p4q6r8s2t4u6';
-
-const longText = [
-  'The community garden workday moved to Sunday because of the storm. We still need hands for the raised beds, and someone with a van to carry the compost from the north lot.',
-  'Bring gloves if you have them. We will have a few spare pairs, tea, and the good biscuits from the corner bakery. No experience needed — we will show you how to bed in the seedlings and set the drip line.',
-  'https://example.com/a-very-long-unbroken-link-that-should-wrap-without-overflowing-anywhere-in-the-card/and/another/segment/to/force/the/issue',
-].join('\n\n');
-
-const posts = [
-  {
-    repo: viewerDid,
-    rkey: '3lbc7b8m1w9r',
-    text: 'Bringing soup to the Saturday market table. Come by if you are around.',
-    createdAt: '2026-12-17T18:40:00.000Z',
-  },
-  {
-    repo: longDid,
-    rkey: '3lbc7longtext',
-    text: longText,
-    createdAt: '2026-12-17T21:15:00.000Z',
-  },
-];
-
-const stories: StoryItem[] = [
-  {
-    repo: viewerDid,
-    rkey: '3lbc8a1s2d3f',
-    text: 'Morning fog over the community garden',
-    image: {
-      cid: 'bafkreif7yeehlme6jmawebx7h5oannf2zor45auq2chewt64ugwcu5piya',
-      mimeType: 'image/png',
-      size: 74,
-    },
-    expiresAt: '2030-01-02T06:00:00.000Z',
-    createdAt: '2026-12-17T07:00:00.000Z',
-  },
-  {
-    repo: 'did:plc:q3w5e7r9t2y4u6j8k2m4n6p7',
-    rkey: '3lbc8b4g5h6j',
-    text: 'Fresh loaves at the corner bakery',
-    image: {
-      cid: 'bafkreidemhmdkc7d3hnz5ijlrfud3jy6qfbksapvnsufsciyskpe7uwsza',
-      mimeType: 'image/png',
-      size: 74,
-    },
-    expiresAt: '2030-01-02T14:00:00.000Z',
-    createdAt: '2026-12-17T08:15:00.000Z',
-  },
-];
-
-const expiredStory: StoryItem = {
-  ...stories[0],
-  rkey: '3lbc8expired',
-  text: 'Expired story',
-  expiresAt: '2020-01-01T00:00:00.000Z',
-};
-
-// Many members: a mix of roles, plus fallback entries without a role.
-const manyMembers: SpaceMember[] = Array.from({ length: 18 }, (_, i) => ({
-  did: `did:plc:member${String(i + 1).padStart(2, '0')}x7k2m4p6q8r2s4t6`,
-  read: i !== 17,
-  write: i % 3 === 0 || i === 1,
-  ...(i === 0 ? { role: 'admin' } : i < 16 ? { role: 'member' } : {}),
-}));
 
 const tokens = [
   ['--color-bg', 'var(--color-bg)'],
@@ -96,7 +27,7 @@ const tokens = [
 ] as const;
 ---
 
-<Base title="yapchat - dev gallery" did={viewerDid} activeNav="feed">
+<Base title="yapchat - dev gallery" did={viewerDid}>
   <h1>Dev gallery</h1>
   <p class="muted">Every shared component state in one page. Development only.</p>
 
@@ -141,70 +72,13 @@ const tokens = [
         title="Nothing here yet"
         body="Be the first neighbour to say hello in the space."
         ctaLabel="Write the first post"
-        ctaHref="/post"
+        ctaHref="/stories"
       />
       <EmptyState
         title="No members listed yet"
         body="Members added to the allowlist will appear here."
       />
     </div>
-  </section>
-
-  <section aria-labelledby="post-heading">
-    <h2 id="post-heading">PostCard</h2>
-    <div class="stack">
-      {posts.map((post) => (
-        <PostCard
-          repo={post.repo}
-          rkey={post.rkey}
-          text={post.text}
-          createdAt={post.createdAt}
-        />
-      ))}
-      <PostCard
-        repo="did:plc:k72mqx4v5tz2b3n7w6r4yf2a"
-        rkey="3lbc7empty"
-        text=""
-        createdAt="not-a-date"
-      />
-    </div>
-  </section>
-
-  <section aria-labelledby="ring-heading">
-    <h2 id="ring-heading">StoryRing</h2>
-    <div class="specimen">
-      <StoryRing stories={stories} showAdd />
-    </div>
-  </section>
-
-  <section aria-labelledby="viewer-heading">
-    <h2 id="viewer-heading">StoryViewer</h2>
-    <div class="stack">
-      <StoryViewer stories={stories} activeIndex={0} />
-      <StoryViewer stories={stories} activeIndex={1} />
-    </div>
-    <p class="small">Expired story (past expiresAt):</p>
-    <div class="specimen">
-      <StoryViewer stories={[expiredStory]} activeIndex={0} />
-    </div>
-    <p class="small">No such story (out of range):</p>
-    <div class="specimen">
-      <StoryViewer stories={[]} activeIndex={0} />
-    </div>
-  </section>
-
-  <section aria-labelledby="members-heading">
-    <h2 id="members-heading">MemberList / MemberRow</h2>
-    <p class="small">Many members:</p>
-    <MemberList members={manyMembers} />
-    <p class="small">Standalone MemberRow, admin role:</p>
-    <ul class="single-row">
-      <MemberRow did={longDid} read={true} write={true} role="admin" />
-    </ul>
-    <p class="small">Standalone MemberRow, no access (no role fallback):</p>
-    <ul class="single-row">
-      <MemberRow did={longDid} read={false} write={false} />
-    </ul>
   </section>
 </Base>
 
@@ -248,14 +122,5 @@ const tokens = [
     height: 3rem;
     border: var(--border-width) solid var(--border-strong);
     border-radius: var(--radius-sm);
-  }
-
-  .single-row {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    background: var(--surface);
-    border: var(--border-width) solid var(--border);
-    border-radius: var(--radius-md);
   }
 </style>

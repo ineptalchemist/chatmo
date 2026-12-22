@@ -39,29 +39,4 @@ test.describe('gallery screenshots', () => {
       SCREENSHOT_OPTIONS,
     );
   });
-
-  test('post cards (light)', async ({ page }) => {
-    await openGallery(page);
-    await expect(section(page, 'post-heading')).toHaveScreenshot(
-      'post-cards-light.png',
-      SCREENSHOT_OPTIONS,
-    );
-  });
-
-  test('member list (light)', async ({ page }) => {
-    await openGallery(page);
-    await expect(section(page, 'members-heading')).toHaveScreenshot(
-      'member-list-light.png',
-      SCREENSHOT_OPTIONS,
-    );
-  });
-
-  test('story ring (dark)', async ({ page }) => {
-    await page.emulateMedia({ colorScheme: 'dark' });
-    await openGallery(page);
-    await expect(section(page, 'ring-heading')).toHaveScreenshot(
-      'story-ring-dark.png',
-      SCREENSHOT_OPTIONS,
-    );
-  });
 });

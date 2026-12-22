@@ -139,8 +139,8 @@ are marked.
 
    Each write lands in the account's real repo inside its own personal space
    on the real PDS - use throwaway test accounts, and expect the records to
-   stay there. The retired `/feed`, `/post` and `/members` routes redirect to
-   `/stories`.
+   stay there. The retired `/feed`, `/post` and `/members` routes have been
+   removed.
 8. **Leak check** (same as the spike's checklist): devtools, page source and
    response headers contain no OAuth session tokens, no delegation token, no
    space credential - only rendered HTML and the `sid` cookie.

@@ -23,13 +23,14 @@ same, because the handle resolves to that member's server.
   `/stories?story=<repo>/<rkey>`, and a bottom dock with `gallery`
   (links to `/stories`), the camera button (opens the image-picker story
   form; JPEG/PNG/WebP only, no video) and `friends`. The screen follows the
-  v1.7 visual design (`docs/design.md`, `docs/design-stories.md`); the old
-  story-ring/compose layout is replaced when J3/J4 land.
+  v1.7 mobile / v1.8 desktop v2 visual design
+  (`docs/design.md`, `docs/design-stories.md`); the old story-ring/compose
+  layout has been removed.
 - Friends at `/friends`: invite by handle or DID, accept/decline incoming
   invites, cancel outgoing ones, and unfriend (which immediately hides that
   person's stories and comments).
 - The legacy shared-space surfaces (feed, posting, media, the members roster)
-  are retired: `/feed`, `/post` and `/members` redirect to `/stories`, and the
+  are removed: `/feed`, `/post` and `/members` no longer exist, and the
   stories MVP lists only stories and comments.
 
 ## What members do NOT get

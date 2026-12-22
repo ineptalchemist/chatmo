@@ -38,9 +38,8 @@ yapchat/
 │   │                    StoriesEmptyState, StoryExpandedDesktop (responsive
 │   │                    v1.7 mobile + v1.8 desktop v2 expanded composition,
 │   │                    J5); story card helpers in src/server/story-cards.ts.
-│   │                    Legacy EmptyState, StoryComments, PostCard,
-│   │                    StoryRing, StoryViewer, MemberList, ... remain
-│   │                    until J6 retires them.
+│   │                    Shared: Alert, DidBadge, EmptyState (used by
+│   │                    /friends), Nav (used by Base for non-bare pages).
 │   ├── layouts/Base.astro  HTML shell, nav (skipped with bare), skip link,
 │   │                    token imports
 │   ├── styles/          tokens.css (generated from design/tokens.json by
@@ -52,8 +51,6 @@ yapchat/
 │       │                (top bar, story rail, StoryExpandedDesktop expanded
 │       │                v1.7/v1.8 overlay, composer, empty states; no Base Nav)
 │       ├── friends.astro  invite by handle/DID, accept/decline/cancel, unfriend
-│       ├── feed.astro, post.astro, members.astro   retired shared-space routes:
-│       │                redirect to /stories (legacy service methods remain only for tests)
 │       ├── media/[repo]/[cid].ts   BFF blob proxy for signed-in image views
 │       ├── login.ts        POST handle -> OAuth redirect
 │       ├── logout.ts       POST sign-out: drop the session row, clear the cookie
@@ -61,9 +58,11 @@ yapchat/
 │       ├── client-metadata.json.ts   OAuth client metadata
 │       ├── jwks.json.ts            the client's public keys
 │       └── dev/gallery.astro, dev/stories.astro, dev/create-space.ts
-│                        development-only helpers (deterministic stories
-│                        preview for v1.7 mobile + v1.8 desktop v2 frames,
-│                        container-query driven expanded stage; fixture scene
+│                        development-only helpers: gallery previews shared
+│                        components (tokens, Nav, DidBadge, Alert, EmptyState)
+│                        for screenshot checks; stories preview renders the
+│                        deterministic v1.7 mobile + v1.8 desktop v2 frames
+│                        (container-query driven expanded stage; fixture scene
 │                        PNGs in public/dev/story-scenes/)
 ├── fixtures/            fake-mode JSON (space, profiles, stories, feed, media,
 │                        members, friends, comments)

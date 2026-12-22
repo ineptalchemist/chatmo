@@ -301,15 +301,16 @@ not an in-page overlay, so back/forward and refresh work).
    degrades to plain horizontal scrolling. Scroll-position peeking/focus
    styling is progressive enhancement only (see section 2); no JS fallback.
 
-## 5. Component map (J3 kit + J4 wiring + J5 desktop v2)
+## 5. Component map (J3 kit + J4 wiring + J5 desktop v2; J6 cleanup)
 
 The J3 kit exists in `src/components/` (10 components) and
 `src/server/story-cards.ts`; `src/pages/dev/stories.astro` renders the
 deterministic preview. `src/pages/stories.astro` is wired to these components
 (J4) and composes the expanded view with `StoryExpandedDesktop` (J5).
 `StoryCard`, `StoryRail` and `StoryDock` replace the retired `StoryRing` /
-`StoryViewer` components (legacy `EmptyState`, `StoryComments`, `StoryRing`,
-`StoryViewer`, `PostCard`, `MemberList` remain until J6 removes them).
+`StoryViewer` components; J6 removed the legacy `PostCard`, `MemberList`,
+`MemberRow`, `StoryRing`, `StoryViewer` and `StoryComments` components.
+`EmptyState` remains for `/friends`.
 
 | Path | Props | Responsibility |
 |---|---|---|
@@ -390,5 +391,7 @@ visuals).
 - **Video capture** — image stories only (JPEG/PNG/WebP).
 - **Indicator dot scroll-sync and rail drag polish** — anything requiring JS
   waits for an explicit decision to add client JS.
-- **Retiring old surfaces** (`/feed`, `/post`, `/members`, `PostCard`,
-  `MemberList`, `MemberRow`, story-ring UI) is J6, not this work.
+- **Retiring old surfaces** — J6 removed `/feed`, `/post`, `/members`,
+  `PostCard`, `MemberList`, `MemberRow` and the old story-ring UI
+  (`StoryRing`, `StoryViewer`, `StoryComments`); server legacy modules and
+  tests remain.

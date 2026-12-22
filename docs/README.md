@@ -12,7 +12,7 @@ The reference layer for yapchat. Start with concepts, then architecture and shap
 | [smoke-test.md](smoke-test.md) | Real-network smoke check: cloudflared quick tunnel, gates, runbook |
 | [ux.md](ux.md) | What a member sees: sign-in, stories, friends, nothing escaping to Bluesky |
 | [design.md](design.md) | Visual direction: mood, palette, type, glass/dock/card treatment, light/dark, accessibility; token source `design/tokens.json` |
-| [design-stories.md](design-stories.md) | The stories main screen spec: rail/expanded/dock geometry, states, routes, planned components (J3/J4) |
+| [design-stories.md](design-stories.md) | The stories main screen spec: rail/expanded/dock geometry, states, routes, components (v1.7 mobile + v1.8 desktop v2) |
 | [stories.md](stories.md) | 24-hour stories: record shape, expiry strategy |
 | [security.md](security.md) | Threat model, secret handling, audit and supply-chain policy |
 | [decisions.md](decisions.md) | Settled v1 choices, each with a revisit trigger |
