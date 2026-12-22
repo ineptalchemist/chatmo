@@ -1,8 +1,10 @@
 import { spawnSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { buildTokensCss } from '../../scripts/build-tokens.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 
@@ -40,17 +42,27 @@ function compositeOver(rgba: string, bgHex: string): string {
   return `#${mix.map((v) => Math.round(v).toString(16).padStart(2, '0')).join('')}`;
 }
 
-const tokens = JSON.parse(
-  await readFile(path.join(ROOT, 'design', 'tokens.json'), 'utf8'),
-) as {
+function kebab(name: string): string {
+  return name
+    .replace(/([a-z0-9])([A-Z])/g, '$1-$2')
+    .replace(/([A-Z])([A-Z][a-z])/g, '$1-$2')
+    .toLowerCase();
+}
+
+const tokens = JSON.parse(await readFile(path.join(ROOT, 'design', 'tokens.json'), 'utf8')) as {
   palette: Record<'light' | 'dark', Record<string, Token>>;
   gradient: { camera: Record<string, Token>; art: Record<string, Token> };
-  glass: { scrim: Record<string, Token> };
+  glass: {
+    light: Record<string, Token>;
+    dark: Record<string, Token>;
+    scrim: Record<string, Token>;
+    pill: Record<string, Token>;
+  };
   typography: Record<string, Token>;
   space: Record<string, Token>;
   radius: Record<string, Token>;
   border: Record<string, Token>;
-  elevation: Record<string, Token>;
+  elevation: Record<string, Token> & { dark?: Record<string, Token> };
   motion: Record<string, Token>;
   size: Record<string, Token>;
 };
@@ -75,12 +87,20 @@ describe('design token source', () => {
     ]);
     expect(tokens.typography.familyUi.$value).toEqual(['DM Mono', 'ui-monospace', 'monospace']);
     expect(tokens.typography.weightBold.$value).toBe(700);
+    expect(tokens.typography.sizeInput.$value).toBe('16px');
     expect(tokens.space['1'].$value).toBe('4px');
     expect(tokens.radius.card.$value).toBe('26px');
     expect(tokens.border.widthStrong.$value).toBe('2px');
     expect(tokens.elevation.dock.$type).toBe('shadow');
+    expect(tokens.elevation.dark?.dock.$value).toBe('0 8px 24px rgba(0, 0, 0, 0.35)');
     expect(tokens.motion.easeOut.$value).toEqual([0.22, 1, 0.36, 1]);
     expect(tokens.size.hitTarget.$value).toBe('44px');
+    expect(tokens.size.closeButtonMobile.$value).toBe('32px');
+    expect(tokens.size.measure.$value).toBe('40rem');
+    expect(tokens.size.focusOffset.$value).toBe('2px');
+    expect(tokens.glass.scrim.card.$value).toBe('rgba(25, 23, 36, 0.68)');
+    expect(tokens.glass.pill.time.$value).toBe('rgba(25, 23, 36, 0.68)');
+    expect(tokens.glass.pill.timeUrgent.$value).toBe('rgba(25, 23, 36, 0.78)');
   });
 });
 
@@ -101,8 +121,6 @@ describe('WCAG AA contrast pairs from docs/design.md', () => {
     { name: 'muted on surface', theme: 'light', fg: 'muted', bg: 'surface', min: 4.5, documented: 4.96 },
     { name: 'berry on bg', theme: 'light', fg: 'berry', bg: 'bg', min: 4.5, documented: 6.09 },
     { name: 'berry on surface', theme: 'light', fg: 'berry', bg: 'surface', min: 4.5, documented: 6.41 },
-    // docs/design.md prints 6.66 for light accent-ink on berry; surface-on-berry
-    // computes to 6.41 (still AA). Pinned to the computed value; see report.
     { name: 'accent-ink on berry', theme: 'light', fg: 'surface', bg: 'berry', min: 4.5, documented: 6.41 },
     { name: 'rose.strong on bg (large/UI)', theme: 'light', fg: 'roseStrong', bg: 'bg', min: 3, documented: 3.84 },
     { name: 'boundary on bg (non-text)', theme: 'light', fg: 'boundary', bg: 'bg', min: 3, documented: 3.36 },
@@ -130,6 +148,16 @@ describe('WCAG AA contrast pairs from docs/design.md', () => {
     });
   }
 
+  it('every light palette role has a dark counterpart', () => {
+    const lightRoles = Object.keys(tokens.palette.light).filter((key) => !key.startsWith('$'));
+    const darkRoles = new Set(
+      Object.keys(tokens.palette.dark).filter((key) => !key.startsWith('$')),
+    );
+    for (const role of lightRoles) {
+      expect(darkRoles.has(role), `palette.dark.${role}`).toBe(true);
+    }
+  });
+
   it('camera gradient glyph ink passes AA at both stops in both themes', () => {
     for (const theme of ['light', 'dark'] as const) {
       const p = palette(theme);
@@ -148,14 +176,134 @@ describe('WCAG AA contrast pairs from docs/design.md', () => {
     }
   });
 
+  it('glass text roles pass AA over each theme composite fill', () => {
+    const documented: Record<'light' | 'dark', Record<'text' | 'berry' | 'muted', number>> = {
+      light: { text: 6.94, berry: 6.35, muted: 4.92 },
+      dark: { text: 12.66, berry: 7.09, muted: 5.18 },
+    };
+    for (const theme of ['light', 'dark'] as const) {
+      const p = palette(theme);
+      const fill = tokens.glass[theme].fill.$value as string;
+      const composite = compositeOver(fill, p.bg);
+      for (const role of ['text', 'berry', 'muted'] as const) {
+        const ratio = contrast(p[role], composite);
+        expect(ratio).toBeGreaterThanOrEqual(4.5);
+        expect(Number(ratio.toFixed(2))).toBe(documented[theme][role]);
+      }
+    }
+  });
+
+  it('caption scrim and time pills pass AA over a pure white photo (worst case)', () => {
+    const surface = palette('light').surface;
+    const white = '#ffffff';
+    const cases: Array<[string, string, number]> = [
+      ['scrim.card', tokens.glass.scrim.card.$value as string, 5.86],
+      ['pill.time', tokens.glass.pill.time.$value as string, 5.86],
+      ['pill.timeUrgent', tokens.glass.pill.timeUrgent.$value as string, 8.37],
+    ];
+    for (const [name, alpha, documented] of cases) {
+      const composite = compositeOver(alpha, white);
+      const ratio = contrast(surface, composite);
+      expect(ratio, name).toBeGreaterThanOrEqual(4.5);
+      expect(Number(ratio.toFixed(2)), name).toBe(documented);
+    }
+  });
+
   it('caption surface stays readable over the ink scrim on fixture art hills', () => {
     const surface = palette('light').surface;
     const scrimValue = tokens.glass.scrim.card.$value as string;
-    for (const key of ['duskHill', 'seaHill', 'gardenHill']) {
+    for (const key of ['duskHill', 'duskHillFar', 'seaHill', 'gardenHill']) {
       const hill = tokens.gradient.art[key].$value as string;
       const composite = compositeOver(scrimValue, hill);
-      expect(contrast(surface, composite)).toBeGreaterThanOrEqual(4.5);
+      const ratio = contrast(surface, composite);
+      expect(ratio, key).toBeGreaterThanOrEqual(4.5);
+      expect(Number(ratio.toFixed(2)), key).toBeGreaterThanOrEqual(14.02);
     }
+  });
+});
+
+describe('self-hosted fonts', () => {
+  it('declares @font-face files that exist and match the shipped weights', async () => {
+    const globalCss = await readFile(path.join(ROOT, 'src', 'styles', 'global.css'), 'utf8');
+    const faces = [...globalCss.matchAll(/@font-face\s*\{([^}]+)\}/g)].map((match) => {
+      const block = match[1];
+      const family = block.match(/font-family:\s*"([^"]+)"/)?.[1];
+      const weight = Number(block.match(/font-weight:\s*(\d+)/)?.[1]);
+      const url = block.match(/url\("([^"]+)"\)/)?.[1];
+      return { family, weight, url };
+    });
+
+    expect(faces).toHaveLength(4);
+    const expected: Record<string, string> = {
+      'Space Mono:700': 'SpaceMono-Bold.woff2',
+      'DM Mono:400': 'DMMono-Regular.woff2',
+      'DM Mono:500': 'DMMono-Medium.woff2',
+      'DM Mono:700': 'DMMono-Medium.woff2',
+    };
+    for (const face of faces) {
+      expect(face.family, 'font-family').toBeTruthy();
+      expect(face.url, 'src url').toBeTruthy();
+      expect(face.url, 'src url').toMatch(/^\/fonts\/.+\.woff2$/);
+      expect(expected[`${face.family}:${face.weight}`]).toBe(path.basename(face.url ?? ''));
+      expect(existsSync(path.join(ROOT, 'public', (face.url ?? '').replace(/^\//, '')))).toBe(true);
+    }
+
+    expect(
+      faces.some(
+        (face) =>
+          face.family === (tokens.typography.familyWordmark.$value as string[])[0] &&
+          face.weight === tokens.typography.weightBold.$value,
+      ),
+    ).toBe(true);
+    expect(
+      faces.some(
+        (face) =>
+          face.family === (tokens.typography.familyUi.$value as string[])[0] &&
+          face.weight === tokens.typography.weightRegular.$value,
+      ),
+    ).toBe(true);
+    expect(
+      faces.some(
+        (face) =>
+          face.family === (tokens.typography.familyUi.$value as string[])[0] &&
+          face.weight === tokens.typography.weightBold.$value &&
+          face.url === '/fonts/DMMono-Medium.woff2',
+      ),
+    ).toBe(true);
+  });
+});
+
+describe('token generator guards', () => {
+  const clone = () => structuredClone(tokens) as any;
+
+  it('rejects object-valued tokens with a clear error', () => {
+    const bad = clone();
+    bad.elevation.dock.$value = { x: 1 };
+    expect(() => buildTokensCss(bad)).toThrow(/object-valued \$value/);
+  });
+
+  it('rejects unresolved {} aliases', () => {
+    const bad = clone();
+    bad.typography.sizeAuthor.$value = '{typography.sizeAuthor}';
+    expect(() => buildTokensCss(bad)).toThrow(/unresolved alias \{typography\.sizeAuthor\}/);
+  });
+
+  it('rejects missing token groups', () => {
+    const bad = clone();
+    delete bad.space;
+    expect(() => buildTokensCss(bad)).toThrow(/missing token group "space"/);
+  });
+
+  it('rejects unknown $type values', () => {
+    const bad = clone();
+    bad.radius.card.$type = 'mystery';
+    expect(() => buildTokensCss(bad)).toThrow(/unknown \$type "mystery"/);
+  });
+
+  it('rejects a light role without a dark counterpart', () => {
+    const bad = clone();
+    delete bad.palette.dark.rose;
+    expect(() => buildTokensCss(bad)).toThrow(/palette\.dark\.rose: every light role needs a dark counterpart/);
   });
 });
 
@@ -168,6 +316,7 @@ describe('generated tokens.css', () => {
     expect(result.status, result.stderr).toBe(0);
 
     const css = await readFile(path.join(ROOT, 'src', 'styles', 'tokens.css'), 'utf8');
+    expect(buildTokensCss(tokens)).toBe(css);
     expect(css).toContain(
       'Generated from design/tokens.json by scripts/build-tokens.mjs; do not edit.',
     );
@@ -181,13 +330,16 @@ describe('generated tokens.css', () => {
       '--color-muted-soft: #797593;',
       '--color-danger-bg: #fbf1f3;',
       '--glass-fill: rgba(255, 250, 243, 0.82);',
-      '--glass-scrim-card: rgba(25, 23, 36, 0.45);',
+      '--glass-scrim-card: rgba(25, 23, 36, 0.68);',
+      '--glass-pill-time: rgba(25, 23, 36, 0.68);',
+      '--glass-pill-time-urgent: rgba(25, 23, 36, 0.78);',
       '--gradient-camera: var(--gradient-camera-light);',
       '--gradient-camera-angle: 135deg;',
       '--gradient-art-dusk-top: #8775ab;',
       '--typography-family-wordmark: "Space Mono", ui-monospace, monospace;',
       '--typography-family-ui: "DM Mono", ui-monospace, monospace;',
       '--typography-size-wordmark: 24px;',
+      '--typography-size-input: 16px;',
       '--typography-weight-bold: 700;',
       '--typography-line-height-body: 1.5;',
       '--space-1: 4px;',
@@ -199,19 +351,30 @@ describe('generated tokens.css', () => {
       '--motion-ease-out: cubic-bezier(0.22, 1, 0.36, 1);',
       '--motion-ease-snap: proximity;',
       '--size-hit-target: 44px;',
+      '--size-close-button: 36px;',
+      '--size-close-button-mobile: 32px;',
+      '--size-measure: 40rem;',
+      '--size-focus-offset: 2px;',
       '--bg: var(--color-bg);',
       '--accent-ink: var(--color-surface);',
       '--radius-md: var(--radius-card);',
       '--text-sm: var(--typography-size-body);',
       '--shadow-overlay: var(--elevation-dock);',
-      '--measure: 40rem;',
+      '--measure: var(--size-measure);',
+      '--focus-offset: var(--size-focus-offset);',
     ];
     for (const token of required) expect(css, token).toContain(token);
 
     const darkBlock = css.slice(css.indexOf('@media (prefers-color-scheme: dark)'));
     expect(darkBlock).toContain('--color-bg: #191724;');
     expect(darkBlock).toContain('--color-text: #e0def4;');
+    expect(darkBlock).toContain('--color-muted-soft: #908caa;');
     expect(darkBlock).toContain('--glass-fill: rgba(31, 29, 46, 0.82);');
     expect(darkBlock).toContain('--gradient-camera: var(--gradient-camera-dark);');
+    expect(darkBlock).toContain('--elevation-dock: 0 8px 24px rgba(0, 0, 0, 0.35);');
+    expect(darkBlock).toContain('--elevation-glow: 0 0 0 6px rgba(235, 188, 186, 0.25);');
+    for (const role of Object.keys(tokens.palette.light).filter((key) => !key.startsWith('$'))) {
+      expect(darkBlock, `dark --color-${kebab(role)}`).toContain(`--color-${kebab(role)}:`);
+    }
   });
 });

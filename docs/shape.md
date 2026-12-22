@@ -24,21 +24,24 @@ yapchat/
 │   │   ├── friends.ts   mutual invitations: friend_invite rows, accepted edges,
 │   │   │                queued membership changes (pending_membership)
 │   │   ├── story-cleanup.ts   best-effort deletion of the author's own expired stories
+│   │   ├── story-cards.ts   pure story-card grouping, active mutual count,
+│   │   │                    time-left labels and stable anchor ids (J3 kit)
 │   │   ├── space-view.ts   SpaceView interface + fake-data selector
 │   │   ├── space.ts     space operations: stories, comments, friends' spaces,
 │   │   │                media, profiles, members, blob reads
 │   │   ├── fake-blobs.ts   deterministic fixture PNGs with real CIDv1 CIDs (dev only)
 │   │   └── fake-space.ts   in-memory SpaceView backed by fixtures/ (dev only)
 │   ├── lexicons/        generated schemas from lexicons/ (pnpm lex:build; do not edit)
-│   ├── components/      Astro components. Planned for J3/J4 (no code yet):
+│   ├── components/      Astro components. Stories v1.7 kit (J3):
 │   │                    StoriesTopBar, StoryRail, StoryCard, StoryIndicator,
-│   │                    StoryDock, StoryComposer, CommentBar, StoryComments,
-│   │                    EmptyState, Alert; story card helpers in src/server/story-cards.ts.
-│   │                    PostCard, StoryRing, StoryViewer, MemberList, ...
-│   │                    retire in J6.
+│   │                    StoryDock, StoryComposer, CommentBar, StoriesComments,
+│   │                    StoriesEmptyState; story card helpers in
+│   │                    src/server/story-cards.ts. Legacy EmptyState,
+│   │                    StoryComments, PostCard, StoryRing, StoryViewer,
+│   │                    MemberList, ... remain until J6 retires them.
 │   ├── layouts/Base.astro  HTML shell, nav, skip link, token imports
-│   ├── styles/          tokens.css (J2 regenerates from design/tokens.json,
-│   │                    D19), global.css
+│   ├── styles/          tokens.css (generated from design/tokens.json by
+│   │                    scripts/build-tokens.mjs, D19), global.css
 │   ├── middleware.ts    gates /dev/* to dev builds (404 in production)
 │   └── pages/           Astro routes - the HTTP surface
 │       ├── index.astro  home: sign-in form; redirects signed-in viewers to /stories
@@ -52,7 +55,9 @@ yapchat/
 │       ├── oauth/callback.ts
 │       ├── client-metadata.json.ts   OAuth client metadata
 │       ├── jwks.json.ts            the client's public keys
-│       └── dev/gallery.astro, dev/create-space.ts   development-only helpers
+│       └── dev/gallery.astro, dev/stories.astro, dev/create-space.ts
+│                        development-only helpers (stories deterministic preview;
+│                        fixture scene PNGs in public/dev/story-scenes/)
 ├── fixtures/            fake-mode JSON (space, profiles, stories, feed, media,
 │                        members, friends, comments)
 ├── lexicons/            Lexicon JSON: com.yapchat.* (incl. storyComment),

@@ -12,6 +12,9 @@ export default defineConfig({
   output: 'server',
   adapter: node({ mode: 'standalone' }),
   server: { port: 443, host: '127.0.0.1' },
+  // Keep dev pages deterministic (and the /dev/stories preview free of the
+  // floating dev toolbar); e2e/screenshots and production are unaffected.
+  devToolbar: { enabled: false },
   vite: {
     server: certDir
       ? { https: { cert: `${certDir}/dev.pem`, key: `${certDir}/dev-key.pem` } }

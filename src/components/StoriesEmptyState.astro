@@ -1,0 +1,115 @@
+---
+interface Props {
+  title: string;
+  body: string;
+  ctaLabel?: string;
+  ctaHref?: string;
+  variant?: 'empty' | 'no-mutuals' | 'expired';
+  headingId?: string;
+}
+
+const {
+  title,
+  body,
+  ctaLabel,
+  ctaHref,
+  variant = 'empty',
+  headingId = 'stories-empty-heading',
+} = Astro.props;
+---
+
+<section class="stories-empty" data-variant={variant} aria-labelledby={headingId}>
+  <svg class="empty-sparkle" viewBox="0 0 24 24" aria-hidden="true">
+    <path
+      d="M12 0c.4 6.6 5.4 11.6 12 12-6.6.4-11.6 5.4-12 12-.4-6.6-5.4-11.6-12-12C6.6 11.6 11.6 6.6 12 0Z"
+      fill="currentColor"
+    />
+  </svg>
+  <h2 id={headingId}>{title}</h2>
+  <p class="empty-body">{body}</p>
+  {ctaLabel && ctaHref && (
+    <a class="empty-cta" href={ctaHref}>{ctaLabel}</a>
+  )}
+</section>
+
+<style>
+  .stories-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--space-2);
+    width: min(var(--size-card-expanded-mobile-w), calc(100vw - 2 * var(--space-5)));
+    max-width: 100%;
+    padding: var(--space-6) var(--space-5);
+    border: var(--border-width) solid var(--color-hairline);
+    border-radius: var(--radius-card);
+    background: var(--color-surface);
+    box-shadow: var(--elevation-dock);
+    text-align: center;
+    font-family: var(--typography-family-ui);
+  }
+
+  .empty-sparkle {
+    width: 18px;
+    height: 18px;
+    color: var(--color-rose);
+  }
+
+  .stories-empty[data-variant='no-mutuals'] .empty-sparkle {
+    color: var(--color-iris);
+  }
+
+  .stories-empty[data-variant='expired'] .empty-sparkle {
+    color: var(--color-gold);
+  }
+
+  .stories-empty h2 {
+    margin: 0;
+    color: var(--color-text);
+    font-size: var(--typography-size-author);
+    font-weight: var(--typography-weight-bold);
+    line-height: var(--typography-line-height-tight);
+  }
+
+  .empty-body {
+    margin: 0;
+    color: var(--color-muted);
+    font-size: var(--typography-size-body);
+    line-height: var(--typography-line-height-body);
+  }
+
+  .empty-cta {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: var(--size-hit-target);
+    margin-top: var(--space-2);
+    padding: 0 var(--space-5);
+    border-radius: var(--radius-pill);
+    background: var(--color-berry);
+    color: var(--color-accent-ink);
+    font-size: var(--typography-size-body);
+    font-weight: var(--typography-weight-bold);
+    line-height: var(--typography-line-height-tight);
+    text-decoration: none;
+    transition: filter var(--motion-hover) var(--motion-ease-out);
+  }
+
+  .empty-cta:hover {
+    filter: brightness(1.06);
+  }
+
+  @media (min-width: 1024px) {
+    .stories-empty {
+      width: var(--size-card-expanded-desktop-w);
+    }
+  }
+
+  :global([data-frame='desktop']) .stories-empty {
+    width: var(--size-card-expanded-desktop-w);
+  }
+
+  :global([data-frame='mobile']) .stories-empty {
+    width: var(--size-card-expanded-mobile-w);
+  }
+</style>

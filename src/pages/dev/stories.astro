@@ -1,0 +1,755 @@
+---
+import '../../styles/tokens.css';
+import '../../styles/global.css';
+import StoriesTopBar from '../../components/StoriesTopBar.astro';
+import StoryRail from '../../components/StoryRail.astro';
+import StoryCard from '../../components/StoryCard.astro';
+import StoryIndicator from '../../components/StoryIndicator.astro';
+import StoryDock from '../../components/StoryDock.astro';
+import StoryComposer from '../../components/StoryComposer.astro';
+import CommentBar from '../../components/CommentBar.astro';
+import StoriesComments from '../../components/StoriesComments.astro';
+import StoriesEmptyState from '../../components/StoriesEmptyState.astro';
+import {
+  storyRecordUri,
+  type StoryCommentItem,
+  type StoryItem,
+} from '../../server/space-view';
+import { groupStoryCards, type StoryCardItem } from '../../server/story-cards';
+
+// Deterministic preview: one fixed instant, local scene assets, no network.
+// Never wire production story content to these fixtures.
+const NOW = '2026-12-21T18:00:00.000Z';
+
+const MAYA_REPO = 'did:plc:mayamayamayamayamayamaya';
+const THEO_REPO = 'did:plc:theotheotheotheotheotheo';
+const INES_REPO = 'did:plc:inesinesinesinesinesinec';
+const YOU_REPO = 'did:plc:youyouyouyouyouyouyouyou';
+
+const BLOB = {
+  cid: 'bafkreihdwdcefgh4dqkjv67uzcmw7ojee6xedzdetojuzjevtenxquvyku',
+  mimeType: 'image/png',
+  size: 11054,
+};
+
+interface FixtureStoryInput {
+  repo: string;
+  rkey: string;
+  text: string;
+  createdAt: string;
+  expiresAt: string;
+  authorName: string;
+}
+
+function makeStory(input: FixtureStoryInput): StoryItem {
+  return {
+    repo: input.repo,
+    rkey: input.rkey,
+    text: input.text,
+    image: { ...BLOB },
+    createdAt: input.createdAt,
+    expiresAt: input.expiresAt,
+    cid: BLOB.cid,
+    uri: storyRecordUri(input.repo, input.rkey),
+    author: { displayName: input.authorName },
+  };
+}
+
+const mayaStory = makeStory({
+  repo: MAYA_REPO,
+  rkey: 'maya-dusk',
+  text: 'golden hour walk',
+  createdAt: '2026-12-21T17:05:00.000Z',
+  expiresAt: '2026-12-21T21:00:00.000Z', // 3h left at NOW
+  authorName: 'maya',
+});
+
+const theoStory = makeStory({
+  repo: THEO_REPO,
+  rkey: 'theo-sea',
+  text: 'night swim',
+  createdAt: '2026-12-21T16:40:00.000Z',
+  expiresAt: '2026-12-21T23:00:00.000Z', // 5h left at NOW
+  authorName: 'theo',
+});
+
+const inesStory = makeStory({
+  repo: INES_REPO,
+  rkey: 'ines-garden',
+  text: 'tomatoes are ripe',
+  createdAt: '2026-12-21T16:10:00.000Z',
+  expiresAt: '2026-12-21T19:00:00.000Z', // 1h left at NOW
+  authorName: 'ines',
+});
+
+const ownStory = makeStory({
+  repo: YOU_REPO,
+  rkey: 'you-evening',
+  text: 'evening swim',
+  createdAt: '2026-12-21T16:50:00.000Z',
+  expiresAt: '2026-12-21T22:00:00.000Z', // 4h left at NOW
+  authorName: 'you',
+});
+
+const DUSK = { src: '/dev/story-scenes/dusk.png', alt: 'violet-rose dusk hills with a low sun' };
+const SEA = { src: '/dev/story-scenes/sea.png', alt: 'night-blue sea under a pale moon' };
+const GARDEN = {
+  src: '/dev/story-scenes/garden.png',
+  alt: 'green morning garden with a warm sun',
+};
+
+const scenes: Record<string, { src: string; alt: string }> = {
+  'maya-dusk': DUSK,
+  'theo-sea': SEA,
+  'ines-garden': GARDEN,
+  'you-evening': SEA,
+};
+
+const imageFor = (item: StoryCardItem) => scenes[item.story.rkey];
+
+const mutualStories = [mayaStory, theoStory, inesStory];
+const base = groupStoryCards({ own: [], mutuals: mutualStories }, NOW);
+const ownResult = groupStoryCards({ own: [ownStory], mutuals: mutualStories }, NOW);
+const activeMutuals = base.activeMutualCount;
+
+const mayaStoryUri = storyRecordUri(MAYA_REPO, mayaStory.rkey);
+const mayaAction = `/stories?story=${encodeURIComponent(`${MAYA_REPO}/${mayaStory.rkey}`)}`;
+
+const comments: StoryCommentItem[] = [
+  {
+    repo: THEO_REPO,
+    rkey: 'comment-theo',
+    storyUri: mayaStoryUri,
+    text: 'the light through the trees is unreal',
+    createdAt: '2026-12-21T17:20:00.000Z',
+    expiresAt: '2026-12-22T17:20:00.000Z',
+    cid: BLOB.cid,
+    author: { displayName: 'theo' },
+  },
+  {
+    repo: INES_REPO,
+    rkey: 'comment-ines',
+    storyUri: mayaStoryUri,
+    text: 'save me a seat for the next one',
+    createdAt: '2026-12-21T17:32:00.000Z',
+    expiresAt: '2026-12-22T17:32:00.000Z',
+    cid: BLOB.cid,
+    author: { displayName: 'ines' },
+  },
+];
+
+type ScreenKey =
+  | 'mobile-rail'
+  | 'mobile-expanded'
+  | 'empty'
+  | 'own-story'
+  | 'desktop-carousel'
+  | 'desktop-expanded';
+
+interface ScreenDef {
+  key: ScreenKey;
+  frame: 'mobile' | 'desktop';
+  title: string;
+  note: string;
+}
+
+const SCREENS: ScreenDef[] = [
+  {
+    key: 'mobile-rail',
+    frame: 'mobile',
+    title: 'Mobile · rail',
+    note: '390×844 · maya / theo / ines · 3 from your circle · dock tap to share',
+  },
+  {
+    key: 'mobile-expanded',
+    frame: 'mobile',
+    title: 'Mobile · expanded + comments',
+    note: '390×844 · 350×624 card · 350×64 comment bar · comments below the fold',
+  },
+  {
+    key: 'empty',
+    frame: 'mobile',
+    title: 'Mobile · empty state',
+    note: '390×844 · nobody active · dock stays',
+  },
+  {
+    key: 'own-story',
+    frame: 'mobile',
+    title: 'Mobile · your story first',
+    note: '390×844 · own card first as “your story” · still 3 from your circle',
+  },
+  {
+    key: 'desktop-carousel',
+    frame: 'desktop',
+    title: 'Desktop · carousel',
+    note: '1440×900 · 360×560 cards, gap 32 · arrows · click to share',
+  },
+  {
+    key: 'desktop-expanded',
+    frame: 'desktop',
+    title: 'Desktop · expanded',
+    note: '1440×900 · 760×660 card · 760×64 comment bar · 48px send',
+  },
+];
+
+const selectedKey = Astro.url.searchParams.get('screen');
+const selected = SCREENS.find((screen) => screen.key === selectedKey) ?? null;
+const solo = selected !== null;
+const shownScreens = selected ? [selected] : SCREENS;
+
+const hrefForMobile = () => '#screen-mobile-expanded';
+const hrefForDesktop = () => '#screen-desktop-expanded';
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" href="data:," />
+    <title>yapchat - stories v1.7 preview</title>
+    <link rel="preload" href="/fonts/SpaceMono-Bold.woff2" as="font" type="font/woff2" crossorigin />
+  </head>
+  <body class:list={['preview', { 'preview--solo': solo }]}>
+    {!solo && (
+      <header class="preview-head">
+        <p class="preview-kicker">Development preview · fixed now {NOW}</p>
+        <h1>Stories v1.7 component preview</h1>
+        <p class="preview-intro">
+          Deterministic fixture cast: maya / theo / ines (own story optional). Frames pin mobile
+          (390) or desktop (1440) geometry with <code>data-frame</code>; live components follow the
+          1024px CSS breakpoint. Scene PNGs in <code>/dev/story-scenes/</code> are dev fixture art
+          only, never production story content. No client script and no external requests.
+        </p>
+        <p class="preview-links">
+          Single screens:
+          {SCREENS.map((screen, index) => (
+            <>
+              {index > 0 && <span aria-hidden="true"> · </span>}
+              <a href={`/dev/stories?screen=${screen.key}`}>{screen.key}</a>
+            </>
+          ))}
+        </p>
+      </header>
+    )}
+
+    <div class="screens">
+      {shownScreens.map((screen) => (
+        <section
+          class:list={['screen-block', `screen-block--${screen.frame}`]}
+          id={`screen-${screen.key}`}
+          aria-label={screen.title}
+        >
+          {!solo && (
+            <h2 class="screen-label">
+              {screen.title}
+              <span class="screen-note">{screen.note}</span>
+            </h2>
+          )}
+          <div
+            class:list={['frame', `frame--${screen.frame}`, { 'frame--solo': solo }]}
+            data-frame={screen.frame}
+          >
+            {screen.key === 'mobile-rail' && (
+              <div class="screen screen--rail">
+                <StoriesTopBar activeCount={activeMutuals} />
+                <div class="screen-rail">
+                  <StoryRail
+                    items={base.cards}
+                    now={NOW}
+                    imageFor={imageFor}
+                    hrefFor={hrefForMobile}
+                    idPrefix="mobile-rail-"
+                  />
+                </div>
+                <div class="screen-indicator">
+                  <StoryIndicator count={base.cards.length} active={0} />
+                </div>
+                <div class="screen-dock">
+                  <StoryDock active="gallery" />
+                </div>
+              </div>
+            )}
+
+            {screen.key === 'mobile-expanded' && (
+              <div class="screen screen--expanded">
+                <StoriesTopBar activeCount={activeMutuals} closeHref="/dev/stories" />
+                <div class="screen-expanded">
+                  <div class="screen-card">
+                    <StoryCard
+                      story={mayaStory}
+                      variant="expanded"
+                      now={NOW}
+                      imageSrc={DUSK.src}
+                      imageAlt={DUSK.alt}
+                    />
+                  </div>
+                  <div class="screen-comment">
+                    <CommentBar
+                      action={mayaAction}
+                      storyUri={mayaStoryUri}
+                      storyCid={mayaStory.cid ?? ''}
+                      inputId="comment-mobile"
+                    />
+                  </div>
+                  <div class="screen-comments">
+                    <StoriesComments comments={comments} headingId="comments-mobile" />
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {screen.key === 'empty' && (
+              <div class="screen screen--empty">
+                <StoriesTopBar activeCount={0} />
+                <div class="screen-empty-body">
+                  <StoriesEmptyState
+                    title="Nothing in the circle right now"
+                    body="Be the first to share a moment today — your mutuals will see it for 24 hours."
+                    ctaLabel="Share a story"
+                    ctaHref="/stories?compose=1"
+                    headingId="empty-mobile-heading"
+                  />
+                </div>
+                <div class="screen-dock">
+                  <StoryDock active="gallery" />
+                </div>
+              </div>
+            )}
+
+            {screen.key === 'own-story' && (
+              <div class="screen screen--rail">
+                <StoriesTopBar activeCount={activeMutuals} />
+                <div class="screen-rail">
+                  <StoryRail
+                    items={ownResult.cards}
+                    now={NOW}
+                    imageFor={imageFor}
+                    hrefFor={hrefForMobile}
+                    idPrefix="own-story-"
+                  />
+                </div>
+                <div class="screen-indicator">
+                  <StoryIndicator count={ownResult.cards.length} active={0} />
+                </div>
+                <div class="screen-dock">
+                  <StoryDock active="gallery" />
+                </div>
+              </div>
+            )}
+
+            {screen.key === 'desktop-carousel' && (
+              <div class="screen screen--carousel">
+                <StoriesTopBar activeCount={activeMutuals} />
+                <div class="screen-rail">
+                  <StoryRail
+                    items={base.cards}
+                    now={NOW}
+                    imageFor={imageFor}
+                    hrefFor={hrefForDesktop}
+                    idPrefix="desktop-"
+                    activeIndex={0}
+                  />
+                </div>
+                <div class="screen-indicator">
+                  <StoryIndicator count={base.cards.length} active={0} />
+                </div>
+                <div class="screen-dock">
+                  <StoryDock active="gallery" />
+                </div>
+              </div>
+            )}
+
+            {screen.key === 'desktop-expanded' && (
+              <div class="screen screen--expanded">
+                <StoriesTopBar activeCount={activeMutuals} closeHref="/dev/stories" />
+                <div class="screen-expanded">
+                  <div class="screen-card">
+                    <StoryCard
+                      story={mayaStory}
+                      variant="expanded"
+                      now={NOW}
+                      imageSrc={DUSK.src}
+                      imageAlt={DUSK.alt}
+                    />
+                  </div>
+                  <div class="screen-comment">
+                    <CommentBar
+                      action={mayaAction}
+                      storyUri={mayaStoryUri}
+                      storyCid={mayaStory.cid ?? ''}
+                      inputId="comment-desktop"
+                    />
+                  </div>
+                  <div class="screen-comments">
+                    <StoriesComments comments={comments} headingId="comments-desktop" />
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        </section>
+      ))}
+    </div>
+
+    {!solo && (
+      <section class="states" aria-labelledby="states-heading">
+        <h2 id="states-heading" class="states-title">States &amp; components</h2>
+        <div class="state-grid">
+          <article class="state-card">
+            <h3>StoryCard · your story (rail)</h3>
+            <div class="state-frame" data-frame="mobile">
+              <StoryCard
+                story={ownStory}
+                variant="rail"
+                own
+                now={NOW}
+                imageSrc={SEA.src}
+                imageAlt={SEA.alt}
+              />
+            </div>
+          </article>
+
+          <article class="state-card">
+            <h3>StoryComposer</h3>
+            <div class="state-frame" data-frame="mobile">
+              <StoryComposer action="/stories" cancelHref="/stories" />
+            </div>
+          </article>
+
+          <article class="state-card">
+            <h3>CommentBar · own-story note</h3>
+            <div class="state-frame" data-frame="mobile">
+              <CommentBar
+                action="/stories"
+                storyUri={mayaStoryUri}
+                storyCid={mayaStory.cid ?? ''}
+                disabled
+                inputId="comment-own-note"
+              />
+            </div>
+          </article>
+
+          <article class="state-card">
+            <h3>StoriesComments · empty (own story)</h3>
+            <div class="state-frame" data-frame="mobile">
+              <StoriesComments comments={[]} ownStory headingId="comments-state-empty" />
+            </div>
+          </article>
+
+          <article class="state-card">
+            <h3>StoriesComments · comments</h3>
+            <div class="state-frame" data-frame="mobile">
+              <StoriesComments comments={comments} headingId="comments-state-list" />
+            </div>
+          </article>
+
+          <article class="state-card">
+            <h3>StoriesEmptyState · no mutuals</h3>
+            <div class="state-frame" data-frame="mobile">
+              <StoriesEmptyState
+                title="Your circle is empty"
+                body="Invite a friend to start sharing stories."
+                ctaLabel="Invite friends"
+                ctaHref="/friends"
+                variant="no-mutuals"
+                headingId="empty-no-mutuals"
+              />
+            </div>
+          </article>
+
+          <article class="state-card">
+            <h3>StoriesEmptyState · expired</h3>
+            <div class="state-frame" data-frame="mobile">
+              <StoriesEmptyState
+                title="This story has expired"
+                body="Stories stay visible for 24 hours."
+                ctaLabel="Back to the circle"
+                ctaHref="/stories"
+                variant="expired"
+                headingId="empty-expired"
+              />
+            </div>
+          </article>
+
+          <article class="state-card">
+            <h3>StoryDock · friends active</h3>
+            <div class="state-frame" data-frame="mobile">
+              <StoryDock active="friends" />
+            </div>
+          </article>
+
+          <article class="state-card">
+            <h3>StoryIndicator · position 3 of 4</h3>
+            <div class="state-frame" data-frame="mobile">
+              <StoryIndicator count={4} active={2} />
+            </div>
+          </article>
+        </div>
+      </section>
+    )}
+  </body>
+</html>
+
+<style>
+  :global(html) {
+    background: var(--color-bg);
+  }
+
+  .preview {
+    min-height: 100vh;
+    background: var(--color-bg);
+    color: var(--color-text);
+    font-family: var(--typography-family-ui);
+  }
+
+  .preview-head {
+    max-width: 1440px;
+    margin: 0 auto;
+    padding: var(--space-8) var(--space-6) var(--space-6);
+  }
+
+  .preview-kicker {
+    margin: 0 0 var(--space-2);
+    color: var(--color-berry);
+    font-size: var(--typography-size-meta);
+    font-weight: var(--typography-weight-bold);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+
+  .preview-head h1 {
+    margin: 0 0 var(--space-2);
+    font-family: var(--typography-family-wordmark);
+    font-size: var(--typography-size-wordmark);
+    line-height: var(--typography-line-height-tight);
+  }
+
+  .preview-intro {
+    max-width: 52rem;
+    margin: 0 0 var(--space-3);
+    color: var(--color-muted);
+    font-size: var(--typography-size-body);
+    line-height: var(--typography-line-height-body);
+  }
+
+  .preview-intro code {
+    color: var(--color-text);
+  }
+
+  .preview-links {
+    margin: 0;
+    color: var(--color-muted);
+    font-size: var(--typography-size-caption);
+    line-height: var(--typography-line-height-body);
+  }
+
+  .screens {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: var(--space-8);
+  }
+
+  .screen-block {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+  }
+
+  .screen-block--mobile {
+    flex: 0 0 auto;
+  }
+
+  .screen-block--desktop {
+    flex: 0 0 100%;
+    max-width: 1440px;
+  }
+
+  .screen-label {
+    margin: 0;
+    padding: 0 var(--space-6);
+    color: var(--color-text);
+    font-size: var(--typography-size-body);
+    font-weight: var(--typography-weight-bold);
+    line-height: var(--typography-line-height-tight);
+  }
+
+  .screen-note {
+    display: block;
+    margin-top: 2px;
+    color: var(--color-muted);
+    font-size: var(--typography-size-caption);
+    font-weight: var(--typography-weight-regular);
+    line-height: var(--typography-line-height-body);
+  }
+
+  .frame {
+    position: relative;
+    overflow: auto;
+    border: 0;
+    background: var(--color-bg);
+    box-shadow: 0 0 0 var(--border-width) var(--color-hairline);
+    scrollbar-width: none;
+  }
+
+  .frame::-webkit-scrollbar {
+    display: none;
+  }
+
+  .frame--mobile {
+    width: 390px;
+    height: 844px;
+  }
+
+  .frame--desktop {
+    width: min(1440px, 100%);
+    height: 900px;
+  }
+
+  .frame--solo {
+    width: 100vw;
+    height: 100vh;
+    box-shadow: none;
+  }
+
+  .screen {
+    display: flex;
+    flex-direction: column;
+    min-height: 100%;
+  }
+
+  .screen-rail {
+    margin-top: var(--space-8);
+  }
+
+  .screen-indicator {
+    display: flex;
+    justify-content: center;
+    margin-top: var(--space-6);
+  }
+
+  .frame--mobile .screen-indicator {
+    justify-content: flex-start;
+    padding-inline: var(--space-5);
+  }
+
+  .screen-dock {
+    margin-top: auto;
+    padding-bottom: var(--space-4);
+  }
+
+  .screen--expanded .screen-expanded {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    margin-top: var(--space-4);
+    padding-inline: var(--space-5);
+  }
+
+  .screen-card {
+    display: flex;
+    justify-content: center;
+    width: 100%;
+  }
+
+  .screen-comment,
+  .screen-comments {
+    display: flex;
+    justify-content: center;
+    width: 100%;
+    margin-top: var(--space-5);
+  }
+
+  .screen-comments {
+    margin-top: var(--space-12);
+  }
+
+  .screen-empty-body {
+    display: flex;
+    justify-content: center;
+    margin-top: var(--space-8);
+    padding-inline: var(--space-5);
+  }
+
+  .frame--desktop .screen-rail {
+    margin-top: var(--space-12);
+  }
+
+  .frame--desktop .screen-dock {
+    padding-bottom: var(--space-8);
+  }
+
+  .frame--desktop .screen--expanded .screen-expanded {
+    margin-top: var(--space-3);
+    padding-inline: 0;
+  }
+
+  .states {
+    max-width: 1440px;
+    margin: 0 auto;
+    padding: var(--space-8) var(--space-6) var(--space-12);
+  }
+
+  .states-title {
+    margin: 0 0 var(--space-5);
+    font-family: var(--typography-family-wordmark);
+    font-size: var(--typography-size-wordmark);
+    line-height: var(--typography-line-height-tight);
+  }
+
+  .state-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(390px, 100%), 1fr));
+    gap: var(--space-6);
+    align-items: start;
+  }
+
+  .state-card {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    padding: var(--space-4);
+    border: var(--border-width) solid var(--color-hairline);
+    border-radius: var(--radius-control);
+    background: var(--color-surface);
+  }
+
+  .state-card h3 {
+    margin: 0;
+    color: var(--color-muted);
+    font-size: var(--typography-size-meta);
+    font-weight: var(--typography-weight-bold);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+
+  .state-frame {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    min-height: 120px;
+    padding: var(--space-4);
+    border-radius: var(--radius-control);
+    background: var(--color-bg);
+  }
+
+  .preview--solo {
+    min-height: 0;
+  }
+
+  .preview--solo .screens {
+    display: block;
+  }
+
+  .preview--solo .screen-block {
+    width: 100%;
+    max-width: none;
+  }
+
+  .preview--solo .screen-block--mobile,
+  .preview--solo .screen-block--desktop {
+    flex: none;
+  }
+</style>

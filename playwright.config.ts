@@ -41,7 +41,11 @@ export default defineConfig({
       // starts before it), so astro inherits YAPCHAT_DEV_PLC_URL pointing at
       // the PDS+PLC fixture that globalSetup started and seeded.
       webServer: {
-        command: 'pnpm exec astro dev',
+        // `--ignore-lock` lets e2e start its own dev server inside the private
+        // network namespace even when a local demo server is already running
+        // on the workspace (e.g. 127.0.0.1:4322); it neither replaces nor
+        // writes the shared lock file.
+        command: 'pnpm exec astro dev --ignore-lock',
         url: ORIGIN,
         ignoreHTTPSErrors: true,
         reuseExistingServer: false,

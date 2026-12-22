@@ -1,0 +1,304 @@
+---
+import { blobUrl, type StoryItem } from '../server/space-view';
+import { timeLeftLabel, type TimeInput } from '../server/story-cards';
+
+interface Props {
+  story: StoryItem;
+  variant?: 'rail' | 'expanded';
+  own?: boolean;
+  now: TimeInput;
+  href?: string;
+  // Dev-preview fixtures only: use a local scene asset instead of blobUrl().
+  imageSrc?: string;
+  imageAlt?: string;
+  id?: string;
+}
+
+const {
+  story,
+  variant = 'rail',
+  own = false,
+  now,
+  href,
+  imageSrc,
+  imageAlt,
+  id,
+} = Astro.props;
+
+const src = imageSrc ?? blobUrl(story.repo, story.image.cid);
+const caption = story.text?.trim() ?? '';
+const alt = imageAlt ?? (caption || 'Story image');
+const timeLeft = timeLeftLabel(story.expiresAt, now);
+
+function shortRepo(repo: string): string {
+  const tail = repo.replace(/^did:(plc|web):/, '') || repo;
+  return tail.length > 14 ? `${tail.slice(0, 10)}…${tail.slice(-3)}` : tail;
+}
+
+function authorLabel(story: StoryItem): string {
+  return story.author?.displayName?.trim() || shortRepo(story.repo);
+}
+
+function initialFor(story: StoryItem): string {
+  const source = story.author?.displayName?.trim() || shortRepo(story.repo);
+  const letter = source.replace(/[^A-Za-z0-9]/g, '').charAt(0);
+  return letter ? letter.toUpperCase() : '?';
+}
+
+function avatarTone(repo: string): 'rose' | 'iris' | 'foam' {
+  let hash = 0;
+  for (let i = 0; i < repo.length; i += 1) {
+    hash = (hash * 31 + repo.charCodeAt(i)) >>> 0;
+  }
+  const tones = ['rose', 'iris', 'foam'] as const;
+  return tones[hash % tones.length];
+}
+
+const authorName = own ? 'your story' : authorLabel(story);
+const initial = initialFor(story);
+const tone = avatarTone(story.repo);
+const rootClass = [
+  'story-card',
+  `story-card--${variant}`,
+  own ? 'story-card--own' : '',
+  href ? 'story-card--link' : '',
+]
+  .filter(Boolean)
+  .join(' ');
+const Tag = href ? 'a' : 'article';
+---
+
+<Tag class={rootClass} id={id} href={href}>
+  <img class="story-image" src={src} alt={alt} />
+  <span class="time-pill" data-urgent={timeLeft.urgent ? 'true' : 'false'}>
+    {timeLeft.label}
+  </span>
+  <span class="scrim" aria-hidden="true"></span>
+  <div class="author-row">
+    <span class:list={['avatar', `avatar--${tone}`]} aria-hidden="true">{initial}</span>
+    <div class="author-text">
+      <span class="author-name">{authorName}</span>
+      {caption && <span class="caption">{caption}</span>}
+    </div>
+  </div>
+</Tag>
+
+<style>
+  .story-card {
+    --card-pad: var(--space-3);
+    --pill-inset: var(--space-3);
+    position: relative;
+    display: block;
+    flex: 0 0 auto;
+    overflow: hidden;
+    isolation: isolate;
+    border: var(--border-width) solid var(--glass-border);
+    border-radius: var(--radius-card);
+    background: var(--color-surface);
+    /* Caption/scrim text is fixed light surface in BOTH themes: dark
+       --color-surface over the scrim fails contrast. */
+    color: var(--palette-light-surface);
+    text-decoration: none;
+    scroll-snap-align: center;
+    transition: border-color var(--motion-hover) var(--motion-ease-out);
+  }
+
+  .story-card--rail {
+    width: min(var(--size-card-rail-mobile-w), calc(100vw - 2 * var(--space-5)));
+    height: auto;
+    aspect-ratio: 306 / 480;
+  }
+
+  .story-card--expanded {
+    width: min(var(--size-card-expanded-mobile-w), calc(100vw - 2 * var(--space-5)));
+    height: auto;
+    aspect-ratio: 350 / 624;
+    max-width: 100%;
+  }
+
+  .story-card--link:hover {
+    border-color: var(--color-boundary);
+  }
+
+  .story-card--link:focus-visible {
+    outline: var(--border-width-strong) solid var(--color-focus);
+    outline-offset: var(--focus-offset);
+  }
+
+  .story-image {
+    position: absolute;
+    inset: 0;
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .time-pill {
+    position: absolute;
+    top: var(--pill-inset);
+    right: var(--pill-inset);
+    z-index: 1;
+    padding: var(--space-1) var(--space-3);
+    border: var(--border-width) solid
+      color-mix(in srgb, var(--palette-light-surface) 26%, transparent);
+    border-radius: var(--radius-pill);
+    background: var(--glass-pill-time);
+    color: var(--palette-light-surface);
+    font-family: var(--typography-family-ui);
+    font-size: var(--typography-size-meta);
+    font-weight: var(--typography-weight-bold);
+    line-height: var(--typography-line-height-tight);
+    white-space: nowrap;
+    backdrop-filter: blur(calc(var(--glass-blur) / 2));
+  }
+
+  .time-pill[data-urgent='true'] {
+    background: var(--glass-pill-time-urgent);
+  }
+
+  .scrim {
+    position: absolute;
+    inset: auto 0 0 0;
+    height: 50%;
+    pointer-events: none;
+    /* Solid through the bottom 36% of the card (the expanded caption's
+       worst-case text region) before fading out over the top of the scrim. */
+    background: linear-gradient(
+      to top,
+      var(--glass-scrim-card) 0%,
+      var(--glass-scrim-card) 72%,
+      transparent 100%
+    );
+  }
+
+  .author-row {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    min-width: 0;
+    padding: var(--card-pad);
+  }
+
+  .avatar {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    width: var(--size-avatar);
+    height: var(--size-avatar);
+    border-radius: var(--radius-pill);
+    color: var(--palette-light-ink);
+    font-family: var(--typography-family-ui);
+    font-size: var(--typography-size-body);
+    font-weight: var(--typography-weight-bold);
+    line-height: 1;
+  }
+
+  .avatar--rose {
+    background: var(--color-rose);
+  }
+
+  .avatar--iris {
+    background: var(--color-iris);
+  }
+
+  .avatar--foam {
+    background: var(--color-foam);
+  }
+
+  .author-text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    flex: 1;
+    min-width: 0;
+  }
+
+  .author-name {
+    overflow: hidden;
+    color: var(--palette-light-surface);
+    font-family: var(--typography-family-ui);
+    font-size: var(--typography-size-author);
+    font-weight: var(--typography-weight-bold);
+    line-height: var(--typography-line-height-tight);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .caption {
+    overflow: hidden;
+    color: var(--palette-light-surface);
+    font-family: var(--typography-family-ui);
+    font-size: var(--typography-size-caption);
+    line-height: var(--typography-line-height-body);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .story-card--expanded .caption {
+    display: block;
+    overflow: visible;
+    overflow-wrap: anywhere;
+    text-overflow: clip;
+    white-space: pre-wrap;
+  }
+
+  @media (min-width: 1024px) {
+    .story-card {
+      --card-pad: var(--space-5);
+      --pill-inset: var(--space-4);
+    }
+
+    .story-card--rail {
+      width: var(--size-card-desktop-w);
+      height: var(--size-card-desktop-h);
+      aspect-ratio: auto;
+    }
+
+    .story-card--expanded {
+      width: var(--size-card-expanded-desktop-w);
+      height: var(--size-card-expanded-desktop-h);
+      aspect-ratio: auto;
+    }
+  }
+
+  :global([data-frame='desktop']) .story-card {
+    --card-pad: var(--space-5);
+    --pill-inset: var(--space-4);
+  }
+
+  :global([data-frame='desktop']) .story-card--rail {
+    width: var(--size-card-desktop-w);
+    height: var(--size-card-desktop-h);
+    aspect-ratio: auto;
+  }
+
+  :global([data-frame='desktop']) .story-card--expanded {
+    width: var(--size-card-expanded-desktop-w);
+    height: var(--size-card-expanded-desktop-h);
+    aspect-ratio: auto;
+  }
+
+  :global([data-frame='mobile']) .story-card {
+    --card-pad: var(--space-3);
+    --pill-inset: var(--space-3);
+  }
+
+  :global([data-frame='mobile']) .story-card--rail {
+    width: var(--size-card-rail-mobile-w);
+    height: var(--size-card-rail-mobile-h);
+    aspect-ratio: auto;
+  }
+
+  :global([data-frame='mobile']) .story-card--expanded {
+    width: var(--size-card-expanded-mobile-w);
+    height: var(--size-card-expanded-mobile-h);
+    aspect-ratio: auto;
+  }
+</style>

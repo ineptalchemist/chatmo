@@ -6,14 +6,16 @@ The implementable spec for the v1.7 stories main screen: the rail (with the
 expanded story view) plus the bottom dock. Visual tokens are
 [`design/tokens.json`](../design/tokens.json) and
 [`design.md`](design.md); this page fixes geometry, states, routes, and the
-planned components for J3 (screens/markup) and J4 (comments/composer
-wiring). Geometry comes from the approved yapchat-design v1.5/v1.6/v1.7
-exports (390×844 mobile, 1440×900 desktop; PNGs in
-`design/versions/v1.5–v1.7` of that repo).
+component kit for J3 (components/preview) and J4 (comments/composer wiring).
+Geometry comes from the approved yapchat-design v1.5/v1.6/v1.7 exports
+(390×844 mobile, 1440×900 desktop; PNGs in `design/versions/v1.5–v1.7` of that
+repo).
 
-Nothing here is implemented yet: the current `/stories` page still renders the
-old warm layout until J3/J4 land. Browser-native only — CSS scroll-snap, links
-and forms; no client framework and no JS carousel (owner, 2026-12-21/22).
+The J3 component kit exists in `src/components/` with a deterministic preview
+at `/dev/stories` (fixed `NOW`, local fixture scenes, `?screen=<key>` frames).
+The `/stories` route still renders the old warm layout until J4 wires these
+components. Browser-native only — CSS scroll-snap, links and forms; no client
+framework and no JS carousel (owner, 2026-12-21/22).
 
 ## 1. Route and state model
 
@@ -74,16 +76,24 @@ and forms; no client framework and no JS carousel (owner, 2026-12-21/22).
   `scroll-padding-inline` matching the screen margin. Cards snap
   `scroll-snap-align: center`. Peek: the next card's leading ~48px shows
   inside the 390px viewport.
-- **Rail card: 306×480** (matches the `design/assets/story-scenes` assets —
-  the same size live photos are cropped to). Fully rounded 26px corners,
-  full-bleed image (`object-fit: cover`), thin glass inner border.
+- **Rail card: 306×480 on the 390px frame** (matches the
+  `design/assets/story-scenes` assets — the same size live photos are cropped
+  to). Live cards use `min(306px, 100vw - 2 * var(--space-5))` with the
+  306:480 aspect ratio preserved, so narrow viewports do not overflow; the
+  `[data-frame='mobile']` preview pin keeps exact geometry. Fully rounded 26px
+  corners, full-bleed image (`object-fit: cover`), thin glass inner border.
 - Card overlays:
-  - Time-left pill, top-right: ink ~55% pill, `surface` text (7.68:1),
-    `3h left` style from `expiresAt` minus now.
+  - Time-left pill, top-right: ink 68% pill (`--glass-pill-time`), fixed
+    `surface` `#FFFAF3` text — worst case over a pure white photo 5.86:1
+    (AA); urgent `<1h left` uses the 78% token (`--glass-pill-time-urgent`,
+    8.37:1 worst case). Label from `expiresAt` minus now.
   - Author row, bottom: 36px avatar (initial chip on `rose`/`iris`/`foam`
-    tints until profiles add avatars), name (16px bold, `surface` white on
-    scrim), caption excerpt (13px, truncated to one line).
-  - Caption scrim: ink ~45% alpha rising from the card bottom.
+    tints until profiles add avatars), name (16px bold, fixed light `surface`
+    on scrim), caption excerpt (13px, truncated to one line).
+  - Caption scrim: ink 68% alpha (`--glass-scrim-card`), solid through the
+    bottom 36% of the card (the expanded caption's worst-case text region)
+    then fading to transparent. Worst case 5.86:1 over white; ≥ 14.02:1 over
+    the fixture art hills.
   - Unread marker: single 8px dot (`unreadDot`) at the card's top-left inset
     (30,30), per v1.4. **Deferred to a later milestone** — see section 7; the
     card ships without it.
@@ -91,15 +101,19 @@ and forms; no client framework and no JS carousel (owner, 2026-12-21/22).
   card, labelled `your story` instead of the author name, and opens the
   expanded view like any other. When they have none, no placeholder card —
   the dock camera is the entry.
-- **Indicator** under the rail: active position as an elongated rose pill,
-  others as 8px muted dots. Decorative in v1 — with no JS the dots cannot
-  track scroll; they reflect the server-rendered focus card
-  (`?story=…`) only. A numeric `1 / N` text variant is available as an
-  accessible alternative.
-- **Focus state**: the focused (snapped) card is full opacity; peeking cards
-  render at ~0.85 opacity and slightly smaller — decoration only, driven by
-  scroll position, so on the server every card renders the same and focus
-  styling is scroll-position CSS only. Do not emulate focus with JS.
+- **Indicator** under the rail (`StoryIndicator`): active position as an
+  elongated rose pill, others as 8px muted dots. Decorative in v1 — with no JS
+  the dots cannot track scroll; they reflect the server-rendered focus card
+  (`?story=…`) only. In the plain rail state (no `?story=`), the active index
+  is 0 (the first card, matching `StoryRail`'s `activeIndex` default 0). A
+  numeric `1 / N` text variant is available as an accessible alternative; the
+  component renders `role="img"` with `aria-label="Story X of N"`.
+- **Focus state (progressive enhancement):** the focused (snapped) card is
+  full opacity; peeking cards at ~0.85 opacity and slightly smaller is
+  **progressive enhancement only** — CSS scroll-state/`:snapped` selectors are
+  not available cross-browser, so on the server every card renders the same.
+  Do not emulate focus with JS; the core focused-card signal is the
+  server-rendered `?story=` state and anchor `id`.
 
 ### Dock
 
@@ -112,7 +126,10 @@ and forms; no client framework and no JS carousel (owner, 2026-12-21/22).
   in `ink` (≥ 4.5:1 over the gradient). It is a link to `/stories?compose=1`
   and opens the existing image-picker upload form — image-only
   (JPEG/PNG/WebP), no video (owner, 2026-12-21).
-- Hint `tap to share` under the dock, 11px `muted.soft`.
+- Hint `tap to share` under the dock, 11px `muted` (`#6E6A87` light 4.72:1 on
+  bg / 4.96:1 on surface; `#908CAA` dark) — `muted.soft` is decorative /
+  large-text only and must not be used for this 11px hint. Desktop swaps the
+  text to `click to share` (`StoryDock`).
 
 ## 3. Expanded view
 
@@ -123,35 +140,45 @@ not an in-page overlay, so back/forward and refresh work).
 
 ```text
 +--------------------------------------+
-| yapchat*         • ACTIVE NOW    (×)  |  × = 32px translucent circle, links to /stories
+| yapchat*         • ACTIVE NOW   (close) |  inline SVG close circle, links to /stories
 +--------------------------------------+
 | +----------------------------------+ |
 | |        expanded story card       | |
 | |        350 x 624 at 20,106       | |
 | |   (time pill, author, caption)   | |
 | +----------------------------------+ |
-|  ( add a comment…            (↑) )   |  comment bar 350x64 at y=750
+|  ( add a comment…            (send) )   |  comment bar 350x64 at y=750
 +--------------------------------------+
 ```
 
-- Expanded card: **350×624 at x=20, y=106**. Same card treatment, larger:
-  time pill, 36px avatar, name, full caption (not truncated), full-bleed
-  image at 26px radius.
-- Close: 32px translucent circle `×` top-right, an `<a>` to `/stories`
-  (returns to the rail). Escape is browser-native only for focused elements —
-  the close link is always visible; no JS key handling.
-- Comment bar: **350×64 at x=20, y=750** glass pill replacing the dock:
-  `add a comment…` input (14px) + 44px gradient `↑` send button (glyph in
-  `ink`), native `<form method="post">` to the comment endpoint for this
-  story.
+- Expanded card: **350×624 at x=20, y=106** on the 390px frame. Same card
+  treatment, larger: time pill, 36px avatar, name, full caption (not
+  truncated), full-bleed image at 26px radius. Live mobile width is
+  `min(350px, 100vw - 2 * var(--space-5))` with the 350:624 aspect ratio
+  preserved so narrower viewports do not overflow; the mobile `[data-frame]`
+  preview pin keeps exact geometry.
+- Close: visual 32px circle mobile / 36px desktop (`closeButtonMobile` /
+  `closeButton`) in a padded 44×44px hit box (`hitTarget`; negative margins
+  keep the visual geometry unchanged). It is an `<a>` to `/stories` with an
+  inline SVG cross (no font glyph), returns to the rail, and gets the visible
+  2px focus ring on the hit box. Escape is browser-native only for focused
+  elements — the close link is always visible; no JS key handling.
+- Comment bar: **350×64 at x=20, y=750** glass pill replacing the dock;
+  `add a comment…` input (16px on mobile/touch to prevent iOS zoom, desktop
+  14px) + 44px gradient send button with an inline SVG arrow in `ink`, native
+  `<form method="post">` to the comment endpoint for this story. Live width
+  is `min(350px, 100vw - 2 * var(--space-5))`.
+- Icons are inline SVG throughout (arrows, send, close, camera); DM Mono has
+  no arrow glyphs (`←`/`↑`/`→`), so no text arrow glyph is used in components
+  or preview.
 
 ### Desktop (1440×900)
 
 ```text
 +----------------------------------------------------------------+
-| yapchat*  • ACTIVE NOW          3 from your circle        (×)  |
+| yapchat*  • ACTIVE NOW          3 from your circle        (close) |
 |                                                                |
-|  (←)   +--------+ +--------+ +--------+                 (→)   |
+|  (prev) +--------+ +--------+ +--------+                 (next) |
 |        | 360x560 | | 360x560 | | 360x560 |  gap 32, y=144     |
 |        +--------+ +--------+ +--------+                       |
 |                 ● ○ ○                                          |
@@ -161,15 +188,15 @@ not an in-page overlay, so back/forward and refresh work).
 
 - **Carousel: three 360×560 cards, gap 32px, top y=144**, maya/theo/ines
   order in the fixture; same card treatment as mobile. The rail is the same
-  scroll-snap component with wider snap slots; arrows are glass circles
-  (`←`/`→`) outside the rail at x≈114/1325, y≈424 — plain links to the
-  previous/next card's `#anchor` inside the scroll container, which browsers
-  scroll natively. A centered position indicator sits under the rail
-  (y≈729).
+  scroll-snap component with wider snap slots; arrows are glass circles with
+  inline SVG chevrons (no font glyph) outside the rail at x≈114/1325, y≈424 —
+  plain links to the previous/next card's `#anchor` inside the scroll
+  container, which browsers scroll natively. Hidden below the desktop
+  breakpoint. A centered position indicator sits under the rail (y≈729).
 - Dock identical to mobile (286×64) plus `click to share` hint.
 - **Expanded desktop: 760×660 card at x=340, y=112**, comment bar
-  **760×64 at x=340, y=792** with a 48px `↑` send button; 36px `×` close at
-  the top bar's right end.
+  **760×64 at x=340, y=792** with a 48px inline SVG send button; 36px visual
+  close circle (padded 44px hit box) at the top bar's right end.
 
 ## 4. Native interaction rules (no JS)
 
@@ -188,28 +215,34 @@ not an in-page overlay, so back/forward and refresh work).
    state (server-rendered state is authoritative).
 6. Scroll-snap is progressive: with `prefers-reduced-motion`, snap positions
    still apply instantly; without snap support (ancient browsers) the rail
-   degrades to plain horizontal scrolling.
+   degrades to plain horizontal scrolling. Scroll-position peeking/focus
+   styling is progressive enhancement only (see section 2); no JS fallback.
 
-## 5. Component map (planned, J3/J4)
+## 5. Component map (J3 components + J4 wiring)
 
-No code exists yet; paths and props are the contract J3/J4 implement.
-`StoryCard`, `StoryRail` and `StoryDock` replace the retired `StoryRing` /
-`StoryViewer` components (J6 removes the old ones).
+The J3 kit exists in `src/components/` (9 components) and
+`src/server/story-cards.ts`; `src/pages/dev/stories.astro` renders the
+deterministic preview. `src/pages/stories.astro` is still the old route until
+J4 wires these components. `StoryCard`, `StoryRail` and `StoryDock` replace
+the retired `StoryRing` / `StoryViewer` components (legacy `EmptyState`,
+`StoryComments`, `StoryRing`, `StoryViewer`, `PostCard`, `MemberList` remain
+until J6 removes them).
 
 | Path | Props | Responsibility |
 |---|---|---|
-| `src/pages/stories.astro` | viewer did; `rail: StoryListItem[]`; `ownStory: StoryListItem \| null`; `expanded?: {story, comments, canComment}`; `alert?: string`; `compose?: boolean` | resolve state (section 1), fetch rail + expanded data, choose bodies |
-| `src/components/StoriesTopBar.astro` | `activeCount: number`, `closeHref?: string` | wordmark + sparkle, `ACTIVE NOW` row, optional `×` close (expanded) |
-| `src/components/StoryRail.astro` | `items: StoryListItem[]` (own story first), `desktop?: boolean` | scroll-snap container, anchors, desktop arrows |
-| `src/components/StoryCard.astro` | `item: StoryListItem`, `variant: 'rail' \| 'expanded'`, `own?: boolean` | 306×480 / 350×624 / 360×560 / 760×660 card: image, time pill, author row, scrim, anchor `id` |
-| `src/components/StoryIndicator.astro` | `count: number`, `active: number` | rose pill + dots row (decorative) |
-| `src/components/StoryDock.astro` | `active: 'gallery' \| 'friends'` | glass pill, gallery/camera/friends |
-| `src/components/StoryComposer.astro` | `action: string` | existing image-picker form restyled: file input (JPEG/PNG/WebP), optional caption, post story |
-| `src/components/CommentBar.astro` | `action: string`, `disabled?: boolean`, `reason?: string` | 350/760×64 glass bar, input + gradient `↑` button |
-| `src/components/StoryComments.astro` | `comments: StoryComment[]`, `empty: boolean`, `ownStory?: boolean` | comment list under the expanded card; empty + own-story-restricted variants |
-| `src/components/EmptyState.astro` | `title: string`, `body: string`, `cta?: {href, label}` | empty / no-mutuals / expired bodies |
+| `src/pages/stories.astro` (J4) | viewer did; `rail: StoryListItem[]`; `ownStory: StoryListItem \| null`; `expanded?: {story, comments, canComment}`; `alert?: string`; `compose?: boolean` | resolve state (section 1), fetch rail + expanded data, choose bodies |
+| `src/pages/dev/stories.astro` | `?screen=<key>`; fixed `NOW`, fixture cast/scenes | deterministic 390/1440 frames + state gallery; preview only |
+| `src/components/StoriesTopBar.astro` | `activeCount: number`, `closeHref?: string`, `wordmarkHref?: string` (default `/stories`) | wordmark + sparkle, `ACTIVE NOW` row, optional inline-SVG close link (visual 32/36px in a padded 44px hit box) |
+| `src/components/StoryRail.astro` | `items: StoryCardItem[]`, `now: TimeInput`, `hrefFor?: (item) => string`, `imageFor?: (item) => {src, alt?}`, `activeIndex?: number` (default 0), `idPrefix?: string` | scroll-snap track, card anchors, inline-SVG prev/next arrows; no `desktop` prop — CSS breakpoint only |
+| `src/components/StoryCard.astro` | `story: StoryItem`, `variant?: 'rail' \| 'expanded'`, `own?: boolean`, `now: TimeInput`, `href?: string`, `imageSrc?`, `imageAlt?`, `id?: string` | 306×480 / 350×624 / 360×560 / 760×660 card: image, time pill, author row, scrim, anchor `id`; live mobile widths fluid with `[data-frame]` preview pins |
+| `src/components/StoryIndicator.astro` | `count: number`, `active: number` | rose pill + muted dots row (decorative, clamped `active`, `role="img"` label) |
+| `src/components/StoryDock.astro` | `active?: 'gallery' \| 'friends'` (default `gallery`) | glass pill, gallery/camera/friends, `tap/click to share` hint (`muted`) |
+| `src/components/StoryComposer.astro` | `action?: string`, `cancelHref?: string` (default `/stories`), `headingId?`, `imageId?`, `captionId?` | image-picker form (JPEG/PNG/WebP), optional caption, post/cancel; controls 16px mobile/touch |
+| `src/components/CommentBar.astro` | `action: string`, `storyUri?: string`, `storyCid?: string`, `disabled?: boolean`, `reason?: string`, `inputId?: string` | 350/760×64 glass bar, 16px mobile/touch input + inline-SVG send; disabled renders the `role="note"` reason |
+| `src/components/StoriesComments.astro` | `comments: StoryCommentItem[]`, `errors?: ListError[]`, `empty?: boolean`, `ownStory?: boolean`, `headingId?: string` | comment list under the expanded card; empty/own-story variants; renders `Alert` on load errors |
+| `src/components/StoriesEmptyState.astro` | `title: string`, `body: string`, `ctaLabel?: string`, `ctaHref?: string`, `variant?: 'empty' \| 'no-mutuals' \| 'expired'`, `headingId?: string` | empty / no-mutuals / expired bodies with optional CTA |
 | `src/components/Alert.astro` | `message: string` | `role="alert"` banner, danger tokens |
-| `src/server/story-cards.ts` (pure helper) | `groupStoryCards(feed)` / `timeLeftLabel(expiresAt)` | one card per person (own card first, then mutuals, active newest first), active mutual count, and `{label: '3h left', urgent: boolean}` pill text shared by rail and expanded variants |
+| `src/server/story-cards.ts` (pure helper) | `groupStoryCards(feed, now, options?)`, `timeLeftLabel(expiresAt, now)`, `isStoryActive`, `storyCardAnchorId`, `STORY_URGENT_THRESHOLD_MS` | `StoryCardItem[]` (own first, mutuals newest active first), `activeMutualCount`, `TimeLeftInfo {label, urgent, expired}` pill text shared by rail and expanded variants |
 
 Desktop/mobile split is CSS (one breakpoint at 1024px), not separate
 components.
@@ -246,7 +279,8 @@ components.
   (payload-decoded, 300 graphemes max).
 - **Focus/active states:** 2px berry focus ring on every control; pressed
   dock labels darken 150ms; expanded close and arrows match the glass hover
-  treatment. All visible, never colour-only.
+  treatment (the close focus ring draws around its padded 44×44px hit box).
+  All visible, never colour-only.
 
 ## 7. Explicit deferrals (owner, 2026-12-21/22)
 

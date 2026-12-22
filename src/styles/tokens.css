@@ -30,6 +30,7 @@
   --palette-dark-ink: #191724;
   --palette-dark-text: #e0def4;
   --palette-dark-muted: #908caa;
+  --palette-dark-muted-soft: #908caa;
   --palette-dark-rose: #ebbcba;
   --palette-dark-rose-strong: #eb6f92;
   --palette-dark-iris: #c4a7e7;
@@ -83,7 +84,9 @@
   --glass-fill: rgba(255, 250, 243, 0.82);
   --glass-border: rgba(135, 130, 159, 0.35);
   --glass-blur: 12px;
-  --glass-scrim-card: rgba(25, 23, 36, 0.45);
+  --glass-scrim-card: rgba(25, 23, 36, 0.68);
+  --glass-pill-time: rgba(25, 23, 36, 0.68);
+  --glass-pill-time-urgent: rgba(25, 23, 36, 0.78);
 
   /* Gradients */
   --gradient-camera-angle: 135deg;
@@ -120,6 +123,7 @@
   --typography-size-wordmark-mobile: 20px;
   --typography-size-meta: 12px;
   --typography-size-body: 14px;
+  --typography-size-input: 16px;
   --typography-size-author: 16px;
   --typography-size-caption: 13px;
   --typography-size-hint: 11px;
@@ -187,11 +191,14 @@
   --size-send-button-mobile: 44px;
   --size-send-button-desktop: 48px;
   --size-close-button: 36px;
+  --size-close-button-mobile: 32px;
   --size-hotspot-edge: 70px;
   --size-avatar: 36px;
   --size-unread-dot: 8px;
   --size-hit-target: 44px;
   --size-rail-step: 320px;
+  --size-measure: 40rem;
+  --size-focus-offset: 2px;
 
   /* Compatibility aliases for pre-J3 surfaces (prefer the semantic tokens) */
   --bg: var(--color-bg);
@@ -216,9 +223,9 @@
   --radius-md: var(--radius-card);
   --radius-full: var(--radius-pill);
   --shadow-overlay: var(--elevation-dock);
-  --measure: 40rem;
+  --measure: var(--size-measure);
   --focus-ring: var(--border-width-strong) solid var(--focus);
-  --focus-offset: 2px;
+  --focus-offset: var(--size-focus-offset);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -228,7 +235,7 @@
     --color-ink: #191724;
     --color-text: #e0def4;
     --color-muted: #908caa;
-    --color-muted-soft: var(--color-muted);
+    --color-muted-soft: #908caa;
     --color-rose: #ebbcba;
     --color-rose-strong: #eb6f92;
     --color-iris: #c4a7e7;
@@ -252,5 +259,9 @@
     --gradient-camera-from: #ebbcba;
     --gradient-camera-to: #c4a7e7;
     --gradient-camera: var(--gradient-camera-dark);
+
+    /* Themed elevation */
+    --elevation-dock: 0 8px 24px rgba(0, 0, 0, 0.35);
+    --elevation-glow: 0 0 0 6px rgba(235, 188, 186, 0.25);
   }
 }

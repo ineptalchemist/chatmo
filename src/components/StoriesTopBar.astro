@@ -1,0 +1,257 @@
+---
+interface Props {
+  activeCount: number;
+  closeHref?: string;
+  wordmarkHref?: string;
+}
+
+const { activeCount, closeHref, wordmarkHref = '/stories' } = Astro.props;
+const safeCount =
+  Number.isFinite(activeCount) && activeCount > 0 ? Math.floor(activeCount) : 0;
+---
+
+<header class="topbar">
+  <div class="topbar-row">
+    <a class="wordmark" href={wordmarkHref} aria-label="yapchat stories">
+      yapchat
+      <svg class="wordmark-sparkle" viewBox="0 0 24 24" aria-hidden="true">
+        <path
+          d="M12 0c.4 6.6 5.4 11.6 12 12-6.6.4-11.6 5.4-12 12-.4-6.6-5.4-11.6-12-12C6.6 11.6 11.6 6.6 12 0Z"
+          fill="currentColor"
+        />
+      </svg>
+    </a>
+    {closeHref ? (
+      <a class="close-link" href={closeHref} aria-label="Close story">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path
+            d="M5 5l14 14M19 5L5 19"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.4"
+            stroke-linecap="round"
+          />
+        </svg>
+      </a>
+    ) : (
+      <span class="sparkle-cluster" aria-hidden="true">
+        <svg class="sparkle-main" viewBox="0 0 24 24">
+          <path
+            d="M12 0c.4 6.6 5.4 11.6 12 12-6.6.4-11.6 5.4-12 12-.4-6.6-5.4-11.6-12-12C6.6 11.6 11.6 6.6 12 0Z"
+            fill="currentColor"
+          />
+        </svg>
+        <svg class="sparkle-small" viewBox="0 0 24 24">
+          <path
+            d="M12 0c.4 6.6 5.4 11.6 12 12-6.6.4-11.6 5.4-12 12-.4-6.6-5.4-11.6-12-12C6.6 11.6 11.6 6.6 12 0Z"
+            fill="currentColor"
+          />
+        </svg>
+      </span>
+    )}
+  </div>
+
+  <div class="active-row">
+    <span class="active-now">
+      <span class="active-dot" aria-hidden="true"></span>
+      ACTIVE NOW
+    </span>
+    <span class="active-count">{safeCount} from your circle</span>
+  </div>
+</header>
+
+<style>
+  .topbar {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-5);
+    padding: var(--space-6) var(--space-5) 0;
+    font-family: var(--typography-family-ui);
+  }
+
+  .topbar-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-4);
+  }
+
+  .wordmark {
+    position: relative;
+    display: inline-block;
+    color: var(--color-text);
+    font-family: var(--typography-family-wordmark);
+    font-size: var(--typography-size-wordmark-mobile);
+    font-weight: var(--typography-weight-bold);
+    line-height: var(--typography-line-height-tight);
+    text-decoration: none;
+    letter-spacing: -0.01em;
+  }
+
+  .wordmark-sparkle {
+    position: absolute;
+    top: -0.18em;
+    left: 100%;
+    width: 0.46em;
+    height: 0.46em;
+    margin-left: 0.08em;
+    color: var(--color-iris);
+  }
+
+  .sparkle-cluster {
+    display: inline-flex;
+    align-items: flex-end;
+    justify-content: flex-end;
+    gap: 1px;
+    min-width: var(--size-close-button);
+    color: var(--color-iris);
+  }
+
+  .sparkle-main {
+    width: 15px;
+    height: 15px;
+  }
+
+  .sparkle-small {
+    width: 7px;
+    height: 7px;
+    color: var(--color-gold);
+    transform: translateY(4px);
+  }
+
+  .close-link {
+    --close-visual: var(--size-close-button-mobile);
+    --close-inset: calc((var(--size-hit-target) - var(--close-visual)) / 2);
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    /* 44px hit box; negative margin keeps the visual circle where it was. */
+    width: var(--size-hit-target);
+    height: var(--size-hit-target);
+    margin: calc(-1 * var(--close-inset));
+    padding: 0;
+    border-radius: var(--radius-pill);
+    color: var(--color-text);
+    text-decoration: none;
+  }
+
+  .close-link::before {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: var(--close-visual);
+    height: var(--close-visual);
+    border: var(--border-width) solid var(--glass-border);
+    border-radius: var(--radius-pill);
+    background: var(--glass-fill);
+    box-shadow: var(--elevation-dock);
+    backdrop-filter: blur(var(--glass-blur));
+    transform: translate(-50%, -50%);
+    transition:
+      background-color var(--motion-hover) var(--motion-ease-out),
+      border-color var(--motion-hover) var(--motion-ease-out);
+  }
+
+  .close-link svg {
+    position: relative;
+    z-index: 1;
+    width: 13px;
+    height: 13px;
+  }
+
+  .close-link:hover::before {
+    border-color: var(--color-boundary);
+  }
+
+  .active-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-4);
+    font-size: var(--typography-size-meta);
+    line-height: var(--typography-line-height-tight);
+  }
+
+  .active-now {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    color: var(--color-berry);
+    font-weight: var(--typography-weight-bold);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+
+  .active-dot {
+    width: var(--size-unread-dot);
+    height: var(--size-unread-dot);
+    border-radius: var(--radius-pill);
+    background: var(--color-berry);
+    flex: none;
+  }
+
+  .active-count {
+    color: var(--color-muted);
+    font-weight: var(--typography-weight-regular);
+    white-space: nowrap;
+  }
+
+  @media (min-width: 1024px) {
+    .topbar {
+      padding: var(--space-8) var(--space-12) 0;
+    }
+
+    .wordmark {
+      font-size: var(--typography-size-wordmark);
+    }
+
+    .close-link {
+      --close-visual: var(--size-close-button);
+    }
+
+    .close-link svg {
+      width: 15px;
+      height: 15px;
+    }
+  }
+
+  /* Deterministic preview frames (/dev/stories) pin a frame independently of
+     the viewport so mobile and desktop states can sit on one page. */
+  :global([data-frame='desktop']) .topbar {
+    padding: var(--space-8) var(--space-12) 0;
+  }
+
+  :global([data-frame='desktop']) .wordmark {
+    font-size: var(--typography-size-wordmark);
+  }
+
+  :global([data-frame='desktop']) .close-link {
+    --close-visual: var(--size-close-button);
+  }
+
+  :global([data-frame='desktop']) .close-link svg {
+    width: 15px;
+    height: 15px;
+  }
+
+  :global([data-frame='mobile']) .topbar {
+    padding: var(--space-6) var(--space-5) 0;
+  }
+
+  :global([data-frame='mobile']) .wordmark {
+    font-size: var(--typography-size-wordmark-mobile);
+  }
+
+  :global([data-frame='mobile']) .close-link {
+    --close-visual: var(--size-close-button-mobile);
+  }
+
+  :global([data-frame='mobile']) .close-link svg {
+    width: 13px;
+    height: 13px;
+  }
+</style>

@@ -1,0 +1,208 @@
+---
+import StoryCard from './StoryCard.astro';
+import { storyCardAnchorId, type StoryCardItem, type TimeInput } from '../server/story-cards';
+
+interface Props {
+  items: StoryCardItem[];
+  now: TimeInput;
+  hrefFor?: (item: StoryCardItem) => string;
+  imageFor?: (item: StoryCardItem) => { src: string; alt?: string } | undefined;
+  activeIndex?: number;
+  idPrefix?: string;
+}
+
+const {
+  items,
+  now,
+  hrefFor,
+  imageFor,
+  activeIndex = 0,
+  idPrefix = '',
+} = Astro.props;
+
+const safeActive =
+  Number.isFinite(activeIndex) && items.length > 0
+    ? Math.min(Math.max(Math.floor(activeIndex), 0), items.length - 1)
+    : 0;
+const anchors = items.map((item) => `${idPrefix}${storyCardAnchorId(item.repo)}`);
+const prevIndex = Math.max(0, safeActive - 1);
+const nextIndex = Math.min(Math.max(items.length - 1, 0), safeActive + 1);
+const prevHref = `#${anchors[prevIndex] ?? 'story-rail'}`;
+const nextHref = `#${anchors[nextIndex] ?? 'story-rail'}`;
+
+function storyHref(item: StoryCardItem): string {
+  return `/stories?story=${encodeURIComponent(`${item.repo}/${item.story.rkey}`)}`;
+}
+---
+
+{items.length > 0 && (
+  <div class="story-rail" role="region" aria-label="Active stories">
+    {items.length > 1 && (
+      <>
+        <a class="rail-arrow rail-arrow--prev" href={prevHref} aria-label="Previous story">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path
+              d="M15 5l-7 7 7 7"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+          </svg>
+        </a>
+        <a class="rail-arrow rail-arrow--next" href={nextHref} aria-label="Next story">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path
+              d="M9 5l7 7-7 7"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+          </svg>
+        </a>
+      </>
+    )}
+    <ul class="rail-track">
+      {items.map((item, index) => {
+        const image = imageFor?.(item);
+        return (
+          <li class="rail-item">
+            <StoryCard
+              story={item.story}
+              variant="rail"
+              own={item.own}
+              now={now}
+              href={hrefFor ? hrefFor(item) : storyHref(item)}
+              id={anchors[index]}
+              imageSrc={image?.src}
+              imageAlt={image?.alt}
+            />
+          </li>
+        );
+      })}
+    </ul>
+  </div>
+)}
+
+<style>
+  .story-rail {
+    --rail-pad: var(--space-5);
+    --rail-three-cards: calc(
+      var(--size-card-desktop-w) + var(--size-card-desktop-w) + var(--size-card-desktop-w)
+      + var(--size-rail-gap-desktop) + var(--size-rail-gap-desktop)
+    );
+    position: relative;
+    width: 100%;
+  }
+
+  .rail-track {
+    display: flex;
+    gap: var(--space-3);
+    margin: 0;
+    padding: 0 var(--rail-pad);
+    list-style: none;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scroll-snap-type: x var(--motion-ease-snap);
+    scroll-padding-inline: var(--rail-pad);
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .rail-track::-webkit-scrollbar {
+    display: none;
+  }
+
+  .rail-item {
+    display: flex;
+    flex: 0 0 auto;
+  }
+
+  .rail-arrow {
+    display: none;
+    position: absolute;
+    top: 50%;
+    z-index: 2;
+    align-items: center;
+    justify-content: center;
+    width: var(--size-hit-target);
+    height: var(--size-hit-target);
+    padding: 0;
+    border: var(--border-width) solid var(--glass-border);
+    border-radius: var(--radius-pill);
+    background: var(--glass-fill);
+    color: var(--color-muted);
+    box-shadow: var(--elevation-dock);
+    backdrop-filter: blur(var(--glass-blur));
+    text-decoration: none;
+    transform: translateY(-50%);
+    transition:
+      border-color var(--motion-hover) var(--motion-ease-out),
+      color var(--motion-hover) var(--motion-ease-out);
+  }
+
+  .rail-arrow:hover {
+    border-color: var(--color-boundary);
+    color: var(--color-text);
+  }
+
+  .rail-arrow svg {
+    width: 16px;
+    height: 16px;
+  }
+
+  .rail-arrow--prev {
+    left: calc(var(--rail-pad) - var(--space-12) - var(--size-hit-target));
+  }
+
+  .rail-arrow--next {
+    right: calc(var(--rail-pad) - var(--space-12) - var(--size-hit-target));
+  }
+
+  @media (min-width: 1024px) {
+    .story-rail {
+      --rail-pad: max(
+        calc(var(--space-12) + var(--size-hit-target) + var(--space-4)),
+        calc((100% - var(--rail-three-cards)) / 2)
+      );
+    }
+
+    .rail-track {
+      gap: var(--size-rail-gap-desktop);
+    }
+
+    .rail-arrow {
+      display: inline-flex;
+    }
+  }
+
+  :global([data-frame='desktop']) .story-rail {
+    --rail-pad: max(
+      calc(var(--space-12) + var(--size-hit-target) + var(--space-4)),
+      calc((100% - var(--rail-three-cards)) / 2)
+    );
+  }
+
+  :global([data-frame='desktop']) .rail-track {
+    gap: var(--size-rail-gap-desktop);
+  }
+
+  :global([data-frame='desktop']) .rail-arrow {
+    display: inline-flex;
+  }
+
+  :global([data-frame='mobile']) .story-rail {
+    --rail-pad: var(--space-5);
+  }
+
+  :global([data-frame='mobile']) .rail-track {
+    gap: var(--space-3);
+  }
+
+  :global([data-frame='mobile']) .rail-arrow {
+    display: none;
+  }
+</style>

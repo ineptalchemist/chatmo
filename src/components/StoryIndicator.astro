@@ -1,0 +1,52 @@
+---
+interface Props {
+  count: number;
+  active: number;
+}
+
+const { count, active } = Astro.props;
+const safeCount = Number.isFinite(count) && count > 0 ? Math.floor(count) : 0;
+const safeActive =
+  safeCount > 0 && Number.isFinite(active)
+    ? Math.min(Math.max(Math.floor(active), 0), safeCount - 1)
+    : 0;
+const positions = Array.from({ length: safeCount }, (_, index) => index);
+---
+
+{safeCount > 0 && (
+  <div
+    class="story-indicator"
+    role="img"
+    aria-label={`Story ${safeActive + 1} of ${safeCount}`}
+  >
+    {positions.map((index) => (
+      <span
+        class:list={['indicator-dot', { 'indicator-dot--active': index === safeActive }]}
+        aria-hidden="true"
+      ></span>
+    ))}
+  </div>
+)}
+
+<style>
+  .story-indicator {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-1);
+  }
+
+  .indicator-dot {
+    display: block;
+    flex: none;
+    width: var(--size-unread-dot);
+    height: var(--size-unread-dot);
+    border-radius: var(--radius-pill);
+    background: var(--color-muted);
+  }
+
+  .indicator-dot--active {
+    width: calc(var(--size-unread-dot) + var(--size-unread-dot) + var(--size-unread-dot));
+    background: var(--color-rose);
+  }
+</style>

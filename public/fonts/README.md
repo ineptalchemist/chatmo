@@ -24,10 +24,11 @@ The upstream TTFs were converted to woff2 with `fonttools ttLib.woff2 compress`
 
 ## Weights
 
-- **Space Mono 700** is used only for the `yapchat` wordmark (provisional
-  stand-in, D2/D22).
+- **Space Mono 700** (Bold) is used only for the `yapchat` wordmark
+  (provisional stand-in, D2/D22).
 - **DM Mono upstream ships 300 (Light), 400 (Regular) and 500 (Medium) only.**
-  This repo carries 400 and 500. `global.css` maps the design contract's 700
-  weight (and 600-700 requests) onto the Medium (500) face, so bold text uses
-  the heaviest published glyphs without synthetic emboldening. Light (300) is
-  not included because nothing uses it.
+  This repo carries 400 and 500. The design tokens keep `weightBold: 700`;
+  `global.css` maps that 700 weight (and 600-700 requests) onto the Medium
+  (500) face through a 700 `@font-face` alias, so bold text uses the heaviest
+  published glyphs without synthetic emboldening and 500/700 render
+  identically. Light (300) is not included because nothing uses it.

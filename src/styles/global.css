@@ -125,6 +125,16 @@ textarea {
   color: var(--color-text);
 }
 
+/* iOS Safari auto-zooms focused fields under 16px; use 16px on mobile/touch. */
+@media (max-width: 1023px), (hover: none) {
+  button,
+  input,
+  select,
+  textarea {
+    font-size: var(--typography-size-input);
+  }
+}
+
 input,
 select,
 textarea {

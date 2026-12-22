@@ -626,7 +626,8 @@ pills, soft gradients), and the concave dock cradle as the single concave
 motif. The earlier warm "neighbourhood clubhouse" direction in `docs/design.md`
 and the old CSS tokens are superseded; they are a reference for product
 behaviour only. The token contract is `design/tokens.json` (W3C DTCG draft
-format), from which J2 generates the CSS custom properties; light-mode muted
+format), from which `scripts/build-tokens.mjs` generates the CSS custom
+properties; light-mode muted
 and control boundaries were adjusted from the mockup values to pass WCAG AA
 (original vs adjusted recorded in `docs/design.md`).
 
@@ -681,14 +682,23 @@ cleanup starts.
 ## D22 - Typography: self-hosted mono fonts now
 
 Decision (2026-12-21/22): all text is monospace. Fonts are self-hosted with
-their OFL licences (files land in J2): Space Mono Bold for the wordmark and DM
-Mono for all UI/body text - both explicit provisional stand-ins, and the
+their OFL licences in `public/fonts/`: Space Mono Bold 700 for the wordmark
+and DM Mono for all UI/body text - both explicit provisional stand-ins, and the
 wordmark is to be replaced by the exact typeface once it is identified; the
 owner wants the real face if possible. No external font CDNs.
 
+Weights: the token contract keeps `weightRegular: 400` and `weightBold: 700`.
+Space Mono ships 700 in this repo (wordmark only). DM Mono upstream ships
+300/400/500 only; this repo ships 400 (Regular) and 500 (Medium), and
+`src/styles/global.css` declares a 700 `@font-face` alias pointing at
+`DMMono-Medium.woff2`, so bold (600-700) requests resolve to Medium 500 with
+no synthetic emboldening - `500` and `700` render identically. Light 300 is
+not included.
+
 Because: the approved v1.7 direction is all-mono (design D2), self-hosting
 keeps the app dependency-free and deterministic for screenshot tests, and the
-exact wordmark face cannot be determined from the exports alone.
+exact wordmark face cannot be determined from the exports alone. Mapping bold
+to Medium avoids faux-bold without shipping a face nothing else uses.
 
 Revisit when: the exact wordmark typeface is identified, or the mono body
 legibility review after living with DM Mono.

@@ -1,0 +1,179 @@
+---
+interface Props {
+  action?: string;
+  cancelHref?: string;
+  headingId?: string;
+  imageId?: string;
+  captionId?: string;
+}
+
+const {
+  action,
+  cancelHref = '/stories',
+  headingId = 'story-compose-heading',
+  imageId = 'story-image',
+  captionId = 'story-caption',
+} = Astro.props;
+---
+
+<section class="story-composer" aria-labelledby={headingId}>
+  <h2 id={headingId}>Share a story</h2>
+  <form
+    method="POST"
+    enctype="multipart/form-data"
+    action={action}
+    class="composer-form"
+  >
+    <input type="hidden" name="intent" value="story" />
+    <div class="composer-field">
+      <label for={imageId}>Choose image (JPEG, PNG, WebP)</label>
+      <input
+        id={imageId}
+        type="file"
+        name="image"
+        accept="image/jpeg,image/png,image/webp"
+        required
+      />
+    </div>
+    <div class="composer-field">
+      <label for={captionId}>Caption (optional)</label>
+      <input
+        id={captionId}
+        name="text"
+        type="text"
+        maxlength="200"
+        placeholder="Caption (optional)"
+      />
+    </div>
+    <div class="composer-actions">
+      <button type="submit">Post story</button>
+      <a class="composer-cancel" href={cancelHref}>Cancel</a>
+    </div>
+    <p class="composer-note">
+      Only your mutuals can see and comment on your story. It disappears after 24 hours.
+    </p>
+  </form>
+</section>
+
+<style>
+  .story-composer {
+    width: min(var(--size-card-expanded-mobile-w), calc(100vw - 2 * var(--space-5)));
+    max-width: 100%;
+    padding: var(--space-4);
+    border: var(--border-width) solid var(--color-hairline);
+    border-radius: var(--radius-card);
+    background: var(--color-surface);
+    box-shadow: var(--elevation-dock);
+    font-family: var(--typography-family-ui);
+  }
+
+  .story-composer h2 {
+    margin: 0 0 var(--space-3);
+    color: var(--color-text);
+    font-size: var(--typography-size-author);
+    font-weight: var(--typography-weight-bold);
+    line-height: var(--typography-line-height-tight);
+  }
+
+  .composer-form {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+  }
+
+  .composer-field {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+  }
+
+  label {
+    color: var(--color-text);
+    font-size: var(--typography-size-meta);
+    font-weight: var(--typography-weight-bold);
+    line-height: var(--typography-line-height-tight);
+    letter-spacing: 0.02em;
+  }
+
+  input[type='file'] {
+    padding: var(--space-2);
+    border: var(--border-width) solid var(--color-boundary);
+    border-radius: var(--radius-control);
+    background: var(--color-bg);
+    color: var(--color-text);
+    font-size: var(--typography-size-caption);
+    line-height: var(--typography-line-height-body);
+  }
+
+  input[type='file']::file-selector-button {
+    margin-right: var(--space-3);
+    min-height: var(--size-hit-target);
+    padding: 0 var(--space-3);
+    border: var(--border-width) solid var(--color-boundary);
+    border-radius: var(--radius-pill);
+    background: var(--color-surface);
+    color: var(--color-berry);
+    font-family: var(--typography-family-ui);
+    font-size: var(--typography-size-caption);
+    font-weight: var(--typography-weight-bold);
+    cursor: pointer;
+  }
+
+  input[type='text'] {
+    min-height: var(--size-hit-target);
+    border-radius: var(--radius-control);
+  }
+
+  .composer-actions {
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
+    flex-wrap: wrap;
+  }
+
+  .composer-actions button {
+    background: var(--color-berry);
+    color: var(--color-accent-ink);
+    border-color: var(--color-berry);
+    border-radius: var(--radius-pill);
+    padding: 0 var(--space-5);
+  }
+
+  .composer-cancel {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--size-hit-target);
+    color: var(--color-berry);
+    font-size: var(--typography-size-body);
+    font-weight: var(--typography-weight-bold);
+    text-decoration: none;
+  }
+
+  .composer-cancel:hover {
+    text-decoration: underline;
+  }
+
+  .composer-note {
+    margin: 0;
+    color: var(--color-muted);
+    font-size: var(--typography-size-caption);
+    line-height: var(--typography-line-height-body);
+  }
+
+  /* iOS Safari auto-zooms focused inputs under 16px; touch/mobile 16px. */
+  @media (max-width: 1023px), (hover: none) {
+    .story-composer input[type='file'],
+    .story-composer input[type='file']::file-selector-button,
+    .story-composer input[type='text'],
+    .story-composer button {
+      font-size: var(--typography-size-input);
+    }
+  }
+
+  :global([data-frame='mobile']) .story-composer input[type='file'],
+  :global([data-frame='mobile']) .story-composer input[type='file']::file-selector-button,
+  :global([data-frame='mobile']) .story-composer input[type='text'],
+  :global([data-frame='mobile']) .story-composer button {
+    font-size: var(--typography-size-input);
+  }
+</style>
