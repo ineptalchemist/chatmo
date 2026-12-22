@@ -43,7 +43,8 @@ to share.
    Two OFL stand-ins are chosen (section 2); the direction is revisited after
    living with it.
 4. **Browser-native interaction.** CSS scroll-snap, links and forms only — no
-   client framework, no JS carousel.
+   client framework; the one exception is the expanded carousel's small
+   progressive-enhancement script (D27), and every flow still works without JS.
 5. **Exclusivity made visible.** No public-network metrics or Bluesky chrome;
    the UI feels like a small circle, not a feed. Access is members-only and
    exclusive.
