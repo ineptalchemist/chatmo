@@ -44,10 +44,11 @@ Every change adds or updates tests at the level that would catch its failure:
 - **End-to-end** (`e2e/*.spec.ts`, `pnpm e2e`) - browser flows against the
   local PDS fixture: sign-in, post, story, comment, invite/accept/remove. A
   new page or user flow needs an e2e case.
-- **Screenshots** (`e2e/gallery.spec.ts`) - only a few
-  `e2e/__screenshots__/` gallery states (design call 5), with baselines
-  generated on Linux CI and committed from a CI artifact; local runs skip
-  them. Never generate baselines locally.
+- **Screenshots** (`e2e/stories.spec.ts`) - the stories states in
+  `e2e/__screenshots__/` (mobile rail, expanded and empty; desktop carousel
+  and expanded; light + dark), with baselines generated on Linux CI and
+  committed from a CI artifact; local runs skip them. Never generate baselines
+  locally.
 
 Rules:
 

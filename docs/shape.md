@@ -58,12 +58,13 @@ yapchat/
 │       ├── client-metadata.json.ts   OAuth client metadata
 │       ├── jwks.json.ts            the client's public keys
 │       └── dev/gallery.astro, dev/stories.astro, dev/create-space.ts
-│                        development-only helpers: gallery previews shared
-│                        components (tokens, Nav, DidBadge, Alert, EmptyState)
-│                        for screenshot checks; stories preview renders the
-│                        deterministic v1.7 mobile + v1.8 desktop v2 frames
-│                        (container-query driven expanded stage; fixture scene
-│                        PNGs in public/dev/story-scenes/)
+│                        development-only helpers: gallery is a manual shared-
+│                        component preview (tokens, Nav, DidBadge, Alert,
+│                        EmptyState); stories preview renders the deterministic
+│                        v1.7 mobile + v1.8 desktop v2 frames and is the source
+│                        for the stories screenshot suite (container-query driven
+│                        expanded stage; fixture scene PNGs in
+│                        public/dev/story-scenes/)
 ├── fixtures/            fake-mode JSON (space, profiles, stories, feed, media,
 │                        members, friends, comments)
 ├── lexicons/            Lexicon JSON: com.yapchat.* (incl. storyComment),
@@ -73,7 +74,9 @@ yapchat/
 │   ├── dev.mjs          fixture + dev server (--seeded runs scripts/seed.mjs first)
 │   ├── local-pds.mjs    local PDS + PLC fixture (dev-env, in-memory)
 │   └── seed.mjs         deterministic personal-story-space seed (D17)
-├── e2e/                 Playwright specs and global setup
+├── e2e/                 Playwright specs and global setup: yapchat.spec.ts
+│                        (browser flows), stories.spec.ts (visual regression
+│                        against __screenshots__/ baselines, Linux CI only)
 ├── test/protocol/       protocol tests against @atproto/dev-env (in-process PDS;
 │                        community-space + real space-service coverage)
 ├── docs/                the reference layer (this page included)

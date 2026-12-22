@@ -19,13 +19,17 @@ outside it, prefix `nix develop -c` (the shell provides Node 24 and pnpm).
 | Protocol | `test/protocol/*.test.ts` | `pnpm test:protocol` | Real space service and PDS behaviour against the in-process `@atproto/dev-env` TestNetwork: records, scopes, membership, blob uploads, list contracts |
 | Node | `src/server/lexicons.test.ts`, `src/server/payload.test.ts` | `pnpm test:node` | Lexicon schemas validate and payload limits match `docs/decisions.md` |
 | End-to-end | `e2e/yapchat.spec.ts` (Playwright) | `pnpm e2e` | Browser flows against the seeded local PDS fixture inside the private netns: sign-in, post, story, comment, invite/accept/remove |
-| Screenshots | `e2e/gallery.spec.ts` | CI only | A few gallery states against the committed baselines in `e2e/__screenshots__/` |
+| Screenshots | `e2e/stories.spec.ts` | CI only | Stories states from `/dev/stories` (mobile rail, expanded and empty at 390×844; desktop carousel and expanded at 1440×900; light + dark) against the committed baselines in `e2e/__screenshots__/` |
 
 `pnpm test` runs unit + protocol + node together. Screenshot baselines are
-generated on Linux CI and committed from a CI artifact; local runs skip them,
-and baselines are never generated locally. CI does the mkcert certificate and
-user-namespace setup for `pnpm e2e` that [development.md](development.md)
-describes for the local machine.
+generated on Linux CI and committed from a CI artifact; local runs skip them
+(`pnpm e2e` still runs the `e2e/yapchat.spec.ts` flows), and baselines are
+never generated or updated locally. When a stories screenshot changes, the
+`screenshots` job fails with the actual images: download the
+`playwright-screenshot-results` artifact, review the diff, and commit the
+intended `e2e/__screenshots__/*.png` files; the next run compares against
+them. CI does the mkcert certificate and user-namespace setup for `pnpm e2e`
+that [development.md](development.md) describes for the local machine.
 
 ## Where CI runs them
 
@@ -36,7 +40,7 @@ describes for the local machine.
 | `check` | `pnpm check` (the Astro typecheck) |
 | `test` | `pnpm test:unit`, `pnpm test:protocol`, `pnpm test:node` |
 | `e2e` | `pnpm e2e e2e/yapchat.spec.ts` |
-| `screenshots` | `pnpm e2e e2e/gallery.spec.ts` |
+| `screenshots` | `pnpm e2e e2e/stories.spec.ts` |
 
 Security scanning (CodeQL) belongs to the Security policy in
 [security.md](security.md), not this workflow.

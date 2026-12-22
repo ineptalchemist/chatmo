@@ -13,7 +13,7 @@ owner and their accepted mutuals can fetch it.
 
 **Status: Foundation complete.** The Astro app in `src/` renders the
 stories, friends, sign-in and sign-out flows; CI runs the typecheck, the
-unit/protocol/e2e tests and the gallery screenshot checks; `docs/shape.md`
+unit/protocol/e2e tests and the stories screenshot checks; `docs/shape.md`
 maps the code and `docs/decisions.md` records the settled choices.
 
 ## Why spaces

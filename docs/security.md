@@ -17,7 +17,7 @@ security issue publicly.
 | `ci.yml` | check | typecheck (`astro check`) - the app must compile clean |
 | `ci.yml` | test | unit (Vitest), protocol (in-process dev-env PDS) and node (lexicon/payload) suites |
 | `ci.yml` | e2e | Playwright browser flow against the seeded local PDS fixture |
-| `ci.yml` | screenshots | gallery screenshots compared with the Linux CI baselines |
+| `ci.yml` | screenshots | stories visual screenshots compared with the Linux CI baselines |
 | `ci.yml` | docs | relative markdown links resolve (`scripts/check-doc-links.mjs`) |
 | `security.yml` | secrets | **gitleaks** over full git history: committed keys, tokens, passwords |
 | `security.yml` | dependencies | **pnpm audit --prod**: known vulnerabilities in shipped dependencies |
