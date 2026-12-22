@@ -413,6 +413,25 @@ scene gradients in dev mode) is theme-independent by design.
   `font-display: swap` and a `ui-monospace` fallback stack; the wordmark
   family is provisional pending the exact-typeface follow-up. `public/fonts/README.md`
   records the shipped weights and the DM Mono 700→Medium mapping.
+- **App icon and favicon (issue #61, draft):** one mark at every size — a
+  cluster of three top-bar sparkles in ink `#191724` on a rounded tile
+  filled with the light camera-button gradient
+  `gradient.camera.lightFrom → lightTo` (`#D7827E → #907AA9`, 135°): a
+  large sparkle (r 16.5/64) lower-left, a medium one (r 9/64) upper-right
+  and a small one (r 7/64) lower-right, all from the top-bar 4-point
+  sparkle path. The cluster replaces the draft's lone sparkle so the mark
+  is not read as another single-sparkle logo (owner, 2026-12-22); all three
+  stay separate at 16px, so the same art serves every size. The fixed light
+  pastel follows the camera-glyph rule (ink on the gradient is ≥ 4.66:1) so
+  the same tile reads on the light `#FAF4ED` and dark `#191724` page/tab
+  backgrounds without a dark variant. `public/icons/icon.svg` (source) and
+  `favicon.svg` carry the rounded tile served for the 16/32 PNGs;
+  `apple-touch-icon.png` (180) and `icon-512.png` are full-bleed opaque
+  squares with the cluster inside the 80% safe zone. `src/layouts/Base.astro`
+  links the SVG + 16/32 PNG + 180 apple-touch-icon in `<head>` for both bare
+  and non-bare pages; no manifest, `theme-color`, description or share meta
+  yet (owner, 2026-12-22). `src/layouts/icons.unit.test.ts` checks the links,
+  PNG sizes and palette values.
 - The old warm tokens (`--bg #faf7f2`, `--accent #a8431f`, …) are retired
   with this document; screenshot baselines are refreshed on Linux CI.
 - Marked token provenance: `ADJUSTED` (changed from the mockup for

@@ -84,6 +84,14 @@ yapchat/
 │                        the stories screenshot suite (container-query driven
 │                        expanded stage; fixture scene PNGs in
 │                        public/dev/story-scenes/)
+├── public/              static assets served at the root
+│   ├── fonts/           self-hosted OFL fonts (Space Mono 700, DM Mono 400/500),
+│   │                    licences and the weight notes
+│   ├── icons/           app icon and favicon (issue #61): icon.svg and
+│   │                    favicon.svg source mark, favicon-16/32.png,
+│   │                    apple-touch-icon.png (180, opaque), icon-512.png
+│   │                    (opaque); linked from src/layouts/Base.astro
+│   └── dev/story-scenes/ fixture story-scene PNGs (306x480, dev/fake mode)
 ├── fixtures/            fake-mode JSON (space, profiles, stories, feed, media,
 │                        members, friends, comments)
 ├── lexicons/            Lexicon JSON: com.yapchat.* (incl. storyComment),

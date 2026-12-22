@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <defs>
+    <linearGradient id="yapchat-rose-iris" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#D7827E"/>
+      <stop offset="1" stop-color="#907AA9"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="14" fill="url(#yapchat-rose-iris)"/>
+  <path transform="translate(8 20.5) scale(1.375)" d="M12 0c.4 6.6 5.4 11.6 12 12-6.6.4-11.6 5.4-12 12-.4-6.6-5.4-11.6-12-12C6.6 11.6 11.6 6.6 12 0Z" fill="#191724"/>
+  <path transform="translate(37 9.5) scale(0.75)" d="M12 0c.4 6.6 5.4 11.6 12 12-6.6.4-11.6 5.4-12 12-.4-6.6-5.4-11.6-12-12C6.6 11.6 11.6 6.6 12 0Z" fill="#191724"/>
+  <path transform="translate(43.5 39) scale(0.5833)" d="M12 0c.4 6.6 5.4 11.6 12 12-6.6.4-11.6 5.4-12 12-.4-6.6-5.4-11.6-12-12C6.6 11.6 11.6 6.6 12 0Z" fill="#191724"/>
+</svg>
