@@ -72,11 +72,13 @@ const tokens = JSON.parse(await readFile(path.join(ROOT, 'design', 'tokens.json'
   elevation: {
     dock: Token;
     glow: Token;
+    friends?: Record<string, Token>;
     login?: Record<string, Token>;
     desktop?: Record<string, Token>;
     dark?: {
       dock: Token;
       glow: Token;
+      friends?: Record<string, Token>;
       login?: Record<string, Token>;
       desktop?: Record<string, Token>;
     };
@@ -161,7 +163,16 @@ describe('design token source', () => {
     expect(tokens.typography.sizeDisplay.$value).toBe('28px');
     expect(tokens.typography.sizeDisplayDesktop.$value).toBe('36px');
     expect(tokens.typography.sizePostcardHeadline.$value).toBe('46px');
+    expect(tokens.typography.sizeFriendsTitleDesktop.$value).toBe('46px');
     expect(tokens.typography.lineHeightDisplay.$value).toBe(1.12);
+    expect(tokens.elevation.friends?.row.$value).toBe(
+      '0 12px 30px rgba(87, 82, 121, 0.11)',
+    );
+    expect(tokens.elevation.dark?.friends?.row.$value).toBe(
+      '0 12px 30px rgba(7, 6, 12, 0.4)',
+    );
+    expect(tokens.size.friendAvatarSmall.$value).toBe('32px');
+    expect(tokens.size.friendAvatar.$value).toBe('40px');
     expect(tokens.elevation.login?.hero.$value).toBe('0 18px 40px rgba(87, 82, 121, 0.16)');
     expect(tokens.elevation.login?.card.$value).toBe('0 16px 40px rgba(87, 82, 121, 0.13)');
     expect(tokens.elevation.login?.button.$value).toBe('0 8px 22px rgba(144, 122, 169, 0.32)');
@@ -640,6 +651,111 @@ describe('sign-in / landing AA guards (docs/design.md section 8)', () => {
   });
 });
 
+describe('friends page AA guards (docs/design.md section 10)', () => {
+  it('muted meta, quiet actions and lede pass AA on surface and bg in both themes', () => {
+    const documented: Record<'light' | 'dark', { bg: number; surface: number }> = {
+      light: { bg: 4.72, surface: 4.96 },
+      dark: { bg: 5.48, surface: 5.12 },
+    };
+    for (const theme of ['light', 'dark'] as const) {
+      const p = palette(theme);
+      for (const fill of ['bg', 'surface'] as const) {
+        const ratio = contrast(p.muted, p[fill]);
+        expect(ratio, `${theme} muted on ${fill}`).toBeGreaterThanOrEqual(4.5);
+        expect(Number(ratio.toFixed(2))).toBe(documented[theme][fill]);
+      }
+    }
+  });
+
+  it('berry eyebrows, group accents and active labels pass AA on surface and bg', () => {
+    const documented: Record<'light' | 'dark', { bg: number; surface: number }> = {
+      light: { bg: 6.09, surface: 6.41 },
+      dark: { bg: 7.5, surface: 7.0 },
+    };
+    for (const theme of ['light', 'dark'] as const) {
+      const p = palette(theme);
+      for (const fill of ['bg', 'surface'] as const) {
+        const ratio = contrast(p.berry, p[fill]);
+        expect(ratio, `${theme} berry on ${fill}`).toBeGreaterThanOrEqual(4.5);
+        expect(Number(ratio.toFixed(2))).toBe(documented[theme][fill]);
+      }
+    }
+  });
+
+  it('gradient send/accept ink passes AA at both stops in both themes', () => {
+    const documented: Record<'light' | 'dark', [number, number]> = {
+      light: [6.21, 4.66],
+      dark: [10.45, 8.43],
+    };
+    for (const theme of ['light', 'dark'] as const) {
+      const p = palette(theme);
+      const from = tokens.gradient.camera[`${theme}From`].$value as string;
+      const to = tokens.gradient.camera[`${theme}To`].$value as string;
+      const ratios = [contrast(p.ink, from), contrast(p.ink, to)];
+      for (const ratio of ratios) expect(ratio).toBeGreaterThanOrEqual(4.5);
+      expect(ratios.map((ratio) => Number(ratio.toFixed(2)))).toEqual(documented[theme]);
+    }
+  });
+
+  it('avatar initials use ink on all four fixed pastels at AA', () => {
+    const ink = palette('light').ink;
+    const documented: Array<[string, number]> = [
+      ['gold', 10.77],
+      ['foam', 10.37],
+      ['rose', 10.45],
+      ['iris', 8.43],
+    ];
+    for (const [name, expected] of documented) {
+      const fill = tokens.palette.dark[name].$value as string;
+      const ratio = contrast(ink, fill);
+      expect(ratio, name).toBeGreaterThanOrEqual(4.5);
+      expect(Number(ratio.toFixed(2))).toBe(expected);
+    }
+  });
+
+  it('friends page uses the semantic tokens, native forms, top-right sign-out and shared dock', async () => {
+    const page = await readFile(path.join(ROOT, 'src', 'pages', 'friends.astro'), 'utf8');
+    for (const token of [
+      'var(--gradient-camera)',
+      'var(--color-ink)',
+      'var(--color-muted)',
+      'var(--color-berry)',
+      'var(--color-boundary)',
+      'var(--color-focus)',
+      'var(--color-danger)',
+      'var(--color-danger-bg)',
+      'var(--glass-fill)',
+      'var(--elevation-login-card)',
+      'var(--elevation-login-button)',
+      'var(--elevation-friends-row)',
+      'var(--typography-size-display)',
+      'var(--typography-size-friends-title-desktop)',
+      'var(--typography-size-input)',
+      'var(--size-friend-avatar)',
+      'var(--size-friend-avatar-small)',
+    ]) {
+      expect(page, token).toContain(token);
+    }
+    for (const intent of ['invite', 'accept', 'decline', 'cancel', 'unfriend']) {
+      expect(page, intent).toContain(`value="${intent}"`);
+    }
+    expect(page).toContain('action="/friends"');
+    expect(page).toContain('action="/logout"');
+    expect(page).toContain('StoryDock active="friends"');
+    expect(page).toContain('role="alert"');
+    expect(page).toContain('id="invite-handle"');
+    expect(page).toContain('aria-label="Send invite"');
+    expect(page).toContain('your circle');
+    expect(page).toContain('Invitations for you');
+    expect(page).toContain('Pending invites');
+    expect(page).toContain('Mutuals');
+    expect(page).not.toContain('<script');
+    expect(page).not.toMatch(/fonts\.googleapis|fonts\.gstatic/i);
+    expect(page).not.toMatch(/https?:\/\//i);
+    expect(page).not.toMatch(/\b(private|confidential)\b/i);
+  });
+});
+
 describe('D25 expanded overlay structure contract', () => {
   it('removes the right scrim and the expanded card drop shadow', async () => {
     const card = await readFile(path.join(ROOT, 'src', 'components', 'StoryCard.astro'), 'utf8');
@@ -819,6 +935,7 @@ describe('generated tokens.css', () => {
       '--typography-size-display: 28px;',
       '--typography-size-display-desktop: 36px;',
       '--typography-size-postcard-headline: 46px;',
+      '--typography-size-friends-title-desktop: 46px;',
       '--typography-line-height-display: 1.12;',
       '--typography-letter-spacing-eyebrow: 0.8px;',
       '--typography-line-height-description: 1.55;',
@@ -841,6 +958,7 @@ describe('generated tokens.css', () => {
       '--elevation-login-hero: 0 18px 40px rgba(87, 82, 121, 0.16);',
       '--elevation-login-card: 0 16px 40px rgba(87, 82, 121, 0.13);',
       '--elevation-login-button: 0 8px 22px rgba(144, 122, 169, 0.32);',
+      '--elevation-friends-row: 0 12px 30px rgba(87, 82, 121, 0.11);',
       '--motion-rail-step: 320ms;',
       '--motion-ease-out: cubic-bezier(0.22, 1, 0.36, 1);',
       '--motion-ease-snap: proximity;',
@@ -849,6 +967,8 @@ describe('generated tokens.css', () => {
       '--size-hit-target: 44px;',
       '--size-close-button: 36px;',
       '--size-close-button-mobile: 32px;',
+      '--size-friend-avatar-small: 32px;',
+      '--size-friend-avatar: 40px;',
       '--size-card-expanded-track-desktop-w: 920px;',
       '--size-card-expanded-track-desktop-h: 584px;',
       '--size-expanded-track-gutter-desktop: 224px;',
@@ -914,6 +1034,7 @@ describe('generated tokens.css', () => {
     expect(darkBlock).toContain(
       '--elevation-login-button: 0 8px 22px rgba(196, 167, 231, 0.32);',
     );
+    expect(darkBlock).toContain('--elevation-friends-row: 0 12px 30px rgba(7, 6, 12, 0.4);');
     for (const role of Object.keys(tokens.palette.light).filter((key) => !key.startsWith('$'))) {
       expect(darkBlock, `dark --color-${kebab(role)}`).toContain(`--color-${kebab(role)}:`);
     }

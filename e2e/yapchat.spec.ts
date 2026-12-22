@@ -67,6 +67,12 @@ async function duplicateDomIds(page: Page): Promise<string[]> {
   });
 }
 
+// Friends rows have no handle in FriendsState: the meta line is the truncated
+// DID (same truncation as DidBadge), so match fixture rows by that.
+function shortDid(value: string): string {
+  return value.length > 16 ? `${value.slice(0, 12)}…${value.slice(-4)}` : value;
+}
+
 async function signOut(page: Page) {
   // /stories is a bare full-screen shell with no Base Nav; sign-out lives in
   // the /friends chrome, reached from the stories dock.
@@ -78,7 +84,7 @@ async function signOut(page: Page) {
     else await page.goto('/friends');
     await expect(page).toHaveURL(`${ORIGIN}/friends`);
   }
-  await expect(page.getByRole('heading', { name: 'Friends', level: 1 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'your circle', level: 1 })).toBeVisible();
   await page.getByRole('button', { name: 'Sign out' }).click();
   await expect(page).toHaveURL(`${ORIGIN}/?signedout=1`);
   await expect(page.getByRole('heading', { name: 'come on in' })).toBeVisible();
@@ -321,31 +327,46 @@ test('invite by handle, accept, become mutuals, and remove', async ({ page }) =>
   const members = fixtureMembers();
   await signIn(page, 'alice');
   await page.goto('/friends');
-  await expect(page.getByRole('heading', { name: 'Friends', level: 1 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'your circle', level: 1 })).toBeVisible();
+  // Top-right sign-out and the shared dock's active friends link.
+  const signOutForm = page.locator('header .sign-out-form');
+  await expect(signOutForm).toHaveAttribute('method', /post/i);
+  await expect(signOutForm).toHaveAttribute('action', '/logout');
+  await expect(signOutForm.getByRole('button', { name: 'Sign out' })).toBeVisible();
+  const dock = page.getByRole('navigation', { name: 'Stories navigation' });
+  await expect(dock.getByRole('link', { name: 'friends' })).toHaveAttribute(
+    'aria-current',
+    'page',
+  );
+  await expect(dock.getByRole('link', { name: 'gallery' })).not.toHaveAttribute(
+    'aria-current',
+    'page',
+  );
+  await expect(page.getByLabel('Handle or DID')).toHaveAttribute('id', 'invite-handle');
   await page.locator('#invite-handle').fill('dave.test');
   await page.getByRole('button', { name: 'Send invite' }).click();
   await expect(page).toHaveURL(`${ORIGIN}/friends`);
-  await expect(page.getByText('Pending invites you sent')).toBeVisible();
-  await expect(page.getByText(members.dave.did, { exact: false }).first()).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Pending invites', level: 2 })).toBeVisible();
+  await expect(page.getByText(shortDid(members.dave.did), { exact: false }).first()).toBeVisible();
 
   await signOut(page);
   await signIn(page, 'dave');
   await page.goto('/friends');
-  await expect(page.getByRole('heading', { name: 'Invitations for you' })).toBeVisible();
-  await expect(page.getByText(members.alice.did, { exact: false }).first()).toBeVisible();
-  await page.getByRole('button', { name: 'Accept' }).click();
+  await expect(page.getByRole('heading', { name: 'Invitations for you', level: 2 })).toBeVisible();
+  await expect(page.getByText(shortDid(members.alice.did), { exact: false }).first()).toBeVisible();
+  await page.getByRole('button', { name: 'accept' }).click();
   await expect(page).toHaveURL(`${ORIGIN}/friends`);
   await expect(page.getByRole('heading', { name: 'Mutuals', level: 2 })).toBeVisible();
-  await expect(page.getByText(members.alice.did, { exact: false }).first()).toBeVisible();
+  await expect(page.getByText(shortDid(members.alice.did), { exact: false }).first()).toBeVisible();
 
   await signOut(page);
   await signIn(page, 'alice');
   await page.goto('/friends');
-  const daveRow = page.locator('.row-item').filter({ hasText: members.dave.did });
+  const daveRow = page.locator('.person-row').filter({ hasText: shortDid(members.dave.did) });
   await expect(daveRow).toBeVisible();
-  await daveRow.getByRole('button', { name: 'Remove' }).click();
+  await daveRow.getByRole('button', { name: 'remove' }).click();
   await expect(page).toHaveURL(`${ORIGIN}/friends`);
-  await expect(page.getByText(members.dave.did, { exact: false })).toHaveCount(0);
+  await expect(page.getByText(shortDid(members.dave.did), { exact: false })).toHaveCount(0);
 });
 
 test('rail first card starts centered at desktop and mobile widths', async ({ page }) => {

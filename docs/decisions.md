@@ -1081,3 +1081,44 @@ while preserving no-JS navigation and forms.
 Revisit when: the owner wants different desktop slide width/gap, a different
 fullscreen exit treatment, or a review of the subtle inactive-neighbor
 opacity/contrast; screenshot baselines refresh from CI after merge.
+
+## D28 - Friends page redesign and secondary-screen rules (2026-12-22)
+
+Decision (2026-12-22, owner direction for the `09 Friends` redesign and later
+secondary screens):
+
+- **Sparkle groups, never a lone sparkle.** Decorative sparkles always appear
+  as a small group of 2-3 sparkles from the top-bar four-point path (same
+  idea as the top-right cluster and the multi-sparkle app icon from #61); a
+  single standalone sparkle is not used. On `/friends` the wordmark's single
+  `✦` becomes a two-sparkle group and the top-right cluster is a two-sparkle
+  group. A later sweep aligns the older stories/login/404 sparkles to the
+  same rule.
+- **Secondary pages are mobile-first with desktop composed from the same
+  kit/CSS.** `/friends` implements the 390×844 frame first and composes the
+  ≥1100px two-column desktop layout from the same stylesheet and tokens
+  (no separate desktop markup): 384px intro + 760px lists column,
+  max-width 1208px, x=56 / x=504, 760px cards, dock centered at x=577 y=792
+  fixed 44px above the bottom. It follows the stories motifs (wordmark, glass
+  dock, pastel accents, calm surfaces) and uses light/dark by
+  `prefers-color-scheme`, self-hosted fonts and native forms only.
+- **Sign out lives in the top-right corner** of signed-in secondary pages: a
+  quiet glass pill `Sign out` (POST `/logout`, same recipe as the 404 screen)
+  sits beside the decorative sparkle cluster on `/friends`. `/stories` and
+  `/` remain bare full-screen shells without it.
+- **AA contract and data deviations.** `docs/design.md` is the AA contract
+  over the handoff's Penpot values (muted, ink on the gradient, control
+  boundary, 16px mobile input, muted quiet actions); `FriendsState` has no
+  handle string, so rows show `displayName` (fallback shortened DID) with the
+  truncated DID as meta, desktop `invited`/`sent` dates and avatar-blob or
+  initial-chip fallback. No handles or fixture data are invented.
+- Vocabulary stays members-only / personal space / exclusive (never
+  private/confidential); no rename to `chatmo` in this change.
+
+Because: the owner approved the friends handoff with these rules, and the
+wordmark/icon should read as a sparkle family rather than a lone sparkle
+logo.
+
+Revisit when: the owner changes the desktop composition rule, wants a
+different sign-out placement, or the planned sparkle sweep lands on the older
+screens.

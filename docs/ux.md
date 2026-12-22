@@ -50,9 +50,18 @@ out." The visual contract, geometry, tokens and contrast ratios are in
   (D25). The screen follows the v1.7 mobile / v1.8 desktop v2 visual
   design (`docs/design.md`, `docs/design-stories.md`); the old
   story-ring/compose layout has been removed.
-- Friends at `/friends`: invite by handle or DID, accept/decline incoming
-  invites, cancel outgoing ones, and unfriend (which immediately hides that
-  person's stories and comments).
+- Friends at `/friends`: the redesigned circle screen (bare shell with its own
+  top bar, the shared dock with `friends` active). Shows the `your circle`
+  heading, real mutual count, ledger copy and invite card (`handle or DID`
+  field, `Send invite`), then `Invitations for you`, `Pending invites` and
+  `Mutuals` cards — each group hidden when empty — with `accept`/`decline`,
+  `cancel` and `remove` actions. Invite by handle or DID, accept/decline
+  incoming invites, cancel outgoing ones, and unfriend (which immediately
+  hides that person's stories and comments). When there are no mutuals and no
+  invites, a calm `no mutuals yet` card links back to the handle field.
+  Signed-out visits redirect to `/`. `Sign out` (POST `/logout`) sits in the
+  top-right corner beside the sparkle cluster (D28); the visual contract,
+  geometry, tokens and contrast ratios are in `docs/design.md` section 10.
 - The legacy shared-space surfaces (feed, posting, media, the members roster)
   are removed: `/feed`, `/post` and `/members` no longer exist, and the
   stories MVP lists only stories and comments.

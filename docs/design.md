@@ -23,9 +23,8 @@ retired and `src/styles/tokens.css` is generated from
 - **Scope:** the stories main screen (rail + mobile expanded + desktop v2
   overlay + dock) is the designed surface; see
   [`design-stories.md`](design-stories.md) for the implementable spec.
-  Sign-in / landing (`/`) now implements its approved handoff — see section 8.
-  Friends keeps the current working layout until its mockup lands, but already
-  uses these tokens.
+  Sign-in / landing (`/`) implements its approved handoff — see section 8.
+  Friends (`/friends`) implements its approved handoff — see section 10.
 
 ## 1. Mood and Principles
 
@@ -97,6 +96,7 @@ in `design/tokens.json` (`typography.*`).
 | `sizeDisplay` | 28px | 1.12 (`lineHeightDisplay`) | 700 (Space Mono Bold) | Sign-in / landing title (`come on in`) on mobile |
 | `sizeDisplayDesktop` | 36px | 1.12 (`lineHeightDisplay`) | 700 (Space Mono Bold) | Sign-in / landing title on desktop (≥1100px) |
 | `sizePostcardHeadline` | 46px | 1.12 (`lineHeightDisplay`) | 700 (Space Mono Bold) | Desktop landing postcard hero headline |
+| `sizeFriendsTitleDesktop` | 46px | 1.12 (`lineHeightDisplay`) | 700 (Space Mono Bold) | Friends page (`your circle`) title on desktop (≥1100px); mobile reuses `sizeDisplay` 28px |
 
 ## 3. Colour
 
@@ -310,6 +310,11 @@ properties into `src/styles/tokens.css`.
   `rgba(7,6,12,0.5)`, `card` `0 16px 40px rgba(87,82,121,0.13)` / dark
   `rgba(7,6,12,0.45)`, `button` `0 8px 22px rgba(144,122,169,0.32)` / dark
   `rgba(196,167,231,0.32)`.
+- **Friends (`elevation.friends.row`, `/friends`):** `row`
+  `0 12px 30px rgba(87,82,121,0.11)` / dark `rgba(7,6,12,0.4)` for the list
+  cards (handoff `--shadow-small`, which differs from the sign-in card
+  shadow); the invite card reuses `elevation.login.card` and the gradient
+  send/accept buttons reuse `elevation.login.button`.
 - **Motion:** rail step 320ms, expand 300ms push-up, collapse 260ms
   push-down, hover 150ms — all ease-out; J11/D27 adds `motion.focusFade`
   240ms for the active/inactive chrome opacity fade and `motion.focusMove`
@@ -658,7 +663,185 @@ client script and no external request.
   a POST `/logout` sign-out form; the placeholder copy is checked against
   "private"/"confidential".
 
-## 10. Follow-ups
+## 10. Friends
+
+`src/pages/friends.astro` is the signed-in circle screen, built from the
+approved `09 Friends` handoff in `yapchat-design` commit
+[`fa76bbc`](https://github.com/ineptalchemist/yapchat-design/commit/fa76bbc)
+(`design/exports/html/friends/`, read-only). It is a bare `Base` shell (its own
+top bar, no `Nav`) with the existing `StoryDock active="friends"` fixed at the
+bottom — mobile-first for the 390×844 frame with desktop composed from the
+same CSS at ≥1100px, light/dark by `prefers-color-scheme`, self-hosted fonts,
+inline SVG sparkles/arrow and native form POSTs only (no script, no external
+request).
+
+- **Route and forms:** signed-in `GET /friends` (signed-out visitors redirect
+  to `/`). Every action posts to `/friends` with hidden `intent` and `did`
+  fields, matching the existing server flows (redirect back to `/friends` on
+  success):
+  - **Invite:** `intent=invite` + required text input `name="handle"`
+    (`id="invite-handle"`, placeholder `friend.bsky.social`,
+    `autocomplete="off"`, `autocapitalize="none"`, `spellcheck="false"`,
+    `aria-describedby="invite-hint invite-note"`); sr-only label
+    `Handle or DID`; icon-only gradient submit with `aria-label="Send invite"`.
+  - **Accept / decline incoming invite:** `intent=accept` / `intent=decline` +
+    hidden `did`.
+  - **Cancel outgoing invite:** `intent=cancel` + hidden `did`.
+  - **Remove mutual:** `intent=unfriend` + hidden `did`.
+  - **Sign out:** `POST /logout` (top-right pill, see deviations).
+- **Copy and groupings (handoff README, kept verbatim; CSS uppercases
+  eyebrows/labels):**
+  - eyebrow row: berry dot + `friends`; right-aligned `N mutuals` (singular
+    `1 mutual`; real count, `0 mutuals` when empty)
+  - title: `your circle`; lede: `invite friends by handle or DID. when you both
+    accept, you're mutuals.`
+  - invite card: label `Invite a friend`, hint `handle or DID`, placeholder
+    `friend.bsky.social`, gradient arrow button (`aria-label="Send invite"`),
+    note `no one sees your stories until you're mutuals.`
+  - `Invitations for you` (berry accent heading/count, one row per incoming
+    invite), gradient `accept` + quiet `decline`, desktop meta adds
+    ` · invited <date>`
+  - `Pending invites` (one row per outgoing invite), quiet `cancel`; desktop
+    meta adds ` · sent <date>`
+  - `Mutuals` (one card, one row per mutual), quiet `remove`
+  - desktop footnote: `no feed · no strangers · just your circle`
+  - shared `StoryDock active="friends"`: `gallery` → `/stories`, camera cradle →
+    `/stories?compose=1`, `friends` active in berry with `aria-current="page"`;
+    hint `tap to share` on mobile and `click to share` on desktop from the dock
+    component.
+  - Vocabulary: members-only / personal space / exclusive; never private or
+    confidential. The `yapchat` name is unchanged.
+- **Mobile geometry (390×844, mobile-first):** page padding `22px 20px 112px`,
+  max-width `1440px`; top bar height `23px`; `.friends-layout` column
+  `max-width 350px` with 20px gutters, `margin-top 32px`; eyebrow row height
+  12px; title `sizeDisplay` 28px (`lineHeightDisplay`); lede `sizeCaption`
+  13px; invite card at `y=188` `350×120` (radius 26, padding `16px 16px 12px`,
+  `elevation.login.card`); input 52px tall (radius 26, `color.bg` fill,
+  `color.boundary` border); submit circle 44×44; groups at `y=326/432/524`
+  (18px top margin, 11px head + 9px gap), cards at `y=346/452/544`
+  (rows-card radius 26 + `elevation.friends.row`; incoming row min-height 68,
+  pending 54, mutual 52, mutuals card 4px vertical padding); avatars 40px
+  incoming/mutual and 32px pending (fixed dark pastels + ink); actions
+  accept 68×36, quiet text buttons height 40 with an invisible 4px vertical
+  hit extension to 44px. The AA type sizes below add ~1px to the lede/note
+  line boxes, so measured positions are within a few px of the handoff
+  coordinates (the 390×844 frame is content-driven, like section 8).
+  Dock: `StoryDock` wrapper fixed centered, dock bottom edge 44px above the
+  viewport bottom (dock top `y=736` at 390×844), page bottom padding 112px.
+- **Desktop (≥1100px):** page padding `32px 56px 132px`; top bar 26px;
+  wordmark 24px; `.friends-layout` is a two-column grid
+  `minmax(0, 384fr) minmax(0, 760fr)` with
+  `column-gap: clamp(40px, 5.56vw, 64px)`, `max-width 1208px`,
+  `margin-top 54px`; at 1440×900 the intro column is at `x=56` and the lists
+  column at `x=504`, cards 760px wide (invite row min-height 84, pending 68,
+  mutual 72; mutuals card 4px padding = 224px for three rows); title
+  `sizeFriendsTitleDesktop` 46px; lede `sizeBody` 14px; input 60px tall;
+  submit circle 48×48; accept 88×41/42, quiet buttons 44px tall; avatars 44px
+  incoming/mutual and 36px pending; desktop dates (`invited`/`sent` + short
+  month date, lower-case) become visible; `brand-note` footnote shown. Dock
+  centered at `x=577` (286px wide), `y=792` (fixed 44px above the bottom at
+  900px). Page bottom padding clears the fixed dock so long lists scroll above
+  it.
+- **Data mapping (no handle in `FriendsState`):** `FriendInfo` /
+  `FriendInviteInfo` carry `did`, optional `displayName` and only friends an
+  optional `avatar` blob — there is no handle string. The visible name is
+  `displayName`, falling back to the shortened DID. The meta line is the
+  truncated DID (`did:plc:xxxx…last4`, same truncation as `DidBadge`, with
+  `title` = full DID) instead of a fixture handle; incoming/outgoing rows add
+  ` · invited <date>` / ` · sent <date>` from `createdAt` (short month + day in
+  UTC, lower-case, desktop only). No handles or fixture dates are invented.
+  A friend `avatar` blob renders through `/media/<did>/<cid>` (`blobUrl`) when
+  present; otherwise (and for invites) the row shows the initial chip on a
+  deterministic rose/iris/foam/gold fixed pastel fill with ink initials.
+- **Theme, tokens and type scale (no new colour tokens):** background
+  `color.bg`; cards `color.surface` with decorative `color.hairline` edge;
+  primary text `color.text`; secondary text/placeholder/hint/lede/note/meta/
+  quiet actions `color.muted`; eyebrow/group accent/count/active nav/empty CTA
+  `color.berry`; gradient buttons and the dock camera `gradient.camera` with
+  `color.ink` label/arrow in both themes; input control boundary
+  `color.boundary` (focus `color.focus`); danger alert `color.danger` on
+  `color.danger-bg`; row separators decorative `color.hairline`; glass sign-out
+  pill `glass.fill`/`glass.border` + `elevation.dock` (desktop
+  `elevation.desktop.close`), text `color.text`; avatar fills fixed dark
+  pastels `palette.dark.gold/foam/rose/iris` with `palette.light.ink`;
+  sparkles decorative `color.rose` / `color.iris` / `color.gold`.
+  Type mapping: eyebrows/labels/group headings `sizeEyebrow` 9px (0.8px
+  tracking, uppercase) on mobile and `sizeHint` 11px on desktop;
+  hint/note/meta/date/footnote/friends count/quiet
+  action labels `sizeHint` 11px; lede `sizeCaption` 13px mobile / `sizeBody`
+  14px desktop; title `sizeDisplay` 28px mobile / `sizeFriendsTitleDesktop`
+  46px desktop; person names `sizeBody` 14px mobile and 16px `sizeAuthor`
+  desktop for invites/mutuals (`sizeBody` 14px pending); input `sizeInput`
+  16px mobile/touch and `sizeBody` 14px desktop; accept label 11px mobile /
+  12px `sizeMeta` desktop. New tokens only where the kit had no equivalent:
+  `typography.sizeFriendsTitleDesktop` (46px), `elevation.friends.row`
+  (+ dark), `size.friendAvatarSmall` (32px) and `size.friendAvatar` (40px;
+  desktop reuses `size.avatar` 36px and `size.nameplateAvatar` 44px).
+- **AA deviations from the handoff (resolved):**
+  - Light muted `#797593` (4.02:1) was 9–12px meta/lede/note → shipped
+    `muted` `#6E6A87` (4.96:1 on surface / 4.72:1 on bg; dark 5.12 / 5.48).
+    `muted.soft` is never used for small text.
+  - Gradient send/accept buttons used light ink-alike `#FFFAF3` on rose→iris
+    (2.74→3.65:1) → `ink` `#191724` in both themes (6.21→4.66:1 light,
+    10.45→8.43:1 dark), matching the camera/send and sign-in submit buttons.
+  - Control/input borders used low-alpha `--edge-strong` → `color.boundary`
+    (3.53:1 on surface / 3.36:1 on bg light; 4.03 / 4.31 dark). Card edges
+    and list row separators use decorative `color.hairline` (`--edge` /
+    `--hairline` in the reference).
+  - Input text 13px/15px → `sizeInput` 16px mobile/touch (no iOS zoom) and
+    `sizeBody` 14px desktop.
+  - Quiet text actions (`decline`, `cancel`, `remove`) use `muted` on surface
+    (4.96:1 light / 5.12:1 dark) with `text` hover (7.00:1 / 12.50:1); the
+    accept gradient label is ink (above). Eyebrows use berry on bg/surface
+    (6.09 / 6.41 light; 7.50 / 7.00 dark), never light rose.
+  - Handoff Google Fonts link, `?theme=` script and `meta theme-color` are not
+    copied; theme follows `prefers-color-scheme` only, fonts are self-hosted.
+  - Reference text glyph `→` and `✦` are inline SVGs from the stories kit
+    sparkle path and the login arrow path.
+- **Deviations from the reference (owner direction, 2026-12-22 / D28):**
+  - **Sparkle groups, never a lone sparkle:** the single `✦` beside the
+    wordmark is a small two-sparkle group (rose main + iris small) and the
+    top-right cluster is a two-sparkle group (iris main + gold small), both
+    using the top-bar four-point path; a later sweep aligns stories/login/404.
+  - **Sign out top-right:** a quiet glass pill `Sign out` (POST `/logout`,
+    same recipe as the 404 screen) sits in the top-right corner beside the
+    sparkle cluster (cluster left, pill rightmost). The reference only had the
+    cluster there.
+  - **Missing handle data:** displayName/short-DID name, truncated-DID meta,
+    desktop dates and avatar-blob/initial-chip fallback as described above.
+- **States not in the mockup** (README "Known scope"):
+  - Empty (no mutuals and no invites): the `Invitations for you`, `Pending
+    invites` and `Mutuals` groups are hidden entirely and a single calm card
+    in the lists column shows the three-sparkle group, heading
+    `no mutuals yet`, body `invite a friend by handle or DID. once they
+    accept, their stories appear on your home feed.`, and a berry pill link
+    `invite a friend` targeting `#invite-handle` (native anchor to the handle
+    field). Card uses `color.surface`, `color.hairline`, `radius.card` /
+    `radius.cardDesktop`, `elevation.friends.row`; body `muted` (4.96 / 5.12),
+    CTA `surface` on berry (6.41 / 7.00), sparkles decorative.
+  - Action/load errors: `role="alert"` in the new style (`color.danger` on
+    `color.danger-bg`, 1px danger border, `radius.control`, `sizeBody` 14px,
+    5.71:1 light / 5.52:1 dark), fixed above the layout (centered 350px on
+    mobile; on ≥1100px aligned with the 1208px layout column at x=56,
+    max-width 1208); the existing server/action error path is kept.
+  - Incoming/outgoing groups with zero rows are hidden; counts always reflect
+    live state (`N mutuals` singular/plural, group counts).
+  - Signed-out visits still redirect to `/`.
+- **Interaction / focus / motion:** global 2px berry `:focus-visible` ring
+  (2px offset); the input also switches its 1px border to `color.focus`;
+  gradient buttons hover `brightness(1.03)` and active `translateY(1px)`;
+  quiet text buttons hover to `color.text`; transitions are 150ms ease-out
+  inside `prefers-reduced-motion: no-preference` (global reduced-motion
+  collapses all transitions). Native forms keep browser validation
+  (`required`) and the action buttons extend their vertical hit area to 44px.
+- **Verification:** `src/styles/tokens.unit.test.ts` guards the new token
+  values, muted/berry/boundary/danger/glass ratios, ink on the camera gradient
+  both stops both themes, ink on all four avatar pastels (gold 10.77, foam
+  10.37, rose 10.45, iris 8.43) and the friends page structure (no script, no
+  external request, tokens/forms/sign-out/dock); `e2e/yapchat.spec.ts` covers
+  the new copy/roles and the full invite → accept → mutuals → remove flow.
+
+## 11. Follow-ups
 
 1. **Exact wordmark typeface** — identify it from the Penpot file or the
    owner's reference; until then Space Mono Bold stands in. Owner wants the

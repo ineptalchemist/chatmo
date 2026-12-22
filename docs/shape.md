@@ -50,9 +50,11 @@ yapchat/
 │   │                    panel / mobile list, D25); card shadows/scrims follow
 │   │                    D26 (J10), with D27 retiring the J10 neighbor peeks;
 │   │                    story card helpers in src/server/story-cards.ts.
-│   │                    Shared: Alert, DidBadge, EmptyState (used by
-│   │                    /friends), ErrorScreen (shared 404/500 card and top
-│   │                    bar), Nav (used by Base for non-bare pages).
+│   │                    Shared: Alert, DidBadge, EmptyState (legacy primitive;
+│   │                    `/friends` now renders its own empty card),
+│   │                    ErrorScreen (shared 404/500 card and top bar), Nav
+│   │                    (used by Base for non-bare pages; no page uses it
+│   │                    after `/friends` became bare).
 │   ├── layouts/Base.astro  HTML shell, nav (skipped with bare), skip link,
 │   │                    token imports
 │   ├── styles/          tokens.css (generated from design/tokens.json by
@@ -73,7 +75,14 @@ yapchat/
 │       │                of StoryExpandedDesktop slides for the expanded
 │       │                v1.7 mobile/v1.8 desktop overlay + J11 continuous
 │       │                desktop track, composer, empty states; no Base Nav)
-│       ├── friends.astro  invite by handle/DID, accept/decline/cancel, unfriend
+│       ├── friends.astro  bare-shell circle screen at `/friends` (own top bar
+│       │                with wordmark sparkle group + sparkle cluster +
+│       │                top-right Sign out POST /logout, invite card,
+│       │                Invitations for you / Pending invites / Mutuals
+│       │                groups, empty card, error alert, fixed
+│       │                StoryDock active="friends"; native POST intents
+│       │                invoke/accept/decline/cancel/unfriend); displayName/
+│       │                truncated-DID mapping, docs/design.md section 10
 │       ├── media/[repo]/[cid].ts   BFF blob proxy for signed-in image views
 │       ├── login.ts        POST handle -> OAuth redirect; missing/failed handle
 │       │                redirects to `/?error=handle` / `handle-not-found`
