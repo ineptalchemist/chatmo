@@ -951,3 +951,133 @@ needs raising. CI refreshes the changed stories screenshot baselines from its
 artifact: at least the four desktop states (`stories-desktop-carousel-light/dark`,
 `stories-desktop-expanded-light/dark`), and likely the mobile rail/expanded
 states too because the shared card scrim is lighter and shorter.
+
+## D27 - Continuous desktop expanded carousel with scroll-focus and near-fullscreen expand (2026-12-22)
+
+The owner reviewed J10's `/stories` refinement and found the decorative clipped
+neighbor tabs (`.expanded-peeks` / `.expanded-peek`) read as dead multicolored
+edge fragments instead of a real carousel. This decision replaces them with a
+single continuous centered desktop track plus three refinements: scroll
+auto-focus, click-to-expand near fullscreen with the comment pill bar kept
+visible, and subtle Rosé Pine Dawn/Base focus and transparency effects. D27
+supersedes D26's fake peeks and relaxes D20/D24's zero-JS rule solely for this
+tiny progressive-enhancement carousel script: native scroll-snap, fragment
+anchor arrows, forms and the no-JS `:target` highlight still work without JS.
+
+- **Continuous desktop track (D26 peeks retired).** At desktop widths
+  (`>=1024px` live and the 1440px `[data-frame='desktop']` preview frame) the
+  `.expanded-track` is one centered flex scroll-snap track:
+  `gap: size.carouselGapDesktop` 28px and symmetric
+  `padding-inline`/`scroll-padding-inline` of
+  `max(space-12 48px, (track width - slide width) / 2)`. Each desktop
+  `.expanded-slide` is `flex: 0 0 var(--expanded-slide-w);
+  width: var(--expanded-slide-w); scroll-snap-align: center` with
+  `--expanded-slide-w: min(size.cardExpandedTrackDesktopW 920px, track width
+  - size.expandedTrackGutterDesktop 224px)`. The first slide is therefore
+  centered at `scrollLeft = 0` and the last centers at the right end, with
+  real adjacent slides naturally visible in the gutters: at 1440 the active
+  card is 920×584 at x=260/y=112 and the 28px-gap neighbors show ~232px on
+  each side when present; at 1024 the card is 800×584 at x=112 with ~84px of
+  neighboring slides. Slide width uses container-query units on a local
+  `.expanded-carousel` container (`container-name: expanded-viewport`), so
+  the mobile preview frame keeps the mobile layout on a desktop viewport. The
+  `expanded` overlay container query threshold moves from 1024px to 720px
+  because the desktop card is now inside an 800–920px slide (the mobile card
+  is still 350px). The desktop card, comment bar and comments panel all fill
+  the slide (`--expanded-card-w: 100%`); the 320px bottom-right comments panel
+  and bottom-left ALT TEXT geometry and masks are unchanged relative to the
+  card. At 1440×900 the 584px card plus 20px gap and 64px comment bar land the
+  bar at y=716 with `size.expandedDesktopBottom` 120px (total 900px flow).
+  Mobile (<1024px and the 390px `[data-frame='mobile']` frame) is untouched:
+  full-width slides, 350×624 card at x=20, comment bar and comments below, no
+  horizontal overflow.
+- **Carousel-level clamped arrows.** Desktop prev/next are now two
+  carousel-level anchors (`a.expanded-arrow--prev` / `a.expanded-arrow--next`
+  inside `.expanded-carousel`, not per-slide), placed at the 24px viewport
+  edges (`space-6`; no `space-7` token exists), vertically centered on the
+  584px card at y=112 with `z-index: 6`, glass source and
+  `elevation.desktop.arrow`. At the first slide prev is hidden/disabled and
+  next points at slide 2; at the last slide next is hidden/disabled and prev
+  points at the previous slide. Disabled arrows are rendered with `hidden`,
+  `aria-disabled="true"` and no `href`; the script updates `href`,
+  `aria-label` and hidden state as the centered slide changes. Without JS the
+  server-rendered anchors and native anchor scrolling still work.
+- **Scroll auto-focus.** The slide nearest the track center is marked
+  `data-active="true"` / `.expanded-slide--active` (with `data-selected` /
+  `.expanded-slide--selected` kept in sync). Active slides render at
+  `transform: scale(1); opacity: 1; filter: none` with ALT TEXT, comments
+  panel and comment bar fully visible; inactive neighbors recede with
+  `size.inactiveSlideScale` 0.93, `size.inactiveSlideOpacity` 0.62 and
+  `filter: saturate(0.78) brightness(0.95)`, rising to
+  `size.inactiveSlideHoverScale` 0.95 / `size.inactiveSlideHoverOpacity` 0.84
+  on hover to signal click-to-focus. Inactive neighbor chrome
+  (`.stories-comments`, `.alt-block`, `.comment-bar`, `.comment-note`) fades
+  to `opacity: 0; pointer-events: none` so neighbors read as clean story cards
+  (image + author plate + time pill); the centered slide's chrome fades back
+  in. Transitions use `motion.focusFade` 240ms ease and `motion.focusMove`
+  320ms `motion.easeOut`; `prefers-reduced-motion: reduce` keeps opacity
+  clarity but removes scaled/smooth motion. The server-rendered selected slide
+  is active by CSS without JS, and `:target` gets active treatment for no-JS
+  hash navigation (`data-enhanced` switches to script-driven state).
+- **Tiny progressive-enhancement script.** A self-contained vanilla script in
+  `StoryExpandedCarousel.astro` (no framework, no network, no secrets):
+  centers the `#story-slide-...` hash or server-selected slide on load;
+  listens to rAF-throttled `scroll` and `scrollend` on `.expanded-track` to
+  focus the nearest slide, update the clamped arrows and (only on live
+  `/stories`) `history.replaceState` the URL hash; steps with ArrowLeft/
+  ArrowRight when focus is not inside an input/textarea/select; intercepts
+  clicks on an inactive desktop neighbor to prevent inner links/forms and
+  smoothly centers it; and toggles near-fullscreen. `/dev/stories` never has
+  its hash rewritten.
+- **Click-to-expand near fullscreen.** Clicking the active desktop
+  `.story-card--expanded` (outside interactive descendants, comments panel,
+  comment bar or links/buttons/inputs) sets `data-fullscreen="true"` on
+  `.expanded-carousel`. The carousel becomes a fixed viewport overlay with a
+  subtle `color-mix(color-bg 76%, transparent)` + `glass.blur` backdrop; other
+  slides and arrows hide; the active card grows to
+  `min(size.cardFullscreenDesktopW 1320px, viewport - 2 * space-6)` wide
+  (1320px at 1440, 976px at 1024) and `calc(100dvh - 120px)` tall (780px at
+  900; 30px corners; still no drop shadow) at y=16, and the matching-width
+  comment pill bar remains directly below the card inside the viewport (1320×
+  64 at y=816 at 1440; 976×64 at y=816 at 1024, bottom 880). A 44px glass
+  collapse button (`aria-label="Exit fullscreen"`,
+  `title="Exit fullscreen (Esc)"`) sits top-right beside the time pill.
+  Clicking the card/backdrop again, clicking that button, or pressing Escape
+  restores the continuous track cleanly, keeps body scrolling untrapped, and
+  returns focus sensibly (track if focus was on the hidden collapse button).
+  `/dev/stories?screen=desktop-expanded` opens on the track, never fullscreen.
+  The ALT TEXT, comments panel, name plate and time pill keep their D25/D26 AA
+  treatment inside the enlarged card.
+- **Tokens.** Add `motion.focusFade` 240ms, `motion.focusMove` 320ms,
+  `size.cardExpandedTrackDesktopW` 920px, `size.cardExpandedTrackDesktopH`
+  584px, `size.expandedTrackGutterDesktop` 224px, `size.carouselGapDesktop`
+  28px, `size.cardFullscreenDesktopW` 1320px, `size.inactiveSlideScale` 0.93,
+  `size.inactiveSlideOpacity` 0.62, `size.inactiveSlideHoverScale` 0.95,
+  `size.inactiveSlideHoverOpacity` 0.84. Retire `size.peekScale`,
+  `size.peekOpacity`, `size.cardExpandedDesktopW/H/X`,
+  `size.expandedGutterDesktop`, `size.commentBarDesktopW/Y`. Update
+  `size.expandedDesktopBottom` 64px → 120px (112 + 584 + 20 + 64 + 120 = 900)
+  and keep `size.cardExpandedDesktopY` 112px. All AA contrast assertions and
+  scrim/mask geometry guards stay intact in `src/styles/tokens.unit.test.ts`
+  with the new card width/height; `pnpm tokens:build` regenerates
+  `src/styles/tokens.css`.
+- **Preview and tests.** `/dev/stories?screen=desktop-expanded` opens the
+  continuous track (not fullscreen) at 1440×900 with maya centered (index 0)
+  and theo's real next slide visible. `e2e/yapchat.spec.ts` replaces the J10
+  peek test with the J11 track test: no peek elements, 920×584 centered card
+  at x=260/y=112, real neighbors, active/inactive focus styles, arrow
+  clamping, neighbor click/scroll/keyboard focus, near-fullscreen geometry
+  with visible comment bar, Escape and collapse-button restore, and mobile
+  390×844 unchanged. Screenshot baselines are refreshed only by the Linux CI
+  screenshots job.
+
+Because: the owner asked for a real continuous carousel in place of decorative
+peeks, with scroll focus and a near-fullscreen card that keeps commenting
+available. A single native scroll-snap track with real neighboring slides is
+simpler than fake layers, keeps every story reachable by swipe/anchor, and a
+small progressive-enhancement script gives the focus/fullscreen interaction
+while preserving no-JS navigation and forms.
+
+Revisit when: the owner wants different desktop slide width/gap, a different
+fullscreen exit treatment, or a review of the subtle inactive-neighbor
+opacity/contrast; screenshot baselines refresh from CI after merge.

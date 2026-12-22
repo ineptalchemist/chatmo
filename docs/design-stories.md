@@ -19,11 +19,11 @@ preview at `/dev/stories` (fixed `NOW`, local fixture scenes,
 `?screen=<key>` frames). The `/stories` route renders the rail-first layout
 through these components (J4: rail, expanded story + comments, composer,
 empty/expired states); J5 adds the v1.8 desktop v2 expanded composition:
-`StoryExpandedDesktop` renders one responsive DOM that switches at 1024px via
-a CSS container query (`@container expanded (min-width: 1024px)`) — mobile
-keeps v1.7, desktop gets the 1000×640 overlay with ALT TEXT and the compact
-bottom-right comments panel (both also deterministically previewed at
-1440×900). J8 makes
+`StoryExpandedDesktop` renders one responsive DOM that switches by the slide's
+`expanded` container query (`@container expanded (min-width: 720px)`) — mobile
+keeps v1.7 (350px card), desktop gets the expanded overlay inside its
+800–920px slide with ALT TEXT and the compact bottom-right comments panel
+(both also deterministically previewed at 1440×900). J8 makes
 the expanded view a browser-native scroll-snap carousel over all active
 stories (`StoryExpandedCarousel`, one slide per story, D24) and centers the
 first item of both the rail and expanded carousels at initial load.
@@ -32,17 +32,27 @@ and desktop comments in a compact 320px bottom-right ink panel (first four
 visible, the rest scroll inside the panel); mobile expanded keeps comments
 below the card with the same cap.
 J10/D26 lightens the rail card shadow (`elevation.desktop.card`) and the card
-scrims to the 63% AA floor, tightens the rail/overlay scrim geometry, and adds
-decorative previous/next story peeks at the viewport edges of the desktop
-expanded carousel.
+scrims to the 63% AA floor and tightens the rail/overlay scrim geometry.
+J11/D27 retires D26's decorative neighbor peeks and makes the desktop expanded
+carousel one **continuous centered scroll-snap track** of real slides
+(920×584 at 1440, 800×584 at 1024, gap 28px) with scroll auto-focus (nearest
+slide at full scale/opacity/chrome, neighbors recessed with faded chrome),
+clamped carousel-level arrows, keyboard stepping, and click-to-expand
+near-fullscreen that keeps the comment bar visible below the card (Escape,
+collapse button or clicking the card/backdrop restores the track). `/dev/stories` stays deterministic
+with one small local progressive-enhancement script and no external requests.
 `/stories` is a bare full-screen shell (`Base` `bare` opt-out): it renders no
 shared `Nav` and no centered `.container`, so the stories top bar is the only
 header and the screen fills `100dvh`. The Base Nav chrome stays on `/`,
 `/friends` and legacy routes; sign-out is reached via the dock `friends` link
 to `/friends`, whose Nav carries `Sign out` (no sign-out control is added to
 the stories mockup).
-Browser-native only — CSS scroll-snap, links and forms; no client framework
-and no JS carousel (owner, 2026-12-21/22).
+Browser-native by default — CSS scroll-snap, links and forms; no client
+framework. J11/D27 allows one tiny inline vanilla script in
+`StoryExpandedCarousel` for scroll focus, arrow/hash sync and near-fullscreen
+as progressive enhancement only: native scroll-snap, fragment-anchor arrows,
+forms and the CSS selected/`:target` styling all still work without JS
+(owner, 2026-12-22).
 
 ## 1. Route and state model
 
@@ -189,12 +199,15 @@ mutuals newest active first; one per author with current fixtures). Each
 slide contains the full `StoryExpandedDesktop` composition (card, ALT TEXT /
 caption, its own comments loaded server-side, its own comment bar or own-story
 note) and its own form action/storyUri/storyCid. The track is an
-`overflow-x: auto` flex list with `scroll-snap-type: x mandatory`; every slide
-is 100% of the scrollport width and `scroll-snap-align: center`, so the first
-slide is centered at scroll position 0 and the selected slide opens centered
-through its `#story-slide-<slug>` fragment anchor. On mobile the track scrolls
-natively by swipe; desktop shows clamped previous/next anchor links outside
-the card (below). Slides are labelled (`aria-roledescription="slide"`,
+`overflow-x: auto` flex list with `scroll-snap-type: x mandatory`. On mobile
+every slide is 100% of the scrollport width and `scroll-snap-align: center`,
+so the first slide is centered at scroll position 0 and the selected slide
+opens centered through its `#story-slide-<slug>` fragment anchor. On desktop
+(J11/D27) the track is a continuous centered row of 920px (clamped to
+`100% - 224px`) real slides with a 28px gap and symmetric padding, so the
+first slide is centered at `scrollLeft = 0`, the last centers at the right end
+and neighboring slides stay visible in the side gutters; see the desktop
+section below. Slides are labelled (`aria-roledescription="slide"`,
 `Story N of M: <author>`) in a labelled carousel region (`Expanded stories`),
 and the track itself is focusable/keyboard-scrollable (`tabindex="0"`).
 `?compose=1` still wins; an unknown/expired story still renders the expired
@@ -239,8 +252,9 @@ state; per-slide comment load errors render the existing Alert in that slide.
   `closeButton`) in a padded 44×44px hit box (`hitTarget`; negative margins
   keep the visual geometry unchanged). It is an `<a>` to `/stories` with an
   inline SVG cross (no font glyph), returns to the rail, and gets the visible
-  2px focus ring on the hit box. Escape is browser-native only for focused
-  elements — the close link is always visible; no JS key handling.
+  2px focus ring on the hit box. The expanded script also lets Escape exit the
+  desktop near-fullscreen state; the top-bar close link stays visible and
+  native (no Escape-to-close binding).
 - Comment bar: **350×64 at x=20, y=750** glass pill replacing the dock;
   `add a comment…` input (16px on mobile/touch to prevent iOS zoom, desktop
   14px) + 44px gradient send button with an inline SVG arrow in `ink`, native
@@ -282,35 +296,94 @@ state; per-slide comment load errors render the existing Alert in that slide.
   scroll natively. Hidden below the desktop breakpoint. A centered position
   indicator sits under the rail (y≈729).
 - Dock identical to mobile (286×64) plus `click to share` hint.
-- **Expanded desktop — v1.8 desktop v2 overlay (replaced the v1.7 760×660
-  card in J5), now inside the expanded carousel (J8):** each slide is 1440
-  wide at 1440×900 and the first/selected slide is centered; the card is
-  **1000×640 at x=220, y=112**, 30px corners (`radius.cardDesktop`; desktop v2
-  cards use 30px, mobile keeps 26px), **no drop shadow** (`box-shadow: none`
-  on the expanded card, D25; rail cards keep `elevation.desktop.card`),
-  full-bleed story image. Desktop prev/next anchors sit in the 48px viewport
-  gutters outside the card (x=48..92 and 1348..1392, y=410..454, 44px glass
-  circles matching the rail style and `elevation.desktop.arrow`); they are
-  per-slide, clamped (no previous link on slide 1, no next link on the last
-  slide) and hidden on mobile. Between 1024 and 1440 the column centers and
-  clamps to `min(1000px, 100% - 2 * 112px)`
-  (`48px arrow inset + 44px hit target + 20px gap` each side) so arrows never
-  overlap the card; 1280×720 keeps the 1000×640 card and 900px flow, and
-  1024–1167 narrows the card (e.g. 800×640 at 1024) instead. No horizontal
-  page overflow. At 1280×720 the layout keeps its 900px flow height and
-  scrolls vertically natively (the comment bar stays reachable and focusable).
-  At 1440×900 the top bar and `.expanded-carousel` share one grid cell so the
-  card lands at y=112 and the comment bar at y=772. Reference geometry is the
-  `expanded.html`/`styles.css` pair in
-  `yapchat-design/design/exports/html/desktop-v2/`.
+- **Expanded desktop — continuous scroll-focus track (J11/D27), building on
+  the v1.8 desktop v2 overlay (J5/D25), in J8's expanded carousel:** at
+  ≥1024px (and the 1440×900 `[data-frame='desktop']` preview frame) the
+  carousel is one centered horizontal scroll-snap track of real slides:
+  `gap: size.carouselGapDesktop` 28px, symmetric
+  `padding-inline`/`scroll-padding-inline` of
+  `max(space-12 48px, (track width - slide width) / 2)`, and every slide
+  `flex: 0 0 var(--expanded-slide-w); width: var(--expanded-slide-w)` with
+  `--expanded-slide-w: min(size.cardExpandedTrackDesktopW 920px, track width -
+  size.expandedTrackGutterDesktop 224px)` (container-query units on the local
+  `expanded-viewport` carousel container; the `expanded` overlay container
+  threshold is 720px so the 350px mobile preview frame stays mobile). The
+  centered active card is **920×584 at x=260, y=112** at 1440×900 (800×584 at
+  x=112 at 1024), 30px corners (`radius.cardDesktop`; desktop v2 cards use
+  30px, mobile keeps 26px), **no drop shadow** (`box-shadow: none` on the
+  expanded card, D25; rail cards keep `elevation.desktop.card`), full-bleed
+  story image. The first slide centers at `scrollLeft = 0` and the last
+  centers at the right end, so neighbors are real adjacent slides: at 1440 the
+  28px-gap next/prev slide starts 232px into the right/left viewport edge; at
+  1024 the next slide starts at x=940 (84px visible). No horizontal page
+  overflow. At 1440×900 the top bar and `.expanded-carousel` share one grid
+  cell so the card lands at y=112, the 920×64 comment bar sits at y=716
+  (`size.commentBarDesktopGap` 20px) and `size.expandedDesktopBottom` 120px
+  keeps the flow exactly 900px. At 1280×720 the layout keeps its 900px flow
+  height and scrolls vertically natively (the comment bar stays reachable and
+  focusable). Reference geometry above builds on the `expanded.html`/
+  `styles.css` pair in `yapchat-design/design/exports/html/desktop-v2/` with
+  the J11 track changes.
+- **Scroll auto-focus (J11/D27):** the slide nearest the track center is
+  `data-active="true"` / `.expanded-slide--active` (with
+  `data-selected`/`.expanded-slide--selected` kept in sync by the script;
+  without JS the server-selected slide and `:target` get the active CSS).
+  The centered slide renders at `transform: scale(1); opacity: 1; filter: none`
+  with ALT TEXT, comments panel and comment bar visible; inactive neighbor
+  slides recede with `transform: scale(size.inactiveSlideScale 0.93)`,
+  `opacity: size.inactiveSlideOpacity 0.62`,
+  `filter: saturate(0.78) brightness(0.95)`, rising on hover to
+  `scale(size.inactiveSlideHoverScale 0.95)` /
+  `opacity(size.inactiveSlideHoverOpacity 0.84)` to signal click-to-focus.
+  Inactive neighbors' chrome (`.stories-comments`, `.alt-block`,
+  `.comment-bar`, `.comment-note`) fades to `opacity: 0;
+  pointer-events: none` so they read as clean story cards showing the image,
+  author plate and time pill; active chrome fades back in. Transitions use
+  `motion.focusFade` 240ms ease and `motion.focusMove` 320ms
+  `motion.easeOut`; `prefers-reduced-motion: reduce` removes scale/smooth
+  motion while keeping the opacity/focus distinction.
+- **Carousel-level arrows (J11/D27):** desktop prev/next are `<a>` anchors on
+  `.expanded-carousel` (not per-slide), placed at the 24px viewport edges
+  (`space-6`; left x=24..68, right x=1372..1416 at 1440 / 956..1000 at 1024),
+  vertically centered on the 584px card (y=382..426; `z-index: 6`), 44px glass
+  circles matching the rail style with `elevation.desktop.arrow`. They are
+  clamped at both ends: first slide has prev `hidden`/`aria-disabled="true"`
+  and next pointing at slide 2; last slide has next hidden/disabled and prev
+  pointing at the previous slide; a single slide hides both. The script
+  updates `href`, `aria-label` and hidden state as the centered slide changes.
+- **Click-to-expand near-fullscreen (J11/D27):** clicking the centered
+  desktop card (outside comments panel/comment bar/links/buttons/inputs) sets
+  `data-fullscreen="true"` on `.expanded-carousel`: the carousel becomes a
+  fixed viewport overlay with a subtle `color-mix(color-bg 76%, transparent)`
+  + `glass.blur` backdrop; non-active slides and arrows hide; the active card
+  grows to `min(size.cardFullscreenDesktopW 1320px, viewport - 2 * space-6)`
+  wide (1320×780 at x=60/y=16 at 1440; 976×780 at x=24/y=16 at 1024, 30px
+  corners, no shadow) and the matching-width comment bar remains directly
+  below it inside the viewport (1320×64 at y=816 at 1440; 976×64 at y=816 at
+  1024, bottom 880). A 44px glass collapse button (`aria-label="Exit
+  fullscreen"`, `title="Exit fullscreen (Esc)"`) sits top-right next to the
+  time pill. Clicking the card/backdrop again, clicking that button, or
+  pressing Escape restores the track cleanly and returns focus sensibly; body
+  scrolling is not locked and focus is not trapped. `?screen=desktop-expanded`
+  opens on the track, never fullscreen.
+- **Progressive-enhancement script (J11/D27):** one small self-contained
+  vanilla script in `StoryExpandedCarousel.astro` (zero dependencies, no
+  network, no secrets) centers the hash/selected slide on load, listens to
+  rAF-throttled `scroll` + `scrollend` to focus the nearest slide and update
+  arrows/hash (only on live `/stories`, never `/dev/stories`), steps with
+  ArrowLeft/ArrowRight when focus is not in an input/textarea/select,
+  intercepts clicks on an inactive desktop neighbor to prevent inner form/link
+  actions and smoothly centers it, and toggles near-fullscreen. Everything
+  works without it: native scroll-snap, fragment-anchor arrows, forms and CSS
+  selected/`:target` highlighting.
   - **Top-left name plate:** 44px pastel avatar chip (`size.nameplateAvatar`)
     + 20px name (`sizeNameplate`) at inset 26px/22px (`size.nameplateInsetX/Y`)
     over the top gradient (`size.scrimTopH` 112px, `glass.scrim.top`
     `rgba(25,23,36,0.63)` solid to `size.scrimTopSolid` 60% = 67.2px, just
     past the 22+44 = 66px name plate), horizontally masked (`mask-image` +
     `-webkit-mask-image`) to `#000` through `size.scrimTopMaskSolid` 45% =
-    450px at the 1000px card width (360px at 800px) and `transparent` from
-    `size.scrimTopMaskFade` 80% = 800px (640px at 800px): the scrim stays
+    414px at the 920px card width (360px at 800px) and `transparent` from
+    `size.scrimTopMaskFade` 80% = 736px (640px at 800px): the scrim stays
     behind the name plate and the top-center/right image is clear (the
     top-right time pill has its own 0.68 fill).
   - **Top-right time pill:** `3h left` style, 32px tall / 92px minimum width
@@ -322,11 +395,11 @@ state; per-slide comment load errors render the existing Alert in that slide.
     scrim (`size.scrimBottomH` 200px, `glass.scrim.bottom`
     `rgba(25,23,36,0.63)` solid from `size.scrimBottomSolid` 30% = 60px to the
     bottom), horizontally masked (`mask-image` + `-webkit-mask-image`) to
-    `#000` through `size.scrimBottomMaskSolid` 62% = 620px at the 1000px card
+    `#000` through `size.scrimBottomMaskSolid` 62% = 570px at the 920px card
     width (496px at 800px) and `transparent` from `size.scrimBottomMaskFade`
-    86% = 860px (688px at 800px): full alpha covers the worst-case ALT TEXT
-    box (ends at 30+562 = 592px at 1440, 30+406 = 436px at 1024) and fades
-    out toward the bottom-right comments panel (panel left edge at 656px at
+    86% = 791px (688px at 800px): full alpha covers the worst-case ALT TEXT
+    box (ends at 30+526 = 556px at 1440, 30+406 = 436px at 1024) and fades
+    out toward the bottom-right comments panel (panel left edge at 576px at
     1440 / 456px at 1024), which keeps its own 0.72 fill.
     The description is the story's existing `story.text` (full text; the rail
     shows a one-line excerpt; mobile expanded keeps the caption in the author
@@ -335,9 +408,10 @@ state; per-slide comment load errors render the existing Alert in that slide.
     wrap up to the payload's 200-grapheme limit. If `story.text` is empty the
     ALT TEXT section is omitted entirely. The box reserves the comments panel:
     `max-width: calc(100% - altTextLeft - space-5 - commentsW - commentsRight)`
-    leaves a 20px gutter at the narrowest desktop card (1024px viewport →
-    800px card, 406px box / 392px text, four wrapped lines inside the solid
-    scrim) and 64px at 1440px; no overlap at 1024–1440.
+    leaves a 20px gutter at every desktop card width (1024px viewport → 800px
+    card, 406px box / 392px text, four wrapped lines inside the solid scrim;
+    1440px viewport → 920px card, 526px box / 512px text); no overlap at
+    1024–1440.
   - **Bottom-right compact comments panel (D25):** anchored inside the card
     at right 24px / bottom 20px (`size.commentsRight` / `size.commentsBottom`),
     320px wide (`size.commentsW`), 20px corners (`radius.panel`), rounded
@@ -358,40 +432,23 @@ state; per-slide comment load errors render the existing Alert in that slide.
     focusable via `tabindex="0"` (`aria-labelledby` landmark).
     `No comments yet` shows when empty; own stories still show friends'
     comments and disable the bar with the existing note, sized to match the
-    1000×64 bar.
-  - **Comment bar:** **1000×64 at x=220, y=772** (card bottom 752 + 20px
-    `size.commentBarDesktopGap`), glass pill with `elevation.desktop.dock`,
+    slide-width bar.
+  - **Comment bar:** **920×64 at x=260, y=716** at 1440 (card bottom 696 +
+    20px `size.commentBarDesktopGap`; **800×64 at x=112, y=716** at 1024;
+    width fills the slide), glass pill with `elevation.desktop.dock`,
     48px inline SVG gradient send button (`size.sendButtonDesktop`,
     `elevation.desktop.send`), `add a comment…` input at 14px desktop (16px
     stays mobile/touch), native POST as mobile. The whole bar shows the 2px
     berry ring on `:focus-within`.
-  - **Close:** 36px visual circle in a 44px padded hit box at the top bar's
-    right end; desktop top bar uses the 56px horizontal gutter
-    (`size.gutterDesktop`) and `elevation.desktop.close`, with 44px arrow hit
-    targets (`elevation.desktop.arrow`) and the 286×64 dock
-    (`elevation.desktop.dock` / `camera`). No new sign-out control: the bare
-    shell's sign-out remains via dock → `/friends`.
-  - **Neighbor peeks (J10/D26):** each slide also renders decorative previews
-    of its adjacent slides at the viewport edges — first slide: next peek on
-    the right only; last slide: previous peek on the left only; middle slides:
-    both; a single slide: none. They sit in a `.expanded-peeks` layer
-    (`position: absolute; inset: 0; overflow: hidden; pointer-events: none`,
-    so they never add scrollWidth or page overflow and the z-index 3 arrows
-    stay on top): `aria-hidden="true"`, empty `alt`, no forms/controls/ids,
-    just the neighbor story image (`imageSrc` in `/dev/stories` or the blob
-    URL) as a 30px-radius card at the same clamped width
-    (`--size-card-expanded-desktop-w` clamp / `--expanded-card-w`) and 640px
-    height, top y=112. Placement: centered card x=220..1220 at 1440, gap 32px
-    (`size.railGapDesktop`) → next peek x=1252..2252 (188px visible at the
-    right edge), prev peek ends at x=188 (188px visible at left); at 1024
-    (800px card x=112..912) next starts x=944 (80px visible), prev ends
-    x=80. Each peek is recessed with `transform: scale(size.peekScale 0.94)`
-    (height ~602px), `opacity: size.peekOpacity 0.72`, `filter: saturate(.85)
-    brightness(.92)`, `box-shadow: none`, and a transform origin on its
-    gap-side edge (`left center` for next, `right center` for prev) so the
-    visible edge stays at the gap. Hidden below 1024px and on mobile preview
-    frames; because every slide carries its own neighbors' peeks, native
-    swipe and arrow/anchor navigation need no scroll-state JS.
+  - **Close (top bar) and collapse (fullscreen):** 36px visual close circle
+    in a 44px padded hit box at the top bar's right end; desktop top bar uses
+    the 56px horizontal gutter (`size.gutterDesktop`) and
+    `elevation.desktop.close`, with 44px arrow hit targets
+    (`elevation.desktop.arrow`) and the 286×64 dock (`elevation.desktop.dock` /
+    `camera`). In near-fullscreen the slide also shows a 44px glass collapse
+    button (`aria-label="Exit fullscreen"`, `title="Exit fullscreen (Esc)"`)
+    just left of the time pill. No new sign-out control: the bare shell's
+    sign-out remains via dock → `/friends`.
   - **Overlay scrims and text meet WCAG AA** like mobile: the reference's
     low-alpha text/gradients (e.g. 55% eyebrow, 42% timestamp, faint scrims)
     were replaced with fixed light `palette.light.surface` `#FFFAF3` text over
@@ -410,52 +467,65 @@ state; per-slide comment load errors render the existing Alert in that slide.
     right-edge scrim and its tokens are removed (D25).
   - **Single responsive DOM per slide:** DOM order is story card (with the
     desktop `ALT TEXT` section labelled "Alt text") → comments section → comment
-    bar; on mobile CSS `order` places the bar above the comments panel, and
-    on desktop the same comments section becomes the compact bottom-right
-    panel. Each slide has its own form/ids (only the selected slide keeps
-    `#comment-text`; the expanded carousel has one `#comment-text` and no
-    duplicate ids). Desktop v2 overlay rules live in the `expanded` container
-    query in `StoryCard`/`StoriesComments`/`CommentBar`, so the 390px preview
-    frame renders mobile v1.7 on a desktop viewport too.
+    bar (plus the hidden-until-fullscreen collapse button); on mobile CSS
+    `order` places the bar above the comments panel, and on desktop the same
+    comments section becomes the compact bottom-right panel. Each slide has
+    its own form/ids (only the selected slide keeps `#comment-text`; the
+    expanded carousel has one `#comment-text` and no duplicate ids). Desktop
+    overlay rules live in the `expanded` (720px) container query in
+    `StoryCard`/`StoriesComments`/`CommentBar`/`StoryExpandedDesktop`, so the
+    390px preview frame renders mobile v1.7 on a desktop viewport too.
   - **Port constraints:** self-hosted fonts only (no Google Fonts link);
     `prefers-color-scheme` (no `?theme=` JS); inline SVG icons (the reference's
     `↑`/`×` text glyphs are not usable in DM Mono); real links/forms; keep
     the header/activity row and 1440×900 frame.
 
-## 4. Native interaction rules (no JS)
+## 4. Native interaction rules (no JS; J11 progressive enhancement only)
 
 1. The rail is an `overflow-x: auto` flex container with
    `scroll-snap-type: x proximity`, symmetric start/end padding and
    `scroll-padding-inline`; cards/items use `scroll-snap-align: center` so
    the first card starts centered. The expanded carousel is an
-   `overflow-x: auto` list with `scroll-snap-type: x mandatory`, full-width
-   slides and `scroll-snap-align: center`. Momentum scrolling and keyboard
+   `overflow-x: auto` list with `scroll-snap-type: x mandatory` and
+   `scroll-snap-align: center`: mobile slides are full-width, while desktop
+   slides are 920px (clamped `100% - 224px`) on one continuous centered row with
+   symmetric padding and a 28px gap (J11/D27). Momentum scrolling and keyboard
    scrolling are the browser's; the expanded track is focusable
    (`tabindex="0"`).
 2. Desktop arrows are `<a>` links whose targets are card/slide `id` anchors
    inside the scroll container; navigating an anchor scrolls the nearest
    scrollable ancestor — no JS. They are hidden below the desktop breakpoint
-   (mobile swipes). Expanded arrows are per-slide and clamped: no previous
-   link on the first slide, no next link on the last; both share the rail's
-   glass style and 44px hit target.
+   (mobile swipes). Expanded arrows are carousel-level and clamped: hidden
+   `aria-disabled` prev on the first slide, hidden next on the last; both share
+   the rail's glass style and 44px hit target. With JS the script prevents the
+   default anchor jump, smoothly centers the neighbor and re-points both arrows.
 3. Indicator dots are decorative; the accessible position signal is the
-   heading structure and the focused card anchor. Do not script dot syncing
-   (including the expanded carousel's active slide; the fragment anchor and
-   server-rendered selected slide are authoritative).
+   heading structure and the focused card anchor. Do not script dot syncing.
+   The expanded carousel's small script syncs its own active slide, clamped
+   arrows and live URL hash (progressive enhancement only; the fragment anchor
+   and server-rendered selected slide remain authoritative without JS).
 4. Every action is a link or a form POST: open story, close expanded view,
    gallery/friends, camera (compose trigger), comment submit, story
-   delete/expired retry. No fetch, no client router.
+   delete/expired retry. No fetch, no client router. Click-to-expand
+   near-fullscreen is additive: comments stay usable and the same links/forms
+   work in both states.
 5. `:target` may style the anchored card/slide on desktop; do not rely on it
    for state (server-rendered selected state and the URL fragment are
-   authoritative).
+   authoritative). Without JS the server-rendered selected slide and `:target`
+   get the active focus treatment via CSS; with JS `data-enhanced="true"`
+   switches the active state to the centered slide.
 6. Scroll-snap is progressive: with `prefers-reduced-motion`, snap positions
-   still apply instantly; without snap support (ancient browsers) both
-   carousels degrade to plain horizontal scrolling. Scroll-position
-   peeking/focus styling is progressive enhancement only (see section 2); no
-   JS fallback.
+   still apply instantly and the script uses `auto` instead of smooth scrolling;
+   without snap support (ancient browsers) both carousels degrade to plain
+   horizontal scrolling. Scroll auto-focus, arrow re-pointing and fullscreen
+   are progressive enhancement only; without JS every slide renders its card
+   and native chrome forms/links.
 7. Selected-slide centering on load uses the canonical URL marker + fragment
-   anchor (section 1); a clean `?story=` GET redirects once. No JS jump or
-   `scrollIntoView` call exists.
+   anchor (section 1); a clean `?story=` GET redirects once. Without JS the
+   browser's fragment scroll centers the target; with JS the script also
+   centers the hash/selected slide immediately (no vertical page jump) and
+   `history.replaceState`s the hash only on live `/stories`, never
+   `/dev/stories`.
 
 ## 5. Component map (J3 kit + J4 wiring + J5 desktop v2; J6 cleanup; J8 carousel)
 
@@ -475,30 +545,34 @@ each slide with `StoryExpandedDesktop` (J5).
 | `src/pages/dev/stories.astro` | `?screen=<key>`; fixed `NOW`, fixture cast/scenes (maya/theo/omar/jules/noor/ines/priya, 7 mutuals; own optional) | deterministic 390/1440 frames + state gallery; `mobile-expanded` and `desktop-expanded` render 7-slide `StoryExpandedCarousel`s (maya first with 5 comments — 4 visible + scroll, oldest first — and ALT text, prefixed unique ids) inside `StoryExpandedDesktop`; the container query switches v1.7/v1.8, solo mobile keeps its 390px pin; both themes via `colorScheme` |
 | `src/components/StoriesTopBar.astro` | `activeCount: number`, `closeHref?: string`, `wordmarkHref?: string` (default `/stories`) | wordmark + sparkle, `ACTIVE NOW` row, optional inline-SVG close link (visual 32/36px in a padded 44px hit box); desktop 56px horizontal gutter (`size.gutterDesktop`) and `elevation.desktop.close` |
 | `src/components/StoryRail.astro` | `items: StoryCardItem[]`, `now: TimeInput`, `hrefFor?: (item) => string`, `imageFor?: (item) => {src, alt?}`, `activeIndex?: number` (default 0), `idPrefix?: string` | centered scroll-snap track (symmetric `--rail-pad`, centered items/cards), card anchors, inline-SVG prev/next arrows at the 48px viewport edges (desktop shadow token); default card links use the canonical expanded URL; no `desktop` prop — CSS breakpoint only |
-| `src/components/StoryExpandedCarousel.astro` (J8/J10) | `slides: ExpandedCarouselSlide[]` (`story`, `own?`, `comments?`, `commentErrors?`, `imageSrc?`, `imageAlt?`), `now: TimeInput`, `selectedIndex?: number` (default 0), `idPrefix?: string`, `commentInputId?` (`comment-text`), `commentsHeadingId?` (`comments-heading`) | browser-native expanded carousel: labelled region (`Expanded stories`) + focusable `x mandatory` track; one full-width centered slide per active story with `id="<prefix>story-slide-<slug>"`, `aria-roledescription="slide"` and `Story N of M: <author>` label; composes `StoryExpandedDesktop` per slide with unique input/heading ids (selected keeps the base ids, others get `-<slug>`) and per-slide action/uri/cid; per-slide clamped desktop prev/next fragment links outside the card (hidden on mobile); per-slide decorative `.expanded-peeks` layer (`aria-hidden`, `pointer-events: none`, clipped, `.expanded-peek--prev/--next` neighbor images, hidden below 1024px/mobile) |
-| `src/components/StoryCard.astro` | `story: StoryItem`, `variant?: 'rail' \| 'expanded'`, `own?: boolean`, `now: TimeInput`, `href?: string`, `imageSrc?`, `imageAlt?`, `id?: string` | 306×480 / 350×624 / 360×560 cards: image, time pill, author row, scrim, anchor `id`; desktop v2 cards use 30px radius, rail cards keep the lighter `elevation.desktop.card` (`0 6px 16px`, D26) while the expanded card is `box-shadow: none` (D25); the card scrim is 32% of the card height with 63% ink (`glass.scrim.card`, solid through its lower 60%, D26); the expanded variant carries the desktop v2 name plate, time pill, top/bottom scrims (112px solid 60% / 200px solid 30%, `rgba(25,23,36,0.63)`, horizontally masked behind the name plate / ALT TEXT at 45%→80% / 62%→86% with the right side clear, no right scrim, D25/D26) and `ALT TEXT` section whose max-width reserves the bottom-right comments panel (all inside the `expanded` container query; hidden on mobile), while mobile keeps the 36px author row + caption; composed by `StoryExpandedDesktop` |
-| `src/components/StoryExpandedDesktop.astro` (J5) | `story: StoryItem`, `comments: StoryCommentItem[]`, `commentErrors?: ListError[]`, `now: TimeInput`, `commentAction: string`, `storyUri?`, `storyCid?`, `canComment?: boolean` (default true), `ownStory?: boolean`, `imageSrc?`, `imageAlt?`, `commentInputId?` (`comment-text`), `commentsHeadingId?` (`comments-heading`) | responsive expanded composition with one DOM: `StoryCard variant="expanded"` → `StoriesComments overlay` → `CommentBar`, wrapped in `.expanded-stage` (`container-type: inline-size`, named `expanded`); mobile = v1.7 card/bar/comments flow (CSS `order` puts the bar above comments; comments panel capped at 254px with internal scroll, D25); ≥1024px container = v1.8 desktop v2 overlay: 1000×640 card at x=220/y=112 with no drop shadow, ALT TEXT bottom-left reserving the panel gutter, compact 320px comments panel at card right-24/bottom-20 capped at 220px (D25), 1000×64 `CommentBar` 20px below (y=772 at 1440×900), clamped to `min(1000px, 100% - 2 * 112px)` to reserve the carousel arrow gutters (unchanged at 1440) |
+| `src/components/StoryExpandedCarousel.astro` (J8/J11) | `slides: ExpandedCarouselSlide[]` (`story`, `own?`, `comments?`, `commentErrors?`, `imageSrc?`, `imageAlt?`), `now: TimeInput`, `selectedIndex?: number` (default 0), `idPrefix?: string`, `commentInputId?` (`comment-text`), `commentsHeadingId?` (`comments-heading`) | browser-native expanded carousel: labelled region (`Expanded stories`) + focusable `x mandatory` track; one slide per active story with `id="<prefix>story-slide-<slug>"`, `aria-roledescription="slide"` and `Story N of M: <author>` label; mobile slides are full-width, desktop slides are continuous `min(920px, 100% - 224px)` cards with 28px gap and symmetric padding; scroll auto-focus (`data-active`/`data-selected`, active chrome vs recessed neighbors), carousel-level clamped `a.expanded-arrow--prev/next` anchors (24px viewport edges, hidden/`aria-disabled` at ends), click inactive neighbor to center, click active card to near-fullscreen (`data-fullscreen`, matching-width comment bar visible, 44px `Exit fullscreen` collapse button, Escape/backdrop/collapse restore), plus one tiny inline progressive-enhancement script (no deps/network, live `/stories` hash only); composes `StoryExpandedDesktop` per slide with unique input/heading ids (selected keeps the base ids, others get `-<slug>`) and per-slide action/uri/cid; no `.expanded-peeks` |
+| `src/components/StoryCard.astro` | `story: StoryItem`, `variant?: 'rail' \| 'expanded'`, `own?: boolean`, `now: TimeInput`, `href?: string`, `imageSrc?`, `imageAlt?`, `id?: string` | 306×480 / 350×624 rail-mobile, 360×560 rail-desktop cards and the desktop expanded card filling its track slide (920×584 at 1440, 800×584 at 1024 across `expanded` ≥720px container): image, time pill, author row, scrim, anchor `id`; desktop v2 cards use 30px radius, rail cards keep the lighter `elevation.desktop.card` (`0 6px 16px`, D26) while the expanded card is `box-shadow: none` (D25); the card scrim is 32% of the card height with 63% ink (`glass.scrim.card`, solid through its lower 60%, D26); the expanded variant carries the desktop v2 name plate, time pill, top/bottom scrims (112px solid 60% / 200px solid 30%, `rgba(25,23,36,0.63)`, horizontally masked behind the name plate / ALT TEXT at 45%→80% / 62%→86% with the right side clear, no right scrim, D25/D26) and `ALT TEXT` section whose max-width reserves the bottom-right comments panel (all inside the `expanded` container query; hidden on mobile), while mobile keeps the 36px author row + caption; composed by `StoryExpandedDesktop` |
+| `src/components/StoryExpandedDesktop.astro` (J5) | `story: StoryItem`, `comments: StoryCommentItem[]`, `commentErrors?: ListError[]`, `now: TimeInput`, `commentAction: string`, `storyUri?`, `storyCid?`, `canComment?: boolean` (default true), `ownStory?: boolean`, `imageSrc?`, `imageAlt?`, `commentInputId?` (`comment-text`), `commentsHeadingId?` (`comments-heading`) | responsive expanded composition with one DOM: `StoryCard variant="expanded"` → `StoriesComments overlay` → `CommentBar`, wrapped in `.expanded-stage` (`container-type: inline-size`, named `expanded`, `--expanded-card-w: 100%`); mobile = v1.7 card/bar/comments flow (CSS `order` puts the bar above comments; comments panel capped at 254px with internal scroll, D25); ≥720px slide container = desktop v2 overlay filling the slide (920×584 at 1440, 800×584 at 1024; 1320×780/976×780 in fullscreen) with no drop shadow, 112px top margin, ALT TEXT bottom-left reserving the panel gutter, compact 320px comments panel at card right-24/bottom-20 capped at 220px (D25), matching-width `CommentBar` 20px below (y=716 at 1440/~1024, y=816 in fullscreen), `padding-bottom` 120px flow at 1440×900 |
 | `src/components/StoryIndicator.astro` | `count: number`, `active: number` | rose pill + muted dots row (decorative, clamped `active`, `role="img"` label) |
 | `src/components/StoryDock.astro` | `active?: 'gallery' \| 'friends'` (default `gallery`) | glass pill (286×64), gallery/camera/friends, `tap/click to share` hint (`muted`); desktop v2 dock/camera shadows, mobile keeps dock/glow |
 | `src/components/StoryComposer.astro` | `action?: string`, `cancelHref?: string` (default `/stories`), `headingId?`, `imageId?`, `captionId?` | image-picker form (JPEG/PNG/WebP), optional caption, post/cancel; controls 16px mobile/touch |
-| `src/components/CommentBar.astro` | `action: string`, `storyUri?: string`, `storyCid?: string`, `disabled?: boolean`, `reason?: string`, `inputId?: string` | 350 mobile / 1000 desktop v2 ×64 glass bar (desktop width clamps with the card), 16px mobile/touch input + 14px desktop, 44/48px inline-SVG send, desktop dock/send shadows, whole-bar `:focus-within` ring; disabled renders the `role="note"` reason at the same bar size |
+| `src/components/CommentBar.astro` | `action: string`, `storyUri?: string`, `storyCid?: string`, `disabled?: boolean`, `reason?: string`, `inputId?: string` | 350 mobile / slide-width desktop (920×64 at 1440, 800×64 at 1024; 1320×64 fullscreen) glass bar, 16px mobile/touch input + 14px desktop, 44/48px inline-SVG send, desktop dock/send shadows, whole-bar `:focus-within` ring; disabled renders the `role="note"` reason at the same bar size |
 | `src/components/StoriesComments.astro` | `comments: StoryCommentItem[]`, `errors?: ListError[]`, `empty?: boolean`, `ownStory?: boolean`, `headingId?: string`, `overlay?: boolean`, `now?: TimeInput` | mobile expanded comment card below the bar (`Comments`, absolute timestamps, card chrome) capped at 254px with internal scroll (D25); `overlay` variant becomes the desktop v2 compact bottom-right panel inside the `expanded` container query (320px wide, 20px corners, `glass.scrim.panel` ink fill, right-24/bottom-20, capped at 220px; `N COMMENTS` eyebrow + hairline + 24px avatar chips, relative timestamps from `now`, 11.5px name/text, fixed light surface over the AA panel); both show header + first four comments, scroll the rest natively (`overflow-y: auto`, `overscroll-behavior: contain`, focusable `tabindex="0"`), render `scroll for more` when `comments.length > 4`, `No comments yet` empty state, and `Alert` on load errors |
 | `src/components/StoriesEmptyState.astro` | `title: string`, `body: string`, `ctaLabel?: string`, `ctaHref?: string`, `variant?: 'empty' \| 'no-mutuals' \| 'expired'`, `headingId?: string` | empty / no-mutuals / expired bodies with optional CTA |
 | `src/components/Alert.astro` | `message: string` | `role="alert"` banner, danger tokens |
 | `src/server/story-cards.ts` (pure helper) | `groupStoryCards(feed, now, options?)`, `storySlides(cards)`, `adjacentStorySlide(index, count, delta)`, `storyExpandedHref(repo, rkey, prefix?)`, `storySlideSlug`, `storySlideAnchorId(repo, rkey, prefix?)`, `timeLeftLabel(expiresAt, now)`, `isStoryActive`, `storyCardAnchorId`, `avatarToneFor(repo)`, `storyInitial(source)`, `STORY_URGENT_THRESHOLD_MS`, `STORY_CAROUSEL_PARAM/VALUE` | `StoryCardItem[]` (own first, mutuals newest active first), `activeMutualCount`, flattening to one slide per active story in rail order, clamped adjacent-slide helper, unique HTML-safe slide slugs/anchors and canonical expanded URL, `TimeLeftInfo {label, urgent, expired}` pill text shared by rail and expanded variants; deterministic pastel avatar tone/initial helpers shared by card and comments |
 
 Desktop/mobile layout is CSS (one breakpoint at 1024px; the expanded
-composition uses an `expanded` container query so preview frames pin
-independently), not duplicate components or controls. The e2e specs cover
-eleven behavior flows plus the centered rail and expanded carousel clamping
-(selectors `.story-card--expanded` and `.stories-comments` are scoped to
-`.expanded-slide--selected` / the target slide; `.comment-row`/`.comment-name`
-and a single `#comment-text` on the selected slide still work); the J10 test
-covers the desktop neighbor peeks (first/middle/last slide placement,
-aria-hidden/pointer-events/opacity/scale, no horizontal overflow) and the
-lighter rail shadow/scrim tokens. J5 adds no
-screenshot baselines (J7 owns the 10 stories screenshots, refreshed from CI
-when J8 geometry changes).
+composition uses a slide-width `expanded` container query ≥720px so preview
+frames pin independently), not duplicate components or controls. The e2e
+specs cover eleven behavior flows plus the centered rail and expanded
+carousel clamping (selectors `.story-card--expanded` and `.stories-comments`
+are scoped to `.expanded-slide--selected` / the active slide;
+`.comment-row`/`.comment-name` and a single `#comment-text` on the selected
+slide still work); the J11 test covers the desktop continuous track (no
+`.expanded-peeks`/`.expanded-peek`, 920×584 centered card at x=260/y=112,
+real neighboring slides at the edges, active vs inactive focus/computed opacity
+and scale, faded neighbor chrome, carousel-level clamped arrows, neighbor
+click + native scroll + keyboard focus, live URL hash sync, near-fullscreen
+geometry with visible comment bar, Escape and collapse-button restore, no
+overflow, no duplicate ids) and the lighter rail shadow; mobile 390×844 keeps
+350×624 at x=20. Screenshot baselines live in `e2e/__screenshots__/` and are
+regenerated only by the Linux CI screenshots job when geometry changes.
 
 ## 6. States, in detail
 
@@ -520,9 +594,9 @@ when J8 geometry changes).
 - **Own story:** first rail card as `your story`; its expanded slide shows
   its comments with the comment bar replaced by a muted note (`Comments on
   your story appear as friends leave them`) at the bar's width and height
-  (350×64 mobile / 1000×64 desktop) — the author does not comment on their own
-  story, while every other slide keeps its own form. Own story expiry timing
-  is identical to any story (24h).
+  (350×64 mobile / slide-width ×64 desktop, e.g. 920×64 at 1440) — the author
+  does not comment on their own story, while every other slide keeps its own
+  form. Own story expiry timing is identical to any story (24h).
 - **Composer open:** dock swaps to the composer form card: file picker
   (accept `image/jpeg,image/png,image/webp`, 10 MiB per D14), optional caption
   (200 graphemes/2000 bytes), `Post story` primary + `Cancel` link back.
@@ -546,11 +620,16 @@ when J8 geometry changes).
 - **Focus/active states:** 2px berry focus ring on every control; pressed
   dock labels darken 150ms; expanded close and arrows match the glass hover
   treatment (the close focus ring draws around its padded 44×44px hit box).
+  On desktop the active centered slide is full opacity/scale/chrome while
+  unfocused neighbors recede and fade their chrome (J11/D27); the
+  near-fullscreen collapse button sits top-right beside the time pill with a
+  44px hit target.
   The comment bar draws a single ring around the whole bar on `:focus-within`
   (the inner input has no second ring); the comments panel (desktop overlay
   and mobile capped list) shows the ring around the focusable scroll region.
   All visible, never colour-only.
-  `prefers-reduced-motion` collapses transitions (global rule).
+  `prefers-reduced-motion` collapses transitions (global rule) and the
+  expanded script uses instant scroll positioning.
 
 ## 7. Explicit deferrals (owner, 2026-12-21/22)
 
@@ -559,10 +638,12 @@ when J8 geometry changes).
   work along with any seen/unread utility.
 - **Manual theme toggle** — `prefers-color-scheme` only.
 - **Video capture** — image stories only (JPEG/PNG/WebP).
-- **Indicator dot scroll-sync and rail drag polish** — anything requiring JS
-  waits for an explicit decision to add client JS; this includes syncing the
-  expanded carousel's active slide or rail arrow state to scroll position
-  (J8 keeps the selected/fragment state and clamped per-slide links only).
+- **Indicator dot scroll-sync and rail drag polish** — indicator dots stay
+  decorative (no dot syncing, no rail JS). J11/D27 adds one small
+  progressive-enhancement script for the expanded desktop carousel only
+  (scroll-focus active slide, clamped arrow re-pointing, live `/stories` hash
+  and near-fullscreen); anything else requiring JS waits for an explicit
+  decision.
 - **Retiring old surfaces** — J6 removed `/feed`, `/post`, `/members`,
   `PostCard`, `MemberList`, `MemberRow` and the old story-ring UI
   (`StoryRing`, `StoryViewer`, `StoryComments`); server legacy modules and

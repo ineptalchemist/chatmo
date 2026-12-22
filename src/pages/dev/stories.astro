@@ -298,8 +298,8 @@ const SCREENS: ScreenDef[] = [
   {
     key: 'desktop-expanded',
     frame: 'desktop',
-    title: 'Desktop · expanded carousel (v1.8 overlay)',
-    note: '1440×900 · 7 slides, maya first centered · neighbor peeks at the viewport edges (next on slide 1) · arrows outside the 1000×640 card · ALT TEXT bottom-left · 320px comments panel bottom-right (5 comments, 4 visible + scroll) · no card shadow · 1000×64 bar at 220,772',
+    title: 'Desktop · expanded carousel (continuous track)',
+    note: '1440×900 · 7 slides, maya first centered on one continuous scroll-snap track · 920×584 card at x=260/y=112, gap 28, real neighbor slides visible at both edges · scroll/swipe/arrows focus the centered slide · click the card for near-fullscreen (bar stays below, Esc restores) · ALT TEXT bottom-left · 320px comments panel bottom-right (5 comments, 4 visible + scroll) · 920×64 bar at 260,716 · no card shadow',
   },
 ];
 
@@ -331,12 +331,14 @@ const hrefForDesktop = () => '#screen-desktop-expanded';
           circle, own story optional). Frames pin mobile (390) or desktop (1440) geometry with
           <code>data-frame</code>; the expanded stage also uses a CSS container query so the same DOM
           renders mobile v1.7 and desktop v2 overlays. Both the rail and the expanded scroll-snap
-          carousel start centered on their first item; expanded slides are one per active story,
-          each slide shows decorative peeks of its adjacent slides at the desktop viewport edges,
-          and the desktop arrows are clamped anchor links outside the card. Live components follow the
-          1024px CSS breakpoint. Scene PNGs in <code>/dev/story-scenes/</code> are dev fixture art
-          only, never production story content. No client script and no external requests; both
-          themes follow <code>prefers-color-scheme</code>.
+          carousel start centered on their first item; on desktop the expanded slides form one
+          continuous centered track with real adjacent story slides visible in the side gutters,
+          scroll-focus (the slide nearest center gets full scale/opacity/chrome) and click-to-expand
+          near-fullscreen keeping the comment bar visible (D27). Live components follow the 1024px
+          CSS breakpoint. Scene PNGs in <code>/dev/story-scenes/</code> are dev fixture art only,
+          never production story content. One small local progressive-enhancement script powers the
+          track focus/fullscreen; no external requests, and both themes follow
+          <code>prefers-color-scheme</code>.
         </p>
         <p class="preview-links">
           Single screens:
@@ -764,7 +766,7 @@ const hrefForDesktop = () => '#screen-desktop-expanded';
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     min-height: calc(
-      var(--size-card-expanded-desktop-y) + var(--size-card-expanded-desktop-h) +
+      var(--size-card-expanded-desktop-y) + var(--size-card-expanded-track-desktop-h) +
         var(--size-comment-bar-desktop-gap) + var(--size-comment-bar-desktop-h) +
         var(--size-expanded-desktop-bottom)
     );

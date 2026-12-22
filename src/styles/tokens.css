@@ -182,6 +182,8 @@
   --motion-open: 300ms;
   --motion-close: 260ms;
   --motion-hover: 150ms;
+  --motion-focus-fade: 240ms;
+  --motion-focus-move: 320ms;
   --motion-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --motion-ease-snap: proximity;
 
@@ -199,15 +201,14 @@
   --size-card-desktop-h: 560px;
   --size-card-desktop-y: 144px;
   --size-rail-gap-desktop: 32px;
-  --size-card-expanded-desktop-w: 1000px;
-  --size-card-expanded-desktop-h: 640px;
-  --size-card-expanded-desktop-x: 220px;
+  --size-card-expanded-track-desktop-w: 920px;
+  --size-card-expanded-track-desktop-h: 584px;
+  --size-expanded-track-gutter-desktop: 224px;
+  --size-carousel-gap-desktop: 28px;
+  --size-card-fullscreen-desktop-w: 1320px;
   --size-card-expanded-desktop-y: 112px;
-  --size-expanded-gutter-desktop: 24px;
-  --size-expanded-desktop-bottom: 64px;
-  --size-comment-bar-desktop-w: 1000px;
+  --size-expanded-desktop-bottom: 120px;
   --size-comment-bar-desktop-h: 64px;
-  --size-comment-bar-desktop-y: 772px;
   --size-comment-bar-desktop-gap: 20px;
   --size-gutter-desktop: 56px;
   --size-nameplate-avatar: 44px;
@@ -227,8 +228,10 @@
   --size-scrim-top-mask-fade: 80%;
   --size-scrim-bottom-mask-solid: 62%;
   --size-scrim-bottom-mask-fade: 86%;
-  --size-peek-scale: 0.94;
-  --size-peek-opacity: 0.72;
+  --size-inactive-slide-scale: 0.93;
+  --size-inactive-slide-opacity: 0.62;
+  --size-inactive-slide-hover-scale: 0.95;
+  --size-inactive-slide-hover-opacity: 0.84;
   --size-alt-text-left: 30px;
   --size-alt-text-bottom: 36px;
   --size-alt-text-box-w: 562px;

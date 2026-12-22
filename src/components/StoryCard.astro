@@ -285,8 +285,8 @@ const Tag = href ? 'a' : 'article';
     }
 
     .story-card--expanded {
-      width: var(--size-card-expanded-desktop-w);
-      height: var(--size-card-expanded-desktop-h);
+      width: var(--expanded-card-w, var(--size-card-expanded-track-desktop-w));
+      height: var(--size-card-expanded-track-desktop-h);
       aspect-ratio: auto;
       /* D25: the expanded overlay card is lighter without a drop shadow;
          rail cards keep elevation.desktop.card. */
@@ -308,8 +308,8 @@ const Tag = href ? 'a' : 'article';
   }
 
   :global([data-frame='desktop']) .story-card--expanded {
-    width: var(--size-card-expanded-desktop-w);
-    height: var(--size-card-expanded-desktop-h);
+    width: var(--expanded-card-w, var(--size-card-expanded-track-desktop-w));
+    height: var(--size-card-expanded-track-desktop-h);
     aspect-ratio: auto;
     box-shadow: none;
   }
@@ -334,12 +334,13 @@ const Tag = href ? 'a' : 'article';
   }
 
   /* Desktop v2 overlay: driven by the StoryExpandedDesktop container
-     (inline-size), so live >=1024px and the 1440px preview frame get the
+     (inline-size of the slide, 800-920px on desktop, 350px on the mobile
+     preview frame), so live desktop and the 1440px preview frame get the
      overlay while the 390px preview frame stays on the v1.7 mobile card. */
-  @container expanded (min-width: 1024px) {
+  @container expanded (min-width: 720px) {
     .story-card--expanded {
-      width: var(--expanded-card-w, var(--size-card-expanded-desktop-w));
-      height: var(--size-card-expanded-desktop-h);
+      width: var(--expanded-card-w, 100%);
+      height: var(--size-card-expanded-track-desktop-h);
       aspect-ratio: auto;
       border-radius: var(--radius-card-desktop);
       /* D25: no drop shadow behind the expanded overlay card. */

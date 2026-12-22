@@ -257,14 +257,14 @@ function relativeTimeLabel(stamp: string, nowValue: TimeInput | undefined): stri
      standalone preview state cards. */
   @media (min-width: 1024px) {
     .stories-comments:not(.stories-comments--overlay) {
-      width: var(--size-card-expanded-desktop-w);
+      width: var(--size-card-expanded-track-desktop-w);
       max-height: var(--size-comments-mobile-max-h);
       overflow-y: auto;
     }
   }
 
   :global([data-frame='desktop']) .stories-comments:not(.stories-comments--overlay) {
-    width: var(--size-card-expanded-desktop-w);
+    width: var(--size-card-expanded-track-desktop-w);
     max-height: var(--size-comments-mobile-max-h);
     overflow-y: auto;
   }
@@ -280,7 +280,7 @@ function relativeTimeLabel(stamp: string, nowValue: TimeInput | undefined): stri
      with fixed light surface text; header + first four comments show and the
      rest scroll inside the panel. Driven by the StoryExpandedDesktop
      container query so the 390px preview frame keeps the mobile card. */
-  @container expanded (min-width: 1024px) {
+  @container expanded (min-width: 720px) {
     .stories-comments--overlay {
       position: absolute;
       right: calc((100% - var(--expanded-card-w)) / 2 + var(--size-comments-right));

@@ -40,10 +40,11 @@ const {
 
 <!--
   Responsive expanded story composition: v1.7 mobile (card → comment bar →
-  comments panel) and v1.8 desktop v2 overlay (1000x640 card at x=220 y=112,
-  no drop shadow, ALT TEXT bottom-left, 320px compact comments panel at the
-  card's bottom-right (D25), 1000x64 comment bar at y=772). One DOM; the
-  `expanded` container query switches layout at 1024px, so the 390px preview
+  comments panel) and desktop v2 overlay (card fills its continuous-track
+  slide: 920x584 at 1440 / 800x584 at 1024, no drop shadow, ALT TEXT
+  bottom-left, 320px compact comments panel at the card's bottom-right (D25),
+  matching-width 64px comment bar 20px below). One DOM; the `expanded`
+  container query (>=720px slide width) switches layout, so the 390px preview
   frame stays mobile on any viewport.
   DOM order is card (+ alt text) → comments → comment bar; the comment bar is
   visually re-ordered above the mobile comments panel with CSS order.
@@ -81,17 +82,11 @@ const {
     container-type: inline-size;
     container-name: expanded;
     position: relative;
-    /* Reserve the desktop arrow gutters (48px viewport inset + 44px hit target
-       + 20px card gap = 112px each side) so the prev/next arrows sit outside
-       the card at every desktop width; 1000px wins from 1224px up (220px
-       gutter at 1440x900, unchanged). */
-    --expanded-arrow-slot: calc(
-      var(--space-12) + var(--size-hit-target) + var(--space-5)
-    );
-    --expanded-card-w: min(
-      var(--size-card-expanded-desktop-w),
-      calc(100% - 2 * var(--expanded-arrow-slot))
-    );
+    width: 100%;
+    /* J11/D27: every card, comment bar and comments panel fills its
+       continuous-track slide (920px at 1440, 800px at 1024, 350px on mobile)
+       and grows with it in the near-fullscreen state. */
+    --expanded-card-w: 100%;
   }
 
   .expanded-inner {
@@ -117,11 +112,12 @@ const {
     margin-top: var(--space-12);
   }
 
-  @container expanded (min-width: 1024px) {
+  @container expanded (min-width: 720px) {
     .expanded-inner {
       margin-top: 0;
       padding-inline: 0;
       padding-bottom: var(--size-expanded-desktop-bottom);
+      width: 100%;
     }
 
     .expanded-inner > :global(.story-card--expanded) {

@@ -33,18 +33,20 @@ yapchat/
 │   │   ├── fake-blobs.ts   deterministic fixture PNGs with real CIDv1 CIDs (dev only)
 │   │   └── fake-space.ts   in-memory SpaceView backed by fixtures/ (dev only)
 │   ├── lexicons/        generated schemas from lexicons/ (pnpm lex:build; do not edit)
-│   ├── components/      Astro components. Stories kit (J3/J5/J8):
+│   ├── components/      Astro components. Stories kit (J3/J5/J8/J11):
 │   │                    StoriesTopBar, StoryRail, StoryCard, StoryIndicator,
 │   │                    StoryDock, StoryComposer, CommentBar, StoriesComments,
 │   │                    StoriesEmptyState, StoryExpandedDesktop (responsive
 │   │                    v1.7 mobile + v1.8 desktop v2 expanded composition)
 │   │                    and StoryExpandedCarousel (browser-native expanded
-│   │                    scroll-snap carousel, one slide per active story,
-│   │                    decorative neighbor peeks in the desktop view, J10);
+│   │                    scroll-snap carousel, one slide per active story;
+│   │                    continuous desktop track with scroll-focus + clamped
+│   │                    carousel-level arrows + near-fullscreen expand via a
+│   │                    tiny progressive-enhancement script, J11/D27);
 │   │                    StoriesComments caps comments to the first four
 │   │                    visible with internal scroll (desktop bottom-right
-│   │                    panel / mobile list, D25); card shadows/scrims and
-│   │                    neighbor peeks follow D26 (J10);
+│   │                    panel / mobile list, D25); card shadows/scrims follow
+│   │                    D26 (J10), with D27 retiring the J10 neighbor peeks;
 │   │                    story card helpers in src/server/story-cards.ts.
 │   │                    Shared: Alert, DidBadge, EmptyState (used by
 │   │                    /friends), Nav (used by Base for non-bare pages).
@@ -58,7 +60,8 @@ yapchat/
 │       ├── stories.astro  rail-first stories home, bare full-screen shell
 │       │                (top bar, centered story rail, StoryExpandedCarousel
 │       │                of StoryExpandedDesktop slides for the expanded
-│       │                v1.7/v1.8 overlay, composer, empty states; no Base Nav)
+│       │                v1.7 mobile/v1.8 desktop overlay + J11 continuous
+│       │                desktop track, composer, empty states; no Base Nav)
 │       ├── friends.astro  invite by handle/DID, accept/decline/cancel, unfriend
 │       ├── media/[repo]/[cid].ts   BFF blob proxy for signed-in image views
 │       ├── login.ts        POST handle -> OAuth redirect

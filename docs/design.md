@@ -84,7 +84,7 @@ in `design/tokens.json` (`typography.*`).
 | `sizeWordmark` | 24px (desktop) / 20px (mobile) | 1.2 | 700 (Space Mono Bold) | `yapchat` wordmark + sparkle |
 | `sizeMeta` | 12px | 1.2 | 700 → DM Mono Medium 500 | `ACTIVE NOW`, `N from your circle`, time pills — uppercase, letter-spaced |
 | `sizeAuthor` | 16px | 1.2 | 700 → DM Mono Medium 500 | Card author names (mobile and desktop rail) |
-| `sizeNameplate` | 20px | 1.2 | 700 → DM Mono Medium 500 | Desktop v2 expanded name plate (top-left of the 1000×640 card) |
+| `sizeNameplate` | 20px | 1.2 | 700 → DM Mono Medium 500 | Desktop v2 expanded name plate (top-left of the expanded card; 920×584 in the desktop track at 1440) |
 | `sizeBody` | 14px | 1.5 | 400 | Comment input and expanded caption (desktop), alerts |
 | `sizeInput` | 16px | 1.5 | 400 | Form controls on mobile/touch (prevents iOS focus zoom); desktop stays at `sizeBody` 14px |
 | `sizeCaption` | 13px | 1.5 | 400 | Rail-card caption excerpts and mobile expanded caption |
@@ -163,8 +163,8 @@ mode.
   - top (`glass.scrim.top` `rgba(25,23,36,0.63)`, 112px tall, solid to
     `size.scrimTopSolid` 60% = 67.2px; name plate ends at 22+44 = 66px; the
     vertical gradient is horizontally masked to `#000` through
-    `size.scrimTopMaskSolid` 45% = 450px at the 1000px card width (360px at
-    800px) and `transparent` from `size.scrimTopMaskFade` 80% = 800px (640px at
+    `size.scrimTopMaskSolid` 45% = 414px at the 920px card width (360px at
+    800px) and `transparent` from `size.scrimTopMaskFade` 80% = 736px (640px at
     800px), localizing it behind the top-left name plate and leaving the
     top-center/right image clear; the time pill keeps its own 0.68 fill) —
     **4.92:1** worst case;
@@ -172,11 +172,11 @@ mode.
     `size.scrimBottomSolid` 30% = 60px; the max 200-grapheme / 4-line ALT TEXT
     block — even at the 1024px card width's 392px text width — starts 66.6px
     into the scrim; horizontally masked to `#000` through
-    `size.scrimBottomMaskSolid` 62% = 620px at the 1000px card width (496px at
-    800px) and `transparent` from `size.scrimBottomMaskFade` 86% = 860px (688px
-    at 800px), covering the worst-case ALT TEXT box (ends at 30+562 = 592px at
+    `size.scrimBottomMaskSolid` 62% = 570px at the 920px card width (496px at
+    800px) and `transparent` from `size.scrimBottomMaskFade` 86% = 791px (688px
+    at 800px), covering the worst-case ALT TEXT box (ends at 30+526 = 556px at
     1440 and 30+406 = 436px at 1024), and fading out toward the bottom-right
-    comments-panel side, whose left edge sits at 656px at 1440 / 456px at 1024
+    comments-panel side, whose left edge sits at 576px at 1440 / 456px at 1024
     and which keeps its own 0.72 fill) — **4.92:1** worst case;
   - comments panel (`glass.scrim.panel` `rgba(25,23,36,0.72)`, the 320px
     bottom-right compact panel, 20px corners, D25) — **6.76:1** worst case.
@@ -246,12 +246,15 @@ Computed with the WCAG relative-luminance formula (scripted check,
   60%/30% vertical holds, and the J10 follow-up masks them horizontally
   (`size.scrimTopMaskSolid/Fade` 45%/80%, `size.scrimBottomMaskSolid/Fade`
   62%/86%) so full alpha stays behind the name plate / ALT TEXT and the right
-  side is clear except the time pill and panel. The gradient geometry guard,
-  horizontal-mask geometry guard, panel/ALT/nameplate budget at 1024 and 1440,
-  and composite ratios are asserted in `src/styles/tokens.unit.test.ts`
-  (4.92:1 / 4.92:1 / 6.76:1 over white). The
-  expanded card itself has `box-shadow: none` (D25); rail cards keep the
-  lighter `elevation.desktop.card` (`0 6px 16px`, D26).
+  side is clear except the time pill and panel. J11/D27 keeps the same scrim
+  tokens and holds inside the narrower 920×584 desktop track card (fine for
+  the 200-grapheme four-line ALT block at 1024's 800×584 card); the gradient
+  geometry guard, horizontal-mask geometry guard, panel/ALT/nameplate budget at
+  1024 and 1440, and composite ratios are asserted in
+  `src/styles/tokens.unit.test.ts` (4.92:1 / 4.92:1 / 6.76:1 over white). The
+  expanded card itself has `box-shadow: none` (D25) in both the track and
+  near-fullscreen states; rail cards keep the lighter
+  `elevation.desktop.card` (`0 6px 16px`, D26).
 
 ## 4. Spacing, Radius, Border, Elevation, Motion
 
@@ -285,11 +288,16 @@ properties into `src/styles/tokens.css`.
   - `camera`: `0 8px 26px rgba(144,122,169,0.38)` / dark `rgba(196,167,231,0.38)`;
   - `send`: `0 5px 16px rgba(144,122,169,0.3)` / dark `rgba(196,167,231,0.3)`.
 - **Motion:** rail step 320ms, expand 300ms push-up, collapse 260ms
-  push-down, hover 150ms — all ease-out. `scroll-snap-type: x proximity` keeps
-  native momentum scrolling on the rail; the expanded story carousel uses
-  `scroll-snap-type: x mandatory` with one full-width centered slide per story
-  (D24). Both carousels center their first item at initial load (symmetric
-  rail padding; full-width expanded slides) and have no JS-driven motion.
+  push-down, hover 150ms — all ease-out; J11/D27 adds `motion.focusFade`
+  240ms for the active/inactive chrome opacity fade and `motion.focusMove`
+  320ms for the desktop expanded track's scroll-focus scale/opacity/filter
+  transition. `scroll-snap-type: x proximity` keeps native momentum scrolling
+  on the rail; the expanded story carousel uses `scroll-snap-type: x mandatory`
+  with one full-width slide per story on mobile and one continuous centered
+  track of real slides on desktop (D24/D27). Both carousels center their first
+  item at initial load (symmetric padding); the expanded desktop script's
+  scroll focus and near-fullscreen transitions are progressive enhancement and
+  collapse under `prefers-reduced-motion: reduce`.
 
 ## 5. Light / Dark
 
@@ -305,18 +313,20 @@ scene gradients in dev mode) is theme-independent by design.
   primary text 6.66:1, dark 13.39:1 (AAA)).
 - **Hit areas:** every interactive target is at least 44×44px (`size.hitTarget`
   44px), including dock labels (padded to the full 64px dock height), rail and
-  expanded-carousel arrows, close button (visual 32px mobile / 36px desktop
-  circle in a padded 44×44px hit box) and comment send button (44px mobile /
-  48px desktop).
+  expanded-carousel arrows, the near-fullscreen collapse button, close button
+  (visual 32px mobile / 36px desktop circle in a padded 44×44px hit box) and
+  comment send button (44px mobile / 48px desktop).
 - **Focus:** `:focus-visible` gets a 2px berry ring with 2px offset on every
   interactive element; the rail cards, close link and comment input included.
-  The 350/1000×64 comment bar draws one ring around the whole bar on
+  The slide-width comment bar draws one ring around the whole bar on
   `:focus-within` (reference treatment) instead of a doubled ring on the
   input. The expanded carousel track is focusable (`tabindex=0`) so arrow keys
   scroll horizontally and snap, and the comments panel (desktop bottom-right
   overlay panel and capped mobile list, D25) is a labelled, focusable
   (`tabindex=0`) native scroll region so comments beyond the first four can be
-  scrolled with the keyboard.
+  scrolled with the keyboard. On desktop ArrowLeft/ArrowRight step the
+  expanded carousel when focus is not in a field; Escape restores
+  near-fullscreen.
 - **Reading order (expanded view):** one responsive DOM per slide — card
   (+ desktop `ALT TEXT` section labelled "Alt text") → comments section
   (labelled `N COMMENTS` / `Comments`) → comment bar; the mobile layout
@@ -327,14 +337,18 @@ scene gradients in dev mode) is theme-independent by design.
   `aria-roledescription="carousel"`) with grouped/labelled slides
   (`aria-roledescription="slide"`, `Story N of M: <author>`); desktop
   prev/next links carry descriptive `Previous/Next story: <author>` labels
-  and are omitted at the first/last slide (clamped, no wrap-around).
+  and are hidden/`aria-disabled` at the first/last slide (clamped, no
+  wrap-around). `data-active`/`data-selected` mark the centered desktop slide;
+  inactive neighbors are dimmed/scaled with their chrome faded out, and their
+  pointer-events removed, while the active slide stays fully readable.
 - **Reduced motion:** under `prefers-reduced-motion: reduce`, all
-  transitions/animations collapse to ≤ 0.01ms and the rail and expanded
-  carousel keep instant scroll-snap positioning — both remain fully usable
-  without motion. The desktop neighbor peeks are decorative (`aria-hidden`
-  layer, empty `alt`, `pointer-events: none`, no controls or ids) and hidden
-  below 1024px/mobile, so they add nothing to the accessibility tree or tab
-  order.
+  transitions/animations collapse to ≤ 0.01ms, the rail and expanded carousel
+  keep instant scroll-snap positioning and the J11 script uses instant (`auto`)
+  scrolling instead of smooth — both remain fully usable without motion.
+  Inactive neighbor cards are dimmed/recessed only as visual focus styling and
+  stay real focusable slides (click or arrow to center); near-fullscreen keeps
+  the same controls and content, returns focus to the track after the collapse
+  button hides, and never traps focus.
 - **Non-text contrast:** control boundaries (`color.boundary`) ≥ 3:1;
   decorative hairlines and glass inner borders are exempt as non-control
   decoration. Camera/send glyphs use ink on the pastel gradient for ≥ 4.5:1.
@@ -352,34 +366,48 @@ scene gradients in dev mode) is theme-independent by design.
   desktop v2 size/typography/radius tokens, the `glass.scrim.*` overlay
   colours and the `elevation.desktop.*` light/dark shadow set without
   generator special-casing.
-- The desktop v2 expanded overlay is switched by a CSS container query
-  (`@container expanded (min-width: 1024px)`) on `StoryExpandedDesktop`, so
-  the same DOM renders mobile v1.7 in a 390px preview frame and desktop v2 in
-  a 1440px preview frame or live viewport; `StoriesTopBar` and the expanded
-  carousel (`StoryExpandedCarousel`, `StoryExpandedDesktop` per slide) share
-  one grid cell on desktop so the card lands at y=112 at 1440×900. The
-  expanded card clamp reserves the desktop arrow gutters
-  (`min(1000px, 100% - 2 * 112px)`), so 1440×900 is unchanged and narrower
-  desktop widths keep the arrows outside the card (D24). D25 moves desktop
-  comments into a 320px rounded ink panel anchored 24px right / 20px bottom
-  inside the expanded card (capped at 220px, first four visible, rest scroll
-  inside; the bottom-left ALT TEXT block reserves its width), removes the
-  right-edge scrim and sets `box-shadow: none` on the expanded card; mobile
-  comments below the card cap at 254px with internal scroll. D26 lowers the
-  rail card shadow and the three card scrims to the 63% AA floor, tightens the
-  rail and overlay scrim geometry, localizes the expanded top/bottom scrims
-  horizontally (`size.scrimTopMaskSolid/Fade`, `size.scrimBottomMaskSolid/Fade`)
-  behind the name plate and ALT TEXT, and renders decorative previous/next story
-  peeks at the viewport edges of the desktop expanded carousel (each slide
-  previews its adjacent slides, clipped to the slide, scaled 0.94 and dimmed
-  to 0.72 opacity; no JS, snap, arrow, comment or id changes).
+- The desktop v2 expanded overlay is switched by the slide's CSS container
+  query (`@container expanded (min-width: 720px)`) on `StoryExpandedDesktop`,
+  so the same DOM renders mobile v1.7 in a 390px preview frame (350px card)
+  and desktop v2 in the 1440px preview frame or live viewport (800–920px
+  slide); `StoriesTopBar` and the expanded carousel (`StoryExpandedCarousel`,
+  `StoryExpandedDesktop` per slide) share one grid cell on desktop so the card
+  lands at y=112 at 1440×900. J11/D27 makes the desktop track continuous:
+  `--expanded-slide-w: min(920px, track width - 224px)` with 28px gap and
+  symmetric track padding/scroll-padding, so at 1440 the active card is
+  920×584 at x=260/y=112 with real 28px-gap neighbors visible at both edges
+  (800×584 at x=112 and ~84px neighbor visibility at 1024); card, comment bar
+  and comments panel fill the slide (`--expanded-card-w: 100%`), the bar sits
+  at y=716 (920×64) and `size.expandedDesktopBottom` 120px keeps the 1440×900
+  flow at 900px. D25 moved desktop comments into a 320px rounded ink panel
+  anchored 24px right / 20px bottom inside the expanded card (capped at 220px,
+  first four visible, rest scroll inside; the bottom-left ALT TEXT block
+  reserves its width), removed the right-edge scrim and set `box-shadow: none`
+  on the expanded card; mobile comments below the card cap at 254px with
+  internal scroll. D26 lowered the rail card shadow and the three card scrims
+  to the 63% AA floor, tightened the rail and overlay scrim geometry and
+  localized the expanded top/bottom scrims horizontally
+  (`size.scrimTopMaskSolid/Fade`, `size.scrimBottomMaskSolid/Fade`) behind the
+  name plate and ALT TEXT. D27 retires D26's decorative peeks, adds the
+  continuous track's scroll focus (active slide full scale/opacity/chrome;
+  neighbors scale 0.93 / opacity 0.62 with faded chrome, hover 0.95 / 0.84),
+  carousel-level clamped 24px-edge arrows, keyboard stepping, and
+  click-to-expand near-fullscreen (fixed glass-blurred overlay; card
+  `min(1320px, viewport - 48px)` × `calc(100dvh - 120px)` at y=16 with the
+  matching comment bar visible below, 44px collapse button beside the time
+  pill, Escape/collapse/backdrop restore).
 - Both carousels are browser-native scroll-snap: the rail centers its first
   card with symmetric start/end padding `(track width - card width) / 2`, and
-  each expanded slide is 100% of the scrollport width, so the first slide is
-  centered at scrollLeft 0. A selected expanded slide is centered through the
-  canonical URL `?story=<repo>/<rkey>&carousel=1#story-slide-<slug>` (a clean
-  `?story=` GET redirects once; the marker prevents a redirect loop because
-  fragments are never sent to the server). No client JS is involved.
+  the expanded track centers its first slide at scrollLeft 0 (full-width mobile
+  slides; symmetric padding on the desktop continuous track). A selected
+  expanded slide is centered through the canonical URL
+  `?story=<repo>/<rkey>&carousel=1#story-slide-<slug>` (a clean `?story=` GET
+  redirects once; the marker prevents a redirect loop because fragments are
+  never sent to the server). J11/D27 adds one tiny inline vanilla script as
+  progressive enhancement only (center hash/selection, rAF scroll focus +
+  arrow/hash sync on live `/stories`, keyboard stepping, neighbor click focus,
+  near-fullscreen); without JS the anchors, snap, forms and CSS selected/
+  `:target` styling still work. No fetch, no framework, no client router.
 - Fonts are self-hosted (Space Mono + DM Mono, OFL licences) with
   `font-display: swap` and a `ui-monospace` fallback stack; the wordmark
   family is provisional pending the exact-typeface follow-up. `public/fonts/README.md`

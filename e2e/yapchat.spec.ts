@@ -308,22 +308,28 @@ test('expanded carousel opens on the selected story and clamps next/prev at the 
 
   const slides = page.locator('.expanded-slide');
   expect(await slides.count()).toBeGreaterThanOrEqual(2);
+  const carousel = page.locator('.expanded-carousel');
   const selected = page.locator('.expanded-slide--selected');
   await expect(selected).toContainText('Bob');
   await expectSlideCentered(page, selected);
   expect(await duplicateDomIds(page)).toEqual([]);
 
-  // Bob's seeded story is the oldest, so it is the last slide: clamped next,
-  // with a previous target. The last slide is the selected one after the
-  // deep link.
+  // Bob's seeded story is the oldest, so it is the last slide: clamped next
+  // (hidden), with a previous target. The last slide is the selected one after
+  // the deep link.
   const lastSlide = slides.last();
   await expect(lastSlide).toHaveAttribute(
     'data-story-key',
     `${members.bob.did}/3n4tvsdxz2222`,
   );
   await expect(lastSlide).toHaveClass(/expanded-slide--selected/);
-  await expect(lastSlide.locator('a.expanded-arrow--next')).toHaveCount(0);
-  await expect(lastSlide.locator('a.expanded-arrow--prev')).toHaveCount(1);
+  await expect(lastSlide).toHaveAttribute('data-active', 'true');
+  await expect(carousel.locator('a.expanded-arrow--next')).toBeHidden();
+  await expect(carousel.locator('a.expanded-arrow--next')).toHaveAttribute(
+    'aria-disabled',
+    'true',
+  );
+  await expect(carousel.locator('a.expanded-arrow--prev')).toBeVisible();
 
   // Open the first slide with a clean deep link: it is centered and has no
   // previous target.
@@ -334,27 +340,42 @@ test('expanded carousel opens on the selected story and clamps next/prev at the 
   const firstSlide = page.locator('.expanded-slide').first();
   const secondSlide = page.locator('.expanded-slide').nth(1);
   await expect(firstSlide).toHaveClass(/expanded-slide--selected/);
+  await expect(firstSlide).toHaveAttribute('data-active', 'true');
   await expectSlideCentered(page, firstSlide);
-  await expect(firstSlide.locator('a.expanded-arrow--prev')).toHaveCount(0);
+  await expect(carousel.locator('a.expanded-arrow--prev')).toBeHidden();
+  await expect(carousel.locator('a.expanded-arrow--prev')).toHaveAttribute(
+    'aria-disabled',
+    'true',
+  );
   const firstId = await firstSlide.getAttribute('id');
   const secondId = await secondSlide.getAttribute('id');
+  await expect(carousel.locator('a.expanded-arrow--next')).toHaveAttribute(
+    'href',
+    `#${secondId ?? ''}`,
+  );
   const firstComments = await firstSlide.locator('.stories-comments').innerText();
   const secondComments = await secondSlide.locator('.stories-comments').innerText();
   expect(secondComments).not.toBe(firstComments);
 
   // Next jumps to the adjacent slide anchor: centered, distinct story and
   // comments; pointing back moves to the first slide again.
-  await firstSlide.locator('a.expanded-arrow--next').click();
+  await carousel.locator('a.expanded-arrow--next').click();
   await expect(page).toHaveURL(new RegExp(`#${secondId ?? ''}$`));
   await expectSlideCentered(page, secondSlide);
+  await expect(secondSlide).toHaveAttribute('data-active', 'true');
   await expect(secondSlide.locator('.stories-comments')).toBeVisible();
-  await expect(secondSlide.locator('a.expanded-arrow--prev')).toHaveCount(1);
-  await secondSlide.locator('a.expanded-arrow--prev').click();
+  await expect(carousel.locator('a.expanded-arrow--prev')).toBeVisible();
+  await expect(carousel.locator('a.expanded-arrow--prev')).toHaveAttribute(
+    'href',
+    `#${firstId ?? ''}`,
+  );
+  await carousel.locator('a.expanded-arrow--prev').click();
   await expect(page).toHaveURL(new RegExp(`#${firstId ?? ''}$`));
+  await expect(firstSlide).toHaveAttribute('data-active', 'true');
   await expectSlideCentered(page, firstSlide);
 });
 
-test('desktop expanded carousel shows decorative neighbor peeks and lighter cards', async ({
+test('desktop expanded carousel is a continuous scroll-focus track with near-fullscreen expand', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -364,7 +385,7 @@ test('desktop expanded carousel shows decorative neighbor peeks and lighter card
   // last slide regardless of test ordering.
   await page.getByRole('link', { name: 'Share a story' }).click();
   await expect(page).toHaveURL(/\/stories\?compose=1$/);
-  const caption = `j10 peek story ${Date.now()}`;
+  const caption = `j11 continuous story ${Date.now()}`;
   await page.locator('#story-image').setInputFiles({
     name: 'story.png',
     mimeType: 'image/png',
@@ -374,102 +395,219 @@ test('desktop expanded carousel shows decorative neighbor peeks and lighter card
   await page.getByRole('button', { name: 'Post story' }).click();
   await expect(page).toHaveURL(/\/stories\?story=.*&carousel=1#story-slide-/);
 
+  // No decorative fake peeks anymore: neighbors are real slides in one track.
+  await expect(page.locator('.expanded-peeks')).toHaveCount(0);
+  await expect(page.locator('.expanded-peek')).toHaveCount(0);
+
+  const carousel = page.locator('.expanded-carousel');
+  const track = carousel.locator('.expanded-track');
   const slides = page.locator('.expanded-slide');
-  expect(await slides.count()).toBeGreaterThanOrEqual(3);
+  const slideCount = await slides.count();
+  expect(slideCount).toBeGreaterThanOrEqual(3);
   const firstSlide = slides.first();
   const middleSlide = slides.nth(1);
+  const thirdSlide = slides.nth(2);
+  const secondToLastSlide = slides.nth(slideCount - 2);
   const lastSlide = slides.last();
   const firstKey = await firstSlide.getAttribute('data-story-key');
+  const secondKey = await middleSlide.getAttribute('data-story-key');
   const lastKey = await lastSlide.getAttribute('data-story-key');
+  const firstId = await firstSlide.getAttribute('id');
+  const secondId = await middleSlide.getAttribute('id');
+  const thirdId = await thirdSlide.getAttribute('id');
+  const secondToLastId = await secondToLastSlide.getAttribute('id');
+  const lastId = await lastSlide.getAttribute('id');
   expect(firstKey).toBeTruthy();
+  expect(secondKey).toBeTruthy();
   expect(lastKey).toBeTruthy();
+  expect(firstId).toBeTruthy();
+  expect(secondId).toBeTruthy();
+  expect(thirdId).toBeTruthy();
+  expect(secondToLastId).toBeTruthy();
+  expect(lastId).toBeTruthy();
 
   const cardBox = async (slide: Locator) => {
     const box = await slide.locator('.story-card--expanded').boundingBox();
     if (!box) throw new Error('missing expanded card box');
     return box;
   };
+  const styleOf = (target: Locator) =>
+    target.evaluate((el) => {
+      const cs = getComputedStyle(el);
+      return {
+        opacity: parseFloat(cs.opacity),
+        transform: cs.transform,
+        filter: cs.filter,
+        pointerEvents: cs.pointerEvents,
+        boxShadow: cs.boxShadow,
+      };
+    });
+  const noOverflow = () =>
+    expect
+      .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
+      .toBeLessThanOrEqual(1440);
 
-  // Centered card geometry at 1440 is unchanged by the peeks, and the
-  // expanded card still has no drop shadow.
+  // Centered active slide at 1440: 920x584 card at x=260/y=112, no shadow.
+  await expect(firstSlide).toHaveAttribute('data-active', 'true');
   await expectSlideCentered(page, firstSlide);
   const firstCard = await cardBox(firstSlide);
-  expect(Math.round(firstCard.x)).toBe(220);
+  expect(Math.round(firstCard.x)).toBe(260);
   expect(Math.round(firstCard.y)).toBe(112);
-  expect(Math.round(firstCard.width)).toBe(1000);
-  expect(Math.round(firstCard.height)).toBe(640);
-  expect(
-    await firstSlide.locator('.story-card--expanded').evaluate((el) => getComputedStyle(el).boxShadow),
-  ).toBe('none');
+  expect(Math.round(firstCard.width)).toBe(920);
+  expect(Math.round(firstCard.height)).toBe(584);
+  expect((await styleOf(firstSlide.locator('.story-card--expanded'))).boxShadow).toBe('none');
 
-  // First slide: next peek only, partially visible past the right edge.
-  const firstLayer = firstSlide.locator('.expanded-peeks');
-  await expect(firstLayer).toHaveAttribute('aria-hidden', 'true');
-  expect(await firstLayer.evaluate((el) => getComputedStyle(el).pointerEvents)).toBe('none');
-  await expect(firstLayer.locator('a,button,input,form,[id]')).toHaveCount(0);
-  await expect(firstSlide.locator('.expanded-peek--prev')).toHaveCount(0);
-  const nextPeek = firstSlide.locator('.expanded-peek--next');
-  await expect(nextPeek).toHaveCount(1);
-  await expect(nextPeek.locator('img')).toHaveAttribute('alt', '');
-  const nextPeekStyle = await nextPeek.evaluate((el) => {
-    const cs = getComputedStyle(el);
-    return { opacity: cs.opacity, transform: cs.transform, pointerEvents: cs.pointerEvents };
-  });
-  expect(parseFloat(nextPeekStyle.opacity)).toBeLessThan(1);
-  expect(nextPeekStyle.transform).toContain('0.94');
-  expect(nextPeekStyle.pointerEvents).toBe('none');
-  const nextPeekBox = await nextPeek.boundingBox();
-  expect(nextPeekBox).not.toBeNull();
-  if (nextPeekBox) {
-    expect(nextPeekBox.x).toBeGreaterThan(firstCard.x + firstCard.width);
-    expect(nextPeekBox.x).toBeLessThan(1440);
-    expect(nextPeekBox.x + nextPeekBox.width).toBeGreaterThan(1440);
-  }
+  // Active vs inactive focus treatment: full opacity/crispness + visible
+  // chrome for the centered slide; recessed neighbor with faded chrome.
+  const activeStyle = await styleOf(firstSlide);
+  expect(activeStyle.opacity).toBe(1);
+  expect(activeStyle.filter).toBe('none');
+  await expect
+    .poll(async () => (await styleOf(middleSlide)).opacity)
+    .toBeLessThan(0.7);
+  const inactiveStyle = await styleOf(middleSlide);
+  expect(inactiveStyle.opacity).toBeGreaterThan(0.5);
+  expect(inactiveStyle.transform).toContain('0.93');
+  expect(inactiveStyle.filter).toContain('saturate');
+  const inactiveComments = await styleOf(middleSlide.locator('.stories-comments'));
+  expect(inactiveComments.opacity).toBe(0);
+  expect(inactiveComments.pointerEvents).toBe('none');
+  expect((await styleOf(middleSlide.locator('.alt-block'))).opacity).toBe(0);
+  expect((await styleOf(middleSlide.locator('.comment-bar, .comment-note'))).opacity).toBe(0);
+  const activeComments = await styleOf(firstSlide.locator('.stories-comments'));
+  expect(activeComments.opacity).toBe(1);
+  expect(activeComments.pointerEvents).toBe('auto');
+  expect((await styleOf(firstSlide.locator('.alt-block'))).opacity).toBe(1);
+
+  // First slide: next arrow points at slide 2, prev is withheld (clamped);
+  // the real next slide is partially visible past the right edge.
+  await expect(carousel.locator('a.expanded-arrow--prev')).toBeHidden();
+  await expect(carousel.locator('a.expanded-arrow--next')).toBeVisible();
+  await expect(carousel.locator('a.expanded-arrow--next')).toHaveAttribute(
+    'href',
+    `#${secondId ?? ''}`,
+  );
+  const nextNeighborBox = await cardBox(middleSlide);
+  expect(nextNeighborBox.x).toBeGreaterThan(firstCard.x + firstCard.width);
+  expect(nextNeighborBox.x).toBeLessThan(1440);
+  expect(nextNeighborBox.x + nextNeighborBox.width).toBeGreaterThan(1440);
   expect(await duplicateDomIds(page)).toEqual([]);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1440);
+  await noOverflow();
 
-  // Middle slide via the next arrow: still centered, with both peeks
-  // partially visible at the left and right edges.
-  await firstSlide.locator('a.expanded-arrow--next').click();
+  // Clicking the inactive neighbor focuses it: it centers and becomes active
+  // with both arrows now pointing at its clamped neighbors, and both real
+  // adjacent slides are visible on the left/right of the track.
+  await page.mouse.click(1300, 300);
+  await expect(middleSlide).toHaveAttribute('data-active', 'true');
+  await expect(middleSlide).toHaveClass(/expanded-slide--active/);
   await expectSlideCentered(page, middleSlide);
+  await expect.poll(async () => Math.round((await cardBox(middleSlide)).width)).toBe(920);
+  await expect(page).toHaveURL(new RegExp(`#${secondId ?? ''}$`));
+  await expect.poll(async () => (await styleOf(middleSlide)).opacity).toBe(1);
   const middleCard = await cardBox(middleSlide);
-  expect(Math.round(middleCard.x)).toBe(220);
-  await expect(middleSlide.locator('.expanded-peek--prev')).toHaveCount(1);
-  await expect(middleSlide.locator('.expanded-peek--next')).toHaveCount(1);
-  const prevBox = await middleSlide.locator('.expanded-peek--prev').boundingBox();
-  const midNextBox = await middleSlide.locator('.expanded-peek--next').boundingBox();
-  expect(prevBox).not.toBeNull();
-  expect(midNextBox).not.toBeNull();
-  if (prevBox) {
-    expect(prevBox.x).toBeLessThan(0);
-    expect(prevBox.x + prevBox.width).toBeGreaterThan(0);
-    expect(prevBox.x + prevBox.width).toBeLessThan(middleCard.x);
-  }
-  if (midNextBox) {
-    expect(midNextBox.x).toBeGreaterThan(middleCard.x + middleCard.width);
-    expect(midNextBox.x).toBeLessThan(1440);
-    expect(midNextBox.x + midNextBox.width).toBeGreaterThan(1440);
-  }
+  expect(Math.round(middleCard.x)).toBe(260);
+  await expect(carousel.locator('a.expanded-arrow--prev')).toBeVisible();
+  await expect(carousel.locator('a.expanded-arrow--prev')).toHaveAttribute(
+    'href',
+    `#${firstId ?? ''}`,
+  );
+  await expect(carousel.locator('a.expanded-arrow--next')).toBeVisible();
+  await expect(carousel.locator('a.expanded-arrow--next')).toHaveAttribute(
+    'href',
+    `#${thirdId ?? ''}`,
+  );
+  const leftNeighbor = await cardBox(firstSlide);
+  const rightNeighbor = await cardBox(thirdSlide);
+  expect(leftNeighbor.x).toBeLessThan(0);
+  expect(leftNeighbor.x + leftNeighbor.width).toBeGreaterThan(0);
+  expect(leftNeighbor.x + leftNeighbor.width).toBeLessThan(middleCard.x);
+  expect(rightNeighbor.x).toBeGreaterThan(middleCard.x + middleCard.width);
+  expect(rightNeighbor.x).toBeLessThan(1440);
+  expect(rightNeighbor.x + rightNeighbor.width).toBeGreaterThan(1440);
   expect(await duplicateDomIds(page)).toEqual([]);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1440);
+  await noOverflow();
 
-  // Last slide: previous peek only, partially visible at the left edge.
-  await page.goto(`/stories?story=${encodeURIComponent(lastKey ?? '')}`);
-  await expect(page).toHaveURL(/\/stories\?story=.*&carousel=1#story-slide-/);
-  await expect(lastSlide).toHaveClass(/expanded-slide--selected/);
+  // Native scroll focus: scrolling the track to the end focuses the last
+  // slide and clamps the next arrow off.
+  await track.evaluate((el) => {
+    el.scrollLeft = el.scrollWidth;
+  });
+  await expect(lastSlide).toHaveAttribute('data-active', 'true');
   await expectSlideCentered(page, lastSlide);
-  const lastCard = await cardBox(lastSlide);
-  await expect(lastSlide.locator('.expanded-peek--next')).toHaveCount(0);
-  const lastPrevPeek = lastSlide.locator('.expanded-peek--prev');
-  await expect(lastPrevPeek).toHaveCount(1);
-  const lastPrevBox = await lastPrevPeek.boundingBox();
-  expect(lastPrevBox).not.toBeNull();
-  if (lastPrevBox) {
-    expect(lastPrevBox.x).toBeLessThan(0);
-    expect(lastPrevBox.x + lastPrevBox.width).toBeGreaterThan(0);
-    expect(lastPrevBox.x + lastPrevBox.width).toBeLessThan(lastCard.x);
+  await expect(page).toHaveURL(new RegExp(`#${lastId ?? ''}$`));
+  await expect(carousel.locator('a.expanded-arrow--next')).toBeHidden();
+  await expect(carousel.locator('a.expanded-arrow--prev')).toBeVisible();
+  await expect(carousel.locator('a.expanded-arrow--prev')).toHaveAttribute(
+    'href',
+    `#${secondToLastId ?? ''}`,
+  );
+
+  // Keyboard arrows step to the previous slide and back to the last (mutual)
+  // slide, which has a live comment bar. Clicking that active card expands
+  // to nearly the whole 1440x900 viewport with the comment pill bar still
+  // visible below it.
+  await page.keyboard.press('ArrowLeft');
+  await expect(secondToLastSlide).toHaveAttribute('data-active', 'true');
+  await expectSlideCentered(page, secondToLastSlide);
+  await page.keyboard.press('ArrowRight');
+  await expect(lastSlide).toHaveAttribute('data-active', 'true');
+  await expectSlideCentered(page, lastSlide);
+  await page.mouse.click(720, 404);
+  await expect(carousel).toHaveAttribute('data-fullscreen', 'true');
+  await expect
+    .poll(async () => {
+      const box = await cardBox(lastSlide);
+      return box.width > 1100 && box.height > 700;
+    })
+    .toBe(true);
+  await expect.poll(async () => Math.round((await cardBox(lastSlide)).width)).toBe(1320);
+  await expect.poll(async () => Math.round((await cardBox(lastSlide)).height)).toBe(780);
+  const fullscreenCard = await cardBox(lastSlide);
+  expect(Math.round(fullscreenCard.x)).toBe(60);
+  expect(Math.round(fullscreenCard.y)).toBe(16);
+  const fullscreenBar = lastSlide.locator('.comment-bar');
+  await expect(fullscreenBar).toBeVisible();
+  const fullscreenBarBox = await fullscreenBar.boundingBox();
+  expect(fullscreenBarBox).not.toBeNull();
+  if (fullscreenBarBox) {
+    expect(fullscreenBarBox.y + fullscreenBarBox.height).toBeLessThanOrEqual(900);
+    expect(Math.round(fullscreenBarBox.width)).toBe(1320);
   }
+  await expect(lastSlide.locator('.stories-comments')).toBeVisible();
+  await expect(lastSlide.locator('.alt-block')).toBeVisible();
+  await expect(lastSlide.locator('.expanded-collapse')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Exit fullscreen' })).toBeVisible();
+  await noOverflow();
+
+  // Escape restores the continuous track cleanly.
+  await page.keyboard.press('Escape');
+  await expect(carousel).toHaveAttribute('data-fullscreen', 'false');
+  await expect.poll(async () => Math.round((await cardBox(lastSlide)).width)).toBe(920);
+  await expect.poll(async () => Math.round((await cardBox(lastSlide)).height)).toBe(584);
+  const restoredCard = await cardBox(lastSlide);
+  expect(Math.round(restoredCard.x)).toBe(260);
+  expect(Math.round(restoredCard.y)).toBe(112);
+  await expectSlideCentered(page, lastSlide);
+  await expect(carousel.locator('a.expanded-arrow--next')).toBeHidden();
+  await expect(carousel.locator('a.expanded-arrow--prev')).toBeVisible();
+  await expect(lastSlide.locator('.expanded-collapse')).toBeHidden();
   expect(await duplicateDomIds(page)).toEqual([]);
+  await noOverflow();
+
+  // Click-to-expand again and restore with the collapse button.
+  await page.mouse.click(720, 404);
+  await expect(carousel).toHaveAttribute('data-fullscreen', 'true');
+  await expect
+    .poll(async () => {
+      const box = await cardBox(lastSlide);
+      return box.width > 1100 && box.height > 700;
+    })
+    .toBe(true);
+  await page.getByRole('button', { name: 'Exit fullscreen' }).click();
+  await expect(carousel).toHaveAttribute('data-fullscreen', 'false');
+  await expectSlideCentered(page, lastSlide);
+  await expect.poll(async () => Math.round((await cardBox(lastSlide)).width)).toBe(920);
+  await noOverflow();
 
   // Desktop rail cards keep the lighter elevation.desktop.card shadow.
   await page.goto('/stories');
@@ -482,18 +620,22 @@ test('desktop expanded carousel shows decorative neighbor peeks and lighter card
   expect(railShadow).toContain('0px 6px 16px');
   expect(railShadow).toContain('rgba(87, 82, 121, 0.1)');
 
-  // Mobile 390 expanded: same 350x624 card at x=20/y~106.4, no visible peeks.
+  // Mobile 390 expanded stays the full-width swipe slide: 350x624 card at
+  // x=20, no horizontal overflow and no desktop dimming.
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`/stories?story=${encodeURIComponent(firstKey ?? '')}`);
   await expect(page).toHaveURL(/\/stories\?story=.*&carousel=1#story-slide-/);
   const mobileSlide = page.locator('.expanded-slide--selected');
+  await expect(mobileSlide).toHaveAttribute('data-active', 'true');
+  await expectSlideCentered(page, mobileSlide);
   const mobileCard = await cardBox(mobileSlide);
   expect(Math.round(mobileCard.x)).toBe(20);
   expect(mobileCard.y).toBeGreaterThan(106.1);
   expect(mobileCard.y).toBeLessThan(106.7);
   expect(Math.round(mobileCard.width)).toBe(350);
   expect(Math.round(mobileCard.height)).toBe(624);
-  await expect(mobileSlide.locator('.expanded-peeks')).toBeHidden();
-  expect(await mobileSlide.locator('.expanded-peek:visible').count()).toBe(0);
+  expect((await styleOf(mobileSlide)).opacity).toBe(1);
+  expect(await page.locator('.expanded-peeks').count()).toBe(0);
+  expect(await page.locator('.expanded-peek').count()).toBe(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });

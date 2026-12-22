@@ -112,13 +112,15 @@ describe('design token source', () => {
     expect(tokens.motion.easeOut.$value).toEqual([0.22, 1, 0.36, 1]);
     expect(tokens.size.hitTarget.$value).toBe('44px');
     expect(tokens.size.closeButtonMobile.$value).toBe('32px');
-    expect(tokens.size.cardExpandedDesktopW.$value).toBe('1000px');
-    expect(tokens.size.cardExpandedDesktopH.$value).toBe('640px');
-    expect(tokens.size.cardExpandedDesktopX.$value).toBe('220px');
+    expect(tokens.size.cardExpandedTrackDesktopW.$value).toBe('920px');
+    expect(tokens.size.cardExpandedTrackDesktopH.$value).toBe('584px');
+    expect(tokens.size.expandedTrackGutterDesktop.$value).toBe('224px');
+    expect(tokens.size.carouselGapDesktop.$value).toBe('28px');
+    expect(tokens.size.cardFullscreenDesktopW.$value).toBe('1320px');
     expect(tokens.size.cardExpandedDesktopY.$value).toBe('112px');
-    expect(tokens.size.commentBarDesktopW.$value).toBe('1000px');
+    expect(tokens.size.expandedDesktopBottom.$value).toBe('120px');
     expect(tokens.size.commentBarDesktopH.$value).toBe('64px');
-    expect(tokens.size.commentBarDesktopY.$value).toBe('772px');
+    expect(tokens.size.commentBarDesktopGap.$value).toBe('20px');
     expect(tokens.size.nameplateAvatar.$value).toBe('44px');
     expect(tokens.size.commentAvatar.$value).toBe('24px');
     expect(tokens.size.commentsW.$value).toBe('320px');
@@ -134,8 +136,10 @@ describe('design token source', () => {
     expect(tokens.size.scrimTopMaskFade.$value).toBe('80%');
     expect(tokens.size.scrimBottomMaskSolid.$value).toBe('62%');
     expect(tokens.size.scrimBottomMaskFade.$value).toBe('86%');
-    expect(tokens.size.peekScale.$value).toBe(0.94);
-    expect(tokens.size.peekOpacity.$value).toBe(0.72);
+    expect(tokens.size.inactiveSlideScale.$value).toBe(0.93);
+    expect(tokens.size.inactiveSlideOpacity.$value).toBe(0.62);
+    expect(tokens.size.inactiveSlideHoverScale.$value).toBe(0.95);
+    expect(tokens.size.inactiveSlideHoverOpacity.$value).toBe(0.84);
     expect(tokens.typography.sizeNameplate.$value).toBe('20px');
     expect(tokens.typography.sizeEyebrow.$value).toBe('9px');
     expect(tokens.typography.sizeComment.$value).toBe('11.5px');
@@ -288,12 +292,8 @@ describe('WCAG AA contrast pairs from docs/design.md', () => {
     // below the full-alpha stop (measured from the scrim's top edge).
     const cardW = (viewport: number) =>
       Math.min(
-        px(tokens.size.cardExpandedDesktopW.$value),
-        viewport -
-          2 *
-            (px(tokens.space['12'].$value) +
-              px(tokens.size.hitTarget.$value) +
-              px(tokens.space['5'].$value)),
+        px(tokens.size.cardExpandedTrackDesktopW.$value),
+        viewport - px(tokens.size.expandedTrackGutterDesktop.$value),
       );
     const altBoxW = (cardWidth: number) =>
       Math.min(
@@ -304,13 +304,13 @@ describe('WCAG AA contrast pairs from docs/design.md', () => {
           px(tokens.size.commentsW.$value) -
           px(tokens.size.commentsRight.$value),
       );
-    expect(cardW(1440)).toBe(1000);
+    expect(cardW(1440)).toBe(920);
     expect(cardW(1024)).toBe(800);
     const altBodyW1024 =
       altBoxW(cardW(1024)) -
       px(tokens.border.widthStrong.$value) -
       px(tokens.space['3'].$value);
-    const cardH = px(tokens.size.cardExpandedDesktopH.$value);
+    const cardH = px(tokens.size.cardExpandedTrackDesktopH.$value);
     const bottomH = px(tokens.size.scrimBottomH.$value);
     const bottomHold = percent(tokens.size.scrimBottomSolid.$value);
     const descSize = px(tokens.typography.sizeDescription.$value);
@@ -377,12 +377,8 @@ describe('WCAG AA contrast pairs from docs/design.md', () => {
 
     const cardW = (viewport: number) =>
       Math.min(
-        px(tokens.size.cardExpandedDesktopW.$value),
-        viewport -
-          2 *
-            (px(tokens.space['12'].$value) +
-              px(tokens.size.hitTarget.$value) +
-              px(tokens.space['5'].$value)),
+        px(tokens.size.cardExpandedTrackDesktopW.$value),
+        viewport - px(tokens.size.expandedTrackGutterDesktop.$value),
       );
     const altBoxW = (cardWidth: number) =>
       Math.min(
@@ -688,19 +684,20 @@ describe('generated tokens.css', () => {
       '--motion-rail-step: 320ms;',
       '--motion-ease-out: cubic-bezier(0.22, 1, 0.36, 1);',
       '--motion-ease-snap: proximity;',
+      '--motion-focus-fade: 240ms;',
+      '--motion-focus-move: 320ms;',
       '--size-hit-target: 44px;',
       '--size-close-button: 36px;',
       '--size-close-button-mobile: 32px;',
-      '--size-card-expanded-desktop-w: 1000px;',
-      '--size-card-expanded-desktop-h: 640px;',
-      '--size-card-expanded-desktop-x: 220px;',
+      '--size-card-expanded-track-desktop-w: 920px;',
+      '--size-card-expanded-track-desktop-h: 584px;',
+      '--size-expanded-track-gutter-desktop: 224px;',
+      '--size-carousel-gap-desktop: 28px;',
+      '--size-card-fullscreen-desktop-w: 1320px;',
       '--size-card-expanded-desktop-y: 112px;',
-      '--size-comment-bar-desktop-w: 1000px;',
+      '--size-expanded-desktop-bottom: 120px;',
       '--size-comment-bar-desktop-h: 64px;',
-      '--size-comment-bar-desktop-y: 772px;',
       '--size-comment-bar-desktop-gap: 20px;',
-      '--size-expanded-gutter-desktop: 24px;',
-      '--size-expanded-desktop-bottom: 64px;',
       '--size-gutter-desktop: 56px;',
       '--size-nameplate-avatar: 44px;',
       '--size-nameplate-inset-x: 26px;',
@@ -719,8 +716,10 @@ describe('generated tokens.css', () => {
       '--size-scrim-top-mask-fade: 80%;',
       '--size-scrim-bottom-mask-solid: 62%;',
       '--size-scrim-bottom-mask-fade: 86%;',
-      '--size-peek-scale: 0.94;',
-      '--size-peek-opacity: 0.72;',
+      '--size-inactive-slide-scale: 0.93;',
+      '--size-inactive-slide-opacity: 0.62;',
+      '--size-inactive-slide-hover-scale: 0.95;',
+      '--size-inactive-slide-hover-opacity: 0.84;',
       '--size-alt-text-left: 30px;',
       '--size-alt-text-bottom: 36px;',
       '--size-alt-text-box-w: 562px;',

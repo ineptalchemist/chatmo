@@ -1,8 +1,7 @@
 ---
 import StoryExpandedDesktop from './StoryExpandedDesktop.astro';
-import { blobUrl, type ListError, type StoryCommentItem, type StoryItem } from '../server/space-view';
+import type { ListError, StoryCommentItem, StoryItem } from '../server/space-view';
 import {
-  adjacentStorySlide,
   storySlideAnchorId,
   storySlideSlug,
   type TimeInput,
@@ -53,21 +52,36 @@ function slideLabel(slide: ExpandedCarouselSlide): string {
 const anchors = slides.map((slide) =>
   storySlideAnchorId(slide.story.repo, slide.story.rkey, idPrefix),
 );
+
+// Carousel-level desktop arrows target the slide adjacent to the currently
+// selected one; at either end the arrow is rendered disabled/hidden (clamped,
+// no wrap-around). The progressive-enhancement script re-points them as the
+// centered slide changes.
+const prevIndex = safeSelected > 0 ? safeSelected - 1 : null;
+const nextIndex = safeSelected < slides.length - 1 ? safeSelected + 1 : null;
+const prevSlide = prevIndex === null ? undefined : slides[prevIndex];
+const nextSlide = nextIndex === null ? undefined : slides[nextIndex];
 ---
 
 <!--
-  Browser-native expanded-story carousel (J8): one full-viewport-width slide
-  per active story, scroll-snap centered. The first slide is centered at
-  scroll position 0; a fragment anchor (`#story-slide-...`) centers any
-  selected slide without JS. Prev/next are real anchor links in each slide's
-  desktop gutter (hidden on mobile, where swipe is the native control), clamped
-  at both ends so there is no wrap-around.
+  Browser-native continuous expanded-story carousel (J11/D27): one scroll-snap
+  slide per active story. On desktop each slide is a real card on a single
+  centered horizontal track (symmetric padding keeps the first slide centered
+  at scrollLeft 0 and the last slide centered at the end), so adjacent slides
+  are real neighbors instead of decorative peeks. The tiny progressive
+  enhancement script focuses the slide nearest the viewport center, updates
+  the clamped carousel-level arrows and the URL fragment, and toggles the
+  click-to-expand near-fullscreen state while keeping the comment bar visible.
+  Mobile stays a full-width swipe slide with no focus dimming. Without JS the
+  CSS selected/:target fallback, native scroll-snap and anchor arrows still
+  work, and every slide keeps its own unique form/ids.
 -->
 {slides.length > 0 && (
   <section
     class="expanded-carousel"
     aria-label="Expanded stories"
     aria-roledescription="carousel"
+    data-selected-index={safeSelected}
   >
     <ul class="expanded-track" tabindex="0" aria-label="Story slides">
       {slides.map((slide, index) => {
@@ -75,80 +89,45 @@ const anchors = slides.map((slide) =>
         const slug = storySlideSlug(slide.story.repo, slide.story.rkey);
         const selected = index === safeSelected;
         const own = slide.own ?? false;
-        const prevIndex = adjacentStorySlide(index, slides.length, -1);
-        const nextIndex = adjacentStorySlide(index, slides.length, 1);
-        const prevSlide = prevIndex === null ? undefined : slides[prevIndex];
-        const nextSlide = nextIndex === null ? undefined : slides[nextIndex];
-        const prevImage = prevSlide
-          ? (prevSlide.imageSrc ?? blobUrl(prevSlide.story.repo, prevSlide.story.image.cid))
-          : undefined;
-        const nextImage = nextSlide
-          ? (nextSlide.imageSrc ?? blobUrl(nextSlide.story.repo, nextSlide.story.image.cid))
-          : undefined;
         const label = slideLabel(slide);
         const inputId = selected ? commentInputId : `${commentInputId}-${slug}`;
         const headingId = selected ? commentsHeadingId : `${commentsHeadingId}-${slug}`;
         const action = `/stories?story=${encodeURIComponent(`${slide.story.repo}/${slide.story.rkey}`)}`;
         return (
           <li
-            class:list={['expanded-slide', { 'expanded-slide--selected': selected }]}
+            class:list={[
+              'expanded-slide',
+              {
+                'expanded-slide--selected': selected,
+                'expanded-slide--active': selected,
+              },
+            ]}
             id={anchor}
             aria-roledescription="slide"
             aria-label={`Story ${index + 1} of ${slides.length}: ${label}`}
             data-slide-index={index}
+            data-slide-label={label}
             data-story-key={`${slide.story.repo}/${slide.story.rkey}`}
             data-selected={selected ? 'true' : 'false'}
+            data-active={selected ? 'true' : 'false'}
           >
-            {slides.length > 1 && prevIndex !== null && prevSlide && (
-              <a
-                class="expanded-arrow expanded-arrow--prev"
-                href={`#${anchors[prevIndex]}`}
-                aria-label={`Previous story: ${slideLabel(prevSlide)}`}
-              >
-                <svg viewBox="0 0 24 24" aria-hidden="true">
-                  <path
-                    d="M15 5l-7 7 7 7"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                  />
-                </svg>
-              </a>
-            )}
-            {slides.length > 1 && nextIndex !== null && nextSlide && (
-              <a
-                class="expanded-arrow expanded-arrow--next"
-                href={`#${anchors[nextIndex]}`}
-                aria-label={`Next story: ${slideLabel(nextSlide)}`}
-              >
-                <svg viewBox="0 0 24 24" aria-hidden="true">
-                  <path
-                    d="M9 5l7 7-7 7"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                  />
-                </svg>
-              </a>
-            )}
-            {(prevSlide || nextSlide) && (
-              <div class="expanded-peeks" aria-hidden="true">
-                {prevSlide && prevImage && (
-                  <span class="expanded-peek expanded-peek--prev">
-                    <img src={prevImage} alt="" />
-                  </span>
-                )}
-                {nextSlide && nextImage && (
-                  <span class="expanded-peek expanded-peek--next">
-                    <img src={nextImage} alt="" />
-                  </span>
-                )}
-              </div>
-            )}
+            <button
+              type="button"
+              class="expanded-collapse"
+              aria-label="Exit fullscreen"
+              title="Exit fullscreen (Esc)"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path
+                  d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+              </svg>
+            </button>
             <StoryExpandedDesktop
               story={slide.story}
               comments={slide.comments ?? []}
@@ -168,14 +147,404 @@ const anchors = slides.map((slide) =>
         );
       })}
     </ul>
+    <a
+      class="expanded-arrow expanded-arrow--prev"
+      href={prevIndex !== null ? `#${anchors[prevIndex]}` : undefined}
+      aria-label={prevSlide ? `Previous story: ${slideLabel(prevSlide)}` : 'Previous story'}
+      aria-disabled={prevIndex === null ? 'true' : undefined}
+      hidden={prevIndex === null}
+    >
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path
+          d="M15 5l-7 7 7 7"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
+      </svg>
+    </a>
+    <a
+      class="expanded-arrow expanded-arrow--next"
+      href={nextIndex !== null ? `#${anchors[nextIndex]}` : undefined}
+      aria-label={nextSlide ? `Next story: ${slideLabel(nextSlide)}` : 'Next story'}
+      aria-disabled={nextIndex === null ? 'true' : undefined}
+      hidden={nextIndex === null}
+    >
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path
+          d="M9 5l7 7-7 7"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
+      </svg>
+    </a>
   </section>
 )}
+
+<script>
+  const MOTION_REDUCE = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const CAROUSEL_SELECTOR = '.expanded-carousel';
+  const INTERACTIVE_SELECTOR =
+    'a, button, input, textarea, select, label, form, [contenteditable="true"], .stories-comments, .comment-bar, .comment-note';
+
+  function setupExpandedCarousel(carousel: HTMLElement) {
+    if (carousel.dataset.enhanced === 'true') return;
+    const maybeTrack = carousel.querySelector<HTMLElement>('.expanded-track');
+    if (!maybeTrack) return;
+    const track: HTMLElement = maybeTrack;
+    const slides = Array.from(track.querySelectorAll<HTMLElement>('.expanded-slide'));
+    if (slides.length === 0) return;
+
+    const prevArrow = carousel.querySelector<HTMLAnchorElement>('.expanded-arrow--prev');
+    const nextArrow = carousel.querySelector<HTMLAnchorElement>('.expanded-arrow--next');
+    const livePage =
+      window.location.pathname === '/stories' || window.location.pathname === '/stories/';
+    let activeIndex = -1;
+    let scrollFrame = 0;
+    let programmaticTarget: number | null = null;
+    let programmaticTimer = 0;
+
+    function isDesktop() {
+      const frameEl = carousel.closest('[data-frame]');
+      const kind = frameEl ? frameEl.getAttribute('data-frame') : null;
+      if (kind === 'desktop') return true;
+      if (kind === 'mobile') return false;
+      return window.matchMedia('(min-width: 1024px)').matches;
+    }
+
+    function labelFor(slide: HTMLElement): string {
+      return slide.dataset.slideLabel || 'story';
+    }
+
+    function centerOffset(slide: HTMLElement): number {
+      const trackRect = track.getBoundingClientRect();
+      const slideRect = slide.getBoundingClientRect();
+      return slideRect.left + slideRect.width / 2 - (trackRect.left + trackRect.width / 2);
+    }
+
+    function nearestIndex(): number {
+      let best = 0;
+      let bestDistance = Number.POSITIVE_INFINITY;
+      slides.forEach((slide, index) => {
+        const distance = Math.abs(centerOffset(slide));
+        if (distance < bestDistance) {
+          bestDistance = distance;
+          best = index;
+        }
+      });
+      return best;
+    }
+
+    function centerSlide(index: number, smooth: boolean): void {
+      const slide = slides[index];
+      if (!slide) return;
+      const behavior = smooth && !MOTION_REDUCE.matches ? 'smooth' : 'auto';
+      const left = track.scrollLeft + centerOffset(slide);
+      if (behavior === 'smooth') {
+        track.scrollTo({ left, behavior: 'smooth' });
+      } else {
+        track.scrollLeft = left;
+      }
+    }
+
+    function updateArrows(index: number): void {
+      if (prevArrow) {
+        if (index > 0) {
+          prevArrow.hidden = false;
+          prevArrow.removeAttribute('aria-disabled');
+          prevArrow.setAttribute('href', `#${slides[index - 1].id}`);
+          prevArrow.setAttribute(
+            'aria-label',
+            `Previous story: ${labelFor(slides[index - 1])}`,
+          );
+        } else {
+          prevArrow.hidden = true;
+          prevArrow.setAttribute('aria-disabled', 'true');
+          prevArrow.removeAttribute('href');
+          prevArrow.setAttribute('aria-label', 'Previous story');
+        }
+      }
+      if (nextArrow) {
+        if (index < slides.length - 1) {
+          nextArrow.hidden = false;
+          nextArrow.removeAttribute('aria-disabled');
+          nextArrow.setAttribute('href', `#${slides[index + 1].id}`);
+          nextArrow.setAttribute('aria-label', `Next story: ${labelFor(slides[index + 1])}`);
+        } else {
+          nextArrow.hidden = true;
+          nextArrow.setAttribute('aria-disabled', 'true');
+          nextArrow.removeAttribute('href');
+          nextArrow.setAttribute('aria-label', 'Next story');
+        }
+      }
+    }
+
+    function updateHash(slide: HTMLElement | undefined): void {
+      if (!livePage || !slide || !slide.id) return;
+      const hash = `#${slide.id}`;
+      if (window.location.hash === hash) return;
+      window.history.replaceState(
+        window.history.state,
+        '',
+        `${window.location.pathname}${window.location.search}${hash}`,
+      );
+    }
+
+    function setActive(index: number, options?: { force?: boolean; hash?: boolean }): void {
+      const opts = options || {};
+      const bounded = Math.min(Math.max(index, 0), slides.length - 1);
+      if (!opts.force && bounded === activeIndex) {
+        updateArrows(bounded);
+        return;
+      }
+      activeIndex = bounded;
+      slides.forEach((slide, i) => {
+        const active = i === bounded;
+        slide.classList.toggle('expanded-slide--active', active);
+        slide.classList.toggle('expanded-slide--selected', active);
+        slide.dataset.active = active ? 'true' : 'false';
+        slide.dataset.selected = active ? 'true' : 'false';
+      });
+      updateArrows(bounded);
+      if (opts.hash !== false) updateHash(slides[bounded]);
+    }
+
+    function clearProgrammatic() {
+      programmaticTarget = null;
+      if (programmaticTimer) {
+        window.clearTimeout(programmaticTimer);
+        programmaticTimer = 0;
+      }
+    }
+
+    function syncFromScroll() {
+      if (programmaticTarget !== null) return;
+      const index = nearestIndex();
+      if (index !== activeIndex) setActive(index);
+    }
+
+    function onScroll() {
+      if (programmaticTarget !== null || scrollFrame) return;
+      scrollFrame = window.requestAnimationFrame(() => {
+        scrollFrame = 0;
+        syncFromScroll();
+      });
+    }
+
+    function onScrollEnd() {
+      if (programmaticTarget !== null) {
+        clearProgrammatic();
+      }
+      syncFromScroll();
+    }
+
+    function moveToSlide(index: number, allowSmooth: boolean): void {
+      const bounded = Math.min(Math.max(index, 0), slides.length - 1);
+      const fullscreen = carousel.dataset.fullscreen === 'true';
+      const smooth =
+        allowSmooth &&
+        !fullscreen &&
+        !MOTION_REDUCE.matches &&
+        Math.abs(centerOffset(slides[bounded])) > 1;
+      setActive(bounded);
+      if (fullscreen) return;
+      clearProgrammatic();
+      if (!smooth) {
+        centerSlide(bounded, false);
+        return;
+      }
+      programmaticTarget = bounded;
+      centerSlide(bounded, true);
+      programmaticTimer = window.setTimeout(() => {
+        programmaticTarget = null;
+        programmaticTimer = 0;
+        const nearest = nearestIndex();
+        if (nearest !== activeIndex) setActive(nearest);
+      }, 450);
+    }
+
+    function step(delta: number): void {
+      const current = nearestIndex();
+      const next = Math.min(Math.max(current + delta, 0), slides.length - 1);
+      if (next === current) return;
+      moveToSlide(next, true);
+    }
+
+    function setFullscreen(on: boolean): void {
+      if (on) {
+        const index = nearestIndex();
+        if (index !== activeIndex) setActive(index);
+        carousel.dataset.fullscreen = 'true';
+      } else {
+        carousel.dataset.fullscreen = 'false';
+        const focused = document.activeElement;
+        const onCollapse =
+          focused instanceof Element && focused.closest('.expanded-collapse') !== null;
+        if (onCollapse) track.focus({ preventScroll: true });
+        window.requestAnimationFrame(() => centerSlide(activeIndex, false));
+      }
+    }
+
+    function isInteractive(target: Element): boolean {
+      return target.closest(INTERACTIVE_SELECTOR) !== null;
+    }
+
+    function onTrackClick(event: MouseEvent): void {
+      const target = event.target;
+      if (!(target instanceof Element)) return;
+      if (!isDesktop()) return;
+
+      if (carousel.dataset.fullscreen === 'true') {
+        if (target.closest('.expanded-collapse')) return;
+        if (isInteractive(target)) return;
+        event.preventDefault();
+        setFullscreen(false);
+        return;
+      }
+
+      const slide = target.closest<HTMLElement>('.expanded-slide');
+      if (!slide) return;
+      const index = slides.indexOf(slide);
+      if (index < 0) return;
+
+      if (index !== activeIndex) {
+        // Inactive neighbor: the whole card focuses itself instead of firing
+        // nested controls/links.
+        event.preventDefault();
+        event.stopPropagation();
+        moveToSlide(index, true);
+        return;
+      }
+
+      if (isInteractive(target)) return;
+      if (!target.closest('.story-card--expanded')) return;
+      event.preventDefault();
+      setFullscreen(true);
+    }
+
+    function onCarouselClick(event: MouseEvent): void {
+      const target = event.target;
+      if (!(target instanceof Element)) return;
+      if (target.closest('.expanded-collapse')) {
+        event.preventDefault();
+        setFullscreen(false);
+      }
+    }
+
+    function onKeyDown(event: KeyboardEvent): void {
+      if (event.defaultPrevented) return;
+      const target = event.target;
+      const el = target instanceof HTMLElement ? target : null;
+
+      if (event.key === 'Escape') {
+        if (carousel.dataset.fullscreen !== 'true') return;
+        event.preventDefault();
+        const focused = document.activeElement;
+        const wasCollapse =
+          focused instanceof Element && focused.closest('.expanded-collapse') !== null;
+        setFullscreen(false);
+        if (wasCollapse || !focused || focused === document.body) {
+          track.focus({ preventScroll: true });
+        }
+        return;
+      }
+
+      const tag = el ? el.tagName : '';
+      if (
+        tag === 'INPUT' ||
+        tag === 'TEXTAREA' ||
+        tag === 'SELECT' ||
+        (el && el.isContentEditable)
+      ) {
+        return;
+      }
+      if (event.altKey || event.ctrlKey || event.metaKey) return;
+
+      const within = el ? el.closest(CAROUSEL_SELECTOR) : null;
+      if (!within) {
+        if (document.querySelectorAll(CAROUSEL_SELECTOR).length !== 1) return;
+      } else if (within !== carousel) {
+        return;
+      }
+
+      if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+      const current = nearestIndex();
+      const next = current + (event.key === 'ArrowRight' ? 1 : -1);
+      if (next < 0 || next >= slides.length) return;
+      event.preventDefault();
+      moveToSlide(next, true);
+    }
+
+    const hash = window.location.hash.replace(/^#/, '');
+    let initial = -1;
+    if (hash) {
+      try {
+        const decoded = decodeURIComponent(hash);
+        initial = slides.findIndex((slide) => slide.id === decoded);
+      } catch {
+        initial = -1;
+      }
+    }
+    if (initial < 0) {
+      initial = slides.findIndex((slide) => slide.dataset.selected === 'true');
+    }
+    if (initial < 0) {
+      const fromAttribute = Number(carousel.dataset.selectedIndex);
+      initial = Number.isInteger(fromAttribute) ? fromAttribute : 0;
+    }
+    initial = Math.min(Math.max(initial, 0), slides.length - 1);
+
+    carousel.dataset.enhanced = 'true';
+    setActive(initial, { force: true });
+    centerSlide(initial, false);
+    window.requestAnimationFrame(() => centerSlide(initial, false));
+
+    track.addEventListener('scroll', onScroll, { passive: true });
+    track.addEventListener('scrollend', onScrollEnd);
+    track.addEventListener('click', onTrackClick, true);
+    track.addEventListener(
+      'wheel',
+      () => {
+        clearProgrammatic();
+      },
+      { passive: true },
+    );
+    carousel.addEventListener('click', onCarouselClick);
+    [prevArrow, nextArrow].forEach((arrow, arrowIndex) => {
+      if (!arrow) return;
+      arrow.addEventListener('click', (event) => {
+        if (carousel.dataset.fullscreen === 'true') return;
+        event.preventDefault();
+        step(arrowIndex === 0 ? -1 : 1);
+      });
+    });
+    document.addEventListener('keydown', onKeyDown);
+    window.addEventListener('resize', () => {
+      if (carousel.dataset.fullscreen !== 'true') centerSlide(activeIndex, false);
+    });
+  }
+
+  document
+    .querySelectorAll<HTMLElement>(CAROUSEL_SELECTOR)
+    .forEach((carousel) => setupExpandedCarousel(carousel));
+</script>
 
 <style>
   .expanded-carousel {
     position: relative;
     width: 100%;
     min-width: 0;
+    /* Local container so the desktop track geometry follows the carousel's
+       own width: live >=1024px viewports and the 1440px desktop preview frame
+       get the continuous desktop track while a 390px mobile preview frame
+       stays on the full-width mobile swipe track. */
+    container-type: inline-size;
+    container-name: expanded-viewport;
   }
 
   .expanded-track {
@@ -211,8 +580,7 @@ const anchors = slides.map((slide) =>
 
   /* On mobile the slide starts below the top bar; a large scroll-margin keeps
      fragment navigation from scrolling the vertical page and hiding the top
-     bar (only the horizontal track should move). On desktop the slide starts
-     at the top of the grid cell, so no margin is needed. */
+     bar (only the horizontal track should move). */
   @media (max-width: 1023px) {
     .expanded-slide {
       scroll-margin-top: 100vh;
@@ -223,9 +591,9 @@ const anchors = slides.map((slide) =>
     display: none;
     position: absolute;
     top: calc(
-      var(--size-card-expanded-desktop-y) + var(--size-card-expanded-desktop-h) / 2
+      var(--size-card-expanded-desktop-y) + var(--size-card-expanded-track-desktop-h) / 2
     );
-    z-index: 3;
+    z-index: 6;
     align-items: center;
     justify-content: center;
     width: var(--size-hit-target);
@@ -255,104 +623,206 @@ const anchors = slides.map((slide) =>
   }
 
   .expanded-arrow--prev {
-    left: var(--space-12);
+    left: var(--space-6);
   }
 
   .expanded-arrow--next {
-    right: var(--space-12);
+    right: var(--space-6);
   }
 
-  /* Decorative neighbor peeks (J10/D26): each slide previews its adjacent
-     slide(s) at the viewport edges. Shown only on the desktop expanded
-     carousel and clipped to the slide so they never add scroll width or page
-     overflow; the z-index 3 arrow links stay on top. */
-  .expanded-peeks {
+  .expanded-collapse {
     display: none;
     position: absolute;
-    inset: 0;
-    z-index: 0;
-    overflow: hidden;
-    pointer-events: none;
-    --expanded-arrow-slot: calc(
-      var(--space-12) + var(--size-hit-target) + var(--space-5)
-    );
-    /* Same clamped card width as the centered .story-card--expanded. */
-    --peek-card-w: min(
-      var(--size-card-expanded-desktop-w),
-      calc(100% - 2 * var(--expanded-arrow-slot))
-    );
-  }
-
-  .expanded-peek {
-    position: absolute;
-    top: var(--size-card-expanded-desktop-y);
-    width: var(--peek-card-w);
-    height: var(--size-card-expanded-desktop-h);
-    overflow: hidden;
+    top: var(--space-5);
+    right: calc(var(--space-5) + var(--size-time-pill-desktop-w) + var(--space-3));
+    z-index: 4;
+    align-items: center;
+    justify-content: center;
+    width: var(--size-hit-target);
+    height: var(--size-hit-target);
+    min-height: 0;
+    padding: 0;
     border: var(--border-width) solid var(--glass-border);
-    border-radius: var(--radius-card-desktop);
-    background: var(--color-surface);
-    box-shadow: none;
-    opacity: var(--size-peek-opacity);
-    filter: saturate(0.85) brightness(0.92);
-    pointer-events: none;
-    transform: scale(var(--size-peek-scale));
+    border-radius: var(--radius-pill);
+    background: var(--glass-fill);
+    color: var(--color-text);
+    box-shadow: var(--elevation-desktop-close);
+    backdrop-filter: blur(var(--glass-blur));
+    cursor: pointer;
+    transition:
+      border-color var(--motion-hover) var(--motion-ease-out),
+      color var(--motion-hover) var(--motion-ease-out);
   }
 
-  /* Transform origins anchor the gap-side edge while the card recedes. */
-  .expanded-peek--prev {
-    right: calc(
-      50% + var(--peek-card-w) / 2 + var(--size-rail-gap-desktop)
-    );
-    transform-origin: right center;
+  .expanded-collapse:hover {
+    border-color: var(--color-boundary);
   }
 
-  .expanded-peek--next {
-    left: calc(
-      50% + var(--peek-card-w) / 2 + var(--size-rail-gap-desktop)
-    );
-    transform-origin: left center;
+  .expanded-collapse svg {
+    width: 18px;
+    height: 18px;
   }
 
-  .expanded-peek img {
-    display: block;
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-  }
-
-  @media (min-width: 1024px) {
-    .expanded-peeks {
-      display: block;
+  /* Desktop (>=1024px live, or the 1440px desktop preview frame): one
+     continuous centered scroll-snap track. The first slide is centered at
+     scrollLeft 0 and the last centers at the right end thanks to the symmetric
+     track padding; adjacent real slides stay visible in the side gutters. */
+  @container expanded-viewport (min-width: 1024px) {
+    .expanded-track {
+      --expanded-slide-w: min(
+        var(--size-card-expanded-track-desktop-w),
+        calc(100cqw - var(--size-expanded-track-gutter-desktop))
+      );
+      gap: var(--size-carousel-gap-desktop);
+      padding-inline: max(
+        var(--space-12),
+        calc((100cqw - var(--expanded-slide-w)) / 2)
+      );
+      scroll-padding-inline: max(
+        var(--space-12),
+        calc((100cqw - var(--expanded-slide-w)) / 2)
+      );
     }
-  }
 
-  :global([data-frame='desktop']) .expanded-peeks {
-    display: block;
-  }
+    .expanded-slide {
+      --expanded-chrome-opacity: 0;
+      --expanded-chrome-events: none;
+      flex: 0 0 var(--expanded-slide-w);
+      width: var(--expanded-slide-w);
+      opacity: var(--size-inactive-slide-opacity);
+      filter: saturate(0.78) brightness(0.95);
+      cursor: pointer;
+      transform: scale(var(--size-inactive-slide-scale));
+      transition:
+        opacity var(--motion-focus-fade) ease,
+        transform var(--motion-focus-move) var(--motion-ease-out),
+        filter var(--motion-focus-move) var(--motion-ease-out);
+    }
 
-  :global([data-frame='mobile']) .expanded-peeks {
-    display: none;
-  }
+    .expanded-slide:hover {
+      opacity: var(--size-inactive-slide-hover-opacity);
+      transform: scale(var(--size-inactive-slide-hover-scale));
+    }
 
-  @media (min-width: 1024px) {
+    /* Initial no-JS state uses the server-rendered data-selected slide; with
+       JS the script keeps data-active/data-selected on the centered slide and
+       marks the carousel data-enhanced. :target keeps hash navigation styled
+       when JS is unavailable. */
+    .expanded-carousel[data-enhanced='true'] .expanded-slide[data-active='true'],
+    .expanded-carousel:not([data-enhanced='true']):not(:has(.expanded-slide:target))
+      .expanded-slide[data-selected='true'],
+    .expanded-carousel:not([data-enhanced='true']) .expanded-slide:target {
+      --expanded-chrome-opacity: 1;
+      --expanded-chrome-events: auto;
+      opacity: 1;
+      filter: none;
+      cursor: default;
+      transform: scale(1);
+    }
+
+    /* Neighbor slides stay clean story cards: their comments panel, ALT TEXT
+       and comment bar fade away; the centered slide's chrome fades back in. */
+    .expanded-slide :global(.stories-comments),
+    .expanded-slide :global(.alt-block),
+    .expanded-slide :global(.comment-bar),
+    .expanded-slide :global(.comment-note) {
+      opacity: var(--expanded-chrome-opacity);
+      pointer-events: var(--expanded-chrome-events);
+      transition: opacity var(--motion-focus-fade) ease;
+    }
+
+    .expanded-slide :global(.story-card--expanded) {
+      transition:
+        width var(--motion-focus-move) var(--motion-ease-out),
+        height var(--motion-focus-move) var(--motion-ease-out),
+        margin-top var(--motion-focus-move) var(--motion-ease-out),
+        border-radius var(--motion-focus-move) var(--motion-ease-out);
+    }
+
     .expanded-arrow {
       display: inline-flex;
       box-shadow: var(--elevation-desktop-arrow);
     }
+
+    .expanded-arrow[hidden] {
+      display: none;
+    }
   }
 
-  :global([data-frame='desktop']) .expanded-arrow {
-    display: inline-flex;
-    box-shadow: var(--elevation-desktop-arrow);
+  /* Near-fullscreen focus state (click the centered desktop card): the
+     carousel becomes a fixed, softly blurred Dawn/Base overlay; only the
+     focused slide shows, its card grows to nearly the whole viewport and the
+     comment bar stays visible directly below it. Escape, the collapse button
+     or clicking the card/backdrop restores the continuous track. */
+  .expanded-carousel[data-fullscreen='true'] {
+    position: fixed;
+    inset: 0;
+    z-index: 20;
+    overflow: hidden;
+    background: color-mix(in srgb, var(--color-bg) 76%, transparent);
+    -webkit-backdrop-filter: blur(var(--glass-blur));
+    backdrop-filter: blur(var(--glass-blur));
   }
 
-  :global([data-frame='mobile']) .expanded-arrow {
+  .expanded-carousel[data-fullscreen='true'] .expanded-track {
+    width: 100%;
+    height: 100%;
+    gap: 0;
+    justify-content: center;
+    align-items: flex-start;
+    padding: var(--space-4) var(--space-6) var(--space-5);
+    overflow: hidden;
+    scroll-snap-type: none;
+  }
+
+  .expanded-carousel[data-fullscreen='true'] .expanded-slide {
     display: none;
-    box-shadow: var(--elevation-dock);
+    flex: 0 0 100%;
+    width: 100%;
+    max-width: var(--size-card-fullscreen-desktop-w);
+    opacity: 1;
+    filter: none;
+    cursor: default;
+    transform: none;
   }
 
-  :global([data-frame='mobile']) .expanded-slide {
-    scroll-margin-top: 100vh;
+  .expanded-carousel[data-fullscreen='true'] .expanded-slide[data-active='true'] {
+    display: block;
+  }
+
+  .expanded-carousel[data-fullscreen='true'] .expanded-slide[data-active='true']
+    :global(.expanded-stage),
+  .expanded-carousel[data-fullscreen='true'] .expanded-slide[data-active='true']
+    :global(.expanded-inner) {
+    width: 100%;
+    margin-top: 0;
+    padding: 0;
+  }
+
+  .expanded-carousel[data-fullscreen='true'] .expanded-slide[data-active='true']
+    :global(.story-card--expanded) {
+    width: 100%;
+    height: calc(100vh - 120px);
+    height: calc(100dvh - 120px);
+    margin-top: 0;
+    border-radius: var(--radius-card-desktop);
+    cursor: zoom-out;
+  }
+
+  .expanded-carousel[data-fullscreen='true'] .expanded-slide[data-active='true']
+    :global(.stories-comments--overlay) {
+    bottom: calc(
+      var(--size-comment-bar-desktop-gap) + var(--size-comment-bar-desktop-h) +
+        var(--size-comments-bottom)
+    );
+  }
+
+  .expanded-carousel[data-fullscreen='true'] .expanded-arrow {
+    display: none;
+  }
+
+  .expanded-carousel[data-fullscreen='true'] .expanded-slide[data-active='true']
+    .expanded-collapse {
+    display: inline-flex;
   }
 </style>
