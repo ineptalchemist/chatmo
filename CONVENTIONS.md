@@ -20,7 +20,9 @@ line in `docs/README.md`, not a section buried in another.
 ## Naming
 
 - Files and directories: lowercase, hyphenated (`open-questions.md`).
-- Lexicons: reverse-DNS NSIDs under `com.yapchat.*` once the domain is settled.
+- Lexicons: reverse-DNS NSIDs under `space.chatmo.*` (D29); `space.chatmo.post`
+  resolves at `_lexicon.chatmo.space`. Code still uses `com.yapchat.*` until
+  stage S2 of the rename plan lands (`plan/2026-12-22-chatmo-rename.md`).
 - Branches (jj bookmarks): short, descriptive (`docs-stories-design`).
 
 ## Status markers

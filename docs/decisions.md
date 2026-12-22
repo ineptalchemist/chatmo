@@ -13,6 +13,9 @@ future subdomains (a PDS/space host, group handles).
 
 Revisit when: the real domain is chosen, or a second atproto service is deployed.
 
+Amended by D29 (2026-12-22): the domain is now chosen - `chatmo.space`, bought
+2026-12-22 (D29). The app origin is not deployed there yet.
+
 ## D2 - Space model: memberspace first
 
 Start with a baseline `memberspace` under the community authority. The product
@@ -78,6 +81,9 @@ reshaped in place into the D11 payload form and the set grew to five records
 from v1 launch onward.
 
 Revisit when: never after v1 launch.
+
+Amended by D29 (2026-12-22, pre-launch): the namespace moves from
+`com.yapchat.*` to `space.chatmo.*` (D29), before any real records exist.
 
 ## D9 - Client: a confidential client (BFF)
 
@@ -475,6 +481,10 @@ requirement. The lexicon NSIDs stay `com.yapchat.*` as a placeholder:
 publishing them (DNS `_lexicon` TXT plus `com.atproto.lexicon.schema` records)
 waits for a real domain, and until then every grant names an explicit
 `collection` (`collection=*` where the action is collection-independent).
+
+Amended by D29 (2026-12-22): the `com.yapchat.*` placeholder is superseded - the
+namespace is `space.chatmo.*` (D29), and publishing the lexicons under it is
+stage S5 of `plan/2026-12-22-chatmo-rename.md`.
 
 ## D18 - Record shapes and handshake for personal story spaces
 
@@ -1122,3 +1132,41 @@ logo.
 Revisit when: the owner changes the desktop composition rule, wants a
 different sign-out placement, or the planned sparkle sweep lands on the older
 screens.
+
+## D29 - Product rename: chatmo and `space.chatmo.*` (2026-12-22)
+
+Decision (2026-12-22, owner confirmed every point): the product's final name is
+**chatmo**, a lowercase wordmark, and the domain `chatmo.space` was purchased
+2026-12-22.
+
+- **Lexicon namespace `space.chatmo.*`, not `com.chatmo.*`.** NSID authority is
+  the reversed domain: `space.chatmo.post` resolves at `_lexicon.chatmo.space`
+  (https://atproto.com/specs/lexicon, checked 2026-12-22); `com.chatmo.*` would
+  need chatmo.com, which was not bought. The space type name stays `community`
+  (`space.chatmo.community`).
+- **No records to keep.** The `com.yapchat.*` records are still unshipped
+  sketches (D14 amendment), so the namespace switch is a wipe-and-reseed: no
+  migration, no dual read; local data is wiped and reseeded.
+- **Tooling renames too:** `CHATMO_*` env vars, `chatmo.localtest.me`, package
+  name, sqlite file, e2e spec file and similar identifiers, with no yapchat
+  fallbacks.
+- **Names later, all of them:** both repositories (public yapchat and
+  yapchat-design) and local directory names are renamed at a later, quiet
+  moment. Nothing but this decision is renamed in this change.
+- **Wordmark for now:** plain lowercase `chatmo` in the current Space Mono Bold
+  stand-in; a brand redesign comes later. The LICENSE holder line becomes
+  `Chatmo contributors`.
+- **Publication:** lexicons are published by a dedicated publisher account; the
+  owner sets the Cloudflare `_lexicon.chatmo.space` TXT record for it. The full
+  staged order (S1 display name, S2 namespace before any real records, S3
+  tooling, S4 repo names, S5 publication) is `plan/2026-12-22-chatmo-rename.md`;
+  S1 also carries the sparkle-group sweep from D28.
+
+Because: the name is settled, and the namespace must resolve under the domain
+the owner actually holds - a `com.chatmo.*` namespace would be unverifiable
+authority at chatmo.space. Recording it now keeps S2 (the pre-launch deadline
+before real records) mechanical.
+
+Revisit when: the brand redesign changes the wordmark, chatmo.com is acquired
+and a `com.chatmo.*` alias becomes relevant, or lexicon evolution forces a
+different namespace approach.
