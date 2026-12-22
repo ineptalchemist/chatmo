@@ -95,6 +95,8 @@ test('signed-out visit redirects to /', async ({ page }) => {
   await page.goto('/stories');
   await expect(page).toHaveURL(`${ORIGIN}/`);
   await expect(page.getByRole('heading', { name: 'come on in', level: 1 })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'chatmo home' })).toContainText('chatmo');
+  await expect(page).toHaveTitle('chatmo — sign in');
   await expect(page.getByLabel('Atmosphere handle')).toBeVisible();
   await expect(page.getByRole('button', { name: 'continue' })).toBeVisible();
   await expect(page.locator('form[action="/login"]')).toBeVisible();
@@ -168,6 +170,7 @@ test('an unknown path renders the styled 404 with a way back in both states', as
   await expect(signedOutCta).toBeVisible();
   await expect(signedOutCta).toHaveAttribute('href', '/');
   await expect(page.locator('form[action="/logout"]')).toHaveCount(0);
+  await expect(page.locator('main')).toContainText("This page isn't part of chatmo.");
   expect(await page.locator('main').innerText()).not.toMatch(
     /\b(private|confidential)\b/i,
   );
@@ -208,6 +211,7 @@ test('sign-in shows mutuals stories with images and comments', async ({ page }) 
   const members = fixtureMembers();
   await signIn(page, 'alice');
   await expect(page.getByRole('heading', { name: 'Stories', level: 1 })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'chatmo stories' })).toContainText('chatmo');
   // Bare shell: only the stories top bar, no old Base Nav/wordmark.
   await expect(page.getByRole('navigation', { name: 'Primary' })).toHaveCount(0);
   await expect(page.locator('header.container')).toHaveCount(0);

@@ -24,7 +24,7 @@ The upstream TTFs were converted to woff2 with `fonttools ttLib.woff2 compress`
 
 ## Weights
 
-- **Space Mono 700** (Bold) is used only for the `yapchat` wordmark
+- **Space Mono 700** (Bold) is used only for the `chatmo` wordmark
   (provisional stand-in, D2/D22).
 - **DM Mono upstream ships 300 (Light), 400 (Regular) and 500 (Medium) only.**
   This repo carries 400 and 500. The design tokens keep `weightBold: 700`;

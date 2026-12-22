@@ -1,7 +1,7 @@
 # 2026-12-22 - chatmo rename plan
 
 Status: working note. Staged rename yapchat -> chatmo; the decision itself is
-D29 in `docs/decisions.md`. S0 is done; S1-S5 pending, one worker per stage, one
+D29 in `docs/decisions.md`. S0 and S1 are done; S2-S5 pending, one worker per stage, one
 at a time (they overlap in files). S1-S3 land before soft launch, S2 before any
 real records exist (D8's launch deadline); S4 at a quiet moment; S5 around
 launch.
@@ -22,7 +22,7 @@ plan notes.
 Checks: `node scripts/check-doc-links.mjs`; CI green on merge.
 Rollback: revert the commit.
 
-## S1 - Display name (pending)
+## S1 - Display name (done)
 
 Rename every user-visible "Yapchat" wordmark to lowercase `chatmo`: top bar,
 nav, error/404/500 screens, `/` landing, stories/friends titles, dev gallery

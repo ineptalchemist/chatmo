@@ -2,7 +2,7 @@
 
 Status: settled (reflects the implementation on `main`, 2026-12-21).
 
-How Yapchat is put together and how a request moves through it. The code map is
+How chatmo is put together and how a request moves through it. The code map is
 [shape.md](shape.md); the settled choices are in [decisions.md](decisions.md)
 (D9, D11, D12, D14, D16, D17, D18). The production outlook and rough hosting
 costs are in [the production hosting note](../plan/2026-12-21-production-hosting-and-costs.md).
@@ -13,7 +13,7 @@ costs are in [the production hosting note](../plan/2026-12-21-production-hosting
 browser
   |  HTTPS; rendered HTML + opaque sid cookie (no credential)
   v
-yapchat web app  (Astro 7 SSR on Node; confidential OAuth client)
+chatmo web app  (Astro 7 SSR on Node; confidential OAuth client)
   |  server-side OAuth session; space credential per (viewer, space)
   v
 member's PDS  (OAuth provider, repo + blobs, host of the member's personal space)
@@ -47,7 +47,7 @@ friend's comment sits in the commenter's repo *inside the owner's space*
 
 - Any atproto account works on any PDS. `POST /login` posts a handle and
   redirects to that account's PDS via atproto OAuth (`src/pages/login.ts`).
-- Yapchat is a confidential OAuth client: `client_id` is
+- chatmo is a confidential OAuth client: `client_id` is
   `https://<origin>/client-metadata.json`, authentication is `private_key_jwt`
   (ES256) with `/jwks.json`, tokens are DPoP-bound, and the private JWK comes
   from `YAPCHAT_CLIENT_KEY` (development writes `.dev-keys/client-key.json`)

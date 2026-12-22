@@ -68,9 +68,9 @@ out." The visual contract, geometry, tokens and contrast ratios are in
 
 ## What members do NOT get
 
-- Their yapchat stories and comments do not appear in the Bluesky app or
+- Their chatmo stories and comments do not appear in the Bluesky app or
   anywhere on the public network. Relays do not carry space data.
-- No Bluesky notifications for yapchat activity; yapchat builds its own.
+- No Bluesky notifications for chatmo activity; chatmo builds its own.
 - No network-wide discovery of their content.
 
 If the app ever republishes something publicly (say a "share to Bluesky"
@@ -92,7 +92,7 @@ relation managed through invitations - no allowlist or join requests.
   `Sign out` POST `/logout`. No session data is shown beyond that control, and
   the response status is 404.
 - **Server error (unhandled failure):** a static, session-free 500 card
-  ("A little hiccup") with `Back to yapchat` linking `/`; `/` sends signed-in
+  ("A little hiccup") with `Back to chatmo` linking `/`; `/` sends signed-in
   visitors to `/stories` and signed-out visitors to sign-in. See
   `docs/design.md` section 9 for the Astro 7 SSR behavior and the production
   `/dev/*` plain-text 404 decision.

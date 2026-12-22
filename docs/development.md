@@ -6,7 +6,7 @@ Status: current
 
 A confidential OAuth client's `client_id` must be an `https:` URL with no port,
 so the dev server listens on 443 - a privileged port. Rather than changing a
-host-wide setting, yapchat runs its dev environment inside a private network
+host-wide setting, chatmo runs its dev environment inside a private network
 namespace (`scripts/dev-netns.sh`):
 
 - `unshare -rmn` gives a user + mount + network namespace (no root needed);

@@ -38,7 +38,7 @@ export async function createOAuthClient(deps: OAuthClientDeps = {}): Promise<Nod
   return new NodeOAuthClient({
     clientMetadata: {
       client_id: config.clientId,
-      client_name: 'yapchat',
+      client_name: 'chatmo',
       client_uri: config.origin,
       redirect_uris: [config.redirectUri],
       grant_types: ['authorization_code', 'refresh_token'],

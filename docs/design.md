@@ -2,7 +2,7 @@
 
 Status: settled
 
-The visual direction for yapchat is the **v1.7 mobile system plus v1.8
+The visual direction for chatmo is the **v1.7 mobile system plus v1.8
 desktop v2** from the
 [`yapchat-design`](https://github.com/ineptalchemist/yapchat-design) project
 (design decisions D1–D13; v1.7 approved 2026-12-21, desktop v2 approved as
@@ -58,7 +58,7 @@ All text is monospace. Two self-hosted OFL fonts (files and licences in
 
 | Role | Family | Shipped face | Notes |
 |---|---|---|---|
-| Wordmark (`yapchat`) | Space Mono | Bold 700 | Bold wordmark, top bar (only Space Mono face shipped) |
+| Wordmark (`chatmo`) | Space Mono | Bold 700 | Bold wordmark, top bar (only Space Mono face shipped) |
 | All UI and body | DM Mono | Regular 400 / Medium 500 | Everything else; bold requests map to Medium 500 |
 
 The token contract keeps `weightRegular: 400` and `weightBold: 700`.
@@ -82,7 +82,7 @@ in `design/tokens.json` (`typography.*`).
 
 | Token | Size | Line-height | Weight | Used for |
 |---|---:|---:|---:|---|
-| `sizeWordmark` | 24px (desktop) / 20px (mobile) | 1.2 | 700 (Space Mono Bold) | `yapchat` wordmark + sparkle |
+| `sizeWordmark` | 24px (desktop) / 20px (mobile) | 1.2 | 700 (Space Mono Bold) | `chatmo` wordmark + sparkle |
 | `sizeMeta` | 12px | 1.2 | 700 → DM Mono Medium 500 | `ACTIVE NOW`, `N from your circle`, time pills — uppercase, letter-spaced |
 | `sizeAuthor` | 16px | 1.2 | 700 → DM Mono Medium 500 | Card author names (mobile and desktop rail) |
 | `sizeNameplate` | 20px | 1.2 | 700 → DM Mono Medium 500 | Desktop v2 expanded name plate (top-left of the expanded card; 920×584 in the desktop track at 1440) |
@@ -482,7 +482,7 @@ fonts, native form POST only (no script, no external request).
   `spellcheck="false"`, `aria-describedby="handle-hint handle-note"`). The
   submit continues to the member's PDS OAuth consent flow.
 - **Copy (handoff README, kept verbatim; CSS uppercases eyebrows/labels):**
-  `yapchat` wordmark + rose sparkle; `24h stories` glass pill on the postcard;
+  `chatmo` wordmark + rose sparkle; `24h stories` glass pill on the postcard;
   mobile caption `today from your circle` with M / T / I avatars; desktop
   postcard headline `Easy chat, directly on the Atmosphere` (with `<br>` after
   `directly`) and description `24-hour stories in your own personal space,
@@ -493,7 +493,7 @@ fonts, native form POST only (no script, no external request).
   SVG; note `no password — approve access on your server.`; footer `no feed ·
   no strangers · just your circle`. Sparkles and the submit arrow are inline
   SVGs (matching `StoriesTopBar`/`StoryDock`), never text glyphs. No meta
-  description/og/theme-color; `<title>` is `yapchat — sign in`.
+  description/og/theme-color; `<title>` is `chatmo — sign in`.
 - **Mobile geometry (390×844, mobile-first):** page padding `22px 20px 50px`,
   max-width `1440px`; top bar height `23px`; `.login` column `max-width 350px`
   with 20px gutters (`.page`), `margin-top 31px`, `gap 16px`; postcard
@@ -649,7 +649,7 @@ client script and no external request.
   and default error handlers match the 500 error route and preserve the
   status; a direct `/500` request also returns 500). It is static and
   session-free so rendering the error cannot itself fail: "A little hiccup"
-  with `Back to yapchat` linking `/` (signed-in visitors redirect from `/` to
+  with `Back to chatmo` linking `/` (signed-in visitors redirect from `/` to
   `/stories`, signed-out visitors land on sign-in). The 500 content is the same
   signed-in or signed-out.
 - **Production `/dev/*`** stays a plain-text `Not found` 404 from
@@ -710,7 +710,7 @@ request).
     hint `tap to share` on mobile and `click to share` on desktop from the dock
     component.
   - Vocabulary: members-only / personal space / exclusive; never private or
-    confidential. The `yapchat` name is unchanged.
+    confidential. The wordmark is `chatmo` (D29).
 - **Mobile geometry (390×844, mobile-first):** page padding `22px 20px 112px`,
   max-width `1440px`; top bar height `23px`; `.friends-layout` column
   `max-width 350px` with 20px gutters, `margin-top 32px`; eyebrow row height

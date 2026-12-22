@@ -66,5 +66,5 @@ Rules:
 ## Privacy vocabulary
 
 Use "exclusive" or "members-only" for access control, and reserve "private" or
-"confidential" for what encryption would provide. Yapchat offers exclusivity,
+"confidential" for what encryption would provide. chatmo offers exclusivity,
 not confidentiality.

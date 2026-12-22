@@ -1,5 +1,5 @@
 name: Bug report
-description: Something in yapchat behaves incorrectly
+description: Something in chatmo behaves incorrectly
 labels: ["bug"]
 body:
   - type: markdown

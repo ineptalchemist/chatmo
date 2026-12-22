@@ -1,11 +1,11 @@
-# yapchat
+# chatmo
 
 A members-only story app for the Atmosphere: a web app where anyone with an AT
 Protocol account (Bluesky, Blacksky, Northsky, ...) signs in, adds their
 mutuals, and shares 24-hour stories and comments with just those people. Each
 account owns its own personal space - there is no shared community feed.
 
-Yapchat is built on [atproto Spaces](https://atproto.com/guides/spaces) - the
+chatmo is built on [atproto Spaces](https://atproto.com/guides/spaces) - the
 access-controlled sibling of the public AT Protocol network - rather than on a
 public repo. Every account's stories live in its own space, membership is the
 mutual-friend relation, and space data is not rebroadcast by relays: only the
@@ -27,7 +27,7 @@ maps the code and `docs/decisions.md` records the settled choices.
 
 Spaces provide **access control, not confidentiality**: data is not end-to-end
 encrypted, and the space host and each member's PDS can read what they store.
-Yapchat is members-only, not a sealed envelope.
+chatmo is members-only, not a sealed envelope.
 
 ## Layout
 

@@ -179,7 +179,7 @@ const hasAlerts = Boolean(error || feedError || (!feedError && feed.errors.lengt
 const expandedState = !composeOpen && requestedStory !== null && Boolean(selected);
 ---
 
-<Base title="yapchat - stories" bare>
+<Base title="chatmo - stories" bare>
   <h1 class="visually-hidden">Stories</h1>
   <div class:list={['stories-screen', { 'stories-screen--expanded': expandedState }]}>
     <StoriesTopBar activeCount={cards.activeMutualCount} closeHref={closeHref} />

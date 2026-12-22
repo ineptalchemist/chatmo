@@ -69,7 +69,7 @@ yapchat/
 │       ├── 404.astro    styled not-found page (status 404): signed-in Back to
 │       │                stories / top-right Sign out, signed-out Sign in to /
 │       ├── 500.astro    static session-free styled error page (status 500) for
-│       │                unhandled server errors; Back to yapchat (/)
+│       │                unhandled server errors; Back to chatmo (/)
 │       ├── stories.astro  rail-first stories home, bare full-screen shell
 │       │                (top bar, centered story rail, StoryExpandedCarousel
 │       │                of StoryExpandedDesktop slides for the expanded

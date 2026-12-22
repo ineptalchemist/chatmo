@@ -88,7 +88,7 @@ forms and the CSS selected/`:target` styling all still work without JS
 
 ```text
 +--------------------------------------+
-| yapchat*                 (sparkle)   |  top bar: wordmark + iris sparkle
+| chatmo*                  (sparkle)   |  top bar: wordmark + iris sparkle
 | • ACTIVE NOW        7 from your circle|  active row: berry dot + label | muted count
 +--------------------------------------+
 | +----------------+ +---------|       |  rail: scroll-snap, cards peek
@@ -104,7 +104,7 @@ forms and the CSS selected/`:target` styling all still work without JS
 
 ### Top bar
 
-- Wordmark `yapchat` in the bold wordmark font (20px mobile) with a small iris
+- Wordmark `chatmo` in the bold wordmark font (20px mobile) with a small iris
   sparkle; links to `/stories`. Far top-right: a tiny decorative iris/gold
   sparkle cluster.
 - Active row: 8px berry dot + `ACTIVE NOW` (12px, uppercase, letter-spaced,
@@ -217,7 +217,7 @@ state; per-slide comment load errors render the existing Alert in that slide.
 
 ```text
 +--------------------------------------+
-| yapchat*         • ACTIVE NOW   (close) |  inline SVG close circle, links to /stories
+| chatmo*          • ACTIVE NOW   (close) |  inline SVG close circle, links to /stories
 +--------------------------------------+
 | <---- swipe between active stories ----> |  expanded carousel: 1 full-width slide per story
 | +----------------------------------+ |
@@ -273,7 +273,7 @@ state; per-slide comment load errors render the existing Alert in that slide.
 
 ```text
 +----------------------------------------------------------------+
-| yapchat*  • ACTIVE NOW          7 from your circle        (close) |
+| chatmo*   • ACTIVE NOW          7 from your circle        (close) |
 |                                                                |
 |  (prev)           +--------+ +--------+                (next)  |
 |                   | 360x560 | | 360x560 |  gap 32, y=144        |

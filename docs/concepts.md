@@ -2,7 +2,7 @@
 
 Status: draft
 
-Yapchat is built on atproto spaces. These are the pieces, in the order they nest.
+chatmo is built on atproto spaces. These are the pieces, in the order they nest.
 
 ## The five layers
 
@@ -32,7 +32,7 @@ groups       optional: a DID that owns roles, membership and many spaces
 - **Space authority**: the DID at the root of a space, deciding who is admitted.
 - **Group**: a DID that collectively owns spaces and formalizes membership,
   roles, invites and moderation. A group always has at least `meta/self` and
-  `members/self` spaces. Yapchat does not use one - each account owns its own
+  `members/self` spaces. chatmo does not use one - each account owns its own
   `com.yapchat.community` space with key `literal:self`
   (`at:space/<did>/com.yapchat.community/self`).
 
@@ -63,7 +63,7 @@ records from the writers' PDSes with a credential. Tooling:
 
 ## Records
 
-A yapchat space holds six record collections: `post`, `story`, `media`,
+A chatmo space holds six record collections: `post`, `story`, `media`,
 `profile`, `member`, `storyComment` (D14, D18). Each content record is a typed
 plaintext envelope (timestamps, `reply` refs, blob refs, record key) plus one
 opaque `payload` string - a `{ "v": 1, ... }` JSON object today, a ciphertext
@@ -74,7 +74,7 @@ a server-copied `expiresAt`. The shapes are settled in
 [decisions.md](decisions.md) (D14, D18); the encryption outline is deferred
 there.
 
-## What yapchat does with them
+## What chatmo does with them
 
 - **Personal story spaces**: every account has one `com.yapchat.community`
   space of its own, created lazily on the first stories load. Stories live
@@ -121,7 +121,7 @@ there.
 ## What "private" means here
 
 Access control, not confidentiality. The space host, each member's PDS, and any
-admitted app can read the data. Yapchat uses "members-only" or "exclusive" for
+admitted app can read the data. chatmo uses "members-only" or "exclusive" for
 this, and "private" only where encryption would be the point. Records are
 shaped so app-level encryption can be turned on per space later without
 changing addressing or structure (D11) - but encryption itself is deferred for

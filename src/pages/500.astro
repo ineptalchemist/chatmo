@@ -8,12 +8,12 @@ import ErrorScreen from '../components/ErrorScreen.astro';
 Astro.response.status = 500;
 ---
 
-<Base title="yapchat - something went wrong" bare>
+<Base title="chatmo - something went wrong" bare>
   <ErrorScreen
     statusCode={500}
     title="A little hiccup"
     body="Something went sideways on our side. Your circle is still here. Head back and try again in a moment."
-    ctaLabel="Back to yapchat"
+    ctaLabel="Back to chatmo"
     ctaHref="/"
   />
 </Base>

@@ -14,7 +14,7 @@ it is resolved. Please give us a chance to fix it before disclosing publicly.
 
 ## Scope
 
-Yapchat is a member-only web app on atproto spaces. Worth attention here:
+chatmo is a member-only web app on atproto spaces. Worth attention here:
 
 - anything that leaks a member's OAuth session, a delegation token, a space
   credential, or the client keyset to the browser or another member;
