@@ -121,8 +121,9 @@ mode.
 - **Card art gradients** (fixture scenes only): dusk `#8775AB → #C3A2C1 →
   #DDACC2` with hills `#2F284C`/`#4B3F64`; sea and garden stops are in the
   token file. Live story cards show member photos, never these gradients.
-- **Caption scrim:** ink at ~45% alpha over the lower card; captions on it are
-  `surface` white (`≥ 13.9:1` over the darkest hill).
+- **Caption scrim:** ink at ~45% alpha over the lower card; captions on it use
+  the fixed light `palette.light.surface` `#FFFAF3` in **both** themes
+  (`≥ 13.9:1` over the darkest hill) - never the dark `--color-surface`.
 
 ### Contrast (WCAG 2.1 AA)
 
@@ -138,13 +139,13 @@ Computed with the WCAG relative-luminance formula (scripted check,
 | muted (adj.) on surface | 4.96:1 | 5.12:1 | Pass AA |
 | berry on bg | 6.09:1 | 7.50:1 | Pass AA |
 | berry on surface | 6.41:1 | 7.00:1 | Pass AA |
-| accent-ink (`surface`) on berry | 6.66:1 (light, on `#933E6E`) | 7.00:1 (dark, on `#E390B4`) | Pass AA |
+| accent-ink (`surface`) on berry | 6.41:1 (light, on `#933E6E`) | 7.00:1 (dark, on `#E390B4`) | Pass AA |
 | rose.strong on bg | 3.84:1 | 6.07:1 | Large text/UI only (light) |
 | ink on camera gradient | 6.21→4.66:1 (start→end) | 10.45→8.43:1 | Pass AA |
 | boundary on bg | 3.36:1 | 4.31:1 | Pass AA non-text |
 | boundary on surface | 3.53:1 | 4.03:1 | Pass AA non-text |
 | danger on danger.bg | 5.71:1 | 5.52:1 | Pass AA |
-| surface on caption scrim | ≥ 13.9:1 | ≥ 13.9:1 | Pass AA |
+| fixed light surface on caption scrim | ≥ 13.9:1 | ≥ 13.9:1 | Pass AA |
 
 **Adjusted values (original mockup → shipped token):**
 
@@ -188,8 +189,8 @@ scene gradients in dev mode) is theme-independent by design.
 
 ## 6. Accessibility
 
-- **Contrast:** the table in section 3 is the bar; AA everywhere, AAA for
-  primary text as built (6.66:1 / 13.39:1).
+- **Contrast:** the table in section 3 is the bar; AA everywhere (light
+  primary text 6.66:1, dark 13.39:1 (AAA)).
 - **Hit areas:** every interactive target is at least 44×44px (`size.hitTarget`
   44px), including dock labels (padded to the full 64px dock height), arrows,
   close button and comment send button.

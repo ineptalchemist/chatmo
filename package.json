@@ -11,6 +11,7 @@
     "build": "astro build",
     "start": "node ./dist/server/entry.mjs",
     "check": "astro check",
+    "tokens:build": "node scripts/build-tokens.mjs",
     "lex:build": "lex build --lexicons ./lexicons --out ./src/lexicons --import-ext .ts --index-file --clear",
     "test": "pnpm test:unit && pnpm test:protocol && pnpm test:node",
     "test:unit": "vitest run",

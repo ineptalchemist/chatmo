@@ -1,4 +1,39 @@
-/* Base reset, typography and shared primitives. */
+/* Base reset, typography and shared primitives on the v1.7 design tokens. */
+
+/* Self-hosted fonts (D22). Licence texts live in public/fonts/. */
+@font-face {
+  font-family: "Space Mono";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("/fonts/SpaceMono-Bold.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "DM Mono";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("/fonts/DMMono-Regular.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "DM Mono";
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("/fonts/DMMono-Medium.woff2") format("woff2");
+}
+
+/* DM Mono upstream ships 300/400/500 only; map bold requests to Medium so
+   headings and labels stay deterministic without synthetic emboldening. */
+@font-face {
+  font-family: "DM Mono";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("/fonts/DMMono-Medium.woff2") format("woff2");
+}
 
 *,
 *::before,
@@ -8,16 +43,17 @@
 
 html {
   -webkit-text-size-adjust: 100%;
+  scroll-behavior: smooth;
 }
 
 body {
   margin: 0;
-  background: var(--bg);
-  color: var(--text);
-  font-family: var(--font-sans);
-  font-size: var(--text-base);
-  font-weight: 400;
-  line-height: 1.55;
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-family: var(--typography-family-ui);
+  font-size: var(--typography-size-body);
+  font-weight: var(--typography-weight-regular);
+  line-height: var(--typography-line-height-body);
 }
 
 h1,
@@ -31,25 +67,30 @@ figure {
 }
 
 h1 {
-  font-size: var(--text-xl);
-  line-height: 1.25;
-  font-weight: 700;
+  font-size: var(--typography-size-wordmark);
+  line-height: var(--typography-line-height-tight);
+  font-weight: var(--typography-weight-bold);
 }
 
 h2 {
-  font-size: var(--text-lg);
-  line-height: 1.35;
-  font-weight: 600;
+  font-size: var(--typography-size-author);
+  line-height: var(--typography-line-height-tight);
+  font-weight: var(--typography-weight-bold);
 }
 
 h3 {
-  font-size: var(--text-base);
-  line-height: 1.35;
-  font-weight: 600;
+  font-size: var(--typography-size-body);
+  line-height: var(--typography-line-height-tight);
+  font-weight: var(--typography-weight-bold);
 }
 
 p {
-  line-height: 1.55;
+  line-height: var(--typography-line-height-body);
+}
+
+strong,
+b {
+  font-weight: var(--typography-weight-bold);
 }
 
 ul,
@@ -58,13 +99,13 @@ ol {
 }
 
 a {
-  color: var(--accent);
-  text-decoration-thickness: 1px;
+  color: var(--color-berry);
+  text-decoration-thickness: var(--border-width);
   text-underline-offset: 2px;
 }
 
 a:hover {
-  text-decoration-thickness: 2px;
+  text-decoration-thickness: var(--border-width-strong);
 }
 
 code,
@@ -72,7 +113,7 @@ kbd,
 samp,
 pre,
 .mono {
-  font-family: var(--font-mono);
+  font-family: var(--typography-family-ui);
 }
 
 button,
@@ -80,28 +121,35 @@ input,
 select,
 textarea {
   font-family: inherit;
-  font-size: var(--text-base);
-  color: var(--text);
+  font-size: var(--typography-size-body);
+  color: var(--color-text);
 }
 
 input,
 select,
 textarea {
   width: 100%;
-  background: var(--surface);
-  border: var(--border-width) solid var(--border-strong);
-  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  border: var(--border-width) solid var(--color-boundary);
+  border-radius: var(--radius-control);
   padding: var(--space-2) var(--space-3);
-  line-height: 1.4;
+  line-height: var(--typography-line-height-body);
+  accent-color: var(--color-berry);
 }
 
 input,
 select {
-  min-height: 2.75rem;
+  min-height: var(--size-hit-target);
 }
 
 input[type="file"] {
   padding: var(--space-2);
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: var(--color-muted);
+  opacity: 1;
 }
 
 textarea {
@@ -113,16 +161,27 @@ button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 2.75rem;
+  min-height: var(--size-hit-target);
   padding: 0 var(--space-4);
-  background: var(--accent);
-  color: var(--accent-ink);
-  border: var(--border-width) solid var(--border-strong);
-  border-radius: var(--radius-sm);
-  font-size: var(--text-sm);
-  font-weight: 600;
-  line-height: 1.4;
+  background: var(--color-berry);
+  color: var(--color-accent-ink);
+  border: var(--border-width) solid var(--color-berry);
+  border-radius: var(--radius-control);
+  font-size: var(--typography-size-body);
+  font-weight: var(--typography-weight-bold);
+  line-height: var(--typography-line-height-tight);
   cursor: pointer;
+}
+
+button,
+input,
+select,
+textarea {
+  transition:
+    background-color var(--motion-hover) var(--motion-ease-out),
+    border-color var(--motion-hover) var(--motion-ease-out),
+    color var(--motion-hover) var(--motion-ease-out),
+    filter var(--motion-hover) var(--motion-ease-out);
 }
 
 button:hover {
@@ -134,9 +193,38 @@ button:disabled {
   cursor: not-allowed;
 }
 
+fieldset {
+  min-width: 0;
+  margin: 0 0 var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border: var(--border-width) solid var(--color-hairline);
+  border-radius: var(--radius-control);
+}
+
+legend {
+  padding: 0 var(--space-2);
+  font-weight: var(--typography-weight-bold);
+}
+
+label {
+  font-weight: 500;
+}
+
 :focus-visible {
-  outline: var(--focus-ring);
+  outline: var(--border-width-strong) solid var(--color-focus);
   outline-offset: var(--focus-offset);
+}
+
+.alert,
+[role="alert"] {
+  margin: 0 0 var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  background: var(--color-danger-bg);
+  color: var(--color-danger);
+  border: var(--border-width) solid var(--color-danger);
+  border-radius: var(--radius-control);
+  font-size: var(--typography-size-body);
+  line-height: var(--typography-line-height-body);
 }
 
 /* Centered single-column shell. */
@@ -147,20 +235,20 @@ button:disabled {
 }
 
 .card {
-  background: var(--surface);
-  border: var(--border-width) solid var(--border);
-  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  border: var(--border-width) solid var(--color-hairline);
+  border-radius: var(--radius-card);
   padding: var(--space-4);
 }
 
 .muted {
-  color: var(--muted);
-  font-size: var(--text-sm);
+  color: var(--color-muted);
+  font-size: var(--typography-size-caption);
 }
 
 .small {
-  color: var(--muted);
-  font-size: var(--text-xs);
+  color: var(--color-muted);
+  font-size: var(--typography-size-meta);
 }
 
 .visually-hidden {
@@ -181,10 +269,10 @@ button:disabled {
   top: var(--space-2);
   z-index: 100;
   padding: var(--space-2) var(--space-3);
-  background: var(--surface);
-  color: var(--accent);
-  border: var(--border-width) solid var(--border-strong);
-  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  color: var(--color-berry);
+  border: var(--border-width) solid var(--color-boundary);
+  border-radius: var(--radius-control);
   transform: translateY(-200%);
 }
 
@@ -199,10 +287,16 @@ button:disabled {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
   *,
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

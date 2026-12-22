@@ -1,77 +1,256 @@
-/* Design tokens for yapchat. No webfonts, no external assets. */
+/* Generated from design/tokens.json by scripts/build-tokens.mjs; do not edit. */
 
 :root {
   color-scheme: light dark;
 
+  /* Raw palette (light / dark) */
+  --palette-light-bg: #faf4ed;
+  --palette-light-surface: #fffaf3;
+  --palette-light-ink: #191724;
+  --palette-light-text: #575279;
+  --palette-light-muted: #6e6a87;
+  --palette-light-muted-soft: #797593;
+  --palette-light-rose: #d7827e;
+  --palette-light-rose-strong: #b4637a;
+  --palette-light-iris: #907aa9;
+  --palette-light-iris-deep: #6f5c8a;
+  --palette-light-foam: #56949f;
+  --palette-light-foam-deep: #286983;
+  --palette-light-gold: #ea9d34;
+  --palette-light-gold-deep: #8a5b14;
+  --palette-light-berry: #933e6e;
+  --palette-light-unread-dot: #b4637a;
+  --palette-light-boundary: #87829f;
+  --palette-light-hairline: #e9e2d8;
+  --palette-light-danger: #a03c63;
+  --palette-light-danger-bg: #fbf1f3;
+  --palette-light-focus: #933e6e;
+  --palette-dark-bg: #191724;
+  --palette-dark-surface: #1f1d2e;
+  --palette-dark-ink: #191724;
+  --palette-dark-text: #e0def4;
+  --palette-dark-muted: #908caa;
+  --palette-dark-rose: #ebbcba;
+  --palette-dark-rose-strong: #eb6f92;
+  --palette-dark-iris: #c4a7e7;
+  --palette-dark-iris-deep: #c4a7e7;
+  --palette-dark-foam: #9ccfd8;
+  --palette-dark-foam-deep: #9ccfd8;
+  --palette-dark-gold: #f6c177;
+  --palette-dark-gold-deep: #f6c177;
+  --palette-dark-berry: #e390b4;
+  --palette-dark-unread-dot: #eb6f92;
+  --palette-dark-boundary: #7e7a99;
+  --palette-dark-hairline: #2a2740;
+  --palette-dark-danger: #eb6f92;
+  --palette-dark-danger-bg: #2b1d28;
+  --palette-dark-focus: #e390b4;
+
+  /* Themed colour roles (light; dark overrides below) */
+  --color-bg: #faf4ed;
+  --color-surface: #fffaf3;
+  --color-ink: #191724;
+  --color-text: #575279;
+  --color-muted: #6e6a87;
+  --color-muted-soft: #797593;
+  --color-rose: #d7827e;
+  --color-rose-strong: #b4637a;
+  --color-iris: #907aa9;
+  --color-iris-deep: #6f5c8a;
+  --color-foam: #56949f;
+  --color-foam-deep: #286983;
+  --color-gold: #ea9d34;
+  --color-gold-deep: #8a5b14;
+  --color-berry: #933e6e;
+  --color-unread-dot: #b4637a;
+  --color-boundary: #87829f;
+  --color-hairline: #e9e2d8;
+  --color-danger: #a03c63;
+  --color-danger-bg: #fbf1f3;
+  --color-focus: #933e6e;
+  --color-accent: var(--color-berry);
+  --color-accent-ink: var(--color-surface);
+  --color-border: var(--color-hairline);
+  --color-border-strong: var(--color-boundary);
+
+  /* Glass */
+  --glass-light-fill: rgba(255, 250, 243, 0.82);
+  --glass-light-border: rgba(135, 130, 159, 0.35);
+  --glass-light-blur: 12px;
+  --glass-dark-fill: rgba(31, 29, 46, 0.82);
+  --glass-dark-border: rgba(224, 222, 244, 0.18);
+  --glass-dark-blur: 12px;
+  --glass-fill: rgba(255, 250, 243, 0.82);
+  --glass-border: rgba(135, 130, 159, 0.35);
+  --glass-blur: 12px;
+  --glass-scrim-card: rgba(25, 23, 36, 0.45);
+
+  /* Gradients */
+  --gradient-camera-angle: 135deg;
+  --gradient-camera-light-from: #d7827e;
+  --gradient-camera-light-to: #907aa9;
+  --gradient-camera-dark-from: #ebbcba;
+  --gradient-camera-dark-to: #c4a7e7;
+  --gradient-camera-light: linear-gradient(135deg, #d7827e, #907aa9);
+  --gradient-camera-dark: linear-gradient(135deg, #ebbcba, #c4a7e7);
+  --gradient-camera-from: #d7827e;
+  --gradient-camera-to: #907aa9;
+  --gradient-camera: var(--gradient-camera-light);
+  --gradient-art-dusk-top: #8775ab;
+  --gradient-art-dusk-mid: #c3a2c1;
+  --gradient-art-dusk-horizon: #ddacc2;
+  --gradient-art-dusk-hill: #2f284c;
+  --gradient-art-dusk-hill-far: #4b3f64;
+  --gradient-art-dusk-sun: #fdf0db;
+  --gradient-art-sea-top: #34426a;
+  --gradient-art-sea-mid: #4b668e;
+  --gradient-art-sea-horizon: #668bae;
+  --gradient-art-sea-hill: #2e4f6b;
+  --gradient-art-sea-sun: #ece3d3;
+  --gradient-art-garden-top: #66957c;
+  --gradient-art-garden-mid: #9fbe9c;
+  --gradient-art-garden-horizon: #aecaa1;
+  --gradient-art-garden-hill: #2f5144;
+  --gradient-art-garden-sun: #fbf1d0;
+
   /* Typography */
-  --font-sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
-    Helvetica, Arial, sans-serif;
-  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas,
-    "Liberation Mono", monospace;
+  --typography-family-wordmark: "Space Mono", ui-monospace, monospace;
+  --typography-family-ui: "DM Mono", ui-monospace, monospace;
+  --typography-size-wordmark: 24px;
+  --typography-size-wordmark-mobile: 20px;
+  --typography-size-meta: 12px;
+  --typography-size-body: 14px;
+  --typography-size-author: 16px;
+  --typography-size-caption: 13px;
+  --typography-size-hint: 11px;
+  --typography-size-indicator: 12px;
+  --typography-weight-regular: 400;
+  --typography-weight-bold: 700;
+  --typography-line-height-tight: 1.2;
+  --typography-line-height-body: 1.5;
 
-  --text-xl: 1.5rem;
-  --text-lg: 1.125rem;
-  --text-base: 1rem;
-  --text-sm: 0.875rem;
-  --text-xs: 0.75rem;
-
-  /* Core palette (light) */
-  --bg: #faf7f2;
-  --surface: #ffffff;
-  --text: #1f1d1a;
-  --muted: #5c564e;
-  --accent: #a8431f;
-  --border: #dfd7cb;
-
-  /* Semantic helpers */
-  --accent-ink: #ffffff;
-  --danger: #a62626;
-  --danger-bg: #fdf2f2;
-  --focus: var(--accent);
-
-  /* Interactive boundary: >= 3:1 against bg/surface. `--border` is a
-     decorative hairline only; controls use this. */
-  --border-strong: #857c70;
-
-  /* Layout */
-  --measure: 40rem;
-
-  /* Spacing (4px base) */
-  --space-1: 0.25rem;
-  --space-2: 0.5rem;
-  --space-3: 0.75rem;
-  --space-4: 1rem;
-  --space-5: 1.5rem;
-  --space-6: 2rem;
+  /* Spacing */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-12: 48px;
 
   /* Radius */
-  --radius-sm: 0.375rem;
-  --radius-md: 0.625rem;
-  --radius-full: 9999px;
+  --radius-card: 26px;
+  --radius-dock: 32px;
+  --radius-control: 12px;
+  --radius-pill: 9999px;
+  --radius-cradle: 24px;
 
-  /* Border & elevation */
+  /* Border widths */
   --border-width: 1px;
-  --shadow-overlay: 0 4px 20px rgb(0 0 0 / 0.14);
+  --border-width-strong: 2px;
 
-  /* Focus */
-  --focus-ring: 2px solid var(--focus);
+  /* Elevation */
+  --elevation-dock: 0 8px 24px rgba(25, 23, 36, 0.12);
+  --elevation-glow: 0 0 0 6px rgba(215, 130, 126, 0.25);
+
+  /* Motion */
+  --motion-rail-step: 320ms;
+  --motion-open: 300ms;
+  --motion-close: 260ms;
+  --motion-hover: 150ms;
+  --motion-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --motion-ease-snap: proximity;
+
+  /* Layout sizes */
+  --size-viewport-mobile: 390px;
+  --size-viewport-desktop: 1440px;
+  --size-card-rail-mobile-w: 306px;
+  --size-card-rail-mobile-h: 480px;
+  --size-card-expanded-mobile-w: 350px;
+  --size-card-expanded-mobile-h: 624px;
+  --size-card-expanded-mobile-x: 20px;
+  --size-card-expanded-mobile-y: 106px;
+  --size-comment-bar-mobile-h: 64px;
+  --size-card-desktop-w: 360px;
+  --size-card-desktop-h: 560px;
+  --size-card-desktop-y: 144px;
+  --size-rail-gap-desktop: 32px;
+  --size-card-expanded-desktop-w: 760px;
+  --size-card-expanded-desktop-h: 660px;
+  --size-card-expanded-desktop-x: 340px;
+  --size-card-expanded-desktop-y: 112px;
+  --size-comment-bar-desktop-h: 64px;
+  --size-dock-w: 286px;
+  --size-dock-h: 64px;
+  --size-camera-button: 56px;
+  --size-send-button-mobile: 44px;
+  --size-send-button-desktop: 48px;
+  --size-close-button: 36px;
+  --size-hotspot-edge: 70px;
+  --size-avatar: 36px;
+  --size-unread-dot: 8px;
+  --size-hit-target: 44px;
+  --size-rail-step: 320px;
+
+  /* Compatibility aliases for pre-J3 surfaces (prefer the semantic tokens) */
+  --bg: var(--color-bg);
+  --surface: var(--color-surface);
+  --text: var(--color-text);
+  --muted: var(--color-muted);
+  --accent: var(--color-berry);
+  --accent-ink: var(--color-surface);
+  --border: var(--color-hairline);
+  --border-strong: var(--color-boundary);
+  --danger: var(--color-danger);
+  --danger-bg: var(--color-danger-bg);
+  --focus: var(--color-focus);
+  --font-sans: var(--typography-family-ui);
+  --font-mono: var(--typography-family-ui);
+  --text-xl: var(--typography-size-wordmark);
+  --text-lg: var(--typography-size-author);
+  --text-base: var(--typography-size-body);
+  --text-sm: var(--typography-size-body);
+  --text-xs: var(--typography-size-meta);
+  --radius-sm: var(--radius-control);
+  --radius-md: var(--radius-card);
+  --radius-full: var(--radius-pill);
+  --shadow-overlay: var(--elevation-dock);
+  --measure: 40rem;
+  --focus-ring: var(--border-width-strong) solid var(--focus);
   --focus-offset: 2px;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #171512;
-    --surface: #211e1a;
-    --text: #f2ede4;
-    --muted: #b5aca0;
-    --accent: #e07a52;
-    --border: #36312b;
+    --color-bg: #191724;
+    --color-surface: #1f1d2e;
+    --color-ink: #191724;
+    --color-text: #e0def4;
+    --color-muted: #908caa;
+    --color-muted-soft: var(--color-muted);
+    --color-rose: #ebbcba;
+    --color-rose-strong: #eb6f92;
+    --color-iris: #c4a7e7;
+    --color-iris-deep: #c4a7e7;
+    --color-foam: #9ccfd8;
+    --color-foam-deep: #9ccfd8;
+    --color-gold: #f6c177;
+    --color-gold-deep: #f6c177;
+    --color-berry: #e390b4;
+    --color-unread-dot: #eb6f92;
+    --color-boundary: #7e7a99;
+    --color-hairline: #2a2740;
+    --color-danger: #eb6f92;
+    --color-danger-bg: #2b1d28;
+    --color-focus: #e390b4;
 
-    --accent-ink: #171512;
-    --danger: #f08080;
-    --danger-bg: #2e1b1b;
-    --focus: var(--accent);
-
-    --border-strong: #857b6e;
+    /* Themed glass fills and gradient */
+    --glass-fill: rgba(31, 29, 46, 0.82);
+    --glass-border: rgba(224, 222, 244, 0.18);
+    --glass-blur: 12px;
+    --gradient-camera-from: #ebbcba;
+    --gradient-camera-to: #c4a7e7;
+    --gradient-camera: var(--gradient-camera-dark);
   }
 }
