@@ -80,6 +80,21 @@ critical RCE advisory among others) and adding pnpm overrides for two deep
 transitives (`minimatch` >= 11.0.8, `css-what` >= 8.1.0 - see
 `pnpm-workspace.yaml`; the e2e run verified them): 0 critical, 1 high, 1 low.
 
+**2026-12-22 - domutils.** Six new `domutils` advisories (vulnerable `<= 4.0.2`,
+2 high + 4 moderate, denial-of-service from deeply nested DOM trees; patched
+`4.1.0`) turned `dependency audit (pnpm)` red on `main` (run `51187967778`):
+`astro > svgo > css-select > domutils` had resolved `3.2.2`. They are real
+advisories, not false positives, but the path is build-time SVG optimization
+(`svgo` via Astro), fed only repo-owned SVG - the app accepts JPEG/PNG/WebP
+story uploads, never SVG - so it is not reachable from request handling.
+`pnpm-workspace.yaml` now overrides `domutils@>=3.0.0 <4.1.0` to `^4.1.0`
+(resolves `4.1.2`); the dev-only `@atproto/pds > nodemailer-html-to-text >
+html-to-text > htmlparser2 > domutils 2.8.0` chain is outside `--prod` and
+keeps the 2.x API. Verified with an `svgo` optimize smoke test, `pnpm build`,
+`pnpm check`, `pnpm test`, `pnpm e2e` and a green `pnpm audit --prod`. Audit
+state after the override: 0 critical, 1 high (zod, ignored), 1 low (esbuild,
+ignored).
+
 The remaining high is **zod** in the atproto SDKs' own dependency tree
 (`@atproto/oauth-client-node` -> ... -> zod 3.x). Forcing zod 4 would break
 those packages' validation, so it waits for an upstream release. The low is

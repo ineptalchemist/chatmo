@@ -19,3 +19,8 @@ auditConfig:
 overrides:
   minimatch@<11.0.8: ^11.0.8
   css-what@<8.1.0: ^8.1.0
+  # domutils <=4.0.2 carries six 2026-12-22 DoS advisories (patched 4.1.0);
+  # astro > svgo > css-select pulls domutils 3.2.2 at build time. Bump only
+  # the 3.x line; the dev-only html-to-text/htmlparser2 chain (2.8.0) is left
+  # as-is because it is outside `pnpm audit --prod` and expects the 2.x API.
+  "domutils@>=3.0.0 <4.1.0": ^4.1.0
