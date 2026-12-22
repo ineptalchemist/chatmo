@@ -2,20 +2,29 @@
 
 Status: settled
 
-The visual direction for yapchat is the v1.7 system from the
+The visual direction for yapchat is the **v1.7 mobile system plus v1.8
+desktop v2** from the
 [`yapchat-design`](https://github.com/ineptalchemist/yapchat-design) project
-(decisions D1–D11, 2026-12-21, approved by the owner). This document replaces
-the earlier warm "neighbourhood clubhouse" direction in full; the old warm
-token values are retired and `src/styles/tokens.css` is generated from
+(design decisions D1–D13; v1.7 approved 2026-12-21, desktop v2 approved as
+the desktop target 2026-12-22). This document replaces the earlier warm
+"neighbourhood clubhouse" direction in full; the old warm token values are
+retired and `src/styles/tokens.css` is generated from
 [`design/tokens.json`](../design/tokens.json) by `scripts/build-tokens.mjs`.
 
 - **Design source:** the yapchat-design repository (Penpot file + versioned
-  exports `design/versions/v1` … `v1.7`). Its exports are the approved look;
-  this document and `design/tokens.json` are the implementation contract.
-- **Scope:** the stories main screen (rail + expanded + dock) is the designed
-  surface; see [`design-stories.md`](design-stories.md) for the implementable
-  spec. Sign-in and friends screens keep the current working layout until
-  mockups land, but already use these tokens.
+  exports `design/versions/v1` … `v1.8`, page `07 Desktop v2`, and the
+  hand-authored HTML/CSS reference under
+  `design/exports/html/desktop-v2/`). Its exports are the approved look; this
+  document and `design/tokens.json` are the implementation contract. The
+  hand-authored reference is a read-only geometry/token source — port it to
+  our self-hosted fonts, inline SVG, `prefers-color-scheme` and native
+  forms/links; never copy its Google Fonts link, theme JS, text glyph arrows
+  or unadjusted low-alpha overlay text.
+- **Scope:** the stories main screen (rail + mobile expanded + desktop v2
+  overlay + dock) is the designed surface; see
+  [`design-stories.md`](design-stories.md) for the implementable spec.
+  Sign-in and friends screens keep the current working layout until mockups
+  land, but already use these tokens.
 
 ## 1. Mood and Principles
 
@@ -183,6 +192,13 @@ Computed with the WCAG relative-luminance formula (scripted check,
   45%/55% alphas after review found the earlier worst case was 2.79:1 over a
   white photo; 68% (urgent 78%) meets AA in the worst case and the solid text
   region is asserted in `src/styles/tokens.unit.test.ts`.
+- **Desktop v2 overlays** (top/bottom/right gradients, `ALT TEXT` body,
+  comments column names/timestamps/text) follow the same worst-case AA rule:
+  the hand-authored reference's low-alpha text (e.g. 55% eyebrow, 42%
+  timestamp) and faint gradients are starting points only, not acceptable
+  values; J5 adds AA-adjusted scrim/overlay tokens and contrast cases to the
+  unit test table above. Text over overlays uses fixed light `surface`
+  `#FFFAF3`.
 
 ## 4. Spacing, Radius, Border, Elevation, Motion
 
@@ -192,7 +208,8 @@ properties into `src/styles/tokens.css`.
 - **Spacing:** 4px base scale — 4, 8, 12, 16, 20, 24, 32, 48px. Screen
   paddings come from the export geometry (mobile rail card 306px wide at
   x=20-ish; desktop gap 32px).
-- **Radius:** card 26px (full rounded corners since v1.1, no notch), dock /
+- **Radius:** card 26px on mobile (full rounded corners since v1.1, no notch);
+  desktop v2 cards use 30px (`radius.cardDesktop`, added with J5), dock /
   comment bar 32px (fully rounded 64px-tall pills), time pill / camera button /
   dots `9999px`, non-pill controls 12px. **Concave cradle:** the dock's scoop
   around the camera button (~24px) is the single intentional concave motif.
@@ -201,7 +218,9 @@ properties into `src/styles/tokens.css`.
 - **Elevation:** one soft shadow (`0 8px 24px`) lifts dock, comment bar and
   the expanded card; the camera button adds a soft rose halo ring. Dark theme
   overrides both (`rgba(0,0,0,0.35)` shadow, dark-rose halo) in the
-  `prefers-color-scheme` block. Nothing else is elevated.
+  `prefers-color-scheme` block. Desktop v2 adds the reference's softer
+  card/dock/arrow/close/camera/send shadows; J5 adds these as tokens with
+  dark overrides in `design/tokens.json` (no hand-tuned CSS).
 - **Motion:** rail step 320ms, expand 300ms push-up, collapse 260ms
   push-down, hover 150ms — all ease-out. `scroll-snap-type: x proximity` keeps
   native momentum scrolling.

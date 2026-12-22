@@ -32,13 +32,14 @@ yapchat/
 │   │   ├── fake-blobs.ts   deterministic fixture PNGs with real CIDv1 CIDs (dev only)
 │   │   └── fake-space.ts   in-memory SpaceView backed by fixtures/ (dev only)
 │   ├── lexicons/        generated schemas from lexicons/ (pnpm lex:build; do not edit)
-│   ├── components/      Astro components. Stories v1.7 kit (J3):
+│   ├── components/      Astro components. Stories kit (J3/J5):
 │   │                    StoriesTopBar, StoryRail, StoryCard, StoryIndicator,
 │   │                    StoryDock, StoryComposer, CommentBar, StoriesComments,
-│   │                    StoriesEmptyState; story card helpers in
-│   │                    src/server/story-cards.ts. Legacy EmptyState,
-│   │                    StoryComments, PostCard, StoryRing, StoryViewer,
-│   │                    MemberList, ... remain until J6 retires them.
+│   │                    StoriesEmptyState, StoryExpandedDesktop (desktop v2,
+│   │                    J5); story card helpers in src/server/story-cards.ts.
+│   │                    Legacy EmptyState, StoryComments, PostCard,
+│   │                    StoryRing, StoryViewer, MemberList, ... remain
+│   │                    until J6 retires them.
 │   ├── layouts/Base.astro  HTML shell, nav, skip link, token imports
 │   ├── styles/          tokens.css (generated from design/tokens.json by
 │   │                    scripts/build-tokens.mjs, D19), global.css

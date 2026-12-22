@@ -702,3 +702,40 @@ to Medium avoids faux-bold without shipping a face nothing else uses.
 
 Revisit when: the exact wordmark typeface is identified, or the mono body
 legibility review after living with DM Mono.
+
+
+## D23 - Desktop v2 (v1.8) is the desktop target (2026-12-22)
+
+Decision (2026-12-22, owner-approved): adopt yapchat-design **v1.8 desktop
+v2** (page `07 Desktop v2`, `design/versions/v1.8/`, design decisions D12-D13
+of that repo) and its hand-authored HTML/CSS reference
+(`design/exports/html/desktop-v2/`) as the desktop implementation target. The
+desktop carousel stays the v1.7 layout (three 360×560 cards, gap 32, y=144);
+the expanded view becomes the v2 overlay: 1000×640 card at x=220, y=112 with
+30px corners, top-left 44px avatar + 20px name plate, top-right time pill,
+bottom-left rose rule + `ALT TEXT` eyebrow + two-line 13px description over a
+bottom scrim, a right-side 260px comments column (`N COMMENTS` + hairline,
+24px avatar chips, names/times/text over a right gradient), and a 1000×64
+comment bar at x=220, y=772; 36px close in a 44px hit box. Mobile stays
+v1.7 (350×624 expanded, 350×64 bar). The `ALT TEXT` description uses the
+story's existing `text` payload (full text; rail shows the one-line excerpt) —
+no new payload field or protocol change; unread dot remains deferred (D21).
+
+Implementation constraints: read-only port of the reference — self-hosted
+fonts (no Google Fonts CDN), inline SVG icons (no text arrows/× glyphs),
+`prefers-color-scheme` only (no theme-query JS), native links/forms, AA
+contrast for all overlay text/scrims (the reference's low-alpha overlays need
+strengthening), and new geometry/size/shadow/overlay values as tokens in
+`design/tokens.json` + generator tests. `docs/design.md`,
+`docs/design-stories.md` and `docs/shape.md` are updated; J5 implements the
+desktop v2 overlay and preview/baseline update; J4 wires `/stories` mobile
+first.
+
+Because: the owner reviewed the hand-authored v1.8 desktop v2 iteration and
+approved it as the desktop target (2026-12-22); the reference is semantic,
+much smaller than Penpot codegen and directly portable to our SSR kit, while
+the v1.7 desktop mockups stay intact in the design repo as history.
+
+Revisit when: the owner changes the desktop direction, or the desktop v2
+overlay needs a design state not covered here (e.g. a separate alt-text field
+or desktop comment interactions requiring JS).
