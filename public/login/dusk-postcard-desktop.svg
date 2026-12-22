@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="700" viewBox="0 0 640 700" fill="none">
+  <defs>
+    <linearGradient id="sky" x1="320" y1="0" x2="320" y2="700" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#7D6FA8" />
+      <stop offset="0.55" stop-color="#D9A7C7" />
+      <stop offset="1" stop-color="#F6C9A8" />
+    </linearGradient>
+    <linearGradient id="scrim" x1="320" y1="300" x2="320" y2="700" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#191724" stop-opacity="0" />
+      <stop offset="1" stop-color="#191724" stop-opacity="0.9" />
+    </linearGradient>
+  </defs>
+
+  <rect width="640" height="700" fill="url(#sky)" />
+
+  <ellipse cx="370" cy="244" rx="160" ry="160" fill="#FFF0D8" fill-opacity="0.16" />
+  <circle cx="370" cy="244" r="93" fill="#FFF3DC" fill-opacity="0.96" />
+
+  <path
+    d="M 0 -10 Q 1.2 -1.2 10 0 Q 1.2 1.2 0 10 Q -1.2 1.2 -10 0 Q -1.2 -1.2 0 -10 Z"
+    transform="translate(74 101)"
+    fill="#FFF8F3"
+    fill-opacity="0.75"
+  />
+  <path
+    d="M 0 -10 Q 1.2 -1.2 10 0 Q 1.2 1.2 0 10 Q -1.2 1.2 -10 0 Q -1.2 -1.2 0 -10 Z"
+    transform="translate(144 69) scale(0.5)"
+    fill="#FFF8F3"
+    fill-opacity="0.55"
+  />
+  <circle cx="104" cy="151" r="2.4" fill="#FFF8F3" fill-opacity="0.5" />
+  <path
+    d="M 0 -10 Q 1.2 -1.2 10 0 Q 1.2 1.2 0 10 Q -1.2 1.2 -10 0 Q -1.2 -1.2 0 -10 Z"
+    transform="translate(545 103) scale(0.45)"
+    fill="#FFF8F3"
+    fill-opacity="0.45"
+  />
+  <circle cx="493" cy="197" r="1.8" fill="#FFF8F3" fill-opacity="0.35" />
+  <path
+    d="M 0 -10 Q 1.2 -1.2 10 0 Q 1.2 1.2 0 10 Q -1.2 1.2 -10 0 Q -1.2 -1.2 0 -10 Z"
+    transform="translate(584 182) scale(0.35)"
+    fill="#FFF8F3"
+    fill-opacity="0.45"
+  />
+
+  <ellipse cx="330" cy="668" rx="570" ry="220" fill="#6A5A92" fill-opacity="0.95" />
+  <ellipse cx="400" cy="720" rx="460" ry="200" fill="#473C6A" fill-opacity="0.98" />
+  <ellipse cx="580" cy="763" rx="360" ry="175" fill="#2F284C" />
+
+  <rect y="300" width="640" height="400" fill="url(#scrim)" />
+</svg>

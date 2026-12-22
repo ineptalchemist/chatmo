@@ -72,8 +72,14 @@ const tokens = JSON.parse(await readFile(path.join(ROOT, 'design', 'tokens.json'
   elevation: {
     dock: Token;
     glow: Token;
+    login?: Record<string, Token>;
     desktop?: Record<string, Token>;
-    dark?: { dock: Token; glow: Token; desktop?: Record<string, Token> };
+    dark?: {
+      dock: Token;
+      glow: Token;
+      login?: Record<string, Token>;
+      desktop?: Record<string, Token>;
+    };
   };
   motion: Record<string, Token>;
   size: Record<string, Token>;
@@ -152,6 +158,18 @@ describe('design token source', () => {
     expect(tokens.glass.scrim.panel.$value).toBe('rgba(25, 23, 36, 0.72)');
     expect(tokens.glass.pill.time.$value).toBe('rgba(25, 23, 36, 0.68)');
     expect(tokens.glass.pill.timeUrgent.$value).toBe('rgba(25, 23, 36, 0.78)');
+    expect(tokens.typography.sizeDisplay.$value).toBe('28px');
+    expect(tokens.typography.sizeDisplayDesktop.$value).toBe('36px');
+    expect(tokens.typography.sizePostcardHeadline.$value).toBe('46px');
+    expect(tokens.typography.lineHeightDisplay.$value).toBe(1.12);
+    expect(tokens.elevation.login?.hero.$value).toBe('0 18px 40px rgba(87, 82, 121, 0.16)');
+    expect(tokens.elevation.login?.card.$value).toBe('0 16px 40px rgba(87, 82, 121, 0.13)');
+    expect(tokens.elevation.login?.button.$value).toBe('0 8px 22px rgba(144, 122, 169, 0.32)');
+    expect(tokens.elevation.dark?.login?.hero.$value).toBe('0 18px 40px rgba(7, 6, 12, 0.5)');
+    expect(tokens.elevation.dark?.login?.card.$value).toBe('0 16px 40px rgba(7, 6, 12, 0.45)');
+    expect(tokens.elevation.dark?.login?.button.$value).toBe(
+      '0 8px 22px rgba(196, 167, 231, 0.32)',
+    );
   });
 });
 
@@ -487,6 +505,141 @@ describe('WCAG AA contrast pairs from docs/design.md', () => {
   });
 });
 
+describe('sign-in / landing AA guards (docs/design.md section 8)', () => {
+  it('submit ink on the camera gradient passes AA at both stops in both themes', () => {
+    const documented: Record<'light' | 'dark', [number, number]> = {
+      light: [6.21, 4.66],
+      dark: [10.45, 8.43],
+    };
+    for (const theme of ['light', 'dark'] as const) {
+      const p = palette(theme);
+      const from = tokens.gradient.camera[`${theme}From`].$value as string;
+      const to = tokens.gradient.camera[`${theme}To`].$value as string;
+      const ratios = [contrast(p.ink, from), contrast(p.ink, to)];
+      for (const ratio of ratios) expect(ratio).toBeGreaterThanOrEqual(4.5);
+      expect(ratios.map((ratio) => Number(ratio.toFixed(2)))).toEqual(documented[theme]);
+    }
+  });
+
+  it('sign-in secondary text uses the AA-adjusted muted role on both fills', () => {
+    const documented: Record<'light' | 'dark', { bg: number; surface: number }> = {
+      light: { bg: 4.72, surface: 4.96 },
+      dark: { bg: 5.48, surface: 5.12 },
+    };
+    for (const theme of ['light', 'dark'] as const) {
+      const p = palette(theme);
+      for (const fill of ['bg', 'surface'] as const) {
+        const ratio = contrast(p.muted, p[fill]);
+        expect(ratio, `${theme} muted on ${fill}`).toBeGreaterThanOrEqual(4.5);
+        expect(Number(ratio.toFixed(2))).toBe(documented[theme][fill]);
+      }
+    }
+  });
+
+  it('sign-in eyebrow berry, text and danger alert pass AA in both themes', () => {
+    const documented = [
+      { theme: 'light' as const, fg: 'berry', bg: 'surface', ratio: 6.41 },
+      { theme: 'light' as const, fg: 'berry', bg: 'bg', ratio: 6.09 },
+      { theme: 'dark' as const, fg: 'berry', bg: 'surface', ratio: 7.0 },
+      { theme: 'dark' as const, fg: 'berry', bg: 'bg', ratio: 7.5 },
+      { theme: 'light' as const, fg: 'text', bg: 'bg', ratio: 6.66 },
+      { theme: 'dark' as const, fg: 'text', bg: 'bg', ratio: 13.39 },
+      { theme: 'light' as const, fg: 'danger', bg: 'dangerBg', ratio: 5.71 },
+      { theme: 'dark' as const, fg: 'danger', bg: 'dangerBg', ratio: 5.52 },
+    ];
+    for (const c of documented) {
+      const actual = contrast(palette(c.theme)[c.fg], palette(c.theme)[c.bg]);
+      expect(actual, `${c.theme} ${c.fg} on ${c.bg}`).toBeGreaterThanOrEqual(4.5);
+      expect(Number(actual.toFixed(2))).toBe(c.ratio);
+    }
+  });
+
+  it('sign-in input boundary passes non-text 3:1 on its bg fill in both themes', () => {
+    const documented: Record<'light' | 'dark', number> = { light: 3.36, dark: 4.31 };
+    for (const theme of ['light', 'dark'] as const) {
+      const p = palette(theme);
+      const ratio = contrast(p.boundary, p.bg);
+      expect(ratio, `${theme} boundary on bg`).toBeGreaterThanOrEqual(3);
+      expect(Number(ratio.toFixed(2))).toBe(documented[theme]);
+      const onSurface = contrast(p.boundary, p.surface);
+      expect(onSurface, `${theme} boundary on surface`).toBeGreaterThanOrEqual(3);
+    }
+  });
+
+  it('fixed light surface over the dusk postcard art passes AA in both regions', () => {
+    const surface = palette('light').surface;
+    // Uses the same fixed dusk SVG values as
+    // public/login/dusk-postcard-*.svg: hill #6A5A92 at 0.95 over the lightest
+    // sky stop #F6C9A8, then the SVG ink scrim.
+    const hill = compositeOver('rgba(106, 90, 146, 0.95)', '#F6C9A8');
+    const desktopScrim = ((494 - 300) / (700 - 300)) * 0.9; // top of the desktop copy block
+    const mobileScrim = ((280 - 180) / (320 - 180)) * 0.74; // behind the mobile caption
+    const desktopBg = compositeOver(`rgba(25, 23, 36, ${desktopScrim})`, hill);
+    const mobileBg = compositeOver(`rgba(25, 23, 36, ${mobileScrim})`, hill);
+    const desktop = contrast(surface, desktopBg);
+    const mobile = contrast(surface, mobileBg);
+    expect(desktop).toBeGreaterThanOrEqual(4.5);
+    expect(mobile).toBeGreaterThanOrEqual(4.5);
+    expect(Number(desktop.toFixed(2))).toBe(9.14);
+    expect(Number(mobile.toFixed(2))).toBe(10.33);
+  });
+
+  it('fixed light surface on the postcard badge scrim passes AA over pure white', () => {
+    const surface = palette('light').surface;
+    const composite = compositeOver(tokens.glass.scrim.card.$value as string, '#ffffff');
+    const ratio = contrast(surface, composite);
+    expect(ratio).toBeGreaterThanOrEqual(4.5);
+    expect(Number(ratio.toFixed(2))).toBe(4.92);
+  });
+
+  it('avatar initials use ink on the fixed dark pastels at AA', () => {
+    const ink = palette('light').ink;
+    const documented: Array<[string, string, number]> = [
+      ['gold', tokens.palette.dark.gold.$value as string, 10.77],
+      ['foam', tokens.palette.dark.foam.$value as string, 10.37],
+      ['rose', tokens.palette.dark.rose.$value as string, 10.45],
+    ];
+    for (const [name, fill, expected] of documented) {
+      const ratio = contrast(ink, fill);
+      expect(ratio, name).toBeGreaterThanOrEqual(4.5);
+      expect(Number(ratio.toFixed(2))).toBe(expected);
+    }
+  });
+
+  it('sign-in page uses the new semantic tokens, local assets and fixed markers only', async () => {
+    const page = await readFile(path.join(ROOT, 'src', 'pages', 'index.astro'), 'utf8');
+    for (const token of [
+      'var(--gradient-camera)',
+      'var(--color-ink)',
+      'var(--color-boundary)',
+      'var(--color-focus)',
+      'var(--color-danger)',
+      'var(--color-danger-bg)',
+      'var(--palette-light-surface)',
+      'var(--typography-size-display)',
+      'var(--typography-size-display-desktop)',
+      'var(--typography-size-postcard-headline)',
+      'var(--typography-line-height-display)',
+      'var(--elevation-login-hero)',
+      'var(--elevation-login-card)',
+      'var(--elevation-login-button)',
+    ]) {
+      expect(page, token).toContain(token);
+    }
+    expect(page).toContain('/login/dusk-postcard-mobile.svg');
+    expect(page).toContain('/login/dusk-postcard-desktop.svg');
+    expect(page).toContain('media="(min-width: 1100px)"');
+    expect(page).toContain('name="handle"');
+    expect(page).toContain('action="/login"');
+    expect(page).toContain('role="alert"');
+    expect(page).toContain('role="status"');
+    expect(page).not.toMatch(/<script/i);
+    expect(page).not.toMatch(/fonts\.googleapis|fonts\.gstatic/i);
+    expect(page).not.toMatch(/https?:\/\//i);
+    expect(page).not.toMatch(/\b(private|confidential)\b/i);
+  });
+});
+
 describe('D25 expanded overlay structure contract', () => {
   it('removes the right scrim and the expanded card drop shadow', async () => {
     const card = await readFile(path.join(ROOT, 'src', 'components', 'StoryCard.astro'), 'utf8');
@@ -663,6 +816,10 @@ describe('generated tokens.css', () => {
       '--typography-size-eyebrow: 9px;',
       '--typography-size-comment: 11.5px;',
       '--typography-size-description: 13px;',
+      '--typography-size-display: 28px;',
+      '--typography-size-display-desktop: 36px;',
+      '--typography-size-postcard-headline: 46px;',
+      '--typography-line-height-display: 1.12;',
       '--typography-letter-spacing-eyebrow: 0.8px;',
       '--typography-line-height-description: 1.55;',
       '--typography-line-height-comment: 1.35;',
@@ -681,6 +838,9 @@ describe('generated tokens.css', () => {
       '--elevation-desktop-close: 0 4px 14px rgba(87, 82, 121, 0.14);',
       '--elevation-desktop-camera: 0 8px 26px rgba(144, 122, 169, 0.38);',
       '--elevation-desktop-send: 0 5px 16px rgba(144, 122, 169, 0.3);',
+      '--elevation-login-hero: 0 18px 40px rgba(87, 82, 121, 0.16);',
+      '--elevation-login-card: 0 16px 40px rgba(87, 82, 121, 0.13);',
+      '--elevation-login-button: 0 8px 22px rgba(144, 122, 169, 0.32);',
       '--motion-rail-step: 320ms;',
       '--motion-ease-out: cubic-bezier(0.22, 1, 0.36, 1);',
       '--motion-ease-snap: proximity;',
@@ -749,6 +909,11 @@ describe('generated tokens.css', () => {
     expect(darkBlock).toContain('--elevation-glow: 0 0 0 6px rgba(235, 188, 186, 0.25);');
     expect(darkBlock).toContain('--elevation-desktop-card: 0 6px 16px rgba(7, 6, 12, 0.28);');
     expect(darkBlock).toContain('--elevation-desktop-send: 0 5px 16px rgba(196, 167, 231, 0.3);');
+    expect(darkBlock).toContain('--elevation-login-hero: 0 18px 40px rgba(7, 6, 12, 0.5);');
+    expect(darkBlock).toContain('--elevation-login-card: 0 16px 40px rgba(7, 6, 12, 0.45);');
+    expect(darkBlock).toContain(
+      '--elevation-login-button: 0 8px 22px rgba(196, 167, 231, 0.32);',
+    );
     for (const role of Object.keys(tokens.palette.light).filter((key) => !key.startsWith('$'))) {
       expect(darkBlock, `dark --color-${kebab(role)}`).toContain(`--color-${kebab(role)}:`);
     }

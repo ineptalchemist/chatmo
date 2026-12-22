@@ -4,16 +4,34 @@ Status: sketch (updated for D17/D18: personal story spaces, mutuals, comments)
 
 ## Sign in
 
-Like "Sign in with Google":
+`/` is the members-only landing page for signed-out visitors and redirects
+signed-in viewers to `/stories`. It shows the dusk postcard (`24h stories`,
+`today from your circle` with M / T / I avatars on mobile; `Easy chat,
+directly on the Atmosphere` + the personal-space description on desktop) and
+the `come on in` sign-in card (`MEMBERS-ONLY STORIES`, `sign in with your
+Atmosphere handle to see today's stories from your circle.`, field
+`Atmosphere handle` with hint `any PDS works`, `continue`, and the note `no
+password — approve access on your server.`). Native form `POST /login`,
+`name="handle"`.
 
-1. Visit the site (public landing page).
-2. "Sign in with your Atmosphere account" - enter a handle.
+1. Visit the site (public landing page at `/`).
+2. Enter your Atmosphere handle and continue.
 3. Redirect to the member's own PDS; the consent screen lists the space scopes.
 4. Approve, return to the app with an atproto OAuth session - and land on
    `/stories`, where the first load creates your personal space.
 
 The account's host does not matter - bsky.social, Blacksky, Northsky behave the
 same, because the handle resolves to that member's server.
+
+If sign-in cannot start or finish, the page returns to `/` with a fixed,
+friendly alert (`role="alert"`): missing handle ("enter your handle to
+continue."), a handle that could not be resolved ("couldn't find that handle —
+check the spelling."), or a denied/expired/failed OAuth callback ("we couldn't
+finish signing you in. try again."). Exception text and credentials are never
+shown; unknown query values render nothing. Signing out redirects to
+`/?signedout=1` and shows a quiet `role="status"` note, "you've been signed
+out." The visual contract, geometry, tokens and contrast ratios are in
+`docs/design.md` section 8.
 
 ## Inside
 
@@ -67,7 +85,7 @@ relation managed through invitations - no allowlist or join requests.
 - **Server error (unhandled failure):** a static, session-free 500 card
   ("A little hiccup") with `Back to yapchat` linking `/`; `/` sends signed-in
   visitors to `/stories` and signed-out visitors to sign-in. See
-  `docs/design.md` section 8 for the Astro 7 SSR behavior and the production
+  `docs/design.md` section 9 for the Astro 7 SSR behavior and the production
   `/dev/*` plain-text 404 decision.
 
 ## Empty states

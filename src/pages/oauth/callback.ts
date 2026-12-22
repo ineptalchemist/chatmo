@@ -1,6 +1,7 @@
 import type { APIRoute } from 'astro';
 import { oauthClient } from '../../server/oauth';
 import { loadConfig } from '../../server/config';
+import { SIGN_IN_PATHS } from '../../server/sign-in-messages';
 import {
   SESSION_COOKIE,
   createAppSession,
@@ -17,8 +18,9 @@ export const GET: APIRoute = async ({ url, cookies }) => {
     // The old unsigned DID cookie is no longer accepted.
     cookies.delete('did', { path: '/' });
   } catch {
-    // Bad/expired OAuth state, denial or provider errors land signed out.
-    return Response.redirect(origin + '/stories', 302);
+    // Bad/expired OAuth state, denial or provider errors land back on the
+    // sign-in page with a fixed message (no exception text or credentials).
+    return Response.redirect(origin + SIGN_IN_PATHS.error('signin'), 302);
   }
   return Response.redirect(origin + '/stories', 302);
 };

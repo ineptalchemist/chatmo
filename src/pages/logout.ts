@@ -2,6 +2,7 @@ import type { APIRoute } from 'astro';
 import { requestLocalLock } from '@atproto/oauth-client-node';
 import { oauthClient } from '../server/oauth';
 import { loadConfig } from '../server/config';
+import { SIGN_IN_PATHS } from '../server/sign-in-messages';
 import {
   SESSION_COOKIE,
   countAppSessionsForDid,
@@ -34,5 +35,5 @@ export const POST: APIRoute = async ({ cookies }) => {
   const origin = loadConfig().origin;
   cookies.delete(SESSION_COOKIE, sessionCookieDeleteOptions(origin));
   cookies.delete('did', { path: '/' });
-  return Response.redirect(origin + '/', 302);
+  return Response.redirect(origin + SIGN_IN_PATHS.signedOut, 302);
 };

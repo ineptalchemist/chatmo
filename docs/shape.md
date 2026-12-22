@@ -16,6 +16,8 @@ yapchat/
 │   │   ├── db.ts        SQLite persistence (node:sqlite; data/yapchat.sqlite)
 │   │   ├── stores.ts    OAuth state / session stores (memory for tests, SQLite default)
 │   │   ├── session.ts   app sessions: opaque sid cookie -> DID (SHA-256 id)
+│   │   ├── sign-in-messages.ts  fixed sign-in marker -> message mapping
+│   │   │                (`?error=…` / `?signedout=1`); never echoes query text
 │   │   ├── lexicons.ts  re-exports of the generated record schemas
 │   │   ├── payload.ts   D14 payload encode/decode/validation and limits
 │   │   ├── list.ts      list contracts: sort, cursor paging, profile join (D15)
@@ -57,7 +59,11 @@ yapchat/
 │   │                    scripts/build-tokens.mjs, D19), global.css
 │   ├── middleware.ts    gates /dev/* to dev builds (plain-text 404 in production)
 │   └── pages/           Astro routes - the HTTP surface
-│       ├── index.astro  home: sign-in form; redirects signed-in viewers to /stories
+│       ├── index.astro  signed-out landing + sign-in card at `/` (bare shell
+│       │                with its own top bar, inline SVG sparkles/arrow,
+│       │                postcard `<picture>` assets in public/login/, native
+│       │                POST /login, fixed error/signed-out notices);
+│       │                redirects signed-in viewers to /stories
 │       ├── 404.astro    styled not-found page (status 404): signed-in Back to
 │       │                stories / top-right Sign out, signed-out Sign in to /
 │       ├── 500.astro    static session-free styled error page (status 500) for
@@ -69,9 +75,12 @@ yapchat/
 │       │                desktop track, composer, empty states; no Base Nav)
 │       ├── friends.astro  invite by handle/DID, accept/decline/cancel, unfriend
 │       ├── media/[repo]/[cid].ts   BFF blob proxy for signed-in image views
-│       ├── login.ts        POST handle -> OAuth redirect
-│       ├── logout.ts       POST sign-out: drop the session row, clear the cookie
-│       ├── oauth/callback.ts
+│       ├── login.ts        POST handle -> OAuth redirect; missing/failed handle
+│       │                redirects to `/?error=handle` / `handle-not-found`
+│       ├── logout.ts       POST sign-out: drop the session row, clear the cookie,
+│       │                redirect to `/?signedout=1`
+│       ├── oauth/callback.ts   success -> /stories; denied/expired/failed ->
+│       │                `/?error=signin` (no exception text echoed)
 │       ├── client-metadata.json.ts   OAuth client metadata
 │       ├── jwks.json.ts            the client's public keys
 │       └── dev/gallery.astro, dev/stories.astro, dev/create-space.ts
@@ -94,6 +103,10 @@ yapchat/
 │   └── dev/story-scenes/ fixture story-scene PNGs (306x480, dev/fake mode)
 ├── fixtures/            fake-mode JSON (space, profiles, stories, feed, media,
 │                        members, friends, comments)
+├── public/
+│   ├── fonts/           self-hosted Space Mono + DM Mono (OFL licences/README)
+│   └── login/           dusk-postcard SVGs for `/` (mobile 350×320, desktop
+│                        640×700; copied from the yapchat-design login handoff)
 ├── lexicons/            Lexicon JSON: com.yapchat.* (incl. storyComment),
 │                        com.atproto.repo.strongRef, com.atproto.identity.resolveHandle
 ├── scripts/

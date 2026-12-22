@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="350" height="320" viewBox="0 0 350 320" fill="none">
+  <defs>
+    <linearGradient id="sky" x1="175" y1="0" x2="175" y2="320" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#7D6FA8" />
+      <stop offset="0.55" stop-color="#D9A7C7" />
+      <stop offset="1" stop-color="#F6C9A8" />
+    </linearGradient>
+    <linearGradient id="scrim" x1="175" y1="180" x2="175" y2="320" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#191724" stop-opacity="0" />
+      <stop offset="1" stop-color="#191724" stop-opacity="0.74" />
+    </linearGradient>
+  </defs>
+
+  <rect width="350" height="320" fill="url(#sky)" />
+
+  <ellipse cx="224" cy="119" rx="95" ry="95" fill="#FFF0D8" fill-opacity="0.16" />
+  <circle cx="224" cy="119" r="55" fill="#FFF3DC" fill-opacity="0.96" />
+
+  <path
+    d="M 0 -10 Q 1.2 -1.2 10 0 Q 1.2 1.2 0 10 Q -1.2 1.2 -10 0 Q -1.2 -1.2 0 -10 Z"
+    transform="translate(36 48) scale(0.58)"
+    fill="#FFF8F3"
+    fill-opacity="0.75"
+  />
+  <path
+    d="M 0 -10 Q 1.2 -1.2 10 0 Q 1.2 1.2 0 10 Q -1.2 1.2 -10 0 Q -1.2 -1.2 0 -10 Z"
+    transform="translate(80 33) scale(0.34)"
+    fill="#FFF8F3"
+    fill-opacity="0.55"
+  />
+  <circle cx="57" cy="84" r="1.7" fill="#FFF8F3" fill-opacity="0.5" />
+  <path
+    d="M 0 -10 Q 1.2 -1.2 10 0 Q 1.2 1.2 0 10 Q -1.2 1.2 -10 0 Q -1.2 -1.2 0 -10 Z"
+    transform="translate(290 59) scale(0.36)"
+    fill="#FFF8F3"
+    fill-opacity="0.5"
+  />
+
+  <ellipse cx="190" cy="326" rx="310" ry="130" fill="#6A5A92" fill-opacity="0.95" />
+  <ellipse cx="240" cy="348" rx="260" ry="120" fill="#473C6A" fill-opacity="0.98" />
+  <ellipse cx="320" cy="345" rx="210" ry="95" fill="#2F284C" />
+
+  <rect y="180" width="350" height="140" fill="url(#scrim)" />
+</svg>

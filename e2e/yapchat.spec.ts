@@ -25,7 +25,7 @@ async function signIn(page: Page, who = 'alice') {
   const member = fixtureMembers()[who];
   if (!member) throw new Error(`unknown e2e member ${who}`);
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'come on in' })).toBeVisible();
   await page.locator('input[name=handle]').fill(member.did);
   await page.locator('form[action="/login"] button[type=submit]').click();
 
@@ -80,15 +80,19 @@ async function signOut(page: Page) {
   }
   await expect(page.getByRole('heading', { name: 'Friends', level: 1 })).toBeVisible();
   await page.getByRole('button', { name: 'Sign out' }).click();
-  await expect(page).toHaveURL(`${ORIGIN}/`);
-  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+  await expect(page).toHaveURL(`${ORIGIN}/?signedout=1`);
+  await expect(page.getByRole('heading', { name: 'come on in' })).toBeVisible();
+  await expect(page.getByRole('status')).toHaveText("you've been signed out.");
 }
 
 test('signed-out visit redirects to /', async ({ page }) => {
   await page.goto('/stories');
   await expect(page).toHaveURL(`${ORIGIN}/`);
-  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'come on in', level: 1 })).toBeVisible();
+  await expect(page.getByLabel('Atmosphere handle')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'continue' })).toBeVisible();
   await expect(page.locator('form[action="/login"]')).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Primary' })).toHaveCount(0);
 });
 
 test('a raw did cookie does not authenticate', async ({ page, context }) => {
@@ -97,14 +101,53 @@ test('a raw did cookie does not authenticate', async ({ page, context }) => {
   await context.addCookies([{ name: 'did', value: did, url: ORIGIN }]);
   await page.goto('/stories');
   await expect(page).toHaveURL(`${ORIGIN}/`);
-  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'come on in' })).toBeVisible();
 });
 
 test('an unknown sid cookie does not authenticate', async ({ page, context }) => {
   await context.addCookies([{ name: 'sid', value: 'not-a-real-session', url: ORIGIN }]);
   await page.goto('/stories');
   await expect(page).toHaveURL(`${ORIGIN}/`);
-  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'come on in' })).toBeVisible();
+});
+
+test('sign-in markers render fixed friendly notices and never reflect query text', async ({
+  page,
+}) => {
+  await page.goto('/?error=signin');
+  const main = page.locator('main');
+  await expect(main.getByRole('alert')).toHaveText(
+    "we couldn't finish signing you in. try again.",
+  );
+  await page.goto('/?error=handle');
+  await expect(main.getByRole('alert')).toHaveText('enter your handle to continue.');
+  await page.goto('/?error=handle-not-found');
+  await expect(main.getByRole('alert')).toHaveText(
+    "couldn't find that handle — check the spelling.",
+  );
+  await page.goto('/?signedout=1');
+  await expect(main.getByRole('status')).toHaveText("you've been signed out.");
+  await expect(main.getByRole('alert')).toHaveCount(0);
+
+  // Arbitrary query text and unknown codes render nothing (no reflection).
+  await page.goto('/?error=not-a-real-code');
+  await expect(main.getByRole('alert')).toHaveCount(0);
+  await page.goto('/?error=%3Cscript%3Ealert(1)%3C%2Fscript%3E');
+  await expect(main.getByRole('alert')).toHaveCount(0);
+  await expect(main).not.toContainText('<script>');
+
+  // Server failure paths redirect to the same fixed markers.
+  const emptyHandle = await page.request.post('/login', {
+    form: { handle: '   ' },
+    maxRedirects: 0,
+  });
+  expect(emptyHandle.status()).toBe(303);
+  expect(emptyHandle.headers().location).toMatch(/\/\?error=handle$/);
+  const failedCallback = await page.request.get('/oauth/callback?state=bad&code=bad', {
+    maxRedirects: 0,
+  });
+  expect(failedCallback.status()).toBe(302);
+  expect(failedCallback.headers().location).toMatch(/\/\?error=signin$/);
 });
 
 test('an unknown path renders the styled 404 with a way back in both states', async ({
