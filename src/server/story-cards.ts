@@ -151,3 +151,25 @@ export function storyCardAnchorId(repo: string): string {
     .replace(/^-+|-+$/g, '');
   return `story-card-${slug || 'unknown'}`;
 }
+
+export type StoryAvatarTone = 'rose' | 'iris' | 'foam';
+
+// Deterministic pastel avatar chip tone from a repo DID (rose / iris / foam),
+// shared by the card author row and the desktop comments column.
+export function avatarToneFor(repo: string): StoryAvatarTone {
+  let hash = 0;
+  for (let i = 0; i < repo.length; i += 1) {
+    hash = (hash * 31 + repo.charCodeAt(i)) >>> 0;
+  }
+  const tones: readonly StoryAvatarTone[] = ['rose', 'iris', 'foam'];
+  return tones[hash % tones.length] ?? 'rose';
+}
+
+// First alphanumeric grapheme of a display name or handle, uppercased; '?'
+// when nothing usable is present.
+export function storyInitial(source: string): string {
+  const letter = String(source ?? '')
+    .replace(/[^A-Za-z0-9]/g, '')
+    .charAt(0);
+  return letter ? letter.toUpperCase() : '?';
+}

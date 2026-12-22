@@ -83,10 +83,14 @@ in `design/tokens.json` (`typography.*`).
 |---|---:|---:|---:|---|
 | `sizeWordmark` | 24px (desktop) / 20px (mobile) | 1.2 | 700 (Space Mono Bold) | `yapchat` wordmark + sparkle |
 | `sizeMeta` | 12px | 1.2 | 700 → DM Mono Medium 500 | `ACTIVE NOW`, `N from your circle`, time pills — uppercase, letter-spaced |
-| `sizeAuthor` | 16px | 1.2 | 700 → DM Mono Medium 500 | Card author names |
+| `sizeAuthor` | 16px | 1.2 | 700 → DM Mono Medium 500 | Card author names (mobile and desktop rail) |
+| `sizeNameplate` | 20px | 1.2 | 700 → DM Mono Medium 500 | Desktop v2 expanded name plate (top-left of the 1000×640 card) |
 | `sizeBody` | 14px | 1.5 | 400 | Comment input and expanded caption (desktop), alerts |
 | `sizeInput` | 16px | 1.5 | 400 | Form controls on mobile/touch (prevents iOS focus zoom); desktop stays at `sizeBody` 14px |
-| `sizeCaption` | 13px | 1.5 | 400 | Rail-card caption excerpts |
+| `sizeCaption` | 13px | 1.5 | 400 | Rail-card caption excerpts and mobile expanded caption |
+| `sizeDescription` | 13px | 1.55 (`lineHeightDescription`) | 400 | Desktop v2 expanded `ALT TEXT` description |
+| `sizeEyebrow` | 9px, 0.8px tracking (`letterSpacingEyebrow`) | 1.2 | 700 → DM Mono Medium 500 | Desktop v2 overlay eyebrows (`ALT TEXT`, `N COMMENTS`) and comment timestamps — uppercase eyebrows, AA contrast enforced despite the small size |
+| `sizeComment` | 11.5px | 1.35 (`lineHeightComment`) | 700 name / 400 text | Desktop v2 comments column name and text |
 | `sizeHint` | 11px | 1.2 | 400 | `tap/click to share` hint under the dock — uses `muted` |
 
 ## 3. Colour
@@ -148,6 +152,23 @@ mode.
 - **Time-left pill:** ink at 68% alpha (`glass.pill.time`), urgent `<1h left`
   at 78% (`glass.pill.timeUrgent`), with fixed `#FFFAF3` text. Worst case over
   a pure white photo: 5.86:1 normal, 8.37:1 urgent (both AA).
+- **Desktop v2 overlay scrims** (expanded card only, ≥1024px): three gradients
+  built from tokens with a held full-alpha zone so every text region is
+  covered even over a pure white photo — fixed light `palette.light.surface`
+  `#FFFAF3` text throughout, no low-alpha timestamps/eyebrows:
+  - top (`glass.scrim.top` `rgba(25,23,36,0.72)`, 140px tall, solid to
+    `size.scrimTopSolid` 55% = 77px; name plate ends at 22+44 = 66px) —
+    **6.76:1** worst case;
+  - bottom (`glass.scrim.bottom` `rgba(25,23,36,0.76)`, 240px tall, solid from
+    `size.scrimBottomSolid` 40% = 96px; the max 200-grapheme / 4-line ALT TEXT
+    block starts 106.6px into the scrim) — **7.77:1** worst case;
+  - right (`glass.scrim.right` `rgba(25,23,36,0.72)`, 300px wide, full alpha
+    from `size.scrimRightSolid` 4% = 12px; the 260px comments column starts
+    16px into the scrim) — **6.76:1** worst case.
+  The reference's 50%-to-zero top gradient, 86% bottom linear fade and 0→74%
+  right gradient (with 55%/42% low-alpha eyebrow/timestamp text) fail AA over
+  bright photos and were replaced by these strengthened tokens; the hairline
+  under the comments eyebrow is a decorative `glass.scrim.overlayHairline`.
 
 ### Contrast (WCAG 2.1 AA)
 
@@ -175,6 +196,9 @@ Computed with the WCAG relative-luminance formula (scripted check,
 | fixed light surface on caption scrim (worst case, white photo) | 5.86:1 | 5.86:1 | Pass AA |
 | fixed light surface on time pill (worst case, white photo) | 5.86:1 | 5.86:1 | Pass AA |
 | fixed light surface on urgent time pill (worst case, white photo) | 8.37:1 | 8.37:1 | Pass AA |
+| fixed light surface on desktop v2 top scrim / name plate (worst case, white photo) | 6.76:1 | 6.76:1 | Pass AA |
+| fixed light surface on desktop v2 bottom scrim / ALT TEXT (worst case, white photo) | 7.77:1 | 7.77:1 | Pass AA |
+| fixed light surface on desktop v2 right scrim / comments column (worst case, white photo) | 6.76:1 | 6.76:1 | Pass AA |
 
 **Adjusted values (original mockup → shipped token):**
 
@@ -195,10 +219,11 @@ Computed with the WCAG relative-luminance formula (scripted check,
 - **Desktop v2 overlays** (top/bottom/right gradients, `ALT TEXT` body,
   comments column names/timestamps/text) follow the same worst-case AA rule:
   the hand-authored reference's low-alpha text (e.g. 55% eyebrow, 42%
-  timestamp) and faint gradients are starting points only, not acceptable
-  values; J5 adds AA-adjusted scrim/overlay tokens and contrast cases to the
-  unit test table above. Text over overlays uses fixed light `surface`
-  `#FFFAF3`.
+  timestamp) and faint gradients were replaced by fixed light `surface`
+  `#FFFAF3` text over the strengthened scrim tokens above (`glass.scrim.top`
+  /`bottom`/`right`, held solid across each text region); the gradient
+  geometry guard and composite ratios are asserted in
+  `src/styles/tokens.unit.test.ts` (6.76:1 / 7.77:1 / 6.76:1 over white).
 
 ## 4. Spacing, Radius, Border, Elevation, Motion
 
@@ -209,18 +234,26 @@ properties into `src/styles/tokens.css`.
   paddings come from the export geometry (mobile rail card 306px wide at
   x=20-ish; desktop gap 32px).
 - **Radius:** card 26px on mobile (full rounded corners since v1.1, no notch);
-  desktop v2 cards use 30px (`radius.cardDesktop`, added with J5), dock /
-  comment bar 32px (fully rounded 64px-tall pills), time pill / camera button /
-  dots `9999px`, non-pill controls 12px. **Concave cradle:** the dock's scoop
-  around the camera button (~24px) is the single intentional concave motif.
+  desktop v2 cards (carousel and expanded overlay) use 30px
+  (`radius.cardDesktop`), dock / comment bar 32px (fully rounded 64px-tall
+  pills), time pill / camera button / dots `9999px`, non-pill controls 12px.
+  **Concave cradle:** the dock's scoop around the camera button (~24px) is the
+  single intentional concave motif.
 - **Border:** 1px everywhere; hairlines use `hairline`, control boundaries use
   `boundary` (≥ 3:1). Focus rings are 2px.
-- **Elevation:** one soft shadow (`0 8px 24px`) lifts dock, comment bar and
-  the expanded card; the camera button adds a soft rose halo ring. Dark theme
-  overrides both (`rgba(0,0,0,0.35)` shadow, dark-rose halo) in the
-  `prefers-color-scheme` block. Desktop v2 adds the reference's softer
-  card/dock/arrow/close/camera/send shadows; J5 adds these as tokens with
-  dark overrides in `design/tokens.json` (no hand-tuned CSS).
+- **Elevation:** mobile keeps the soft `0 8px 24px` dock/comment-bar shadow
+  and the camera button's rose halo ring (`elevation.dock` / `glow`). Desktop
+  v2 (≥1024px) uses the reference's shadow set, each with a dark override in
+  the `prefers-color-scheme` block (all emitted from `elevation.desktop` /
+  `elevation.dark.desktop` as `--elevation-desktop-*`):
+  - `card`: `0 24px 52px rgba(87,82,121,0.16)` / dark `rgba(7,6,12,0.5)` —
+    carousel and expanded overlay cards;
+  - `dock`: `0 12px 32px rgba(87,82,121,0.16)` / dark `rgba(7,6,12,0.5)` —
+    desktop dock and comment bar;
+  - `arrow`: `0 6px 18px rgba(87,82,121,0.14)` / dark `rgba(7,6,12,0.4)`;
+  - `close`: `0 4px 14px rgba(87,82,121,0.14)` / dark `rgba(7,6,12,0.4)`;
+  - `camera`: `0 8px 26px rgba(144,122,169,0.38)` / dark `rgba(196,167,231,0.38)`;
+  - `send`: `0 5px 16px rgba(144,122,169,0.3)` / dark `rgba(196,167,231,0.3)`.
 - **Motion:** rail step 320ms, expand 300ms push-up, collapse 260ms
   push-down, hover 150ms — all ease-out. `scroll-snap-type: x proximity` keeps
   native momentum scrolling.
@@ -240,9 +273,18 @@ scene gradients in dev mode) is theme-independent by design.
 - **Hit areas:** every interactive target is at least 44×44px (`size.hitTarget`
   44px), including dock labels (padded to the full 64px dock height), arrows,
   close button (visual 32px mobile / 36px desktop circle in a padded 44×44px
-  hit box) and comment send button.
+  hit box) and comment send button (44px mobile / 48px desktop).
 - **Focus:** `:focus-visible` gets a 2px berry ring with 2px offset on every
   interactive element; the rail cards, close link and comment input included.
+  The 350/1000×64 comment bar draws one ring around the whole bar on
+  `:focus-within` (reference treatment) instead of a doubled ring on the
+  input. The desktop v2 comments column is a labelled, focusable (`tabindex=0`)
+  native scroll region so long lists can be scrolled with the keyboard.
+- **Reading order (expanded view):** one responsive DOM — card (+ desktop
+  `ALT TEXT` section labelled "Alt text") → comments section (labelled
+  `N COMMENTS` / `Comments`) → comment bar; the mobile layout visually
+  re-orders the comment bar above the comments panel with CSS `order` only,
+  so there is a single `#comment-text` control and no duplicate forms.
 - **Reduced motion:** under `prefers-reduced-motion: reduce`, all
   transitions/animations collapse to ≤ 0.01ms and the rail keeps instant
   scroll-snap positioning — the rail remains fully usable without motion.
@@ -259,7 +301,16 @@ scene gradients in dev mode) is theme-independent by design.
   are never hand-tuned in CSS; changes go through the token file and this
   document. The generator rejects missing groups, object-valued tokens,
   unresolved `{}` aliases, unknown `$type` values and light roles without a
-  dark counterpart, with a clear error.
+  dark counterpart, with a clear error. The generic leaf walker emits the new
+  desktop v2 size/typography/radius tokens, the `glass.scrim.*` overlay
+  colours and the `elevation.desktop.*` light/dark shadow set without
+  generator special-casing.
+- The desktop v2 expanded overlay is switched by a CSS container query
+  (`@container expanded (min-width: 1024px)`) on `StoryExpandedDesktop`, so
+  the same DOM renders mobile v1.7 in a 390px preview frame and desktop v2 in
+  a 1440px preview frame or live viewport; `/stories` and the preview place
+  the top bar and `.expanded-stage` in one grid cell on desktop so the card
+  lands at y=112 at 1440×900.
 - Fonts are self-hosted (Space Mono + DM Mono, OFL licences) with
   `font-display: swap` and a `ui-monospace` fallback stack; the wordmark
   family is provisional pending the exact-typeface follow-up. `public/fonts/README.md`

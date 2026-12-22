@@ -1,6 +1,11 @@
 ---
 import { blobUrl, type StoryItem } from '../server/space-view';
-import { timeLeftLabel, type TimeInput } from '../server/story-cards';
+import {
+  avatarToneFor,
+  storyInitial,
+  timeLeftLabel,
+  type TimeInput,
+} from '../server/story-cards';
 
 interface Props {
   story: StoryItem;
@@ -39,24 +44,9 @@ function authorLabel(story: StoryItem): string {
   return story.author?.displayName?.trim() || shortRepo(story.repo);
 }
 
-function initialFor(story: StoryItem): string {
-  const source = story.author?.displayName?.trim() || shortRepo(story.repo);
-  const letter = source.replace(/[^A-Za-z0-9]/g, '').charAt(0);
-  return letter ? letter.toUpperCase() : '?';
-}
-
-function avatarTone(repo: string): 'rose' | 'iris' | 'foam' {
-  let hash = 0;
-  for (let i = 0; i < repo.length; i += 1) {
-    hash = (hash * 31 + repo.charCodeAt(i)) >>> 0;
-  }
-  const tones = ['rose', 'iris', 'foam'] as const;
-  return tones[hash % tones.length];
-}
-
 const authorName = own ? 'your story' : authorLabel(story);
-const initial = initialFor(story);
-const tone = avatarTone(story.repo);
+const initial = storyInitial(story.author?.displayName?.trim() || shortRepo(story.repo));
+const tone = avatarToneFor(story.repo);
 const rootClass = [
   'story-card',
   `story-card--${variant}`,
@@ -74,6 +64,13 @@ const Tag = href ? 'a' : 'article';
     {timeLeft.label}
   </span>
   <span class="scrim" aria-hidden="true"></span>
+  {variant === 'expanded' && (
+    <>
+      <span class="scrim scrim--top" aria-hidden="true"></span>
+      <span class="scrim scrim--bottom" aria-hidden="true"></span>
+      <span class="scrim scrim--right" aria-hidden="true"></span>
+    </>
+  )}
   <div class="author-row">
     <span class:list={['avatar', `avatar--${tone}`]} aria-hidden="true">{initial}</span>
     <div class="author-text">
@@ -81,6 +78,15 @@ const Tag = href ? 'a' : 'article';
       {caption && <span class="caption">{caption}</span>}
     </div>
   </div>
+  {variant === 'expanded' && caption && (
+    <section class="alt-block" aria-label="Alt text">
+      <span class="alt-rule" aria-hidden="true"></span>
+      <div class="alt-body">
+        <p class="alt-eyebrow">ALT TEXT</p>
+        <p class="alt-text">{caption}</p>
+      </div>
+    </section>
+  )}
 </Tag>
 
 <style>
@@ -172,6 +178,15 @@ const Tag = href ? 'a' : 'article';
     );
   }
 
+  /* Desktop v2 overlay scrims stay out of the mobile layout (enabled by the
+     expanded container query below); the v1.7 card scrim above still serves
+     rail cards and the mobile expanded card. */
+  .scrim--top,
+  .scrim--bottom,
+  .scrim--right {
+    display: none;
+  }
+
   .author-row {
     position: absolute;
     left: 0;
@@ -249,10 +264,18 @@ const Tag = href ? 'a' : 'article';
     white-space: pre-wrap;
   }
 
+  /* Desktop v2 ALT TEXT block is only painted by the expanded container
+     query; the mobile expanded card keeps the caption in the author row. */
+  .alt-block {
+    display: none;
+  }
+
   @media (min-width: 1024px) {
     .story-card {
       --card-pad: var(--space-5);
       --pill-inset: var(--space-4);
+      border-radius: var(--radius-card-desktop);
+      box-shadow: var(--elevation-desktop-card);
     }
 
     .story-card--rail {
@@ -271,6 +294,8 @@ const Tag = href ? 'a' : 'article';
   :global([data-frame='desktop']) .story-card {
     --card-pad: var(--space-5);
     --pill-inset: var(--space-4);
+    border-radius: var(--radius-card-desktop);
+    box-shadow: var(--elevation-desktop-card);
   }
 
   :global([data-frame='desktop']) .story-card--rail {
@@ -288,6 +313,8 @@ const Tag = href ? 'a' : 'article';
   :global([data-frame='mobile']) .story-card {
     --card-pad: var(--space-3);
     --pill-inset: var(--space-3);
+    border-radius: var(--radius-card);
+    box-shadow: none;
   }
 
   :global([data-frame='mobile']) .story-card--rail {
@@ -300,5 +327,157 @@ const Tag = href ? 'a' : 'article';
     width: var(--size-card-expanded-mobile-w);
     height: var(--size-card-expanded-mobile-h);
     aspect-ratio: auto;
+  }
+
+  /* Desktop v2 expanded overlay: driven by the StoryExpandedDesktop container
+     (inline-size), so live >=1024px and the 1440px preview frame get the
+     overlay while the 390px preview frame stays on the v1.7 mobile card. */
+  @container expanded (min-width: 1024px) {
+    .story-card--expanded {
+      width: var(--expanded-card-w, var(--size-card-expanded-desktop-w));
+      height: var(--size-card-expanded-desktop-h);
+      aspect-ratio: auto;
+      border-radius: var(--radius-card-desktop);
+      box-shadow: var(--elevation-desktop-card);
+    }
+
+    .story-card--expanded .scrim {
+      display: none;
+    }
+
+    .story-card--expanded .scrim--top,
+    .story-card--expanded .scrim--bottom,
+    .story-card--expanded .scrim--right {
+      display: block;
+      position: absolute;
+      pointer-events: none;
+    }
+
+    .story-card--expanded .scrim--top {
+      top: 0;
+      right: auto;
+      bottom: auto;
+      left: 0;
+      width: 100%;
+      height: var(--size-scrim-top-h);
+      background: linear-gradient(
+        to bottom,
+        var(--glass-scrim-top) 0%,
+        var(--glass-scrim-top) var(--size-scrim-top-solid),
+        transparent 100%
+      );
+    }
+
+    .story-card--expanded .scrim--bottom {
+      top: auto;
+      right: 0;
+      bottom: 0;
+      left: 0;
+      height: var(--size-scrim-bottom-h);
+      background: linear-gradient(
+        to bottom,
+        transparent 0%,
+        var(--glass-scrim-bottom) var(--size-scrim-bottom-solid),
+        var(--glass-scrim-bottom) 100%
+      );
+    }
+
+    .story-card--expanded .scrim--right {
+      top: 0;
+      right: 0;
+      bottom: auto;
+      left: auto;
+      width: var(--size-scrim-right-w);
+      height: 100%;
+      background: linear-gradient(
+        to right,
+        transparent 0%,
+        var(--glass-scrim-right) var(--size-scrim-right-solid),
+        var(--glass-scrim-right) 100%
+      );
+    }
+
+    .story-card--expanded .time-pill {
+      top: var(--space-5);
+      right: var(--space-5);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: var(--size-time-pill-desktop-w);
+      height: var(--size-time-pill-desktop-h);
+      padding: 0 var(--space-3);
+      line-height: 1;
+    }
+
+    .story-card--expanded .author-row {
+      top: var(--size-nameplate-inset-y);
+      right: calc(var(--space-5) + var(--size-time-pill-desktop-w) + var(--space-4));
+      bottom: auto;
+      left: var(--size-nameplate-inset-x);
+      gap: var(--space-3);
+      padding: 0;
+    }
+
+    .story-card--expanded .avatar {
+      width: var(--size-nameplate-avatar);
+      height: var(--size-nameplate-avatar);
+      font-size: var(--typography-size-author);
+    }
+
+    .story-card--expanded .author-name {
+      font-size: var(--typography-size-nameplate);
+    }
+
+    .story-card--expanded .caption {
+      display: none;
+    }
+
+    .story-card--expanded .alt-block {
+      position: absolute;
+      bottom: var(--size-alt-text-bottom);
+      left: var(--size-alt-text-left);
+      z-index: 1;
+      display: flex;
+      gap: var(--space-3);
+      width: var(--size-alt-text-box-w);
+      max-width: calc(
+        100% - var(--size-comments-w) - var(--size-comments-right) - var(--space-5)
+      );
+    }
+
+    .story-card--expanded .alt-rule {
+      flex: none;
+      align-self: stretch;
+      width: var(--border-width-strong);
+      border-radius: var(--border-width);
+      background: var(--color-rose);
+    }
+
+    .story-card--expanded .alt-body {
+      width: var(--size-alt-text-w);
+      max-width: 100%;
+      min-width: 0;
+    }
+
+    .story-card--expanded .alt-eyebrow {
+      margin: 0 0 var(--size-alt-eyebrow-gap);
+      color: var(--palette-light-surface);
+      font-family: var(--typography-family-ui);
+      font-size: var(--typography-size-eyebrow);
+      font-weight: var(--typography-weight-bold);
+      line-height: var(--typography-line-height-tight);
+      letter-spacing: var(--typography-letter-spacing-eyebrow);
+      text-transform: uppercase;
+    }
+
+    .story-card--expanded .alt-text {
+      margin: 0;
+      color: var(--palette-light-surface);
+      font-family: var(--typography-family-ui);
+      font-size: var(--typography-size-description);
+      line-height: var(--typography-line-height-description);
+      overflow-wrap: anywhere;
+      white-space: pre-wrap;
+    }
   }
 </style>

@@ -1,0 +1,135 @@
+---
+import StoryCard from './StoryCard.astro';
+import StoriesComments from './StoriesComments.astro';
+import CommentBar from './CommentBar.astro';
+import type { ListError, StoryCommentItem, StoryItem } from '../server/space-view';
+import type { TimeInput } from '../server/story-cards';
+
+interface Props {
+  story: StoryItem;
+  comments: StoryCommentItem[];
+  commentErrors?: ListError[];
+  now: TimeInput;
+  commentAction: string;
+  storyUri?: string;
+  storyCid?: string;
+  canComment?: boolean;
+  ownStory?: boolean;
+  imageSrc?: string;
+  imageAlt?: string;
+  commentInputId?: string;
+  commentsHeadingId?: string;
+}
+
+const {
+  story,
+  comments,
+  commentErrors = [],
+  now,
+  commentAction,
+  storyUri,
+  storyCid,
+  canComment = true,
+  ownStory = false,
+  imageSrc,
+  imageAlt,
+  commentInputId = 'comment-text',
+  commentsHeadingId = 'comments-heading',
+} = Astro.props;
+---
+
+<!--
+  Responsive expanded story composition: v1.7 mobile (card → comment bar →
+  comments panel) and v1.8 desktop v2 overlay (1000x640 card at x=220 y=112,
+  ALT TEXT bottom-left, 260px comments column top-right, 1000x64 comment bar
+  at y=772). One DOM; the `expanded` container query switches layout at
+  1024px, so the 390px preview frame stays mobile on any viewport.
+  DOM order is card (+ alt text) → comments → comment bar; the comment bar is
+  visually re-ordered above the mobile comments panel with CSS order.
+-->
+<div class="expanded-stage">
+  <div class="expanded-inner">
+    <StoryCard
+      story={story}
+      variant="expanded"
+      own={ownStory}
+      now={now}
+      imageSrc={imageSrc}
+      imageAlt={imageAlt}
+    />
+    <StoriesComments
+      comments={comments}
+      errors={commentErrors}
+      ownStory={ownStory}
+      headingId={commentsHeadingId}
+      overlay
+      now={now}
+    />
+    <CommentBar
+      action={commentAction}
+      storyUri={storyUri}
+      storyCid={storyCid}
+      disabled={!canComment}
+      inputId={commentInputId}
+    />
+  </div>
+</div>
+
+<style>
+  .expanded-stage {
+    container-type: inline-size;
+    container-name: expanded;
+    position: relative;
+    --expanded-card-w: min(
+      var(--size-card-expanded-desktop-w),
+      calc(100% - 2 * var(--size-expanded-gutter-desktop))
+    );
+  }
+
+  .expanded-inner {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    margin-top: var(--space-4);
+    padding-inline: var(--space-5);
+  }
+
+  .expanded-inner > :global(.story-card--expanded) {
+    order: 1;
+  }
+
+  .expanded-inner > :global(.comment-bar),
+  .expanded-inner > :global(.comment-note) {
+    order: 2;
+    margin-top: var(--space-5);
+  }
+
+  .expanded-inner > :global(.stories-comments) {
+    order: 3;
+    margin-top: var(--space-12);
+  }
+
+  @container expanded (min-width: 1024px) {
+    .expanded-inner {
+      margin-top: 0;
+      padding-inline: 0;
+      padding-bottom: var(--size-expanded-desktop-bottom);
+    }
+
+    .expanded-inner > :global(.story-card--expanded) {
+      order: 1;
+      margin-top: var(--size-card-expanded-desktop-y);
+    }
+
+    .expanded-inner > :global(.comment-bar),
+    .expanded-inner > :global(.comment-note) {
+      order: 2;
+      margin-top: var(--size-comment-bar-desktop-gap);
+    }
+
+    .expanded-inner > :global(.stories-comments) {
+      order: 3;
+      margin-top: 0;
+    }
+  }
+</style>

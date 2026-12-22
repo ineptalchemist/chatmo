@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
   STORY_URGENT_THRESHOLD_MS,
+  avatarToneFor,
   groupStoryCards,
   isStoryActive,
   storyCardAnchorId,
+  storyInitial,
   timeLeftLabel,
 } from './story-cards';
 import type { StoryItem } from './space-view';
@@ -310,5 +312,25 @@ describe('storyCardAnchorId', () => {
   it('produces a stable HTML-safe anchor id', () => {
     expect(storyCardAnchorId('did:plc:maya')).toBe('story-card-did-plc-maya');
     expect(storyCardAnchorId('')).toBe('story-card-unknown');
+  });
+});
+
+describe('avatarToneFor and storyInitial', () => {
+  it('maps the same repo deterministically to one of the three pastel tones', () => {
+    const tones = ['rose', 'iris', 'foam'];
+    for (const repo of ['did:plc:maya', 'did:plc:theo', 'did:plc:ines', 'did:plc:jules']) {
+      const tone = avatarToneFor(repo);
+      expect(tones).toContain(tone);
+      expect(avatarToneFor(repo)).toBe(tone);
+    }
+    expect(avatarToneFor('')).toBe('rose');
+  });
+
+  it('takes the first alphanumeric grapheme uppercased and falls back to ?', () => {
+    expect(storyInitial('maya')).toBe('M');
+    expect(storyInitial('  _theo')).toBe('T');
+    expect(storyInitial('9lives')).toBe('9');
+    expect(storyInitial('')).toBe('?');
+    expect(storyInitial('!!!')).toBe('?');
   });
 });

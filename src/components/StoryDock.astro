@@ -148,6 +148,14 @@ const { active = 'gallery' } = Astro.props;
   }
 
   @media (min-width: 1024px) {
+    .dock {
+      box-shadow: var(--elevation-desktop-dock);
+    }
+
+    .camera-button {
+      box-shadow: var(--elevation-desktop-camera);
+    }
+
     .hint-tap {
       display: none;
     }
@@ -157,12 +165,28 @@ const { active = 'gallery' } = Astro.props;
     }
   }
 
+  :global([data-frame='desktop']) .dock {
+    box-shadow: var(--elevation-desktop-dock);
+  }
+
+  :global([data-frame='desktop']) .camera-button {
+    box-shadow: var(--elevation-desktop-camera);
+  }
+
   :global([data-frame='desktop']) .hint-tap {
     display: none;
   }
 
   :global([data-frame='desktop']) .hint-click {
     display: inline;
+  }
+
+  :global([data-frame='mobile']) .dock {
+    box-shadow: var(--elevation-dock);
+  }
+
+  :global([data-frame='mobile']) .camera-button {
+    box-shadow: var(--elevation-glow), var(--elevation-dock);
   }
 
   :global([data-frame='mobile']) .hint-tap {

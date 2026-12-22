@@ -72,6 +72,13 @@ const {
     padding: 0 var(--space-2) 0 var(--space-6);
   }
 
+  /* The whole bar carries the focus ring while the input or send button is
+     focused (reference focus-within treatment); no doubled ring on the input. */
+  .comment-bar:focus-within {
+    outline: var(--border-width-strong) solid var(--color-focus);
+    outline-offset: var(--focus-offset);
+  }
+
   .comment-note {
     margin: 0;
     padding: 0 var(--space-6);
@@ -99,8 +106,7 @@ const {
   }
 
   .comment-input:focus-visible {
-    outline: var(--border-width-strong) solid var(--color-focus);
-    outline-offset: var(--focus-offset);
+    outline: none;
   }
 
   .comment-send {
@@ -132,12 +138,26 @@ const {
   @media (min-width: 1024px) {
     .comment-bar,
     .comment-note {
-      width: var(--size-card-expanded-desktop-w);
+      width: var(
+        --expanded-card-w,
+        min(
+          var(--size-comment-bar-desktop-w),
+          calc(100% - 2 * var(--size-expanded-gutter-desktop))
+        )
+      );
+      height: var(--size-comment-bar-desktop-h);
+      box-shadow: var(--elevation-desktop-dock);
     }
 
     .comment-send {
       width: var(--size-send-button-desktop);
       height: var(--size-send-button-desktop);
+      box-shadow: var(--elevation-desktop-send);
+    }
+
+    .comment-send svg {
+      width: 20px;
+      height: 20px;
     }
   }
 
@@ -150,17 +170,33 @@ const {
 
   :global([data-frame='desktop']) .comment-bar,
   :global([data-frame='desktop']) .comment-note {
-    width: var(--size-card-expanded-desktop-w);
+    width: var(
+      --expanded-card-w,
+      min(
+        var(--size-comment-bar-desktop-w),
+        calc(100% - 2 * var(--size-expanded-gutter-desktop))
+      )
+    );
+    height: var(--size-comment-bar-desktop-h);
+    box-shadow: var(--elevation-desktop-dock);
   }
 
   :global([data-frame='desktop']) .comment-send {
     width: var(--size-send-button-desktop);
     height: var(--size-send-button-desktop);
+    box-shadow: var(--elevation-desktop-send);
+  }
+
+  :global([data-frame='desktop']) .comment-send svg {
+    width: 20px;
+    height: 20px;
   }
 
   :global([data-frame='mobile']) .comment-bar,
   :global([data-frame='mobile']) .comment-note {
     width: var(--size-card-expanded-mobile-w);
+    height: var(--size-comment-bar-mobile-h);
+    box-shadow: var(--elevation-dock);
   }
 
   :global([data-frame='mobile']) .comment-input {
@@ -170,5 +206,11 @@ const {
   :global([data-frame='mobile']) .comment-send {
     width: var(--size-send-button-mobile);
     height: var(--size-send-button-mobile);
+    box-shadow: var(--elevation-dock);
+  }
+
+  :global([data-frame='mobile']) .comment-send svg {
+    width: 18px;
+    height: 18px;
   }
 </style>

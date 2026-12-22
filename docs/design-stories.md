@@ -13,16 +13,22 @@ approved yapchat-design v1.5/v1.6/v1.7 mobile exports and v1.8 desktop
 reference lives at `design/exports/html/desktop-v2/` in that repo — read-only
 handoff, not copied raw).
 
-The J3 kit exists in `src/components/` with a deterministic preview at
-`/dev/stories` (fixed `NOW`, local fixture scenes, `?screen=<key>` frames).
-The `/stories` route renders the rail-first v1.7 mobile layout through these
-components (J4: rail, expanded story + comments, composer, empty/expired
-states); J5 still owns the desktop v2 overlay composition and preview.
+The J3 kit exists in `src/components/` (10 components) plus the pure
+story-card helpers in `src/server/story-cards.ts`, with a deterministic
+preview at `/dev/stories` (fixed `NOW`, local fixture scenes,
+`?screen=<key>` frames). The `/stories` route renders the rail-first layout
+through these components (J4: rail, expanded story + comments, composer,
+empty/expired states) and J5 adds the v1.8 desktop v2 expanded composition:
+`StoryExpandedDesktop` renders one responsive DOM that switches at 1024px via
+a CSS container query (`@container expanded (min-width: 1024px)`) — mobile
+keeps v1.7, desktop gets the 1000×640 overlay with ALT TEXT and the right
+comments column (both also deterministically previewed at 1440×900).
 `/stories` is a bare full-screen shell (`Base` `bare` opt-out): it renders no
 shared `Nav` and no centered `.container`, so the stories top bar is the only
 header and the screen fills `100dvh`. The Base Nav chrome stays on `/`,
 `/friends` and legacy routes; sign-out is reached via the dock `friends` link
-to `/friends`, whose Nav carries `Sign out`.
+to `/friends`, whose Nav carries `Sign out` (no sign-out control is added to
+the stories mockup).
 Browser-native only — CSS scroll-snap, links and forms; no client framework
 and no JS carousel (owner, 2026-12-21/22).
 
@@ -203,43 +209,73 @@ not an in-page overlay, so back/forward and refresh work).
   container, which browsers scroll natively. Hidden below the desktop
   breakpoint. A centered position indicator sits under the rail (y≈729).
 - Dock identical to mobile (286×64) plus `click to share` hint.
-- **Expanded desktop — v1.8 desktop v2 overlay (replaces the v1.7 760×660
-  card):** card **1000×640 at x=220, y=112**, 30px corners
+- **Expanded desktop — v1.8 desktop v2 overlay (replaced the v1.7 760×660
+  card in J5):** card **1000×640 at x=220, y=112** at 1440×900, 30px corners
   (`radius.cardDesktop`; desktop v2 cards use 30px, mobile keeps 26px), soft
-  card shadow, full-bleed story image. Reference geometry is the
+  `elevation.desktop.card` shadow, full-bleed story image. Between 1024 and
+  1440 the column centers and clamps to `min(1000px, 100% - 48px)`
+  (`size.expandedGutterDesktop` 24px each side) with no horizontal overflow;
+  at 1280×720 the layout keeps its 900px flow height and scrolls vertically
+  natively (the comment bar stays reachable and focusable). At 1440×900 the
+  top bar and `.expanded-stage` share one grid cell so the card lands at
+  y=112 and the comment bar at y=772. Reference geometry is the
   `expanded.html`/`styles.css` pair in
   `yapchat-design/design/exports/html/desktop-v2/`.
-  - **Top-left name plate:** 44px pastel avatar chip + 20px name at
-    (~26px, ~22px) over a top gradient (`height: 140px`).
-  - **Top-right time pill:** `3h left` style, 32px tall, text from existing
-    `timeLeftLabel`.
+  - **Top-left name plate:** 44px pastel avatar chip (`size.nameplateAvatar`)
+    + 20px name (`sizeNameplate`) at inset 26px/22px (`size.nameplateInsetX/Y`)
+    over the top gradient (`size.scrimTopH` 140px, `glass.scrim.top` solid to
+    55%).
+  - **Top-right time pill:** `3h left` style, 32px tall / 92px minimum width
+    (`size.timePillDesktopH/W`), text from existing `timeLeftLabel`.
   - **Bottom-left description:** 2px rose vertical rule + 9px `ALT TEXT`
-    eyebrow + two-line 13px description at (30px, bottom 36px), width 562px /
-    text 520px, over a bottom scrim (`height: 240px`). The description is the
-    story's existing `story.text` (full text; the rail shows a one-line
-    excerpt) — no new payload/protocol field (owner-approved assumption,
+    eyebrow (`sizeEyebrow`) + two-line 13px description (`sizeDescription`,
+    line-height 1.55) at left 30px / bottom 36px (`size.altTextLeft/Bottom`),
+    box width 562px / text 520px (`size.altTextBoxW` / `size.altTextW`), over the bottom
+    scrim (`size.scrimBottomH` 240px, `glass.scrim.bottom` solid from 40%).
+    The description is the story's existing `story.text` (full text; the rail
+    shows a one-line excerpt; mobile expanded keeps the caption in the author
+    row) — no new payload/protocol field (owner-approved assumption,
     2026-12-22). Never truncate the expanded description with an ellipsis;
-    wrap up to the payload's 200-grapheme limit.
+    wrap up to the payload's 200-grapheme limit. If `story.text` is empty the
+    ALT TEXT section is omitted entirely.
   - **Right-side comments column:** overlay at top 82px / right 24px, width
-    260px over a right-edge gradient (`width: 300px`). Header `N COMMENTS`
-    (9px eyebrow), hairline, then a flat list (newest last) of comments with
-    24px pastel avatar chips, 11.5px name + small timestamp, and 11.5px text
-    (one-line; wraps if needed). Native vertical scroll if longer than the
-    card; `No comments yet` when empty. Own stories still show friends'
-    comments and disable the bar with the existing note.
-  - **Comment bar:** **1000×64 at x=220, y=772**, glass pill, 48px inline SVG
-    gradient send button, `add a comment…` input; native POST as mobile.
+    260px (`size.commentsTop/Right/W`) over the right-edge gradient
+    (`size.scrimRightW` 300px, `glass.scrim.right` full alpha from 4%).
+    Header `N COMMENTS` (9px eyebrow, singular `1 COMMENT`), hairline, then a
+    flat list (newest last) of comments with 24px pastel avatar chips
+    (`size.commentAvatar`), 11.5px name + small relative timestamp (`2m`,
+    `4m`, `9m` from `now`; `now` / `Nh` fallback), and 11.5px text (wraps if
+    needed). Native vertical scroll (`max-height` to the card bottom inset)
+    with `tabindex="0"` so keyboard users can scroll long lists; the section
+    is a labelled landmark (`aria-labelledby`). `No comments yet` when empty;
+    own stories still show friends' comments and disable the bar with the
+    existing note, sized to match the 1000×64 bar.
+  - **Comment bar:** **1000×64 at x=220, y=772** (card bottom 752 + 20px
+    `size.commentBarDesktopGap`), glass pill with `elevation.desktop.dock`,
+    48px inline SVG gradient send button (`size.sendButtonDesktop`,
+    `elevation.desktop.send`), `add a comment…` input at 14px desktop (16px
+    stays mobile/touch), native POST as mobile. The whole bar shows the 2px
+    berry ring on `:focus-within`.
   - **Close:** 36px visual circle in a 44px padded hit box at the top bar's
-    right end.
-  - **Overlay scrims and text must meet WCAG AA** like mobile: the reference's
+    right end; desktop top bar uses the 56px horizontal gutter
+    (`size.gutterDesktop`) and `elevation.desktop.close`, with 44px arrow hit
+    targets (`elevation.desktop.arrow`) and the 286×64 dock
+    (`elevation.desktop.dock` / `camera`). No new sign-out control: the bare
+    shell's sign-out remains via dock → `/friends`.
+  - **Overlay scrims and text meet WCAG AA** like mobile: the reference's
     low-alpha text/gradients (e.g. 55% eyebrow, 42% timestamp, faint scrims)
-    are starting points only; use AA-adjusted tokens (`glass.scrim.*` family
-    strengthened as needed; text fixed `palette.light.surface` over dark
-    overlay), assert worst-case composite ratios in
-    `src/styles/tokens.unit.test.ts`. Add new overlay/size/shadow tokens
-    (`radius.cardDesktop`, 44px nameplate avatar, 24px comment avatar,
-    overlay gradients, card/arrow/close/send shadows + dark overrides) to
-    `design/tokens.json` and regenerate; no hand-tuned CSS values.
+    were replaced with fixed light `palette.light.surface` `#FFFAF3` text over
+    strengthened `glass.scrim.top/bottom/right` tokens held solid through
+    each text region; worst-case ratios over a pure white photo are
+    **6.76:1** (name plate) / **7.77:1** (ALT TEXT) / **6.76:1** (comments
+    column), asserted with the gradient-zone geometry in
+    `src/styles/tokens.unit.test.ts` and recorded in `docs/design.md`.
+  - **Single responsive DOM:** DOM order is story card (with the desktop
+    `ALT TEXT` section labelled "Alt text") → comments section → comment bar;
+    on mobile CSS `order` places the bar above the comments panel. There is
+    exactly one `#comment-text` control. Desktop v2 overlay rules live in the
+    `expanded` container query in `StoryCard`/`StoriesComments`/`CommentBar`,
+    so the 390px preview frame renders mobile v1.7 on a desktop viewport too.
   - **Port constraints:** self-hosted fonts only (no Google Fonts link);
     `prefers-color-scheme` (no `?theme=` JS); inline SVG icons (the reference's
     `↑`/`×` text glyphs are not usable in DM Mono); real links/forms; keep
@@ -267,33 +303,38 @@ not an in-page overlay, so back/forward and refresh work).
 
 ## 5. Component map (J3 kit + J4 wiring + J5 desktop v2)
 
-The J3 kit exists in `src/components/` (9 components) and
+The J3 kit exists in `src/components/` (10 components) and
 `src/server/story-cards.ts`; `src/pages/dev/stories.astro` renders the
 deterministic preview. `src/pages/stories.astro` is wired to these components
-(J4); J5 adds the desktop v2 overlay composition and preview state below.
+(J4) and composes the expanded view with `StoryExpandedDesktop` (J5).
 `StoryCard`, `StoryRail` and `StoryDock` replace the retired `StoryRing` /
 `StoryViewer` components (legacy `EmptyState`, `StoryComments`, `StoryRing`,
 `StoryViewer`, `PostCard`, `MemberList` remain until J6 removes them).
 
 | Path | Props | Responsibility |
 |---|---|---|
-| `src/pages/stories.astro` (J4) | viewer did; `rail: StoryListItem[]`; `ownStory: StoryListItem \| null`; `expanded?: {story, comments, canComment}`; `alert?: string`; `compose?: boolean` | resolve state (section 1), fetch rail + expanded data, choose bodies |
-| `src/pages/dev/stories.astro` | `?screen=<key>`; fixed `NOW`, fixture cast/scenes | deterministic 390/1440 frames + state gallery; preview only |
-| `src/components/StoriesTopBar.astro` | `activeCount: number`, `closeHref?: string`, `wordmarkHref?: string` (default `/stories`) | wordmark + sparkle, `ACTIVE NOW` row, optional inline-SVG close link (visual 32/36px in a padded 44px hit box) |
-| `src/components/StoryRail.astro` | `items: StoryCardItem[]`, `now: TimeInput`, `hrefFor?: (item) => string`, `imageFor?: (item) => {src, alt?}`, `activeIndex?: number` (default 0), `idPrefix?: string` | scroll-snap track, card anchors, inline-SVG prev/next arrows; no `desktop` prop — CSS breakpoint only |
-| `src/components/StoryCard.astro` | `story: StoryItem`, `variant?: 'rail' \| 'expanded'`, `own?: boolean`, `now: TimeInput`, `href?: string`, `imageSrc?`, `imageAlt?`, `id?: string` | 306×480 / 350×624 / 360×560 cards: image, time pill, author row, scrim, anchor `id`; live mobile widths fluid with `[data-frame]` preview pins; desktop v2 expanded is composed by `StoryExpandedDesktop` (J5) |
-| `src/components/StoryExpandedDesktop.astro` (J5, planned) | `story: StoryItem`, `comments: StoryCommentItem[]`, `now: TimeInput`, `closeHref`, `commentAction`, `storyUri`, `storyCid`, `canComment`, `imageSrc?`, `imageAlt?` | 1000×640 desktop v2 overlay at x=220,y=112: top-left 44px avatar/name plate, top-right time pill, bottom-left ALT TEXT from `story.text`, right 260px comments column, top/bottom/right AA scrims, plus 1000×64 `CommentBar` at x=220,y=772 |
+| `src/pages/stories.astro` (J4/J5) | viewer did; `rail: StoryListItem[]`; `ownStory: StoryListItem \| null`; `expanded?: {story, comments, canComment}`; `alert?: string`; `compose?: boolean` | resolve state (section 1), fetch rail + expanded data, choose bodies; expanded state renders `StoryExpandedDesktop` and a desktop grid cell for the top bar + stage |
+| `src/pages/dev/stories.astro` | `?screen=<key>`; fixed `NOW`, fixture cast/scenes (maya/theo/ines/jules) | deterministic 390/1440 frames + state gallery; `mobile-expanded` and `desktop-expanded` both render `StoryExpandedDesktop`; the container query switches v1.7/v1.8, solo mobile keeps its 390px pin; both themes via `colorScheme` |
+| `src/components/StoriesTopBar.astro` | `activeCount: number`, `closeHref?: string`, `wordmarkHref?: string` (default `/stories`) | wordmark + sparkle, `ACTIVE NOW` row, optional inline-SVG close link (visual 32/36px in a padded 44px hit box); desktop 56px horizontal gutter (`size.gutterDesktop`) and `elevation.desktop.close` |
+| `src/components/StoryRail.astro` | `items: StoryCardItem[]`, `now: TimeInput`, `hrefFor?: (item) => string`, `imageFor?: (item) => {src, alt?}`, `activeIndex?: number` (default 0), `idPrefix?: string` | scroll-snap track, card anchors, inline-SVG prev/next arrows (desktop shadow token); no `desktop` prop — CSS breakpoint only |
+| `src/components/StoryCard.astro` | `story: StoryItem`, `variant?: 'rail' \| 'expanded'`, `own?: boolean`, `now: TimeInput`, `href?: string`, `imageSrc?`, `imageAlt?`, `id?: string` | 306×480 / 350×624 / 360×560 cards: image, time pill, author row, scrim, anchor `id`; desktop v2 cards use 30px radius + `elevation.desktop.card`; the expanded variant carries the desktop v2 name plate, time pill, top/bottom/right scrims and `ALT TEXT` section (all inside the `expanded` container query; hidden on mobile), while mobile keeps the 36px author row + caption; composed by `StoryExpandedDesktop` |
+| `src/components/StoryExpandedDesktop.astro` (J5) | `story: StoryItem`, `comments: StoryCommentItem[]`, `commentErrors?: ListError[]`, `now: TimeInput`, `commentAction: string`, `storyUri?`, `storyCid?`, `canComment?: boolean` (default true), `ownStory?: boolean`, `imageSrc?`, `imageAlt?`, `commentInputId?` (`comment-text`), `commentsHeadingId?` (`comments-heading`) | responsive expanded composition with one DOM: `StoryCard variant="expanded"` → `StoriesComments overlay` → `CommentBar`, wrapped in `.expanded-stage` (`container-type: inline-size`, named `expanded`); mobile = v1.7 card/bar/comments flow (CSS `order` puts the bar above comments); ≥1024px container = v1.8 desktop v2 overlay: 1000×640 card at x=220/y=112, ALT TEXT bottom-left, 260px comments column top-82/right-24, 1000×64 `CommentBar` 20px below (y=772 at 1440×900), clamped to `min(1000px, 100% - 48px)` |
 | `src/components/StoryIndicator.astro` | `count: number`, `active: number` | rose pill + muted dots row (decorative, clamped `active`, `role="img"` label) |
-| `src/components/StoryDock.astro` | `active?: 'gallery' \| 'friends'` (default `gallery`) | glass pill, gallery/camera/friends, `tap/click to share` hint (`muted`) |
+| `src/components/StoryDock.astro` | `active?: 'gallery' \| 'friends'` (default `gallery`) | glass pill (286×64), gallery/camera/friends, `tap/click to share` hint (`muted`); desktop v2 dock/camera shadows, mobile keeps dock/glow |
 | `src/components/StoryComposer.astro` | `action?: string`, `cancelHref?: string` (default `/stories`), `headingId?`, `imageId?`, `captionId?` | image-picker form (JPEG/PNG/WebP), optional caption, post/cancel; controls 16px mobile/touch |
-| `src/components/CommentBar.astro` | `action: string`, `storyUri?: string`, `storyCid?: string`, `disabled?: boolean`, `reason?: string`, `inputId?: string` | 350 mobile / 1000 desktop v2 (J5) ×64 glass bar, 16px mobile/touch input + inline-SVG send; disabled renders the `role="note"` reason |
-| `src/components/StoriesComments.astro` | `comments: StoryCommentItem[]`, `errors?: ListError[]`, `empty?: boolean`, `ownStory?: boolean`, `headingId?: string` | comment list under the mobile expanded card (J5 adds a desktop `overlay`/column presentation: `N COMMENTS`, 24px avatars, right 260px overlay); empty/own-story variants; renders `Alert` on load errors |
+| `src/components/CommentBar.astro` | `action: string`, `storyUri?: string`, `storyCid?: string`, `disabled?: boolean`, `reason?: string`, `inputId?: string` | 350 mobile / 1000 desktop v2 ×64 glass bar (desktop width clamps with the card), 16px mobile/touch input + 14px desktop, 44/48px inline-SVG send, desktop dock/send shadows, whole-bar `:focus-within` ring; disabled renders the `role="note"` reason at the same bar size |
+| `src/components/StoriesComments.astro` | `comments: StoryCommentItem[]`, `errors?: ListError[]`, `empty?: boolean`, `ownStory?: boolean`, `headingId?: string`, `overlay?: boolean`, `now?: TimeInput` | mobile expanded comment card (`Comments`, absolute timestamps, card chrome); `overlay` variant is the desktop v2 right column inside the `expanded` container query (`N COMMENTS` eyebrow, decorative hairline, 24px avatar chips, relative timestamps from `now`, 11.5px name/text over the AA scrim, labelled landmark, `tabindex=0` native scroll, `No comments yet` empty state); renders `Alert` on load errors |
 | `src/components/StoriesEmptyState.astro` | `title: string`, `body: string`, `ctaLabel?: string`, `ctaHref?: string`, `variant?: 'empty' \| 'no-mutuals' \| 'expired'`, `headingId?: string` | empty / no-mutuals / expired bodies with optional CTA |
 | `src/components/Alert.astro` | `message: string` | `role="alert"` banner, danger tokens |
-| `src/server/story-cards.ts` (pure helper) | `groupStoryCards(feed, now, options?)`, `timeLeftLabel(expiresAt, now)`, `isStoryActive`, `storyCardAnchorId`, `STORY_URGENT_THRESHOLD_MS` | `StoryCardItem[]` (own first, mutuals newest active first), `activeMutualCount`, `TimeLeftInfo {label, urgent, expired}` pill text shared by rail and expanded variants |
+| `src/server/story-cards.ts` (pure helper) | `groupStoryCards(feed, now, options?)`, `timeLeftLabel(expiresAt, now)`, `isStoryActive`, `storyCardAnchorId`, `avatarToneFor(repo)`, `storyInitial(source)`, `STORY_URGENT_THRESHOLD_MS` | `StoryCardItem[]` (own first, mutuals newest active first), `activeMutualCount`, `TimeLeftInfo {label, urgent, expired}` pill text shared by rail and expanded variants; deterministic pastel avatar tone/initial helpers shared by card and comments |
 
-Desktop/mobile split is CSS (one breakpoint at 1024px), not separate
-components.
+Desktop/mobile layout is CSS (one breakpoint at 1024px; the expanded
+composition uses an `expanded` container query so preview frames pin
+independently), not duplicate components or controls. The e2e specs keep
+their eight behavior flows and selectors (`.story-card--expanded`,
+`.stories-comments`, `.comment-row`/`.comment-name`, a single visible
+`#comment-text`); J5 adds no screenshot baselines (J7 owns new stories
+visuals).
 
 ## 6. States, in detail
 
@@ -314,21 +355,31 @@ components.
   error only in `/friends` (D18), never here.
 - **Own story:** first rail card as `your story`; expanded view shows its
   comments with the comment bar replaced by a muted note (`Comments on your
-  story appear as friends leave them`) — the author does not comment on their
-  own story. Own story expiry timing is identical to any story (24h).
+  story appear as friends leave them`) at the bar's width and height (350×64
+  mobile / 1000×64 desktop) — the author does not comment on their own story.
+  Own story expiry timing is identical to any story (24h).
 - **Composer open:** dock swaps to the composer form card: file picker
   (accept `image/jpeg,image/png,image/webp`, 10 MiB per D14), optional caption
   (200 graphemes/2000 bytes), `Post story` primary + `Cancel` link back.
   Image-only; video capture is out (owner, 2026-12-21).
 - **Comments list:** mobile renders under the expanded card below the fold
-  (native page scroll). Desktop v2 renders the same comments in the
-  right-side 260px overlay column (native vertical scroll when taller than
-  the card), with `N COMMENTS` header + hairline. Flat list, newest last,
-  `name · time` + text (payload-decoded, 300 graphemes max).
+  (native page scroll) as a surface card with `Comments` and absolute UTC
+  timestamps. Desktop v2 renders the same comments in the right-side 260px
+  overlay column (top 82 / right 24 inside the card), with an `N COMMENTS`
+  header + hairline, 24px pastel avatar chips, name + relative timestamp
+  (`2m`, `4m`…) and text, all in fixed light `#FFFAF3` over the AA right
+  scrim. Flat list, newest last (`name · time` + text on mobile;
+  `name`/`time` on one row + text on desktop; payload-decoded, 300 graphemes
+  max). The column clamps its height to the card bottom inset, scrolls
+  natively (`overflow-y: auto`) and is focusable via `tabindex="0"` so long
+  lists scroll with the keyboard; `No comments yet` shows when empty.
 - **Focus/active states:** 2px berry focus ring on every control; pressed
   dock labels darken 150ms; expanded close and arrows match the glass hover
   treatment (the close focus ring draws around its padded 44×44px hit box).
-  All visible, never colour-only.
+  The comment bar draws a single ring around the whole bar on `:focus-within`
+  (the inner input has no second ring); the desktop comments column shows the
+  ring around the focusable scroll region. All visible, never colour-only.
+  `prefers-reduced-motion` collapses transitions (global rule).
 
 ## 7. Explicit deferrals (owner, 2026-12-21/22)
 

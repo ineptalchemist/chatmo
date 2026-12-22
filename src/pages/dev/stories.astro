@@ -9,6 +9,7 @@ import StoryDock from '../../components/StoryDock.astro';
 import StoryComposer from '../../components/StoryComposer.astro';
 import CommentBar from '../../components/CommentBar.astro';
 import StoriesComments from '../../components/StoriesComments.astro';
+import StoryExpandedDesktop from '../../components/StoryExpandedDesktop.astro';
 import StoriesEmptyState from '../../components/StoriesEmptyState.astro';
 import {
   storyRecordUri,
@@ -24,6 +25,7 @@ const NOW = '2026-12-21T18:00:00.000Z';
 const MAYA_REPO = 'did:plc:mayamayamayamayamayamaya';
 const THEO_REPO = 'did:plc:theotheotheotheotheotheo';
 const INES_REPO = 'did:plc:inesinesinesinesinesinec';
+const JULES_REPO = 'did:plc:julesjulesjulesjulesjules';
 const YOU_REPO = 'did:plc:youyouyouyouyouyouyouyou';
 
 const BLOB = {
@@ -63,6 +65,13 @@ const mayaStory = makeStory({
   expiresAt: '2026-12-21T21:00:00.000Z', // 3h left at NOW
   authorName: 'maya',
 });
+
+// Desktop v2 expanded preview fixture: same story record with the full
+// two-line ALT TEXT description (live uses the story's existing `text`; the
+// rail shows a one-line excerpt and mobile expanded keeps its wrap).
+const FULL_ALT_TEXT =
+  'Low sun over layered purple hills after the evening walk. The ridge turned violet for a few minutes before the light faded.';
+const mayaDesktopStory: StoryItem = { ...mayaStory, text: FULL_ALT_TEXT };
 
 const theoStory = makeStory({
   repo: THEO_REPO,
@@ -120,9 +129,9 @@ const comments: StoryCommentItem[] = [
     repo: THEO_REPO,
     rkey: 'comment-theo',
     storyUri: mayaStoryUri,
-    text: 'the light through the trees is unreal',
-    createdAt: '2026-12-21T17:20:00.000Z',
-    expiresAt: '2026-12-22T17:20:00.000Z',
+    text: 'golden hour indeed',
+    createdAt: '2026-12-21T17:58:00.000Z', // 2m before NOW
+    expiresAt: '2026-12-22T17:58:00.000Z',
     cid: BLOB.cid,
     author: { displayName: 'theo' },
   },
@@ -130,11 +139,21 @@ const comments: StoryCommentItem[] = [
     repo: INES_REPO,
     rkey: 'comment-ines',
     storyUri: mayaStoryUri,
-    text: 'save me a seat for the next one',
-    createdAt: '2026-12-21T17:32:00.000Z',
-    expiresAt: '2026-12-22T17:32:00.000Z',
+    text: 'makes me want a walk',
+    createdAt: '2026-12-21T17:56:00.000Z', // 4m before NOW
+    expiresAt: '2026-12-22T17:56:00.000Z',
     cid: BLOB.cid,
     author: { displayName: 'ines' },
+  },
+  {
+    repo: JULES_REPO,
+    rkey: 'comment-jules',
+    storyUri: mayaStoryUri,
+    text: 'that sky is unreal',
+    createdAt: '2026-12-21T17:51:00.000Z', // 9m before NOW
+    expiresAt: '2026-12-22T17:51:00.000Z',
+    cid: BLOB.cid,
+    author: { displayName: 'jules' },
   },
 ];
 
@@ -164,7 +183,7 @@ const SCREENS: ScreenDef[] = [
     key: 'mobile-expanded',
     frame: 'mobile',
     title: 'Mobile · expanded + comments',
-    note: '390×844 · 350×624 card · 350×64 comment bar · comments below the fold',
+    note: '390×844 · 350×624 card · 350×64 comment bar · comments below the fold (v1.7)',
   },
   {
     key: 'empty',
@@ -182,13 +201,13 @@ const SCREENS: ScreenDef[] = [
     key: 'desktop-carousel',
     frame: 'desktop',
     title: 'Desktop · carousel',
-    note: '1440×900 · 360×560 cards, gap 32 · arrows · click to share',
+    note: '1440×900 · 360×560 cards, 30px corners, gap 32 · arrows · click to share',
   },
   {
     key: 'desktop-expanded',
     frame: 'desktop',
-    title: 'Desktop · expanded',
-    note: '1440×900 · 760×660 card · 760×64 comment bar · 48px send',
+    title: 'Desktop · expanded (v1.8 overlay)',
+    note: '1440×900 · 1000×640 card at 220,112 · ALT TEXT · 260px comments column · 1000×64 bar at 220,772',
   },
 ];
 
@@ -207,19 +226,21 @@ const hrefForDesktop = () => '#screen-desktop-expanded';
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <link rel="icon" href="data:," />
-    <title>yapchat - stories v1.7 preview</title>
+    <title>yapchat - stories v1.7/v1.8 preview</title>
     <link rel="preload" href="/fonts/SpaceMono-Bold.woff2" as="font" type="font/woff2" crossorigin />
   </head>
   <body class:list={['preview', { 'preview--solo': solo }]}>
     {!solo && (
       <header class="preview-head">
         <p class="preview-kicker">Development preview · fixed now {NOW}</p>
-        <h1>Stories v1.7 component preview</h1>
+        <h1>Stories v1.7 mobile + v1.8 desktop v2 preview</h1>
         <p class="preview-intro">
-          Deterministic fixture cast: maya / theo / ines (own story optional). Frames pin mobile
-          (390) or desktop (1440) geometry with <code>data-frame</code>; live components follow the
-          1024px CSS breakpoint. Scene PNGs in <code>/dev/story-scenes/</code> are dev fixture art
-          only, never production story content. No client script and no external requests.
+          Deterministic fixture cast: maya / theo / ines / jules (own story optional). Frames pin mobile
+          (390) or desktop (1440) geometry with <code>data-frame</code>; the expanded stage also uses a
+          CSS container query so the same DOM renders mobile v1.7 and desktop v2 overlays. Live
+          components follow the 1024px CSS breakpoint. Scene PNGs in
+          <code>/dev/story-scenes/</code> are dev fixture art only, never production story content. No
+          client script and no external requests; both themes follow <code>prefers-color-scheme</code>.
         </p>
         <p class="preview-links">
           Single screens:
@@ -274,28 +295,19 @@ const hrefForDesktop = () => '#screen-desktop-expanded';
             {screen.key === 'mobile-expanded' && (
               <div class="screen screen--expanded">
                 <StoriesTopBar activeCount={activeMutuals} closeHref="/dev/stories" />
-                <div class="screen-expanded">
-                  <div class="screen-card">
-                    <StoryCard
-                      story={mayaStory}
-                      variant="expanded"
-                      now={NOW}
-                      imageSrc={DUSK.src}
-                      imageAlt={DUSK.alt}
-                    />
-                  </div>
-                  <div class="screen-comment">
-                    <CommentBar
-                      action={mayaAction}
-                      storyUri={mayaStoryUri}
-                      storyCid={mayaStory.cid ?? ''}
-                      inputId="comment-mobile"
-                    />
-                  </div>
-                  <div class="screen-comments">
-                    <StoriesComments comments={comments} headingId="comments-mobile" />
-                  </div>
-                </div>
+                <StoryExpandedDesktop
+                  story={mayaStory}
+                  comments={comments}
+                  now={NOW}
+                  commentAction={mayaAction}
+                  storyUri={mayaStoryUri}
+                  storyCid={mayaStory.cid ?? ''}
+                  canComment
+                  imageSrc={DUSK.src}
+                  imageAlt={DUSK.alt}
+                  commentInputId="comment-mobile"
+                  commentsHeadingId="comments-mobile"
+                />
               </div>
             )}
 
@@ -363,28 +375,19 @@ const hrefForDesktop = () => '#screen-desktop-expanded';
             {screen.key === 'desktop-expanded' && (
               <div class="screen screen--expanded">
                 <StoriesTopBar activeCount={activeMutuals} closeHref="/dev/stories" />
-                <div class="screen-expanded">
-                  <div class="screen-card">
-                    <StoryCard
-                      story={mayaStory}
-                      variant="expanded"
-                      now={NOW}
-                      imageSrc={DUSK.src}
-                      imageAlt={DUSK.alt}
-                    />
-                  </div>
-                  <div class="screen-comment">
-                    <CommentBar
-                      action={mayaAction}
-                      storyUri={mayaStoryUri}
-                      storyCid={mayaStory.cid ?? ''}
-                      inputId="comment-desktop"
-                    />
-                  </div>
-                  <div class="screen-comments">
-                    <StoriesComments comments={comments} headingId="comments-desktop" />
-                  </div>
-                </div>
+                <StoryExpandedDesktop
+                  story={mayaDesktopStory}
+                  comments={comments}
+                  now={NOW}
+                  commentAction={mayaAction}
+                  storyUri={mayaStoryUri}
+                  storyCid={mayaStory.cid ?? ''}
+                  canComment
+                  imageSrc={DUSK.src}
+                  imageAlt={DUSK.alt}
+                  commentInputId="comment-desktop"
+                  commentsHeadingId="comments-desktop"
+                />
               </div>
             )}
           </div>
@@ -607,13 +610,24 @@ const hrefForDesktop = () => '#screen-desktop-expanded';
     height: 900px;
   }
 
+  /* Solo mode fills the viewport for desktop frames only; a solo mobile frame
+     keeps its 390x844 pin (and its container-query mobile layout) at any
+     viewport width. */
   .frame--solo {
-    width: 100vw;
-    height: 100vh;
     box-shadow: none;
   }
 
+  .frame--desktop.frame--solo {
+    width: 100vw;
+    height: 100vh;
+  }
+
+  .frame--mobile.frame--solo {
+    margin-inline: auto;
+  }
+
   .screen {
+    position: relative;
     display: flex;
     flex-direction: column;
     min-height: 100%;
@@ -639,32 +653,6 @@ const hrefForDesktop = () => '#screen-desktop-expanded';
     padding-bottom: var(--space-4);
   }
 
-  .screen--expanded .screen-expanded {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    margin-top: var(--space-4);
-    padding-inline: var(--space-5);
-  }
-
-  .screen-card {
-    display: flex;
-    justify-content: center;
-    width: 100%;
-  }
-
-  .screen-comment,
-  .screen-comments {
-    display: flex;
-    justify-content: center;
-    width: 100%;
-    margin-top: var(--space-5);
-  }
-
-  .screen-comments {
-    margin-top: var(--space-12);
-  }
-
   .screen-empty-body {
     display: flex;
     justify-content: center;
@@ -680,9 +668,27 @@ const hrefForDesktop = () => '#screen-desktop-expanded';
     padding-bottom: var(--space-8);
   }
 
-  .frame--desktop .screen--expanded .screen-expanded {
-    margin-top: var(--space-3);
-    padding-inline: 0;
+  /* Desktop v2 expanded frame: the top bar and expanded stage share one grid
+     cell (card y=112 at 1440x900); the stage's own container query handles the
+     overlay geometry. */
+  .frame--desktop .screen--expanded {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    min-height: calc(
+      var(--size-card-expanded-desktop-y) + var(--size-card-expanded-desktop-h) +
+        var(--size-comment-bar-desktop-gap) + var(--size-comment-bar-desktop-h) +
+        var(--size-expanded-desktop-bottom)
+    );
+  }
+
+  .frame--desktop .screen--expanded > :global(.topbar),
+  .frame--desktop .screen--expanded > :global(.expanded-stage) {
+    grid-area: 1 / 1;
+    align-self: start;
+  }
+
+  .frame--desktop .screen--expanded > :global(.topbar) {
+    z-index: 2;
   }
 
   .states {

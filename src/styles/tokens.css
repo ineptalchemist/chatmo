@@ -85,6 +85,10 @@
   --glass-border: rgba(135, 130, 159, 0.35);
   --glass-blur: 12px;
   --glass-scrim-card: rgba(25, 23, 36, 0.68);
+  --glass-scrim-top: rgba(25, 23, 36, 0.72);
+  --glass-scrim-bottom: rgba(25, 23, 36, 0.76);
+  --glass-scrim-right: rgba(25, 23, 36, 0.72);
+  --glass-scrim-overlay-hairline: rgba(255, 250, 243, 0.28);
   --glass-pill-time: rgba(25, 23, 36, 0.68);
   --glass-pill-time-urgent: rgba(25, 23, 36, 0.78);
 
@@ -125,7 +129,14 @@
   --typography-size-body: 14px;
   --typography-size-input: 16px;
   --typography-size-author: 16px;
+  --typography-size-nameplate: 20px;
   --typography-size-caption: 13px;
+  --typography-size-description: 13px;
+  --typography-size-eyebrow: 9px;
+  --typography-size-comment: 11.5px;
+  --typography-letter-spacing-eyebrow: 0.8px;
+  --typography-line-height-description: 1.55;
+  --typography-line-height-comment: 1.35;
   --typography-size-hint: 11px;
   --typography-size-indicator: 12px;
   --typography-weight-regular: 400;
@@ -145,6 +156,7 @@
 
   /* Radius */
   --radius-card: 26px;
+  --radius-card-desktop: 30px;
   --radius-dock: 32px;
   --radius-control: 12px;
   --radius-pill: 9999px;
@@ -157,6 +169,12 @@
   /* Elevation */
   --elevation-dock: 0 8px 24px rgba(25, 23, 36, 0.12);
   --elevation-glow: 0 0 0 6px rgba(215, 130, 126, 0.25);
+  --elevation-desktop-card: 0 24px 52px rgba(87, 82, 121, 0.16);
+  --elevation-desktop-dock: 0 12px 32px rgba(87, 82, 121, 0.16);
+  --elevation-desktop-arrow: 0 6px 18px rgba(87, 82, 121, 0.14);
+  --elevation-desktop-close: 0 4px 14px rgba(87, 82, 121, 0.14);
+  --elevation-desktop-camera: 0 8px 26px rgba(144, 122, 169, 0.38);
+  --elevation-desktop-send: 0 5px 16px rgba(144, 122, 169, 0.3);
 
   /* Motion */
   --motion-rail-step: 320ms;
@@ -180,11 +198,37 @@
   --size-card-desktop-h: 560px;
   --size-card-desktop-y: 144px;
   --size-rail-gap-desktop: 32px;
-  --size-card-expanded-desktop-w: 760px;
-  --size-card-expanded-desktop-h: 660px;
-  --size-card-expanded-desktop-x: 340px;
+  --size-card-expanded-desktop-w: 1000px;
+  --size-card-expanded-desktop-h: 640px;
+  --size-card-expanded-desktop-x: 220px;
   --size-card-expanded-desktop-y: 112px;
+  --size-expanded-gutter-desktop: 24px;
+  --size-expanded-desktop-bottom: 64px;
+  --size-comment-bar-desktop-w: 1000px;
   --size-comment-bar-desktop-h: 64px;
+  --size-comment-bar-desktop-y: 772px;
+  --size-comment-bar-desktop-gap: 20px;
+  --size-gutter-desktop: 56px;
+  --size-nameplate-avatar: 44px;
+  --size-nameplate-inset-x: 26px;
+  --size-nameplate-inset-y: 22px;
+  --size-comment-avatar: 24px;
+  --size-comments-top: 82px;
+  --size-comments-right: 24px;
+  --size-comments-w: 260px;
+  --size-scrim-top-h: 140px;
+  --size-scrim-bottom-h: 240px;
+  --size-scrim-right-w: 300px;
+  --size-scrim-top-solid: 55%;
+  --size-scrim-bottom-solid: 40%;
+  --size-scrim-right-solid: 4%;
+  --size-alt-text-left: 30px;
+  --size-alt-text-bottom: 36px;
+  --size-alt-text-box-w: 562px;
+  --size-alt-text-w: 520px;
+  --size-alt-eyebrow-gap: 6px;
+  --size-time-pill-desktop-h: 32px;
+  --size-time-pill-desktop-w: 92px;
   --size-dock-w: 286px;
   --size-dock-h: 64px;
   --size-camera-button: 56px;
@@ -263,5 +307,11 @@
     /* Themed elevation */
     --elevation-dock: 0 8px 24px rgba(0, 0, 0, 0.35);
     --elevation-glow: 0 0 0 6px rgba(235, 188, 186, 0.25);
+    --elevation-desktop-card: 0 24px 52px rgba(7, 6, 12, 0.5);
+    --elevation-desktop-dock: 0 12px 32px rgba(7, 6, 12, 0.5);
+    --elevation-desktop-arrow: 0 6px 18px rgba(7, 6, 12, 0.4);
+    --elevation-desktop-close: 0 4px 14px rgba(7, 6, 12, 0.4);
+    --elevation-desktop-camera: 0 8px 26px rgba(196, 167, 231, 0.38);
+    --elevation-desktop-send: 0 5px 16px rgba(196, 167, 231, 0.3);
   }
 }

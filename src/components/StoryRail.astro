@@ -176,6 +176,7 @@ function storyHref(item: StoryCardItem): string {
 
     .rail-arrow {
       display: inline-flex;
+      box-shadow: var(--elevation-desktop-arrow);
     }
   }
 
@@ -192,6 +193,7 @@ function storyHref(item: StoryCardItem): string {
 
   :global([data-frame='desktop']) .rail-arrow {
     display: inline-flex;
+    box-shadow: var(--elevation-desktop-arrow);
   }
 
   :global([data-frame='mobile']) .story-rail {
@@ -204,5 +206,6 @@ function storyHref(item: StoryCardItem): string {
 
   :global([data-frame='mobile']) .rail-arrow {
     display: none;
+    box-shadow: var(--elevation-dock);
   }
 </style>

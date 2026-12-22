@@ -62,7 +62,12 @@ const tokens = JSON.parse(await readFile(path.join(ROOT, 'design', 'tokens.json'
   space: Record<string, Token>;
   radius: Record<string, Token>;
   border: Record<string, Token>;
-  elevation: Record<string, Token> & { dark?: Record<string, Token> };
+  elevation: {
+    dock: Token;
+    glow: Token;
+    desktop?: Record<string, Token>;
+    dark?: { dock: Token; glow: Token; desktop?: Record<string, Token> };
+  };
   motion: Record<string, Token>;
   size: Record<string, Token>;
 };
@@ -90,15 +95,40 @@ describe('design token source', () => {
     expect(tokens.typography.sizeInput.$value).toBe('16px');
     expect(tokens.space['1'].$value).toBe('4px');
     expect(tokens.radius.card.$value).toBe('26px');
+    expect(tokens.radius.cardDesktop.$value).toBe('30px');
     expect(tokens.border.widthStrong.$value).toBe('2px');
     expect(tokens.elevation.dock.$type).toBe('shadow');
     expect(tokens.elevation.dark?.dock.$value).toBe('0 8px 24px rgba(0, 0, 0, 0.35)');
+    expect(tokens.elevation.desktop?.card.$value).toBe('0 24px 52px rgba(87, 82, 121, 0.16)');
+    expect(tokens.elevation.dark?.desktop?.card.$value).toBe('0 24px 52px rgba(7, 6, 12, 0.5)');
     expect(tokens.motion.easeOut.$value).toEqual([0.22, 1, 0.36, 1]);
     expect(tokens.size.hitTarget.$value).toBe('44px');
     expect(tokens.size.closeButtonMobile.$value).toBe('32px');
+    expect(tokens.size.cardExpandedDesktopW.$value).toBe('1000px');
+    expect(tokens.size.cardExpandedDesktopH.$value).toBe('640px');
+    expect(tokens.size.cardExpandedDesktopX.$value).toBe('220px');
+    expect(tokens.size.cardExpandedDesktopY.$value).toBe('112px');
+    expect(tokens.size.commentBarDesktopW.$value).toBe('1000px');
+    expect(tokens.size.commentBarDesktopH.$value).toBe('64px');
+    expect(tokens.size.commentBarDesktopY.$value).toBe('772px');
+    expect(tokens.size.nameplateAvatar.$value).toBe('44px');
+    expect(tokens.size.commentAvatar.$value).toBe('24px');
+    expect(tokens.size.commentsW.$value).toBe('260px');
+    expect(tokens.size.commentsTop.$value).toBe('82px');
+    expect(tokens.size.commentsRight.$value).toBe('24px');
+    expect(tokens.size.scrimTopH.$value).toBe('140px');
+    expect(tokens.size.scrimBottomH.$value).toBe('240px');
+    expect(tokens.size.scrimRightW.$value).toBe('300px');
+    expect(tokens.typography.sizeNameplate.$value).toBe('20px');
+    expect(tokens.typography.sizeEyebrow.$value).toBe('9px');
+    expect(tokens.typography.sizeComment.$value).toBe('11.5px');
+    expect(tokens.typography.sizeDescription.$value).toBe('13px');
     expect(tokens.size.measure.$value).toBe('40rem');
     expect(tokens.size.focusOffset.$value).toBe('2px');
     expect(tokens.glass.scrim.card.$value).toBe('rgba(25, 23, 36, 0.68)');
+    expect(tokens.glass.scrim.top.$value).toBe('rgba(25, 23, 36, 0.72)');
+    expect(tokens.glass.scrim.bottom.$value).toBe('rgba(25, 23, 36, 0.76)');
+    expect(tokens.glass.scrim.right.$value).toBe('rgba(25, 23, 36, 0.72)');
     expect(tokens.glass.pill.time.$value).toBe('rgba(25, 23, 36, 0.68)');
     expect(tokens.glass.pill.timeUrgent.$value).toBe('rgba(25, 23, 36, 0.78)');
   });
@@ -220,6 +250,64 @@ describe('WCAG AA contrast pairs from docs/design.md', () => {
       expect(Number(ratio.toFixed(2)), key).toBeGreaterThanOrEqual(14.02);
     }
   });
+
+  it('desktop v2 overlay text stays inside the full-alpha scrim zone in every text region', () => {
+    const px = (value: unknown) => parseFloat(String(value));
+    const percent = (value: unknown) => parseFloat(String(value)) / 100;
+
+    // Top scrim: the name plate (insetY + 44px avatar) must end before the
+    // full-alpha hold stop.
+    const topH = px(tokens.size.scrimTopH.$value);
+    const topHold = percent(tokens.size.scrimTopSolid.$value);
+    const nameplateBottom =
+      px(tokens.size.nameplateInsetY.$value) + px(tokens.size.nameplateAvatar.$value);
+    expect(topHold).toBeGreaterThan(0);
+    expect(topHold).toBeLessThanOrEqual(1);
+    expect(nameplateBottom).toBeLessThanOrEqual(topH * topHold);
+
+    // Bottom scrim: worst-case ALT TEXT block = 200 graphemes wrapping at the
+    // 520px text width (monospace advance ~0.6em) must start at or below the
+    // full-alpha stop (measured from the scrim's top edge).
+    const cardH = px(tokens.size.cardExpandedDesktopH.$value);
+    const bottomH = px(tokens.size.scrimBottomH.$value);
+    const bottomHold = percent(tokens.size.scrimBottomSolid.$value);
+    const descSize = px(tokens.typography.sizeDescription.$value);
+    const descLineHeight = tokens.typography.lineHeightDescription.$value as number;
+    const eyebrowH =
+      px(tokens.typography.sizeEyebrow.$value) *
+      (tokens.typography.lineHeightTight.$value as number);
+    const charsPerLine = Math.floor(px(tokens.size.altTextW.$value) / (descSize * 0.6));
+    const maxLines = Math.ceil(200 / charsPerLine);
+    const altBlockH =
+      px(tokens.size.altEyebrowGap.$value) + eyebrowH + maxLines * descSize * descLineHeight;
+    const altTopInScrim =
+      cardH - px(tokens.size.altTextBottom.$value) - altBlockH - (cardH - bottomH);
+    expect(altTopInScrim).toBeGreaterThanOrEqual(bottomH * bottomHold);
+
+    // Right scrim: the comments column starts (commentsRight + commentsW) in
+    // from the card's right edge; that point must be past the full-alpha stop.
+    const rightW = px(tokens.size.scrimRightW.$value);
+    const rightHold = percent(tokens.size.scrimRightSolid.$value);
+    const commentsLeftInScrim =
+      rightW - (px(tokens.size.commentsRight.$value) + px(tokens.size.commentsW.$value));
+    expect(commentsLeftInScrim).toBeGreaterThanOrEqual(rightW * rightHold);
+  });
+
+  it('desktop v2 overlay scrims pass AA over a pure white photo (worst case)', () => {
+    const surface = palette('light').surface;
+    const white = '#ffffff';
+    const cases: Array<[string, string, number]> = [
+      ['scrim.top (name plate)', tokens.glass.scrim.top.$value as string, 6.76],
+      ['scrim.bottom (ALT TEXT)', tokens.glass.scrim.bottom.$value as string, 7.77],
+      ['scrim.right (comments column)', tokens.glass.scrim.right.$value as string, 6.76],
+    ];
+    for (const [name, alpha, documented] of cases) {
+      const composite = compositeOver(alpha, white);
+      const ratio = contrast(surface, composite);
+      expect(ratio, name).toBeGreaterThanOrEqual(4.5);
+      expect(Number(ratio.toFixed(2)), name).toBe(documented);
+    }
+  });
 });
 
 describe('self-hosted fonts', () => {
@@ -331,6 +419,10 @@ describe('generated tokens.css', () => {
       '--color-danger-bg: #fbf1f3;',
       '--glass-fill: rgba(255, 250, 243, 0.82);',
       '--glass-scrim-card: rgba(25, 23, 36, 0.68);',
+      '--glass-scrim-top: rgba(25, 23, 36, 0.72);',
+      '--glass-scrim-bottom: rgba(25, 23, 36, 0.76);',
+      '--glass-scrim-right: rgba(25, 23, 36, 0.72);',
+      '--glass-scrim-overlay-hairline: rgba(255, 250, 243, 0.28);',
       '--glass-pill-time: rgba(25, 23, 36, 0.68);',
       '--glass-pill-time-urgent: rgba(25, 23, 36, 0.78);',
       '--gradient-camera: var(--gradient-camera-light);',
@@ -340,19 +432,64 @@ describe('generated tokens.css', () => {
       '--typography-family-ui: "DM Mono", ui-monospace, monospace;',
       '--typography-size-wordmark: 24px;',
       '--typography-size-input: 16px;',
+      '--typography-size-nameplate: 20px;',
+      '--typography-size-eyebrow: 9px;',
+      '--typography-size-comment: 11.5px;',
+      '--typography-size-description: 13px;',
+      '--typography-letter-spacing-eyebrow: 0.8px;',
+      '--typography-line-height-description: 1.55;',
+      '--typography-line-height-comment: 1.35;',
       '--typography-weight-bold: 700;',
       '--typography-line-height-body: 1.5;',
       '--space-1: 4px;',
       '--radius-card: 26px;',
+      '--radius-card-desktop: 30px;',
       '--border-width: 1px;',
       '--border-width-strong: 2px;',
       '--elevation-dock: 0 8px 24px rgba(25, 23, 36, 0.12);',
+      '--elevation-desktop-card: 0 24px 52px rgba(87, 82, 121, 0.16);',
+      '--elevation-desktop-dock: 0 12px 32px rgba(87, 82, 121, 0.16);',
+      '--elevation-desktop-arrow: 0 6px 18px rgba(87, 82, 121, 0.14);',
+      '--elevation-desktop-close: 0 4px 14px rgba(87, 82, 121, 0.14);',
+      '--elevation-desktop-camera: 0 8px 26px rgba(144, 122, 169, 0.38);',
+      '--elevation-desktop-send: 0 5px 16px rgba(144, 122, 169, 0.3);',
       '--motion-rail-step: 320ms;',
       '--motion-ease-out: cubic-bezier(0.22, 1, 0.36, 1);',
       '--motion-ease-snap: proximity;',
       '--size-hit-target: 44px;',
       '--size-close-button: 36px;',
       '--size-close-button-mobile: 32px;',
+      '--size-card-expanded-desktop-w: 1000px;',
+      '--size-card-expanded-desktop-h: 640px;',
+      '--size-card-expanded-desktop-x: 220px;',
+      '--size-card-expanded-desktop-y: 112px;',
+      '--size-comment-bar-desktop-w: 1000px;',
+      '--size-comment-bar-desktop-h: 64px;',
+      '--size-comment-bar-desktop-y: 772px;',
+      '--size-comment-bar-desktop-gap: 20px;',
+      '--size-expanded-gutter-desktop: 24px;',
+      '--size-expanded-desktop-bottom: 64px;',
+      '--size-gutter-desktop: 56px;',
+      '--size-nameplate-avatar: 44px;',
+      '--size-nameplate-inset-x: 26px;',
+      '--size-nameplate-inset-y: 22px;',
+      '--size-comment-avatar: 24px;',
+      '--size-comments-top: 82px;',
+      '--size-comments-right: 24px;',
+      '--size-comments-w: 260px;',
+      '--size-scrim-top-h: 140px;',
+      '--size-scrim-bottom-h: 240px;',
+      '--size-scrim-right-w: 300px;',
+      '--size-scrim-top-solid: 55%;',
+      '--size-scrim-bottom-solid: 40%;',
+      '--size-scrim-right-solid: 4%;',
+      '--size-alt-text-left: 30px;',
+      '--size-alt-text-bottom: 36px;',
+      '--size-alt-text-box-w: 562px;',
+      '--size-alt-text-w: 520px;',
+      '--size-alt-eyebrow-gap: 6px;',
+      '--size-time-pill-desktop-h: 32px;',
+      '--size-time-pill-desktop-w: 92px;',
       '--size-measure: 40rem;',
       '--size-focus-offset: 2px;',
       '--bg: var(--color-bg);',
@@ -373,6 +510,8 @@ describe('generated tokens.css', () => {
     expect(darkBlock).toContain('--gradient-camera: var(--gradient-camera-dark);');
     expect(darkBlock).toContain('--elevation-dock: 0 8px 24px rgba(0, 0, 0, 0.35);');
     expect(darkBlock).toContain('--elevation-glow: 0 0 0 6px rgba(235, 188, 186, 0.25);');
+    expect(darkBlock).toContain('--elevation-desktop-card: 0 24px 52px rgba(7, 6, 12, 0.5);');
+    expect(darkBlock).toContain('--elevation-desktop-send: 0 5px 16px rgba(196, 167, 231, 0.3);');
     for (const role of Object.keys(tokens.palette.light).filter((key) => !key.startsWith('$'))) {
       expect(darkBlock, `dark --color-${kebab(role)}`).toContain(`--color-${kebab(role)}:`);
     }

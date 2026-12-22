@@ -3,11 +3,9 @@ import Base from '../layouts/Base.astro';
 import Alert from '../components/Alert.astro';
 import StoriesTopBar from '../components/StoriesTopBar.astro';
 import StoryRail from '../components/StoryRail.astro';
-import StoryCard from '../components/StoryCard.astro';
 import StoryIndicator from '../components/StoryIndicator.astro';
 import StoryDock from '../components/StoryDock.astro';
-import StoriesComments from '../components/StoriesComments.astro';
-import CommentBar from '../components/CommentBar.astro';
+import StoryExpandedDesktop from '../components/StoryExpandedDesktop.astro';
 import StoryComposer from '../components/StoryComposer.astro';
 import StoriesEmptyState from '../components/StoriesEmptyState.astro';
 import {
@@ -143,11 +141,12 @@ const closeHref = composeOpen
     ? '/stories'
     : undefined;
 const hasAlerts = Boolean(error || feedError || (!feedError && feed.errors.length > 0));
+const expandedState = !composeOpen && requestedStory !== null && Boolean(selected);
 ---
 
 <Base title="yapchat - stories" bare>
   <h1 class="visually-hidden">Stories</h1>
-  <div class="stories-screen">
+  <div class:list={['stories-screen', { 'stories-screen--expanded': expandedState }]}>
     <StoriesTopBar activeCount={cards.activeMutualCount} closeHref={closeHref} />
 
     {hasAlerts && (
@@ -171,22 +170,17 @@ const hasAlerts = Boolean(error || feedError || (!feedError && feed.errors.lengt
       </div>
     ) : requestedStory !== null ? (
       feedError ? null : selected ? (
-        <div class="expanded-body">
-          <div class="expanded-card">
-            <StoryCard story={selected} variant="expanded" own={selectedOwn} now={now} />
-          </div>
-          <div class="expanded-comment">
-            <CommentBar
-              action={storyAction}
-              storyUri={selected.uri ?? ''}
-              storyCid={selected.cid ?? ''}
-              disabled={!canComment}
-            />
-          </div>
-          <div class="expanded-comments">
-            <StoriesComments comments={comments} errors={commentErrors} ownStory={selectedOwn} />
-          </div>
-        </div>
+        <StoryExpandedDesktop
+          story={selected}
+          comments={comments}
+          commentErrors={commentErrors}
+          now={now}
+          commentAction={storyAction}
+          storyUri={selected.uri ?? ''}
+          storyCid={selected.cid ?? ''}
+          canComment={canComment}
+          ownStory={selectedOwn}
+        />
       ) : (
         <div class="stories-empty-wrap">
           <StoriesEmptyState
@@ -248,6 +242,7 @@ const hasAlerts = Boolean(error || feedError || (!feedError && feed.errors.lengt
 
 <style>
   .stories-screen {
+    position: relative;
     display: flex;
     flex-direction: column;
     min-height: 100vh;
@@ -259,6 +254,8 @@ const hasAlerts = Boolean(error || feedError || (!feedError && feed.errors.lengt
   }
 
   .stories-alerts {
+    position: relative;
+    z-index: 3;
     width: 100%;
     max-width: 52rem;
     margin: var(--space-5) auto 0;
@@ -287,27 +284,6 @@ const hasAlerts = Boolean(error || feedError || (!feedError && feed.errors.lengt
     justify-content: center;
     margin-top: var(--space-8);
     padding-inline: var(--space-5);
-  }
-
-  .expanded-body {
-    margin-top: var(--space-4);
-    padding-inline: var(--space-5);
-  }
-
-  .expanded-card,
-  .expanded-comment,
-  .expanded-comments {
-    display: flex;
-    justify-content: center;
-    width: 100%;
-  }
-
-  .expanded-comment {
-    margin-top: var(--space-5);
-  }
-
-  .expanded-comments {
-    margin-top: var(--space-12);
   }
 
   .compose-body {
@@ -345,6 +321,24 @@ const hasAlerts = Boolean(error || feedError || (!feedError && feed.errors.lengt
 
     .stories-dock {
       padding-bottom: var(--space-8);
+    }
+
+    /* Desktop v2 expanded: the top bar and the expanded stage share one grid
+       cell so the card lands at y=112 at the 1440x900 reference (the stage
+       itself is driven by the `expanded` container query). */
+    .stories-screen--expanded {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .stories-screen--expanded > :global(.topbar),
+    .stories-screen--expanded > :global(.expanded-stage) {
+      grid-area: 1 / 1;
+      align-self: start;
+    }
+
+    .stories-screen--expanded > :global(.topbar) {
+      z-index: 2;
     }
   }
 </style>

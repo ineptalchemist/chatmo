@@ -35,7 +35,8 @@ yapchat/
 │   ├── components/      Astro components. Stories kit (J3/J5):
 │   │                    StoriesTopBar, StoryRail, StoryCard, StoryIndicator,
 │   │                    StoryDock, StoryComposer, CommentBar, StoriesComments,
-│   │                    StoriesEmptyState, StoryExpandedDesktop (desktop v2,
+│   │                    StoriesEmptyState, StoryExpandedDesktop (responsive
+│   │                    v1.7 mobile + v1.8 desktop v2 expanded composition,
 │   │                    J5); story card helpers in src/server/story-cards.ts.
 │   │                    Legacy EmptyState, StoryComments, PostCard,
 │   │                    StoryRing, StoryViewer, MemberList, ... remain
@@ -48,8 +49,8 @@ yapchat/
 │   └── pages/           Astro routes - the HTTP surface
 │       ├── index.astro  home: sign-in form; redirects signed-in viewers to /stories
 │       ├── stories.astro  rail-first stories home, bare full-screen shell
-│       │                (top bar, story rail, expanded story + comments,
-│       │                composer, empty states; no Base Nav)
+│       │                (top bar, story rail, StoryExpandedDesktop expanded
+│       │                v1.7/v1.8 overlay, composer, empty states; no Base Nav)
 │       ├── friends.astro  invite by handle/DID, accept/decline/cancel, unfriend
 │       ├── feed.astro, post.astro, members.astro   retired shared-space routes:
 │       │                redirect to /stories (legacy service methods remain only for tests)
@@ -60,8 +61,10 @@ yapchat/
 │       ├── client-metadata.json.ts   OAuth client metadata
 │       ├── jwks.json.ts            the client's public keys
 │       └── dev/gallery.astro, dev/stories.astro, dev/create-space.ts
-│                        development-only helpers (stories deterministic preview;
-│                        fixture scene PNGs in public/dev/story-scenes/)
+│                        development-only helpers (deterministic stories
+│                        preview for v1.7 mobile + v1.8 desktop v2 frames,
+│                        container-query driven expanded stage; fixture scene
+│                        PNGs in public/dev/story-scenes/)
 ├── fixtures/            fake-mode JSON (space, profiles, stories, feed, media,
 │                        members, friends, comments)
 ├── lexicons/            Lexicon JSON: com.yapchat.* (incl. storyComment),
