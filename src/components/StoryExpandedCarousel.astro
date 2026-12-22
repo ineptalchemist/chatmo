@@ -1,6 +1,6 @@
 ---
 import StoryExpandedDesktop from './StoryExpandedDesktop.astro';
-import type { ListError, StoryCommentItem, StoryItem } from '../server/space-view';
+import { blobUrl, type ListError, type StoryCommentItem, type StoryItem } from '../server/space-view';
 import {
   adjacentStorySlide,
   storySlideAnchorId,
@@ -79,6 +79,12 @@ const anchors = slides.map((slide) =>
         const nextIndex = adjacentStorySlide(index, slides.length, 1);
         const prevSlide = prevIndex === null ? undefined : slides[prevIndex];
         const nextSlide = nextIndex === null ? undefined : slides[nextIndex];
+        const prevImage = prevSlide
+          ? (prevSlide.imageSrc ?? blobUrl(prevSlide.story.repo, prevSlide.story.image.cid))
+          : undefined;
+        const nextImage = nextSlide
+          ? (nextSlide.imageSrc ?? blobUrl(nextSlide.story.repo, nextSlide.story.image.cid))
+          : undefined;
         const label = slideLabel(slide);
         const inputId = selected ? commentInputId : `${commentInputId}-${slug}`;
         const headingId = selected ? commentsHeadingId : `${commentsHeadingId}-${slug}`;
@@ -128,6 +134,20 @@ const anchors = slides.map((slide) =>
                   />
                 </svg>
               </a>
+            )}
+            {(prevSlide || nextSlide) && (
+              <div class="expanded-peeks" aria-hidden="true">
+                {prevSlide && prevImage && (
+                  <span class="expanded-peek expanded-peek--prev">
+                    <img src={prevImage} alt="" />
+                  </span>
+                )}
+                {nextSlide && nextImage && (
+                  <span class="expanded-peek expanded-peek--next">
+                    <img src={nextImage} alt="" />
+                  </span>
+                )}
+              </div>
             )}
             <StoryExpandedDesktop
               story={slide.story}
@@ -240,6 +260,79 @@ const anchors = slides.map((slide) =>
 
   .expanded-arrow--next {
     right: var(--space-12);
+  }
+
+  /* Decorative neighbor peeks (J10/D26): each slide previews its adjacent
+     slide(s) at the viewport edges. Shown only on the desktop expanded
+     carousel and clipped to the slide so they never add scroll width or page
+     overflow; the z-index 3 arrow links stay on top. */
+  .expanded-peeks {
+    display: none;
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    overflow: hidden;
+    pointer-events: none;
+    --expanded-arrow-slot: calc(
+      var(--space-12) + var(--size-hit-target) + var(--space-5)
+    );
+    /* Same clamped card width as the centered .story-card--expanded. */
+    --peek-card-w: min(
+      var(--size-card-expanded-desktop-w),
+      calc(100% - 2 * var(--expanded-arrow-slot))
+    );
+  }
+
+  .expanded-peek {
+    position: absolute;
+    top: var(--size-card-expanded-desktop-y);
+    width: var(--peek-card-w);
+    height: var(--size-card-expanded-desktop-h);
+    overflow: hidden;
+    border: var(--border-width) solid var(--glass-border);
+    border-radius: var(--radius-card-desktop);
+    background: var(--color-surface);
+    box-shadow: none;
+    opacity: var(--size-peek-opacity);
+    filter: saturate(0.85) brightness(0.92);
+    pointer-events: none;
+    transform: scale(var(--size-peek-scale));
+  }
+
+  /* Transform origins anchor the gap-side edge while the card recedes. */
+  .expanded-peek--prev {
+    right: calc(
+      50% + var(--peek-card-w) / 2 + var(--size-rail-gap-desktop)
+    );
+    transform-origin: right center;
+  }
+
+  .expanded-peek--next {
+    left: calc(
+      50% + var(--peek-card-w) / 2 + var(--size-rail-gap-desktop)
+    );
+    transform-origin: left center;
+  }
+
+  .expanded-peek img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  @media (min-width: 1024px) {
+    .expanded-peeks {
+      display: block;
+    }
+  }
+
+  :global([data-frame='desktop']) .expanded-peeks {
+    display: block;
+  }
+
+  :global([data-frame='mobile']) .expanded-peeks {
+    display: none;
   }
 
   @media (min-width: 1024px) {

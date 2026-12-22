@@ -26,7 +26,7 @@ nix develop                     # Node 24, pnpm, mkcert, chromium, iproute2
 pnpm install                    # builds better-sqlite3 for Node 24
 pnpm dev                        # serve the app in the private netns
 pnpm dev:seeded                 # seed the space (alice, bob, carol, dave) then serve
-pnpm e2e                        # run the Playwright browser flow (10 tests) in the netns
+pnpm e2e                        # run the Playwright browser flow (11 tests) in the netns
 pnpm check                      # astro check (types + templates)
 pnpm test                       # unit + protocol + node tests
 pnpm test:unit                  # vitest unit tests (src/server/*.unit.test.ts)

@@ -39,10 +39,12 @@ yapchat/
 │   │                    StoriesEmptyState, StoryExpandedDesktop (responsive
 │   │                    v1.7 mobile + v1.8 desktop v2 expanded composition)
 │   │                    and StoryExpandedCarousel (browser-native expanded
-│   │                    scroll-snap carousel, one slide per active story);
+│   │                    scroll-snap carousel, one slide per active story,
+│   │                    decorative neighbor peeks in the desktop view, J10);
 │   │                    StoriesComments caps comments to the first four
 │   │                    visible with internal scroll (desktop bottom-right
-│   │                    panel / mobile list, D25);
+│   │                    panel / mobile list, D25); card shadows/scrims and
+│   │                    neighbor peeks follow D26 (J10);
 │   │                    story card helpers in src/server/story-cards.ts.
 │   │                    Shared: Alert, DidBadge, EmptyState (used by
 │   │                    /friends), Nav (used by Base for non-bare pages).

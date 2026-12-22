@@ -865,3 +865,89 @@ compact AA fill and shows the first four without a full-height wall of text.
 Revisit when: the owner wants another desktop comment placement, or comments
 need client-side controls (reply/like/pagination) that a native scroll panel
 cannot express.
+
+## D26 - Lighter card shadow/scrims and neighbor peeks (2026-12-22)
+
+Decision (2026-12-22, owner feedback on issue #55):
+
+- **Smaller rail card shadow.** `elevation.desktop.card` is toned down from
+  the v2 reference's `0 24px 52px` (light 0.16 / dark 0.5) to a small soft
+  lift: light `0 6px 16px rgba(87, 82, 121, 0.10)`, dark
+  `0 6px 16px rgba(7, 6, 12, 0.28)`. The expanded overlay card stays
+  `box-shadow: none` (D25); dock, comment-bar, arrow, close, camera and send
+  shadows and the `glass.scrim.panel` comments-panel fill (0.72) are
+  unchanged.
+- **Scrims lowered to the AA floor.** `glass.scrim.card`, `glass.scrim.top`
+  and `glass.scrim.bottom` drop to ink alpha 0.63 (`rgba(25,23,36,0.63)`),
+  the lowest common value that keeps fixed light `#FFFAF3` text at AA over a
+  pure white photo: **4.92:1** (0.62 would give 4.78:1; 0.615 fails at
+  4.70:1). `glass.scrim.panel` stays 0.72 (6.76:1). Fixture art hills stay
+  well above AA (≥ 13.53:1).
+- **Tighter scrim geometry.** The shared rail/mobile card scrim is 32% of the
+  card height (~153px on the 480 mobile card, ~179px on the 560 desktop
+  card) with full alpha through its lower 60% (bottom ~19% of the card: ~93px
+  mobile / ~108px desktop, clearing the author row top — 56px for the
+  avatar/name row, ~66px mobile / ~82px desktop with a caption), then fading
+  over its upper 40%. On the desktop expanded card the top scrim is
+  112px tall with `size.scrimTopSolid` 60% = 67.2px (covers the name plate
+  22 + 44 = 66px) and the bottom scrim is 200px tall with
+  `size.scrimBottomSolid` 30% = 60px (the worst-case 200-grapheme / 4-line
+  ALT TEXT block starts 66.6px into the scrim at the 1024px card width, so
+  it stays fully inside the full-alpha zone). Both expanded scrims are also
+  **localized horizontally** with a CSS mask (`mask-image` plus mirrored
+  `-webkit-mask-image`) so they no longer span the 1000px card as broad dark
+  bands: the top scrim is `#000` through `size.scrimTopMaskSolid` 45% (450px
+  at the 1000px card, 360px at 800px) and fades to transparent at
+  `size.scrimTopMaskFade` 80% (800px / 640px), staying behind the top-left
+  name plate and leaving the top-center/right image clear (the time pill has
+  its own 0.68 fill); the bottom scrim is `#000` through
+  `size.scrimBottomMaskSolid` 62% (620px / 496px) and transparent at
+  `size.scrimBottomMaskFade` 86% (860px / 688px), covering the worst-case ALT
+  TEXT box (30+562 = 592px at 1440, 30+406 = 436px at 1024) and fading out
+  toward the bottom-right comments panel (panel left edge at 656px at 1440 /
+  456px at 1024), which keeps its own 0.72 `glass.scrim.panel` fill.
+  `tokens.unit.test.ts` keeps the
+  exact-value, composite-ratio, vertical gradient-zone and horizontal-mask
+  geometry guards meaningful (top solid covers the name plate + a name width;
+  bottom solid covers the ALT box at 1440 and 1024; fade after solid and
+  before 100%; panel self-filled or past the fade).
+- **Neighbor peeks on the desktop expanded carousel.** At ≥1024px the
+  expanded expanded view previews the adjacent stories at the viewport edges:
+  first slide shows a next peek on the right, last slide a previous peek on
+  the left, middle slides both, a single slide none; hidden below 1024px and
+  on mobile preview frames. Each slide renders its own neighbors' peeks
+  (`StoryExpandedCarousel`: `.expanded-peeks` layer alongside
+  `StoryExpandedDesktop`, images from `imageSrc ?? blobUrl(...)`), so native
+  swipe and anchor/arrow navigation need no scroll-state JS and snap, arrows,
+  comments and IDs are untouched. Peeks are decorative (`aria-hidden="true"`,
+  empty `alt`, `pointer-events: none`, no forms/controls/IDs), sit in an
+  absolutely positioned `inset: 0; overflow: hidden` layer so they never add
+  scroll width or page overflow, and stay below the z-index 3 arrows. They
+  use the same clamped card width/height as the centered card, a 32px gap
+  (`size.railGapDesktop`), the same y=112 top, 30px radius, a thin glass
+  border and no shadow; placement at 1440 is x=1252 next / right edge 188
+  prev (188px visible each side), at 1024 x=944 / right edge 80 (80px
+  visible). Recessed treatment: `size.peekScale` 0.94 (height ~602px),
+  `size.peekOpacity` 0.72, `filter: saturate(.85) brightness(.92)`, with the
+  transform origin on the gap-side edge (`left center` next / `right center`
+  prev) so the visible edge stays at the gap. Centered card geometry
+  (1000×640 at x=220/y=112 at 1440, 800×640 at 1024, 350×624 at x=20 on
+  mobile) is unchanged.
+
+Because: the owner reviewed the redesigned `/stories` and asked for the
+remaining card shadows and top/bottom scrim bands to be lighter and smaller
+while keeping fixed-light text AA, and for partial, slightly recessed
+previews of the previous/next story cards at the edges so the desktop
+carousel reads with depth. A PM visual review of the J10 screenshots found
+the lowered 112px/200px scrims still read as full-width dark bands, so the
+follow-up masks them horizontally behind their text corners: avoiding a
+full-width dark band over the clean image while preserving the 63% AA floor
+behind the name plate and ALT TEXT. Rendering peeks per slide is
+browser-native and avoids touching snap mechanics or adding client JS.
+
+Revisit when: the owner wants different peek visibility/scale or another
+carousel treatment, or a real photo/contrast review shows the 0.63 AA floor
+needs raising. CI refreshes the changed stories screenshot baselines from its
+artifact: at least the four desktop states (`stories-desktop-carousel-light/dark`,
+`stories-desktop-expanded-light/dark`), and likely the mobile rail/expanded
+states too because the shared card scrim is lighter and shorter.

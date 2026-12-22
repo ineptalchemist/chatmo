@@ -165,14 +165,16 @@ const Tag = href ? 'a' : 'article';
   .scrim {
     position: absolute;
     inset: auto 0 0 0;
-    height: 50%;
+    height: 32%;
     pointer-events: none;
-    /* Solid through the bottom 36% of the card (the expanded caption's
-       worst-case text region) before fading out over the top of the scrim. */
+    /* 32% tall (153.6px on the 480 mobile card, 179.2px on the 560 desktop
+       card); full alpha through its lower 60% (bottom ~19% of the card:
+       92px mobile / 108px desktop) so it clears the author row top at
+       48/56px, then fades out over its upper 40% (J10). */
     background: linear-gradient(
       to top,
       var(--glass-scrim-card) 0%,
-      var(--glass-scrim-card) 72%,
+      var(--glass-scrim-card) 60%,
       transparent 100%
     );
   }
@@ -331,7 +333,7 @@ const Tag = href ? 'a' : 'article';
     aspect-ratio: auto;
   }
 
-  /* Desktop v2 expanded overlay: driven by the StoryExpandedDesktop container
+  /* Desktop v2 overlay: driven by the StoryExpandedDesktop container
      (inline-size), so live >=1024px and the 1440px preview frame get the
      overlay while the 390px preview frame stays on the v1.7 mobile card. */
   @container expanded (min-width: 1024px) {
@@ -368,6 +370,21 @@ const Tag = href ? 'a' : 'article';
         var(--glass-scrim-top) var(--size-scrim-top-solid),
         transparent 100%
       );
+      /* D26 follow-up: localize the top scrim horizontally behind the name
+         plate so the top-center/right image stays clear (the time pill keeps
+         its own fill). */
+      -webkit-mask-image: linear-gradient(
+        to right,
+        #000 0%,
+        #000 var(--size-scrim-top-mask-solid),
+        transparent var(--size-scrim-top-mask-fade)
+      );
+      mask-image: linear-gradient(
+        to right,
+        #000 0%,
+        #000 var(--size-scrim-top-mask-solid),
+        transparent var(--size-scrim-top-mask-fade)
+      );
     }
 
     .story-card--expanded .scrim--bottom {
@@ -381,6 +398,21 @@ const Tag = href ? 'a' : 'article';
         transparent 0%,
         var(--glass-scrim-bottom) var(--size-scrim-bottom-solid),
         var(--glass-scrim-bottom) 100%
+      );
+      /* D26 follow-up: localize the bottom scrim horizontally behind the
+         bottom-left ALT TEXT block, fading out before the bottom-right
+         comments panel (which keeps its own fill). */
+      -webkit-mask-image: linear-gradient(
+        to right,
+        #000 0%,
+        #000 var(--size-scrim-bottom-mask-solid),
+        transparent var(--size-scrim-bottom-mask-fade)
+      );
+      mask-image: linear-gradient(
+        to right,
+        #000 0%,
+        #000 var(--size-scrim-bottom-mask-solid),
+        transparent var(--size-scrim-bottom-mask-fade)
       );
     }
 

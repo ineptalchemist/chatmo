@@ -84,9 +84,9 @@
   --glass-fill: rgba(255, 250, 243, 0.82);
   --glass-border: rgba(135, 130, 159, 0.35);
   --glass-blur: 12px;
-  --glass-scrim-card: rgba(25, 23, 36, 0.68);
-  --glass-scrim-top: rgba(25, 23, 36, 0.72);
-  --glass-scrim-bottom: rgba(25, 23, 36, 0.76);
+  --glass-scrim-card: rgba(25, 23, 36, 0.63);
+  --glass-scrim-top: rgba(25, 23, 36, 0.63);
+  --glass-scrim-bottom: rgba(25, 23, 36, 0.63);
   --glass-scrim-panel: rgba(25, 23, 36, 0.72);
   --glass-scrim-overlay-hairline: rgba(255, 250, 243, 0.28);
   --glass-pill-time: rgba(25, 23, 36, 0.68);
@@ -170,7 +170,7 @@
   /* Elevation */
   --elevation-dock: 0 8px 24px rgba(25, 23, 36, 0.12);
   --elevation-glow: 0 0 0 6px rgba(215, 130, 126, 0.25);
-  --elevation-desktop-card: 0 24px 52px rgba(87, 82, 121, 0.16);
+  --elevation-desktop-card: 0 6px 16px rgba(87, 82, 121, 0.10);
   --elevation-desktop-dock: 0 12px 32px rgba(87, 82, 121, 0.16);
   --elevation-desktop-arrow: 0 6px 18px rgba(87, 82, 121, 0.14);
   --elevation-desktop-close: 0 4px 14px rgba(87, 82, 121, 0.14);
@@ -219,10 +219,16 @@
   --size-comments-w: 320px;
   --size-comments-panel-max-h: 220px;
   --size-comments-mobile-max-h: 254px;
-  --size-scrim-top-h: 140px;
-  --size-scrim-bottom-h: 240px;
-  --size-scrim-top-solid: 55%;
-  --size-scrim-bottom-solid: 40%;
+  --size-scrim-top-h: 112px;
+  --size-scrim-bottom-h: 200px;
+  --size-scrim-top-solid: 60%;
+  --size-scrim-bottom-solid: 30%;
+  --size-scrim-top-mask-solid: 45%;
+  --size-scrim-top-mask-fade: 80%;
+  --size-scrim-bottom-mask-solid: 62%;
+  --size-scrim-bottom-mask-fade: 86%;
+  --size-peek-scale: 0.94;
+  --size-peek-opacity: 0.72;
   --size-alt-text-left: 30px;
   --size-alt-text-bottom: 36px;
   --size-alt-text-box-w: 562px;
@@ -308,7 +314,7 @@
     /* Themed elevation */
     --elevation-dock: 0 8px 24px rgba(0, 0, 0, 0.35);
     --elevation-glow: 0 0 0 6px rgba(235, 188, 186, 0.25);
-    --elevation-desktop-card: 0 24px 52px rgba(7, 6, 12, 0.5);
+    --elevation-desktop-card: 0 6px 16px rgba(7, 6, 12, 0.28);
     --elevation-desktop-dock: 0 12px 32px rgba(7, 6, 12, 0.5);
     --elevation-desktop-arrow: 0 6px 18px rgba(7, 6, 12, 0.4);
     --elevation-desktop-close: 0 4px 14px rgba(7, 6, 12, 0.4);

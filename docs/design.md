@@ -143,12 +143,15 @@ mode.
 - **Card art gradients** (fixture scenes only): dusk `#8775AB → #C3A2C1 →
   #DDACC2` with hills `#2F284C`/`#4B3F64`; sea and garden stops are in the
   token file. Live story cards show member photos, never these gradients.
-- **Caption scrim:** ink at 68% alpha (`glass.scrim.card`) over the lower card;
-  the scrim is solid through the bottom 36% of the card (the expanded
-  caption's worst-case text region) and fades out over its upper part.
+- **Caption scrim:** ink at 63% alpha (`glass.scrim.card`, the AA floor) over
+  the lower part of the card; the scrim is 32% of the card height (~153px on
+  the 480 mobile card, ~179px on the 560 desktop card) and holds full alpha
+  through its lower 60% (bottom ~19% of the card: ~93px mobile / ~108px
+  desktop, clearing the author row top — 56px for the avatar/name row, ~66px
+  mobile / ~82px desktop with a caption), then fades out over its upper 40%.
   Captions on it use the fixed light `palette.light.surface` `#FFFAF3` in
   **both** themes (never the dark `--color-surface`). Worst case over a pure
-  white photo is **5.86:1** (AA); over the fixture art hills ≥ 14.02:1.
+  white photo is **4.92:1** (AA); over the fixture art hills ≥ 13.53:1.
 - **Time-left pill:** ink at 68% alpha (`glass.pill.time`), urgent `<1h left`
   at 78% (`glass.pill.timeUrgent`), with fixed `#FFFAF3` text. Worst case over
   a pure white photo: 5.86:1 normal, 8.37:1 urgent (both AA).
@@ -157,13 +160,24 @@ mode.
   held full-alpha zone so every text region is covered even over a pure white
   photo — fixed light `palette.light.surface` `#FFFAF3` text throughout, no
   low-alpha timestamps/eyebrows:
-  - top (`glass.scrim.top` `rgba(25,23,36,0.72)`, 140px tall, solid to
-    `size.scrimTopSolid` 55% = 77px; name plate ends at 22+44 = 66px) —
-    **6.76:1** worst case;
-  - bottom (`glass.scrim.bottom` `rgba(25,23,36,0.76)`, 240px tall, solid from
-    `size.scrimBottomSolid` 40% = 96px; the max 200-grapheme / 4-line ALT TEXT
-    block — even at the 1024px card width's 392px text width — starts 106.6px
-    into the scrim) — **7.77:1** worst case;
+  - top (`glass.scrim.top` `rgba(25,23,36,0.63)`, 112px tall, solid to
+    `size.scrimTopSolid` 60% = 67.2px; name plate ends at 22+44 = 66px; the
+    vertical gradient is horizontally masked to `#000` through
+    `size.scrimTopMaskSolid` 45% = 450px at the 1000px card width (360px at
+    800px) and `transparent` from `size.scrimTopMaskFade` 80% = 800px (640px at
+    800px), localizing it behind the top-left name plate and leaving the
+    top-center/right image clear; the time pill keeps its own 0.68 fill) —
+    **4.92:1** worst case;
+  - bottom (`glass.scrim.bottom` `rgba(25,23,36,0.63)`, 200px tall, solid from
+    `size.scrimBottomSolid` 30% = 60px; the max 200-grapheme / 4-line ALT TEXT
+    block — even at the 1024px card width's 392px text width — starts 66.6px
+    into the scrim; horizontally masked to `#000` through
+    `size.scrimBottomMaskSolid` 62% = 620px at the 1000px card width (496px at
+    800px) and `transparent` from `size.scrimBottomMaskFade` 86% = 860px (688px
+    at 800px), covering the worst-case ALT TEXT box (ends at 30+562 = 592px at
+    1440 and 30+406 = 436px at 1024), and fading out toward the bottom-right
+    comments-panel side, whose left edge sits at 656px at 1440 / 456px at 1024
+    and which keeps its own 0.72 fill) — **4.92:1** worst case;
   - comments panel (`glass.scrim.panel` `rgba(25,23,36,0.72)`, the 320px
     bottom-right compact panel, 20px corners, D25) — **6.76:1** worst case.
   The reference's 50%-to-zero top gradient, 86% bottom linear fade, 0→74%
@@ -196,11 +210,11 @@ Computed with the WCAG relative-luminance formula (scripted check,
 | text on glass composite | 6.94:1 | 12.66:1 | Pass AA |
 | berry on glass composite | 6.35:1 | 7.09:1 | Pass AA |
 | muted on glass composite | 4.92:1 | 5.18:1 | Pass AA |
-| fixed light surface on caption scrim (worst case, white photo) | 5.86:1 | 5.86:1 | Pass AA |
+| fixed light surface on caption scrim (worst case, white photo) | 4.92:1 | 4.92:1 | Pass AA |
 | fixed light surface on time pill (worst case, white photo) | 5.86:1 | 5.86:1 | Pass AA |
 | fixed light surface on urgent time pill (worst case, white photo) | 8.37:1 | 8.37:1 | Pass AA |
-| fixed light surface on desktop v2 top scrim / name plate (worst case, white photo) | 6.76:1 | 6.76:1 | Pass AA |
-| fixed light surface on desktop v2 bottom scrim / ALT TEXT (worst case, white photo) | 7.77:1 | 7.77:1 | Pass AA |
+| fixed light surface on desktop v2 top scrim / name plate (worst case, white photo) | 4.92:1 | 4.92:1 | Pass AA |
+| fixed light surface on desktop v2 bottom scrim / ALT TEXT (worst case, white photo) | 4.92:1 | 4.92:1 | Pass AA |
 | fixed light surface on desktop v2 compact comments panel fill (worst case, white photo) | 6.76:1 | 6.76:1 | Pass AA |
 
 **Adjusted values (original mockup → shipped token):**
@@ -218,18 +232,26 @@ Computed with the WCAG relative-luminance formula (scripted check,
 - The caption scrim and time pills were strengthened from the approximated
   45%/55% alphas after review found the earlier worst case was 2.79:1 over a
   white photo; 68% (urgent 78%) meets AA in the worst case and the solid text
-  region is asserted in `src/styles/tokens.unit.test.ts`.
+  region is asserted in `src/styles/tokens.unit.test.ts`. J10/D26 lowered the
+  caption scrim to the 63% AA floor (4.92:1 worst case) and tightened its
+  geometry to 32% of the card; the time pills keep 68% / 78%.
 - **Desktop v2 overlays** (top/bottom gradients, `ALT TEXT` body,
   comments panel names/timestamps/text) follow the same worst-case AA rule:
   the hand-authored reference's low-alpha text (e.g. 55% eyebrow, 42%
   timestamp) and faint gradients were replaced by fixed light `surface`
-  `#FFFAF3` text over the strengthened scrim tokens above (`glass.scrim.top`
-  /`bottom`, held solid across each text region) and the compact bottom-right
-  `glass.scrim.panel` comments panel (D25); the gradient geometry guard,
-  panel/ALT/nameplate budget at 1024 and 1440, and composite ratios are
-  asserted in `src/styles/tokens.unit.test.ts` (6.76:1 / 7.77:1 / 6.76:1 over
-  white). The expanded card itself has `box-shadow: none` (D25); rail cards
-  keep `elevation.desktop.card`.
+  `#FFFAF3` text over the scrim tokens above (`glass.scrim.top`/`bottom`, held
+  solid across each text region) and the compact bottom-right
+  `glass.scrim.panel` comments panel (D25); J10/D26 lowered the top/bottom
+  scrims to the 63% AA floor and tightened them to 112px/200px with
+  60%/30% vertical holds, and the J10 follow-up masks them horizontally
+  (`size.scrimTopMaskSolid/Fade` 45%/80%, `size.scrimBottomMaskSolid/Fade`
+  62%/86%) so full alpha stays behind the name plate / ALT TEXT and the right
+  side is clear except the time pill and panel. The gradient geometry guard,
+  horizontal-mask geometry guard, panel/ALT/nameplate budget at 1024 and 1440,
+  and composite ratios are asserted in `src/styles/tokens.unit.test.ts`
+  (4.92:1 / 4.92:1 / 6.76:1 over white). The
+  expanded card itself has `box-shadow: none` (D25); rail cards keep the
+  lighter `elevation.desktop.card` (`0 6px 16px`, D26).
 
 ## 4. Spacing, Radius, Border, Elevation, Motion
 
@@ -252,8 +274,9 @@ properties into `src/styles/tokens.css`.
   v2 (≥1024px) uses the reference's shadow set, each with a dark override in
   the `prefers-color-scheme` block (all emitted from `elevation.desktop` /
   `elevation.dark.desktop` as `--elevation-desktop-*`):
-  - `card`: `0 24px 52px rgba(87,82,121,0.16)` / dark `rgba(7,6,12,0.5)` —
-    desktop carousel (rail) cards; the expanded overlay card has no drop
+  - `card`: `0 6px 16px rgba(87,82,121,0.10)` / dark `rgba(7,6,12,0.28)` — a
+    small soft lift on desktop carousel (rail) cards (D26; toned down from the
+    reference's `0 24px 52px` 0.16/0.5); the expanded overlay card has no drop
     shadow (`box-shadow: none`, D25);
   - `dock`: `0 12px 32px rgba(87,82,121,0.16)` / dark `rgba(7,6,12,0.5)` —
     desktop dock and comment bar;
@@ -308,7 +331,10 @@ scene gradients in dev mode) is theme-independent by design.
 - **Reduced motion:** under `prefers-reduced-motion: reduce`, all
   transitions/animations collapse to ≤ 0.01ms and the rail and expanded
   carousel keep instant scroll-snap positioning — both remain fully usable
-  without motion.
+  without motion. The desktop neighbor peeks are decorative (`aria-hidden`
+  layer, empty `alt`, `pointer-events: none`, no controls or ids) and hidden
+  below 1024px/mobile, so they add nothing to the accessibility tree or tab
+  order.
 - **Non-text contrast:** control boundaries (`color.boundary`) ≥ 3:1;
   decorative hairlines and glass inner borders are exempt as non-control
   decoration. Camera/send glyphs use ink on the pastel gradient for ≥ 4.5:1.
@@ -339,7 +365,14 @@ scene gradients in dev mode) is theme-independent by design.
   inside the expanded card (capped at 220px, first four visible, rest scroll
   inside; the bottom-left ALT TEXT block reserves its width), removes the
   right-edge scrim and sets `box-shadow: none` on the expanded card; mobile
-  comments below the card cap at 254px with internal scroll.
+  comments below the card cap at 254px with internal scroll. D26 lowers the
+  rail card shadow and the three card scrims to the 63% AA floor, tightens the
+  rail and overlay scrim geometry, localizes the expanded top/bottom scrims
+  horizontally (`size.scrimTopMaskSolid/Fade`, `size.scrimBottomMaskSolid/Fade`)
+  behind the name plate and ALT TEXT, and renders decorative previous/next story
+  peeks at the viewport edges of the desktop expanded carousel (each slide
+  previews its adjacent slides, clipped to the slide, scaled 0.94 and dimmed
+  to 0.72 opacity; no JS, snap, arrow, comment or id changes).
 - Both carousels are browser-native scroll-snap: the rail centers its first
   card with symmetric start/end padding `(track width - card width) / 2`, and
   each expanded slide is 100% of the scrollport width, so the first slide is

@@ -42,6 +42,13 @@ function compositeOver(rgba: string, bgHex: string): string {
   return `#${mix.map((v) => Math.round(v).toString(16).padStart(2, '0')).join('')}`;
 }
 
+function alphaOf(rgba: string): number {
+  const m = rgba.match(/rgba?\(([^)]+)\)/);
+  if (!m) throw new Error(`not an rgba colour: ${rgba}`);
+  const parts = m[1].split(',').map((part) => parseFloat(part.trim()));
+  return parts.length === 4 ? parts[3] : 1;
+}
+
 function kebab(name: string): string {
   return name
     .replace(/([a-z0-9])([A-Z])/g, '$1-$2')
@@ -100,8 +107,8 @@ describe('design token source', () => {
     expect(tokens.border.widthStrong.$value).toBe('2px');
     expect(tokens.elevation.dock.$type).toBe('shadow');
     expect(tokens.elevation.dark?.dock.$value).toBe('0 8px 24px rgba(0, 0, 0, 0.35)');
-    expect(tokens.elevation.desktop?.card.$value).toBe('0 24px 52px rgba(87, 82, 121, 0.16)');
-    expect(tokens.elevation.dark?.desktop?.card.$value).toBe('0 24px 52px rgba(7, 6, 12, 0.5)');
+    expect(tokens.elevation.desktop?.card.$value).toBe('0 6px 16px rgba(87, 82, 121, 0.10)');
+    expect(tokens.elevation.dark?.desktop?.card.$value).toBe('0 6px 16px rgba(7, 6, 12, 0.28)');
     expect(tokens.motion.easeOut.$value).toEqual([0.22, 1, 0.36, 1]);
     expect(tokens.size.hitTarget.$value).toBe('44px');
     expect(tokens.size.closeButtonMobile.$value).toBe('32px');
@@ -119,17 +126,25 @@ describe('design token source', () => {
     expect(tokens.size.commentsBottom.$value).toBe('20px');
     expect(tokens.size.commentsPanelMaxH.$value).toBe('220px');
     expect(tokens.size.commentsMobileMaxH.$value).toBe('254px');
-    expect(tokens.size.scrimTopH.$value).toBe('140px');
-    expect(tokens.size.scrimBottomH.$value).toBe('240px');
+    expect(tokens.size.scrimTopH.$value).toBe('112px');
+    expect(tokens.size.scrimBottomH.$value).toBe('200px');
+    expect(tokens.size.scrimTopSolid.$value).toBe('60%');
+    expect(tokens.size.scrimBottomSolid.$value).toBe('30%');
+    expect(tokens.size.scrimTopMaskSolid.$value).toBe('45%');
+    expect(tokens.size.scrimTopMaskFade.$value).toBe('80%');
+    expect(tokens.size.scrimBottomMaskSolid.$value).toBe('62%');
+    expect(tokens.size.scrimBottomMaskFade.$value).toBe('86%');
+    expect(tokens.size.peekScale.$value).toBe(0.94);
+    expect(tokens.size.peekOpacity.$value).toBe(0.72);
     expect(tokens.typography.sizeNameplate.$value).toBe('20px');
     expect(tokens.typography.sizeEyebrow.$value).toBe('9px');
     expect(tokens.typography.sizeComment.$value).toBe('11.5px');
     expect(tokens.typography.sizeDescription.$value).toBe('13px');
     expect(tokens.size.measure.$value).toBe('40rem');
     expect(tokens.size.focusOffset.$value).toBe('2px');
-    expect(tokens.glass.scrim.card.$value).toBe('rgba(25, 23, 36, 0.68)');
-    expect(tokens.glass.scrim.top.$value).toBe('rgba(25, 23, 36, 0.72)');
-    expect(tokens.glass.scrim.bottom.$value).toBe('rgba(25, 23, 36, 0.76)');
+    expect(tokens.glass.scrim.card.$value).toBe('rgba(25, 23, 36, 0.63)');
+    expect(tokens.glass.scrim.top.$value).toBe('rgba(25, 23, 36, 0.63)');
+    expect(tokens.glass.scrim.bottom.$value).toBe('rgba(25, 23, 36, 0.63)');
     expect(tokens.glass.scrim.panel.$value).toBe('rgba(25, 23, 36, 0.72)');
     expect(tokens.glass.pill.time.$value).toBe('rgba(25, 23, 36, 0.68)');
     expect(tokens.glass.pill.timeUrgent.$value).toBe('rgba(25, 23, 36, 0.78)');
@@ -229,7 +244,7 @@ describe('WCAG AA contrast pairs from docs/design.md', () => {
     const surface = palette('light').surface;
     const white = '#ffffff';
     const cases: Array<[string, string, number]> = [
-      ['scrim.card', tokens.glass.scrim.card.$value as string, 5.86],
+      ['scrim.card', tokens.glass.scrim.card.$value as string, 4.92],
       ['pill.time', tokens.glass.pill.time.$value as string, 5.86],
       ['pill.timeUrgent', tokens.glass.pill.timeUrgent.$value as string, 8.37],
     ];
@@ -249,7 +264,7 @@ describe('WCAG AA contrast pairs from docs/design.md', () => {
       const composite = compositeOver(scrimValue, hill);
       const ratio = contrast(surface, composite);
       expect(ratio, key).toBeGreaterThanOrEqual(4.5);
-      expect(Number(ratio.toFixed(2)), key).toBeGreaterThanOrEqual(14.02);
+      expect(Number(ratio.toFixed(2)), key).toBeGreaterThanOrEqual(13.53);
     }
   });
 
@@ -341,6 +356,77 @@ describe('WCAG AA contrast pairs from docs/design.md', () => {
     }
   });
 
+  it('localizes the desktop v2 overlay scrims horizontally behind their text regions', () => {
+    const px = (value: unknown) => parseFloat(String(value));
+    const percent = (value: unknown) => parseFloat(String(value)) / 100;
+
+    const topSolid = percent(tokens.size.scrimTopMaskSolid.$value);
+    const topFade = percent(tokens.size.scrimTopMaskFade.$value);
+    const bottomSolid = percent(tokens.size.scrimBottomMaskSolid.$value);
+    const bottomFade = percent(tokens.size.scrimBottomMaskFade.$value);
+
+    // Fade starts after the solid zone and finishes before the card's right edge.
+    for (const [name, solid, fade] of [
+      ['top', topSolid, topFade],
+      ['bottom', bottomSolid, bottomFade],
+    ] as const) {
+      expect(solid, `${name} solid > 0`).toBeGreaterThan(0);
+      expect(fade, `${name} fade after solid`).toBeGreaterThan(solid);
+      expect(fade, `${name} fade before 100%`).toBeLessThan(1);
+    }
+
+    const cardW = (viewport: number) =>
+      Math.min(
+        px(tokens.size.cardExpandedDesktopW.$value),
+        viewport -
+          2 *
+            (px(tokens.space['12'].$value) +
+              px(tokens.size.hitTarget.$value) +
+              px(tokens.space['5'].$value)),
+      );
+    const altBoxW = (cardWidth: number) =>
+      Math.min(
+        px(tokens.size.altTextBoxW.$value),
+        cardWidth -
+          px(tokens.size.altTextLeft.$value) -
+          px(tokens.space['5'].$value) -
+          px(tokens.size.commentsW.$value) -
+          px(tokens.size.commentsRight.$value),
+      );
+    // A modest name width past the 44px avatar (Space Mono 20px is ~12px per
+    // glyph, so 120px holds ~10 characters) must sit inside the top solid zone.
+    const minNameW = 120;
+    const nameplateStart =
+      px(tokens.size.nameplateInsetX.$value) + px(tokens.size.nameplateAvatar.$value);
+
+    const panelAlpha = alphaOf(tokens.glass.scrim.panel.$value as string);
+    const scrimAlpha = alphaOf(tokens.glass.scrim.bottom.$value as string);
+    const panelCoversItself = panelAlpha >= scrimAlpha;
+
+    for (const viewport of [1440, 1024]) {
+      const width = cardW(viewport);
+      // Top: solid from x=0 covers the name plate start + avatar + name width.
+      expect(
+        nameplateStart + minNameW,
+        `${viewport}: top solid zone covers name plate`,
+      ).toBeLessThanOrEqual(topSolid * width);
+      // Bottom: solid from x=0 covers the worst-case ALT TEXT box.
+      const altRightInCard = px(tokens.size.altTextLeft.$value) + altBoxW(width);
+      expect(altRightInCard, `${viewport}: bottom solid zone covers ALT box`).toBeLessThanOrEqual(
+        bottomSolid * width,
+      );
+      // The bottom-right panel either starts at/after the scrim's fade region
+      // or carries its own opaque-enough fill (0.72 panel vs 0.63 scrim).
+      const panelLeftInCard =
+        width - px(tokens.size.commentsRight.$value) - px(tokens.size.commentsW.$value);
+      expect(
+        panelLeftInCard >= bottomFade * width || panelCoversItself,
+        `${viewport}: comments panel clear of the scrim fade or self-filled`,
+      ).toBe(true);
+    }
+    expect(panelAlpha).toBeGreaterThanOrEqual(0.72);
+  });
+
   it('D25 compact comments panels fit the header plus four comments and cap the fifth', () => {
     const px = (value: unknown) => parseFloat(String(value));
     const tight = tokens.typography.lineHeightTight.$value as number;
@@ -392,8 +478,8 @@ describe('WCAG AA contrast pairs from docs/design.md', () => {
     const surface = palette('light').surface;
     const white = '#ffffff';
     const cases: Array<[string, string, number]> = [
-      ['scrim.top (name plate)', tokens.glass.scrim.top.$value as string, 6.76],
-      ['scrim.bottom (ALT TEXT)', tokens.glass.scrim.bottom.$value as string, 7.77],
+      ['scrim.top (name plate)', tokens.glass.scrim.top.$value as string, 4.92],
+      ['scrim.bottom (ALT TEXT)', tokens.glass.scrim.bottom.$value as string, 4.92],
       ['scrim.panel (comments panel)', tokens.glass.scrim.panel.$value as string, 6.76],
     ];
     for (const [name, alpha, documented] of cases) {
@@ -417,6 +503,25 @@ describe('D25 expanded overlay structure contract', () => {
     expect(card.match(/\.story-card--expanded\s*\{[^}]*box-shadow:\s*none;/g)?.length).toBeGreaterThanOrEqual(3);
     expect(card).toContain('box-shadow: var(--elevation-desktop-card)');
     expect(card).toContain('--size-comments-w');
+  });
+
+  it('applies token-driven horizontal masks to the expanded top/bottom scrims', async () => {
+    const card = await readFile(path.join(ROOT, 'src', 'components', 'StoryCard.astro'), 'utf8');
+    for (const name of ['mask-image', '-webkit-mask-image']) {
+      expect(card, name).toContain(name);
+    }
+    expect(card.match(/-webkit-mask-image:/g)?.length).toBe(2);
+    expect(card.match(/(?<!-webkit-)mask-image:/g)?.length).toBe(2);
+    for (const tokenVar of [
+      '--size-scrim-top-mask-solid',
+      '--size-scrim-top-mask-fade',
+      '--size-scrim-bottom-mask-solid',
+      '--size-scrim-bottom-mask-fade',
+    ]) {
+      // Each var appears in both the unprefixed and -webkit- mask declarations.
+      expect(card.match(new RegExp(`var\\(${tokenVar}\\)`, 'g'))?.length, tokenVar).toBe(2);
+    }
+    expect(card).toMatch(/mask-image:\s*linear-gradient\(\s*to right,/);
   });
 
   it('renders desktop comments as a capped bottom-right panel and mobile as a capped list', async () => {
@@ -544,9 +649,9 @@ describe('generated tokens.css', () => {
       '--color-muted-soft: #797593;',
       '--color-danger-bg: #fbf1f3;',
       '--glass-fill: rgba(255, 250, 243, 0.82);',
-      '--glass-scrim-card: rgba(25, 23, 36, 0.68);',
-      '--glass-scrim-top: rgba(25, 23, 36, 0.72);',
-      '--glass-scrim-bottom: rgba(25, 23, 36, 0.76);',
+      '--glass-scrim-card: rgba(25, 23, 36, 0.63);',
+      '--glass-scrim-top: rgba(25, 23, 36, 0.63);',
+      '--glass-scrim-bottom: rgba(25, 23, 36, 0.63);',
       '--glass-scrim-panel: rgba(25, 23, 36, 0.72);',
       '--glass-scrim-overlay-hairline: rgba(255, 250, 243, 0.28);',
       '--glass-pill-time: rgba(25, 23, 36, 0.68);',
@@ -574,7 +679,7 @@ describe('generated tokens.css', () => {
       '--border-width: 1px;',
       '--border-width-strong: 2px;',
       '--elevation-dock: 0 8px 24px rgba(25, 23, 36, 0.12);',
-      '--elevation-desktop-card: 0 24px 52px rgba(87, 82, 121, 0.16);',
+      '--elevation-desktop-card: 0 6px 16px rgba(87, 82, 121, 0.10);',
       '--elevation-desktop-dock: 0 12px 32px rgba(87, 82, 121, 0.16);',
       '--elevation-desktop-arrow: 0 6px 18px rgba(87, 82, 121, 0.14);',
       '--elevation-desktop-close: 0 4px 14px rgba(87, 82, 121, 0.14);',
@@ -606,10 +711,16 @@ describe('generated tokens.css', () => {
       '--size-comments-w: 320px;',
       '--size-comments-panel-max-h: 220px;',
       '--size-comments-mobile-max-h: 254px;',
-      '--size-scrim-top-h: 140px;',
-      '--size-scrim-bottom-h: 240px;',
-      '--size-scrim-top-solid: 55%;',
-      '--size-scrim-bottom-solid: 40%;',
+      '--size-scrim-top-h: 112px;',
+      '--size-scrim-bottom-h: 200px;',
+      '--size-scrim-top-solid: 60%;',
+      '--size-scrim-bottom-solid: 30%;',
+      '--size-scrim-top-mask-solid: 45%;',
+      '--size-scrim-top-mask-fade: 80%;',
+      '--size-scrim-bottom-mask-solid: 62%;',
+      '--size-scrim-bottom-mask-fade: 86%;',
+      '--size-peek-scale: 0.94;',
+      '--size-peek-opacity: 0.72;',
       '--size-alt-text-left: 30px;',
       '--size-alt-text-bottom: 36px;',
       '--size-alt-text-box-w: 562px;',
@@ -637,7 +748,7 @@ describe('generated tokens.css', () => {
     expect(darkBlock).toContain('--gradient-camera: var(--gradient-camera-dark);');
     expect(darkBlock).toContain('--elevation-dock: 0 8px 24px rgba(0, 0, 0, 0.35);');
     expect(darkBlock).toContain('--elevation-glow: 0 0 0 6px rgba(235, 188, 186, 0.25);');
-    expect(darkBlock).toContain('--elevation-desktop-card: 0 24px 52px rgba(7, 6, 12, 0.5);');
+    expect(darkBlock).toContain('--elevation-desktop-card: 0 6px 16px rgba(7, 6, 12, 0.28);');
     expect(darkBlock).toContain('--elevation-desktop-send: 0 5px 16px rgba(196, 167, 231, 0.3);');
     for (const role of Object.keys(tokens.palette.light).filter((key) => !key.startsWith('$'))) {
       expect(darkBlock, `dark --color-${kebab(role)}`).toContain(`--color-${kebab(role)}:`);
