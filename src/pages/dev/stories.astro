@@ -9,7 +9,7 @@ import StoryDock from '../../components/StoryDock.astro';
 import StoryComposer from '../../components/StoryComposer.astro';
 import CommentBar from '../../components/CommentBar.astro';
 import StoriesComments from '../../components/StoriesComments.astro';
-import StoryExpandedDesktop from '../../components/StoryExpandedDesktop.astro';
+import StoryExpandedCarousel from '../../components/StoryExpandedCarousel.astro';
 import StoriesEmptyState from '../../components/StoriesEmptyState.astro';
 import {
   storyRecordUri,
@@ -173,7 +173,6 @@ const ownResult = groupStoryCards({ own: [ownStory], mutuals: mutualStories }, N
 const activeMutuals = base.activeMutualCount;
 
 const mayaStoryUri = storyRecordUri(MAYA_REPO, mayaStory.rkey);
-const mayaAction = `/stories?story=${encodeURIComponent(`${MAYA_REPO}/${mayaStory.rkey}`)}`;
 
 const comments: StoryCommentItem[] = [
   {
@@ -208,6 +207,27 @@ const comments: StoryCommentItem[] = [
   },
 ];
 
+// Expanded-carousel preview slides: all 7 mutual stories (maya newest first),
+// each with its own scene and (for maya) the 3 fixture comments; the desktop
+// frame uses maya's full two-line ALT TEXT description.
+function previewExpandedSlides(desktopAlt: boolean) {
+  return base.cards.map((card) => {
+    const story =
+      desktopAlt && card.story.rkey === mayaStory.rkey ? mayaDesktopStory : card.story;
+    const scene = scenes[card.story.rkey];
+    return {
+      story,
+      own: false,
+      comments: card.story.rkey === mayaStory.rkey ? comments : [],
+      imageSrc: scene?.src,
+      imageAlt: scene?.alt,
+    };
+  });
+}
+
+const mobileExpandedSlides = previewExpandedSlides(false);
+const desktopExpandedSlides = previewExpandedSlides(true);
+
 type ScreenKey =
   | 'mobile-rail'
   | 'mobile-expanded'
@@ -228,13 +248,13 @@ const SCREENS: ScreenDef[] = [
     key: 'mobile-rail',
     frame: 'mobile',
     title: 'Mobile · rail',
-    note: '390×844 · 7 from your circle · rail scrolls · dock tap to share',
+    note: '390×844 · 7 from your circle · first card centered · native swipe · dock tap to share',
   },
   {
     key: 'mobile-expanded',
     frame: 'mobile',
-    title: 'Mobile · expanded + comments',
-    note: '390×844 · 350×624 card · 350×64 comment bar · comments below the fold (v1.7)',
+    title: 'Mobile · expanded carousel + comments',
+    note: '390×844 · 7 slides, maya first centered · 350×624 card · 350×64 bar · swipe · comments below the fold (v1.7)',
   },
   {
     key: 'empty',
@@ -246,19 +266,19 @@ const SCREENS: ScreenDef[] = [
     key: 'own-story',
     frame: 'mobile',
     title: 'Mobile · your story first',
-    note: '390×844 · own card first as “your story” · still 7 from your circle',
+    note: '390×844 · own card first centered as “your story” · still 7 from your circle',
   },
   {
     key: 'desktop-carousel',
     frame: 'desktop',
     title: 'Desktop · carousel',
-    note: '1440×900 · 360×560 cards, 30px corners, gap 32 · 7 cards, 3 visible · arrows · click to share',
+    note: '1440×900 · 360×560 cards, 30px corners, gap 32 · first card centered, following cards right · 7 cards · arrows · click to share',
   },
   {
     key: 'desktop-expanded',
     frame: 'desktop',
-    title: 'Desktop · expanded (v1.8 overlay)',
-    note: '1440×900 · 1000×640 card at 220,112 · ALT TEXT · 260px comments column · 1000×64 bar at 220,772',
+    title: 'Desktop · expanded carousel (v1.8 overlay)',
+    note: '1440×900 · 7 slides, maya first centered · arrows outside the 1000×640 card · ALT TEXT · 260px comments column · 1000×64 bar at 220,772',
   },
 ];
 
@@ -289,10 +309,12 @@ const hrefForDesktop = () => '#screen-desktop-expanded';
           Deterministic fixture cast: maya / theo / ines / jules / noor / omar / priya (7 from your
           circle, own story optional). Frames pin mobile (390) or desktop (1440) geometry with
           <code>data-frame</code>; the expanded stage also uses a CSS container query so the same DOM
-          renders mobile v1.7 and desktop v2 overlays. Live components follow the 1024px CSS
-          breakpoint. Scene PNGs in <code>/dev/story-scenes/</code> are dev fixture art only, never
-          production story content. No client script and no external requests; both themes follow
-          <code>prefers-color-scheme</code>.
+          renders mobile v1.7 and desktop v2 overlays. Both the rail and the expanded scroll-snap
+          carousel start centered on their first item; expanded slides are one per active story and
+          the desktop arrows are clamped anchor links outside the card. Live components follow the
+          1024px CSS breakpoint. Scene PNGs in <code>/dev/story-scenes/</code> are dev fixture art
+          only, never production story content. No client script and no external requests; both
+          themes follow <code>prefers-color-scheme</code>.
         </p>
         <p class="preview-links">
           Single screens:
@@ -347,16 +369,11 @@ const hrefForDesktop = () => '#screen-desktop-expanded';
             {screen.key === 'mobile-expanded' && (
               <div class="screen screen--expanded">
                 <StoriesTopBar activeCount={activeMutuals} closeHref="/dev/stories" />
-                <StoryExpandedDesktop
-                  story={mayaStory}
-                  comments={comments}
+                <StoryExpandedCarousel
+                  slides={mobileExpandedSlides}
                   now={NOW}
-                  commentAction={mayaAction}
-                  storyUri={mayaStoryUri}
-                  storyCid={mayaStory.cid ?? ''}
-                  canComment
-                  imageSrc={DUSK.src}
-                  imageAlt={DUSK.alt}
+                  selectedIndex={0}
+                  idPrefix="mobile-"
                   commentInputId="comment-mobile"
                   commentsHeadingId="comments-mobile"
                 />
@@ -427,16 +444,11 @@ const hrefForDesktop = () => '#screen-desktop-expanded';
             {screen.key === 'desktop-expanded' && (
               <div class="screen screen--expanded">
                 <StoriesTopBar activeCount={activeMutuals} closeHref="/dev/stories" />
-                <StoryExpandedDesktop
-                  story={mayaDesktopStory}
-                  comments={comments}
+                <StoryExpandedCarousel
+                  slides={desktopExpandedSlides}
                   now={NOW}
-                  commentAction={mayaAction}
-                  storyUri={mayaStoryUri}
-                  storyCid={mayaStory.cid ?? ''}
-                  canComment
-                  imageSrc={DUSK.src}
-                  imageAlt={DUSK.alt}
+                  selectedIndex={0}
+                  idPrefix="desktop-"
                   commentInputId="comment-desktop"
                   commentsHeadingId="comments-desktop"
                 />
@@ -697,7 +709,10 @@ const hrefForDesktop = () => '#screen-desktop-expanded';
 
   .frame--mobile .screen-indicator {
     justify-content: flex-start;
-    padding-inline: var(--space-5);
+    padding-inline: max(
+      var(--space-5),
+      calc((100% - var(--size-card-rail-mobile-w)) / 2)
+    );
   }
 
   .screen-dock {
@@ -734,7 +749,7 @@ const hrefForDesktop = () => '#screen-desktop-expanded';
   }
 
   .frame--desktop .screen--expanded > :global(.topbar),
-  .frame--desktop .screen--expanded > :global(.expanded-stage) {
+  .frame--desktop .screen--expanded > :global(.expanded-carousel) {
     grid-area: 1 / 1;
     align-self: start;
   }

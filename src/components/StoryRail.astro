@@ -1,6 +1,11 @@
 ---
 import StoryCard from './StoryCard.astro';
-import { storyCardAnchorId, type StoryCardItem, type TimeInput } from '../server/story-cards';
+import {
+  storyCardAnchorId,
+  storyExpandedHref,
+  type StoryCardItem,
+  type TimeInput,
+} from '../server/story-cards';
 
 interface Props {
   items: StoryCardItem[];
@@ -31,7 +36,7 @@ const prevHref = `#${anchors[prevIndex] ?? 'story-rail'}`;
 const nextHref = `#${anchors[nextIndex] ?? 'story-rail'}`;
 
 function storyHref(item: StoryCardItem): string {
-  return `/stories?story=${encodeURIComponent(`${item.repo}/${item.story.rkey}`)}`;
+  return storyExpandedHref(item.repo, item.story.rkey);
 }
 ---
 
@@ -89,11 +94,14 @@ function storyHref(item: StoryCardItem): string {
 
 <style>
   .story-rail {
-    --rail-pad: var(--space-5);
-    --rail-three-cards: calc(
-      var(--size-card-desktop-w) + var(--size-card-desktop-w) + var(--size-card-desktop-w)
-      + var(--size-rail-gap-desktop) + var(--size-rail-gap-desktop)
+    --rail-card-w: min(
+      var(--size-card-rail-mobile-w),
+      calc(100vw - 2 * var(--space-5))
     );
+    /* Symmetric start/end padding = (track width - card width) / 2, so
+       the first card is horizontally centered at scrollLeft 0 and every card
+       centers when snapped/anchor-scrolled (J8). */
+    --rail-pad: max(0px, calc((100% - var(--rail-card-w)) / 2));
     position: relative;
     width: 100%;
   }
@@ -119,6 +127,7 @@ function storyHref(item: StoryCardItem): string {
   .rail-item {
     display: flex;
     flex: 0 0 auto;
+    scroll-snap-align: center;
   }
 
   .rail-arrow {
@@ -154,20 +163,19 @@ function storyHref(item: StoryCardItem): string {
     height: 16px;
   }
 
+  /* Viewport-edge arrows stay outside the centered card at every width
+     (first card at 1440 spans x=540..900, card 2 x=932..1292). */
   .rail-arrow--prev {
-    left: calc(var(--rail-pad) - var(--space-12) - var(--size-hit-target));
+    left: var(--space-12);
   }
 
   .rail-arrow--next {
-    right: calc(var(--rail-pad) - var(--space-12) - var(--size-hit-target));
+    right: var(--space-12);
   }
 
   @media (min-width: 1024px) {
     .story-rail {
-      --rail-pad: max(
-        calc(var(--space-12) + var(--size-hit-target) + var(--space-4)),
-        calc((100% - var(--rail-three-cards)) / 2)
-      );
+      --rail-card-w: var(--size-card-desktop-w);
     }
 
     .rail-track {
@@ -181,10 +189,7 @@ function storyHref(item: StoryCardItem): string {
   }
 
   :global([data-frame='desktop']) .story-rail {
-    --rail-pad: max(
-      calc(var(--space-12) + var(--size-hit-target) + var(--space-4)),
-      calc((100% - var(--rail-three-cards)) / 2)
-    );
+    --rail-card-w: var(--size-card-desktop-w);
   }
 
   :global([data-frame='desktop']) .rail-track {
@@ -197,7 +202,7 @@ function storyHref(item: StoryCardItem): string {
   }
 
   :global([data-frame='mobile']) .story-rail {
-    --rail-pad: var(--space-5);
+    --rail-card-w: var(--size-card-rail-mobile-w);
   }
 
   :global([data-frame='mobile']) .rail-track {

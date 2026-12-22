@@ -80,9 +80,16 @@ const {
     container-type: inline-size;
     container-name: expanded;
     position: relative;
+    /* Reserve the desktop arrow gutters (48px viewport inset + 44px hit target
+       + 20px card gap = 112px each side) so the prev/next arrows sit outside
+       the card at every desktop width; 1000px wins from 1224px up (220px
+       gutter at 1440x900, unchanged). */
+    --expanded-arrow-slot: calc(
+      var(--space-12) + var(--size-hit-target) + var(--space-5)
+    );
     --expanded-card-w: min(
       var(--size-card-expanded-desktop-w),
-      calc(100% - 2 * var(--size-expanded-gutter-desktop))
+      calc(100% - 2 * var(--expanded-arrow-slot))
     );
   }
 

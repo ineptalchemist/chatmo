@@ -1,11 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import {
+  STORY_CAROUSEL_PARAM,
+  STORY_CAROUSEL_VALUE,
   STORY_URGENT_THRESHOLD_MS,
+  adjacentStorySlide,
   avatarToneFor,
   groupStoryCards,
   isStoryActive,
   storyCardAnchorId,
+  storyExpandedHref,
   storyInitial,
+  storySlideAnchorId,
+  storySlideSlug,
+  storySlides,
   timeLeftLabel,
 } from './story-cards';
 import type { StoryItem } from './space-view';
@@ -312,6 +319,91 @@ describe('storyCardAnchorId', () => {
   it('produces a stable HTML-safe anchor id', () => {
     expect(storyCardAnchorId('did:plc:maya')).toBe('story-card-did-plc-maya');
     expect(storyCardAnchorId('')).toBe('story-card-unknown');
+  });
+});
+
+describe('storySlides', () => {
+  it('emits one slide per active story in rail order (own first, then mutuals newest first)', () => {
+    const result = groupStoryCards(
+      {
+        own: [
+          story('did:plc:you', 'own-old', '2026-12-21T15:00:00.000Z', at(3 * HOUR)),
+          story('did:plc:you', 'own-new', '2026-12-21T16:00:00.000Z', at(3 * HOUR)),
+        ],
+        mutuals: [
+          story('did:plc:theo', 'theo', '2026-12-21T17:00:00.000Z', at(3 * HOUR)),
+          story('did:plc:maya', 'maya-new', '2026-12-21T17:30:00.000Z', at(3 * HOUR)),
+          story('did:plc:maya', 'maya-old', '2026-12-21T16:30:00.000Z', at(3 * HOUR)),
+          story('did:plc:theo', 'theo-old', '2026-12-21T16:40:00.000Z', at(3 * HOUR)),
+        ],
+      },
+      NOW,
+    );
+
+    expect(
+      storySlides(result.cards).map((slide) => `${slide.own ? 'own' : 'mutual'}:${slide.story.rkey}`),
+    ).toEqual([
+      'own:own-new',
+      'own:own-old',
+      'mutual:maya-new',
+      'mutual:maya-old',
+      'mutual:theo',
+      'mutual:theo-old',
+    ]);
+  });
+
+  it('is empty for no cards', () => {
+    expect(storySlides([])).toEqual([]);
+  });
+});
+
+describe('adjacentStorySlide', () => {
+  it('returns the adjacent index and clamps to null at the ends', () => {
+    expect(adjacentStorySlide(0, 3, -1)).toBeNull();
+    expect(adjacentStorySlide(0, 3, 1)).toBe(1);
+    expect(adjacentStorySlide(1, 3, -1)).toBe(0);
+    expect(adjacentStorySlide(1, 3, 1)).toBe(2);
+    expect(adjacentStorySlide(2, 3, 1)).toBeNull();
+    expect(adjacentStorySlide(2, 3, -1)).toBe(1);
+    expect(adjacentStorySlide(0, 1, 1)).toBeNull();
+  });
+
+  it('returns null for invalid indexes, counts, or deltas out of bounds', () => {
+    expect(adjacentStorySlide(-1, 3, 1)).toBeNull();
+    expect(adjacentStorySlide(3, 3, -1)).toBeNull();
+    expect(adjacentStorySlide(1.5, 3, 1)).toBeNull();
+    expect(adjacentStorySlide(0, 0, 1)).toBeNull();
+    expect(adjacentStorySlide(0, Number.NaN, 1)).toBeNull();
+    expect(adjacentStorySlide(1, 3, 5)).toBeNull();
+  });
+});
+
+describe('storySlideSlug, storySlideAnchorId and storyExpandedHref', () => {
+  it('builds stable HTML-safe unique slide ids from repo and rkey', () => {
+    expect(storySlideSlug('did:plc:maya', 'maya-dusk')).toBe('did-plc-maya-maya-dusk');
+    expect(storySlideSlug('did:plc:maya', '')).toBe('did-plc-maya');
+    expect(storySlideSlug('', '')).toBe('unknown');
+    expect(storySlideAnchorId('did:plc:maya', 'maya-dusk')).toBe(
+      'story-slide-did-plc-maya-maya-dusk',
+    );
+    expect(storySlideAnchorId('did:plc:maya', 'maya-dusk', 'mobile-')).toBe(
+      'mobile-story-slide-did-plc-maya-maya-dusk',
+    );
+    expect(storySlideAnchorId('did:plc:a', 'same')).not.toBe(
+      storySlideAnchorId('did:plc:b', 'same'),
+    );
+    expect(storySlideSlug('did:plc:a', 'one')).not.toBe(storySlideSlug('did:plc:a', 'two'));
+  });
+
+  it('builds the canonical centered expanded URL with marker and anchor', () => {
+    expect(STORY_CAROUSEL_PARAM).toBe('carousel');
+    expect(STORY_CAROUSEL_VALUE).toBe('1');
+    expect(storyExpandedHref('did:plc:maya', 'maya-dusk')).toBe(
+      `/stories?story=${encodeURIComponent('did:plc:maya/maya-dusk')}&carousel=1#story-slide-did-plc-maya-maya-dusk`,
+    );
+    expect(storyExpandedHref('did:plc:maya', 'maya-dusk', 'desktop-')).toContain(
+      '#desktop-story-slide-did-plc-maya-maya-dusk',
+    );
   });
 });
 

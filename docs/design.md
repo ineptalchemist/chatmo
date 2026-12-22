@@ -256,7 +256,10 @@ properties into `src/styles/tokens.css`.
   - `send`: `0 5px 16px rgba(144,122,169,0.3)` / dark `rgba(196,167,231,0.3)`.
 - **Motion:** rail step 320ms, expand 300ms push-up, collapse 260ms
   push-down, hover 150ms — all ease-out. `scroll-snap-type: x proximity` keeps
-  native momentum scrolling.
+  native momentum scrolling on the rail; the expanded story carousel uses
+  `scroll-snap-type: x mandatory` with one full-width centered slide per story
+  (D24). Both carousels center their first item at initial load (symmetric
+  rail padding; full-width expanded slides) and have no JS-driven motion.
 
 ## 5. Light / Dark
 
@@ -271,23 +274,33 @@ scene gradients in dev mode) is theme-independent by design.
 - **Contrast:** the table in section 3 is the bar; AA everywhere (light
   primary text 6.66:1, dark 13.39:1 (AAA)).
 - **Hit areas:** every interactive target is at least 44×44px (`size.hitTarget`
-  44px), including dock labels (padded to the full 64px dock height), arrows,
-  close button (visual 32px mobile / 36px desktop circle in a padded 44×44px
-  hit box) and comment send button (44px mobile / 48px desktop).
+  44px), including dock labels (padded to the full 64px dock height), rail and
+  expanded-carousel arrows, close button (visual 32px mobile / 36px desktop
+  circle in a padded 44×44px hit box) and comment send button (44px mobile /
+  48px desktop).
 - **Focus:** `:focus-visible` gets a 2px berry ring with 2px offset on every
   interactive element; the rail cards, close link and comment input included.
   The 350/1000×64 comment bar draws one ring around the whole bar on
   `:focus-within` (reference treatment) instead of a doubled ring on the
-  input. The desktop v2 comments column is a labelled, focusable (`tabindex=0`)
-  native scroll region so long lists can be scrolled with the keyboard.
-- **Reading order (expanded view):** one responsive DOM — card (+ desktop
-  `ALT TEXT` section labelled "Alt text") → comments section (labelled
-  `N COMMENTS` / `Comments`) → comment bar; the mobile layout visually
-  re-orders the comment bar above the comments panel with CSS `order` only,
-  so there is a single `#comment-text` control and no duplicate forms.
+  input. The expanded carousel track is focusable (`tabindex=0`) so arrow keys
+  scroll horizontally and snap, and the desktop v2 comments column is a
+  labelled, focusable (`tabindex=0`) native scroll region so long lists can be
+  scrolled with the keyboard.
+- **Reading order (expanded view):** one responsive DOM per slide — card
+  (+ desktop `ALT TEXT` section labelled "Alt text") → comments section
+  (labelled `N COMMENTS` / `Comments`) → comment bar; the mobile layout
+  visually re-orders the comment bar above the comments panel with CSS `order`
+  only, so there is a single `#comment-text` control on the selected slide
+  (other slides use `comment-text-<slug>`) and no duplicate forms or ids. The
+  carousel is a labelled region (`aria-label="Expanded stories"`,
+  `aria-roledescription="carousel"`) with grouped/labelled slides
+  (`aria-roledescription="slide"`, `Story N of M: <author>`); desktop
+  prev/next links carry descriptive `Previous/Next story: <author>` labels
+  and are omitted at the first/last slide (clamped, no wrap-around).
 - **Reduced motion:** under `prefers-reduced-motion: reduce`, all
-  transitions/animations collapse to ≤ 0.01ms and the rail keeps instant
-  scroll-snap positioning — the rail remains fully usable without motion.
+  transitions/animations collapse to ≤ 0.01ms and the rail and expanded
+  carousel keep instant scroll-snap positioning — both remain fully usable
+  without motion.
 - **Non-text contrast:** control boundaries (`color.boundary`) ≥ 3:1;
   decorative hairlines and glass inner borders are exempt as non-control
   decoration. Camera/send glyphs use ink on the pastel gradient for ≥ 4.5:1.
@@ -308,9 +321,19 @@ scene gradients in dev mode) is theme-independent by design.
 - The desktop v2 expanded overlay is switched by a CSS container query
   (`@container expanded (min-width: 1024px)`) on `StoryExpandedDesktop`, so
   the same DOM renders mobile v1.7 in a 390px preview frame and desktop v2 in
-  a 1440px preview frame or live viewport; `/stories` and the preview place
-  the top bar and `.expanded-stage` in one grid cell on desktop so the card
-  lands at y=112 at 1440×900.
+  a 1440px preview frame or live viewport; `StoriesTopBar` and the expanded
+  carousel (`StoryExpandedCarousel`, `StoryExpandedDesktop` per slide) share
+  one grid cell on desktop so the card lands at y=112 at 1440×900. The
+  expanded card clamp reserves the desktop arrow gutters
+  (`min(1000px, 100% - 2 * 112px)`), so 1440×900 is unchanged and narrower
+  desktop widths keep the arrows outside the card (D24).
+- Both carousels are browser-native scroll-snap: the rail centers its first
+  card with symmetric start/end padding `(track width - card width) / 2`, and
+  each expanded slide is 100% of the scrollport width, so the first slide is
+  centered at scrollLeft 0. A selected expanded slide is centered through the
+  canonical URL `?story=<repo>/<rkey>&carousel=1#story-slide-<slug>` (a clean
+  `?story=` GET redirects once; the marker prevents a redirect loop because
+  fragments are never sent to the server). No client JS is involved.
 - Fonts are self-hosted (Space Mono + DM Mono, OFL licences) with
   `font-display: swap` and a `ui-monospace` fallback stack; the wordmark
   family is provisional pending the exact-typeface follow-up. `public/fonts/README.md`

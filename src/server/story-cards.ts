@@ -14,6 +14,15 @@ export interface StoryCardItem {
   stories: StoryItem[];
 }
 
+// One slide of the expanded carousel: one per active story record (in live
+// data a person can have several active stories; the rail still shows one
+// representative card per person). Order matches `groupStoryCards`: own
+// stories newest first, then mutuals newest active story first.
+export interface StorySlideRef {
+  story: StoryItem;
+  own: boolean;
+}
+
 export interface StoryFeedInput {
   own: readonly StoryItem[];
   mutuals: readonly StoryItem[];
@@ -143,13 +152,71 @@ export function timeLeftLabel(expiresAt: string, now: TimeInput): TimeLeftInfo {
   return { label: `${hours}h left`, urgent: false, expired: false };
 }
 
-// Stable, HTML-safe anchor id for a card's expanded-view rail position.
-export function storyCardAnchorId(repo: string): string {
-  const slug = String(repo ?? '')
+// Flatten grouped rail cards into the expanded carousel's slide list. Each
+// active story record becomes one slide (rail order at author level: own
+// first, then mutuals newest active first; within an author, newest first).
+export function storySlides(cards: readonly StoryCardItem[]): StorySlideRef[] {
+  return cards.flatMap((card) =>
+    card.stories.map((story) => ({ story, own: card.own })),
+  );
+}
+
+// Adjacent slide index for the clamped desktop prev/next arrows; null at
+// either end or for an invalid index/count (no wrap-around).
+export function adjacentStorySlide(
+  index: number,
+  count: number,
+  delta: number,
+): number | null {
+  if (!Number.isInteger(index) || !Number.isInteger(count) || count <= 0) return null;
+  if (index < 0 || index >= count) return null;
+  const target = index + delta;
+  return target >= 0 && target < count ? target : null;
+}
+
+function anchorSlug(value: string): string {
+  return String(value ?? '')
     .toLowerCase()
     .replace(/[^a-z0-9_-]+/g, '-')
     .replace(/^-+|-+$/g, '');
+}
+
+// Stable, HTML-safe anchor id for a card's expanded-view rail position.
+export function storyCardAnchorId(repo: string): string {
+  const slug = anchorSlug(repo);
   return `story-card-${slug || 'unknown'}`;
+}
+
+// Stable, HTML-safe slug for one active story record (repo + rkey), used for
+// expanded-carousel slide anchors and per-slide comment ids.
+export function storySlideSlug(repo: string, rkey: string): string {
+  const repoPart = anchorSlug(repo) || 'unknown';
+  const rkeyPart = anchorSlug(rkey);
+  return rkeyPart ? `${repoPart}-${rkeyPart}` : repoPart;
+}
+
+export function storySlideAnchorId(
+  repo: string,
+  rkey: string,
+  idPrefix = '',
+): string {
+  return `${idPrefix}story-slide-${storySlideSlug(repo, rkey)}`;
+}
+
+// Canonical expanded URL: `?story=` selects the story, `carousel=1` marks the
+// centered-carousel load (so a direct `?story=` request can redirect here
+// once without looping; fragments are never sent to the server) and the
+// fragment anchor makes the browser scroll-snap the selected slide centered.
+export const STORY_CAROUSEL_PARAM = 'carousel';
+export const STORY_CAROUSEL_VALUE = '1';
+
+export function storyExpandedHref(
+  repo: string,
+  rkey: string,
+  idPrefix = '',
+): string {
+  const key = `${repo}/${rkey}`;
+  return `/stories?story=${encodeURIComponent(key)}&${STORY_CAROUSEL_PARAM}=${STORY_CAROUSEL_VALUE}#${storySlideAnchorId(repo, rkey, idPrefix)}`;
 }
 
 export type StoryAvatarTone = 'rose' | 'iris' | 'foam';

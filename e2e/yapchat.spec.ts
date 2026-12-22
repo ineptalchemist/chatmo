@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Locator, type Page } from '@playwright/test';
 
 const ORIGIN = process.env.YAPCHAT_ORIGIN ?? 'https://yapchat.localtest.me';
 const PNG_BYTES = Buffer.from(
@@ -44,6 +44,26 @@ async function signIn(page: Page, who = 'alice') {
 
   await page.waitForURL((url) => url.origin === ORIGIN && url.pathname === '/stories', {
     timeout: 30_000,
+  });
+}
+
+async function horizontalCenterDelta(page: Page, target: Locator): Promise<number> {
+  const box = await target.boundingBox();
+  const viewport = page.viewportSize();
+  if (!box || !viewport) return Number.POSITIVE_INFINITY;
+  return Math.abs(box.x + box.width / 2 - viewport.width / 2);
+}
+
+async function expectSlideCentered(page: Page, slide: Locator): Promise<void> {
+  const card = slide.locator('.story-card--expanded');
+  await expect(card).toBeVisible();
+  await expect.poll(() => horizontalCenterDelta(page, card)).toBeLessThan(2);
+}
+
+async function duplicateDomIds(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const ids = Array.from(document.querySelectorAll('[id]')).map((el) => el.id);
+    return Array.from(new Set(ids.filter((id, index) => ids.indexOf(id) !== index)));
   });
 }
 
@@ -119,9 +139,13 @@ test('sign-in shows mutuals stories with images and comments', async ({ page }) 
   expect(await storyLinks.count()).toBeGreaterThanOrEqual(2);
   await expect(page.getByText('2 from your circle')).toBeVisible();
 
-  // Open Bob's seeded story directly to check its image and comments.
+  // Open Bob's seeded story directly to check its image and comments. A clean
+  // `?story=` URL redirects once to the centered carousel URL.
   await page.goto(`/stories?story=${encodeURIComponent(`${members.bob.did}/3n4tvsdxz2222`)}`);
-  const card = page.locator('.story-card--expanded');
+  await expect(page).toHaveURL(/\/stories\?story=.*&carousel=1#story-slide-/);
+  const slide = page.locator('.expanded-slide--selected');
+  await expect(slide).toHaveClass(/expanded-slide--selected/);
+  const card = slide.locator('.story-card--expanded');
   await expect(card).toBeVisible();
   const image = card.locator('img.story-image');
   await expect(image).toBeVisible();
@@ -129,11 +153,14 @@ test('sign-in shows mutuals stories with images and comments', async ({ page }) 
   await expect
     .poll(() => image.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0))
     .toBe(true);
-  const comments = page.locator('.stories-comments');
+  const comments = slide.locator('.stories-comments');
   await expect(comments).toBeVisible();
   await expect(comments.getByText('That fog looks magical!')).toBeVisible();
   await expect(comments.getByText('Wish I had seen it before work.')).toBeVisible();
   await expect(comments.getByText('Carol')).toBeVisible();
+  await expect(page.locator('#comment-text')).toHaveCount(1);
+  await expectSlideCentered(page, slide);
+  expect(await duplicateDomIds(page)).toEqual([]);
 });
 
 test('posting a story shows it in your story and viewers', async ({ page }) => {
@@ -150,8 +177,9 @@ test('posting a story shows it in your story and viewers', async ({ page }) => {
   });
   await page.locator('#story-caption').fill(caption);
   await page.getByRole('button', { name: 'Post story' }).click();
-  await expect(page).toHaveURL(/\/stories\?story=/);
-  const card = page.locator('.story-card--expanded');
+  await expect(page).toHaveURL(/\/stories\?story=.*&carousel=1#story-slide-/);
+  const slide = page.locator('.expanded-slide--selected');
+  const card = slide.locator('.story-card--expanded');
   await expect(card).toBeVisible();
   const image = card.locator('img.story-image');
   await expect(image).toBeVisible();
@@ -164,6 +192,7 @@ test('posting a story shows it in your story and viewers', async ({ page }) => {
     page.getByText('Comments on your story appear as friends leave them'),
   ).toBeVisible();
   await expect(page.locator('#comment-text')).toHaveCount(0);
+  await expectSlideCentered(page, slide);
 
   // Back in the rail the own story is the first "your story" card.
   await page.getByRole('link', { name: 'Close story' }).click();
@@ -182,13 +211,18 @@ test('a mutual can comment on a story', async ({ page }) => {
   await page.goto(`/stories?story=${encodeURIComponent(`${members.bob.did}/3n4tvsdxz2222`)}`);
   const text = `e2e comment ${Date.now()}`;
   await page.locator('#comment-text').fill(text);
-  await page.getByRole('button', { name: 'Send comment' }).click();
-  await expect(page).toHaveURL(/\/stories\?story=/);
-  const comments = page.locator('.stories-comments');
+  await page
+    .locator('.expanded-slide--selected')
+    .getByRole('button', { name: 'Send comment' })
+    .click();
+  await expect(page).toHaveURL(/\/stories\?story=.*&carousel=1#story-slide-/);
+  const slide = page.locator('.expanded-slide--selected');
+  const comments = slide.locator('.stories-comments');
   await expect(comments.getByText(text)).toBeVisible();
   // Alice's profile was synced into Bob's space for display.
   const row = comments.locator('.comment-row').filter({ hasText: text });
   await expect(row.locator('.comment-name')).toHaveText('Alice');
+  await expectSlideCentered(page, slide);
 });
 
 test('invite by handle, accept, become mutuals, and remove', async ({ page }) => {
@@ -220,4 +254,83 @@ test('invite by handle, accept, become mutuals, and remove', async ({ page }) =>
   await daveRow.getByRole('button', { name: 'Remove' }).click();
   await expect(page).toHaveURL(`${ORIGIN}/friends`);
   await expect(page.getByText(members.dave.did, { exact: false })).toHaveCount(0);
+});
+
+test('rail first card starts centered at desktop and mobile widths', async ({ page }) => {
+  await signIn(page, 'alice');
+  for (const viewport of [
+    { width: 1440, height: 900 },
+    { width: 390, height: 844 },
+  ]) {
+    await page.setViewportSize(viewport);
+    await page.goto('/stories');
+    const rail = page.getByRole('region', { name: 'Active stories' });
+    await expect(rail).toBeVisible();
+    const first = rail.locator('a.story-card').first();
+    await expect(first).toBeVisible();
+    await expect
+      .poll(async () => {
+        const box = await first.boundingBox();
+        if (!box) return Number.POSITIVE_INFINITY;
+        return Math.abs(box.x + box.width / 2 - viewport.width / 2);
+      })
+      .toBeLessThan(2);
+  }
+});
+
+test('expanded carousel opens on the selected story and clamps next/prev at the ends', async ({
+  page,
+}) => {
+  const members = fixtureMembers();
+  await signIn(page, 'alice');
+  // A clean ?story= deep link redirects once to the centered carousel URL.
+  await page.goto(`/stories?story=${encodeURIComponent(`${members.bob.did}/3n4tvsdxz2222`)}`);
+  await expect(page).toHaveURL(/\/stories\?story=.*&carousel=1#story-slide-/);
+
+  const slides = page.locator('.expanded-slide');
+  expect(await slides.count()).toBeGreaterThanOrEqual(2);
+  const selected = page.locator('.expanded-slide--selected');
+  await expect(selected).toContainText('Bob');
+  await expectSlideCentered(page, selected);
+  expect(await duplicateDomIds(page)).toEqual([]);
+
+  // Bob's seeded story is the oldest, so it is the last slide: clamped next,
+  // with a previous target. The last slide is the selected one after the
+  // deep link.
+  const lastSlide = slides.last();
+  await expect(lastSlide).toHaveAttribute(
+    'data-story-key',
+    `${members.bob.did}/3n4tvsdxz2222`,
+  );
+  await expect(lastSlide).toHaveClass(/expanded-slide--selected/);
+  await expect(lastSlide.locator('a.expanded-arrow--next')).toHaveCount(0);
+  await expect(lastSlide.locator('a.expanded-arrow--prev')).toHaveCount(1);
+
+  // Open the first slide with a clean deep link: it is centered and has no
+  // previous target.
+  const firstKey = await slides.first().getAttribute('data-story-key');
+  expect(firstKey).toBeTruthy();
+  await page.goto(`/stories?story=${encodeURIComponent(firstKey ?? '')}`);
+  await expect(page).toHaveURL(/\/stories\?story=.*&carousel=1#story-slide-/);
+  const firstSlide = page.locator('.expanded-slide').first();
+  const secondSlide = page.locator('.expanded-slide').nth(1);
+  await expect(firstSlide).toHaveClass(/expanded-slide--selected/);
+  await expectSlideCentered(page, firstSlide);
+  await expect(firstSlide.locator('a.expanded-arrow--prev')).toHaveCount(0);
+  const firstId = await firstSlide.getAttribute('id');
+  const secondId = await secondSlide.getAttribute('id');
+  const firstComments = await firstSlide.locator('.stories-comments').innerText();
+  const secondComments = await secondSlide.locator('.stories-comments').innerText();
+  expect(secondComments).not.toBe(firstComments);
+
+  // Next jumps to the adjacent slide anchor: centered, distinct story and
+  // comments; pointing back moves to the first slide again.
+  await firstSlide.locator('a.expanded-arrow--next').click();
+  await expect(page).toHaveURL(new RegExp(`#${secondId ?? ''}$`));
+  await expectSlideCentered(page, secondSlide);
+  await expect(secondSlide.locator('.stories-comments')).toBeVisible();
+  await expect(secondSlide.locator('a.expanded-arrow--prev')).toHaveCount(1);
+  await secondSlide.locator('a.expanded-arrow--prev').click();
+  await expect(page).toHaveURL(new RegExp(`#${firstId ?? ''}$`));
+  await expectSlideCentered(page, firstSlide);
 });

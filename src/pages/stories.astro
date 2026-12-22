@@ -5,7 +5,7 @@ import StoriesTopBar from '../components/StoriesTopBar.astro';
 import StoryRail from '../components/StoryRail.astro';
 import StoryIndicator from '../components/StoryIndicator.astro';
 import StoryDock from '../components/StoryDock.astro';
-import StoryExpandedDesktop from '../components/StoryExpandedDesktop.astro';
+import StoryExpandedCarousel from '../components/StoryExpandedCarousel.astro';
 import StoryComposer from '../components/StoryComposer.astro';
 import StoriesEmptyState from '../components/StoriesEmptyState.astro';
 import {
@@ -15,7 +15,13 @@ import {
   type StoryFeedResult,
   type StoryItem,
 } from '../server/space-view';
-import { groupStoryCards } from '../server/story-cards';
+import {
+  STORY_CAROUSEL_PARAM,
+  STORY_CAROUSEL_VALUE,
+  groupStoryCards,
+  storyExpandedHref,
+  storySlides,
+} from '../server/story-cards';
 
 const session = await resolveViewer(Astro.cookies.get('sid')?.value);
 if (!session) return Astro.redirect('/');
@@ -39,7 +45,7 @@ if (Astro.request.method === 'POST') {
       const parts = storyUri.split('/');
       const owner = parts[1] ?? '';
       const rkey = parts[parts.length - 1] ?? '';
-      return Astro.redirect(`/stories?story=${encodeURIComponent(`${owner}/${rkey}`)}`);
+      return Astro.redirect(storyExpandedHref(owner, rkey));
     } catch (e) {
       error = e instanceof Error ? e.message : 'Could not add comment.';
     }
@@ -53,9 +59,7 @@ if (Astro.request.method === 'POST') {
           file.type || 'image/jpeg',
           String(form.get('text') ?? ''),
         );
-        return Astro.redirect(
-          `/stories?story=${encodeURIComponent(`${did}/${rkeyFromUri(created.uri)}`)}`,
-        );
+        return Astro.redirect(storyExpandedHref(did, rkeyFromUri(created.uri)));
       } catch (e) {
         composeFailed = true;
         error = e instanceof Error ? e.message : 'Could not post story.';
@@ -94,31 +98,62 @@ const composeAction = `/stories?compose=1${
 }`;
 const composerCancelHref = requestedStory !== null ? requestedStoryHref : '/stories';
 
-const activeStories: StoryItem[] = cards.cards.flatMap((card) => card.stories);
+const activeStories = storySlides(cards.cards);
 // Composer wins over an expanded story, so don't resolve or load comments for
 // a story target while composing.
-const selected =
+const selectedIndex =
   composeOpen || requestedStory === null
-    ? undefined
-    : activeStories.find((story) => `${story.repo}/${story.rkey}` === requestedStory);
+    ? -1
+    : activeStories.findIndex(
+        (item) => `${item.story.repo}/${item.story.rkey}` === requestedStory,
+      );
+const selected = selectedIndex >= 0 ? activeStories[selectedIndex]?.story : undefined;
+const carouselRequested =
+  Astro.url.searchParams.get(STORY_CAROUSEL_PARAM) === STORY_CAROUSEL_VALUE;
 
-let comments: StoryCommentItem[] = [];
-let commentErrors: ListError[] = [];
-if (selected?.uri && selected.cid) {
-  try {
-    const result = await view.listStoryComments(did, { uri: selected.uri, cid: selected.cid });
-    comments = result.items;
-    commentErrors = result.errors;
-  } catch (e) {
-    commentErrors = [{ message: e instanceof Error ? e.message : 'Could not load comments.' }];
-  }
+// Direct GET /stories?story=<repo>/<rkey> carries no fragment (fragments are
+// never sent to the server), so redirect once to the canonical centered URL.
+// The `carousel=1` marker stops that redirect from looping; POST responses
+// (e.g. a comment error) render in place and keep their alert.
+if (selected && Astro.request.method === 'GET' && !carouselRequested) {
+  return Astro.redirect(storyExpandedHref(selected.repo, selected.rkey));
 }
 
-const selectedOwn = selected ? selected.repo === did : false;
-const canComment = selected ? selected.repo !== did : false;
-const storyAction = selected
-  ? `/stories?story=${encodeURIComponent(`${selected.repo}/${selected.rkey}`)}`
-  : '/stories';
+interface ExpandedSlide {
+  story: StoryItem;
+  own: boolean;
+  comments: StoryCommentItem[];
+  commentErrors: ListError[];
+}
+
+// Every slide loads its own comments server-side (own stories keep the
+// disabled comment note and still show friends' comments); one failing story
+// only surfaces its own Alert.
+let expandedSlides: ExpandedSlide[] = [];
+if (selected) {
+  expandedSlides = await Promise.all(
+    activeStories.map(async (item) => {
+      const story = item.story;
+      let comments: StoryCommentItem[] = [];
+      let commentErrors: ListError[] = [];
+      if (story.uri && story.cid) {
+        try {
+          const result = await view.listStoryComments(did, {
+            uri: story.uri,
+            cid: story.cid,
+          });
+          comments = result.items;
+          commentErrors = result.errors;
+        } catch (e) {
+          commentErrors = [
+            { message: e instanceof Error ? e.message : 'Could not load comments.' },
+          ];
+        }
+      }
+      return { story, own: item.own, comments, commentErrors };
+    }),
+  );
+}
 
 // Both empty bodies (mutuals exist but nobody is active vs no mutuals at all)
 // come from the same empty story feed. Only ask the friends state when that
@@ -170,17 +205,7 @@ const expandedState = !composeOpen && requestedStory !== null && Boolean(selecte
       </div>
     ) : requestedStory !== null ? (
       feedError ? null : selected ? (
-        <StoryExpandedDesktop
-          story={selected}
-          comments={comments}
-          commentErrors={commentErrors}
-          now={now}
-          commentAction={storyAction}
-          storyUri={selected.uri ?? ''}
-          storyCid={selected.cid ?? ''}
-          canComment={canComment}
-          ownStory={selectedOwn}
-        />
+        <StoryExpandedCarousel slides={expandedSlides} now={now} selectedIndex={selectedIndex} />
       ) : (
         <div class="stories-empty-wrap">
           <StoriesEmptyState
@@ -270,7 +295,12 @@ const expandedState = !composeOpen && requestedStory !== null && Boolean(selecte
     display: flex;
     justify-content: flex-start;
     margin-top: var(--space-6);
-    padding-inline: var(--space-5);
+    padding-inline: max(
+      var(--space-5),
+      calc(
+        (100% - min(var(--size-card-rail-mobile-w), calc(100vw - 2 * var(--space-5)))) / 2
+      )
+    );
   }
 
   .stories-dock {
@@ -332,7 +362,7 @@ const expandedState = !composeOpen && requestedStory !== null && Boolean(selecte
     }
 
     .stories-screen--expanded > :global(.topbar),
-    .stories-screen--expanded > :global(.expanded-stage) {
+    .stories-screen--expanded > :global(.expanded-carousel) {
       grid-area: 1 / 1;
       align-self: start;
     }

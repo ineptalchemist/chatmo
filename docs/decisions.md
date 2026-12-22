@@ -742,3 +742,64 @@ the v1.7 desktop mockups stay intact in the design repo as history.
 Revisit when: the owner changes the desktop direction, or the desktop v2
 overlay needs a design state not covered here (e.g. a separate alt-text field
 or desktop comment interactions requiring JS).
+
+## D24 - Expanded story carousel and centered carousel starts (2026-12-22)
+
+Decision (2026-12-22, owner-approved): the expanded story view is a full
+browser-native scroll-snap carousel over the active story list, and both the
+rail and expanded carousels start centered on their first item. One slide per
+active story record (same display order as the rail: own stories newest first
+when active, then mutuals newest active first; current fixtures are one story
+per author) renders the existing expanded composition (`StoryExpandedDesktop`:
+card, ALT TEXT, comments, comment bar) in `StoryExpandedCarousel`; each slide
+loads its own comments server-side, keeps its own form action/storyUri/storyCid
+and own-story disabled note, and has no duplicate DOM ids (the selected slide
+keeps `comment-text` / `comments-heading`, other slides use
+`comment-text-<slug>` / `comments-heading-<slug>`; `aria-labelledby` and label
+`for` follow). No client JS, framework or new dependencies.
+
+Geometry and anchoring: each slide is 100% of the carousel's scrollport width
+with `scroll-snap-align: center` on an `x mandatory` track, so the first slide
+is centered at scroll position 0. A selected story slide opens centered through
+the canonical URL `/stories?story=<repo>/<rkey>&carousel=1#story-slide-<slug>`
+(the fragment anchor scrolls the track; the `carousel=1` marker lets a clean
+direct `/stories?story=<repo>/<rkey>` GET redirect once to it without looping,
+because fragments never reach the server). Rail card links, post redirects and
+comment POST redirects use that canonical URL; `?compose=1` still wins and
+unknown/expired targets still render the expired state. Desktop prev/next are
+per-slide anchor links in the 48px viewport gutters outside the card (glass
+rail-arrow style, 44px hit target, descriptive `Previous/Next story: <author>`
+labels), clamped with no wrap-around: the first slide has no previous link and
+the last has no next link. Mobile hides arrows and uses native horizontal
+swipe. The desktop expanded card clamp reserves those arrow gutters
+(`min(1000px, 100% - 2 * 112px)`), leaving 1440×900 at 1000×640 x=220 y=112
+and narrowing instead of overlapping arrows at 1024–1167px.
+
+Centered rail starts: the rail track uses symmetric start/end padding
+`(track width - card width) / 2` and centered item snapping
+(`scroll-snap-align: center` with matching `scroll-padding-inline`), so the
+first card is centered at initial load on mobile 390×844 and desktop 1440×900
+(desktop no longer shows a 3-card group; the first card centers at x=540 and
+following cards flow right from x=932). Rail arrows stay at the 48px viewport
+edges, outside the centered card; the mobile indicator aligns with the
+centered card's left edge. `/dev/stories` previews use the same rules
+(`mobile-rail`, `own-story`, `desktop-carousel`, and the 7-slide expanded
+carousels in `mobile-expanded` / `desktop-expanded` starting centered on
+maya).
+
+Accessibility: the carousel is a labelled region (`aria-label="Expanded
+stories"`, `aria-roledescription="carousel"`) with grouped/labelled slides
+(`aria-roledescription="slide"`, `Story N of M: <author>`), a focusable
+keyboard-scrollable track (`tabindex="0"` native scroll), 44px glass arrows,
+no horizontal page overflow at 390/1440, and no new animation (reduced-motion
+rules unchanged). The mobile `scroll-margin-top` on slides keeps fragment
+navigation from scrolling the vertical page past the expanded top bar.
+
+Because: the owner approved the expanded carousel and centered-start rules
+(2026-12-22) while keeping the app browser-native; fragment anchors plus one
+canonical marker provide selected-slide centering and clamped adjacent links
+without any client script.
+
+Revisit when: active-slide tracking, indicator sync or rail arrow
+prev/next state is wanted (all need client JS), or the desktop arrow/card
+gutter geometry changes.

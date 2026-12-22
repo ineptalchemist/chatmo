@@ -25,19 +25,22 @@ yapchat/
 │   │   │                queued membership changes (pending_membership)
 │   │   ├── story-cleanup.ts   best-effort deletion of the author's own expired stories
 │   │   ├── story-cards.ts   pure story-card grouping, active mutual count,
-│   │   │                    time-left labels and stable anchor ids (J3 kit)
+│   │   │                    time-left labels, slide flattening/anchors/
+│   │   │                    canonical expanded URL and stable anchor ids
 │   │   ├── space-view.ts   SpaceView interface + fake-data selector
 │   │   ├── space.ts     space operations: stories, comments, friends' spaces,
 │   │   │                media, profiles, members, blob reads
 │   │   ├── fake-blobs.ts   deterministic fixture PNGs with real CIDv1 CIDs (dev only)
 │   │   └── fake-space.ts   in-memory SpaceView backed by fixtures/ (dev only)
 │   ├── lexicons/        generated schemas from lexicons/ (pnpm lex:build; do not edit)
-│   ├── components/      Astro components. Stories kit (J3/J5):
+│   ├── components/      Astro components. Stories kit (J3/J5/J8):
 │   │                    StoriesTopBar, StoryRail, StoryCard, StoryIndicator,
 │   │                    StoryDock, StoryComposer, CommentBar, StoriesComments,
 │   │                    StoriesEmptyState, StoryExpandedDesktop (responsive
-│   │                    v1.7 mobile + v1.8 desktop v2 expanded composition,
-│   │                    J5); story card helpers in src/server/story-cards.ts.
+│   │                    v1.7 mobile + v1.8 desktop v2 expanded composition)
+│   │                    and StoryExpandedCarousel (browser-native expanded
+│   │                    scroll-snap carousel, one slide per active story);
+│   │                    story card helpers in src/server/story-cards.ts.
 │   │                    Shared: Alert, DidBadge, EmptyState (used by
 │   │                    /friends), Nav (used by Base for non-bare pages).
 │   ├── layouts/Base.astro  HTML shell, nav (skipped with bare), skip link,
@@ -48,7 +51,8 @@ yapchat/
 │   └── pages/           Astro routes - the HTTP surface
 │       ├── index.astro  home: sign-in form; redirects signed-in viewers to /stories
 │       ├── stories.astro  rail-first stories home, bare full-screen shell
-│       │                (top bar, story rail, StoryExpandedDesktop expanded
+│       │                (top bar, centered story rail, StoryExpandedCarousel
+│       │                of StoryExpandedDesktop slides for the expanded
 │       │                v1.7/v1.8 overlay, composer, empty states; no Base Nav)
 │       ├── friends.astro  invite by handle/DID, accept/decline/cancel, unfriend
 │       ├── media/[repo]/[cid].ts   BFF blob proxy for signed-in image views
@@ -61,7 +65,8 @@ yapchat/
 │                        development-only helpers: gallery is a manual shared-
 │                        component preview (tokens, Nav, DidBadge, Alert,
 │                        EmptyState); stories preview renders the deterministic
-│                        v1.7 mobile + v1.8 desktop v2 frames and is the source
+│                        v1.7 mobile + v1.8 desktop v2 frames (centered rail
+│                        and 7-slide expanded carousels) and is the source
 │                        for the stories screenshot suite (container-query driven
 │                        expanded stage; fixture scene PNGs in
 │                        public/dev/story-scenes/)

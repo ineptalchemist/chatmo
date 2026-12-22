@@ -15,11 +15,11 @@ outside it, prefix `nix develop -c` (the shell provides Node 24 and pnpm).
 
 | Layer | Files | Command | What it checks |
 |---|---|---|---|
-| Unit | `src/**/*.unit.test.ts` (Vitest) | `pnpm test:unit` | Pure logic: payload encode/decode and limits, feed merge/sort, story expiry, scope config, helpers |
+| Unit | `src/**/*.unit.test.ts` (Vitest) | `pnpm test:unit` | Pure logic: payload encode/decode and limits, feed merge/sort, story expiry, story-card grouping/slide anchors, scope config, helpers |
 | Protocol | `test/protocol/*.test.ts` | `pnpm test:protocol` | Real space service and PDS behaviour against the in-process `@atproto/dev-env` TestNetwork: records, scopes, membership, blob uploads, list contracts |
 | Node | `src/server/lexicons.test.ts`, `src/server/payload.test.ts` | `pnpm test:node` | Lexicon schemas validate and payload limits match `docs/decisions.md` |
-| End-to-end | `e2e/yapchat.spec.ts` (Playwright) | `pnpm e2e` | Browser flows against the seeded local PDS fixture inside the private netns: sign-in, post, story, comment, invite/accept/remove |
-| Screenshots | `e2e/stories.spec.ts` | CI only | Stories states from `/dev/stories` (mobile rail, expanded and empty at 390×844; desktop carousel and expanded at 1440×900; light + dark) against the committed baselines in `e2e/__screenshots__/` |
+| End-to-end | `e2e/yapchat.spec.ts` (Playwright) | `pnpm e2e` | Browser flows against the seeded local PDS fixture inside the private netns: sign-in, post, story, comment, invite/accept/remove, centered rail first card, expanded carousel selected slide and clamped next/prev |
+| Screenshots | `e2e/stories.spec.ts` | CI only | 10 stories states from `/dev/stories` (mobile rail, expanded carousel and empty at 390×844; desktop carousel and expanded carousel at 1440×900; light + dark) against the committed baselines in `e2e/__screenshots__/` |
 
 `pnpm test` runs unit + protocol + node together. Screenshot baselines are
 generated on Linux CI and committed from a CI artifact; local runs skip them

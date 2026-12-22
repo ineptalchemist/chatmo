@@ -1,0 +1,265 @@
+---
+import StoryExpandedDesktop from './StoryExpandedDesktop.astro';
+import type { ListError, StoryCommentItem, StoryItem } from '../server/space-view';
+import {
+  adjacentStorySlide,
+  storySlideAnchorId,
+  storySlideSlug,
+  type TimeInput,
+} from '../server/story-cards';
+
+export interface ExpandedCarouselSlide {
+  story: StoryItem;
+  own?: boolean;
+  comments?: StoryCommentItem[];
+  commentErrors?: ListError[];
+  imageSrc?: string;
+  imageAlt?: string;
+}
+
+interface Props {
+  slides: ExpandedCarouselSlide[];
+  now: TimeInput;
+  selectedIndex?: number;
+  idPrefix?: string;
+  commentInputId?: string;
+  commentsHeadingId?: string;
+}
+
+const {
+  slides,
+  now,
+  selectedIndex = 0,
+  idPrefix = '',
+  commentInputId = 'comment-text',
+  commentsHeadingId = 'comments-heading',
+} = Astro.props;
+
+const safeSelected =
+  slides.length > 0 && Number.isFinite(selectedIndex)
+    ? Math.min(Math.max(Math.floor(selectedIndex), 0), slides.length - 1)
+    : 0;
+
+function shortRepo(repo: string): string {
+  const tail = repo.replace(/^did:(plc|web):/, '') || repo;
+  return tail.length > 14 ? `${tail.slice(0, 10)}…${tail.slice(-3)}` : tail;
+}
+
+function slideLabel(slide: ExpandedCarouselSlide): string {
+  if (slide.own) return 'your story';
+  return slide.story.author?.displayName?.trim() || shortRepo(slide.story.repo);
+}
+
+const anchors = slides.map((slide) =>
+  storySlideAnchorId(slide.story.repo, slide.story.rkey, idPrefix),
+);
+---
+
+<!--
+  Browser-native expanded-story carousel (J8): one full-viewport-width slide
+  per active story, scroll-snap centered. The first slide is centered at
+  scroll position 0; a fragment anchor (`#story-slide-...`) centers any
+  selected slide without JS. Prev/next are real anchor links in each slide's
+  desktop gutter (hidden on mobile, where swipe is the native control), clamped
+  at both ends so there is no wrap-around.
+-->
+{slides.length > 0 && (
+  <section
+    class="expanded-carousel"
+    aria-label="Expanded stories"
+    aria-roledescription="carousel"
+  >
+    <ul class="expanded-track" tabindex="0" aria-label="Story slides">
+      {slides.map((slide, index) => {
+        const anchor = anchors[index] ?? '';
+        const slug = storySlideSlug(slide.story.repo, slide.story.rkey);
+        const selected = index === safeSelected;
+        const own = slide.own ?? false;
+        const prevIndex = adjacentStorySlide(index, slides.length, -1);
+        const nextIndex = adjacentStorySlide(index, slides.length, 1);
+        const prevSlide = prevIndex === null ? undefined : slides[prevIndex];
+        const nextSlide = nextIndex === null ? undefined : slides[nextIndex];
+        const label = slideLabel(slide);
+        const inputId = selected ? commentInputId : `${commentInputId}-${slug}`;
+        const headingId = selected ? commentsHeadingId : `${commentsHeadingId}-${slug}`;
+        const action = `/stories?story=${encodeURIComponent(`${slide.story.repo}/${slide.story.rkey}`)}`;
+        return (
+          <li
+            class:list={['expanded-slide', { 'expanded-slide--selected': selected }]}
+            id={anchor}
+            aria-roledescription="slide"
+            aria-label={`Story ${index + 1} of ${slides.length}: ${label}`}
+            data-slide-index={index}
+            data-story-key={`${slide.story.repo}/${slide.story.rkey}`}
+            data-selected={selected ? 'true' : 'false'}
+          >
+            {slides.length > 1 && prevIndex !== null && prevSlide && (
+              <a
+                class="expanded-arrow expanded-arrow--prev"
+                href={`#${anchors[prevIndex]}`}
+                aria-label={`Previous story: ${slideLabel(prevSlide)}`}
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path
+                    d="M15 5l-7 7 7 7"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  />
+                </svg>
+              </a>
+            )}
+            {slides.length > 1 && nextIndex !== null && nextSlide && (
+              <a
+                class="expanded-arrow expanded-arrow--next"
+                href={`#${anchors[nextIndex]}`}
+                aria-label={`Next story: ${slideLabel(nextSlide)}`}
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path
+                    d="M9 5l7 7-7 7"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  />
+                </svg>
+              </a>
+            )}
+            <StoryExpandedDesktop
+              story={slide.story}
+              comments={slide.comments ?? []}
+              commentErrors={slide.commentErrors ?? []}
+              now={now}
+              commentAction={action}
+              storyUri={slide.story.uri ?? ''}
+              storyCid={slide.story.cid ?? ''}
+              canComment={!own}
+              ownStory={own}
+              imageSrc={slide.imageSrc}
+              imageAlt={slide.imageAlt}
+              commentInputId={inputId}
+              commentsHeadingId={headingId}
+            />
+          </li>
+        );
+      })}
+    </ul>
+  </section>
+)}
+
+<style>
+  .expanded-carousel {
+    position: relative;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .expanded-track {
+    display: flex;
+    align-items: flex-start;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .expanded-track::-webkit-scrollbar {
+    display: none;
+  }
+
+  .expanded-track:focus-visible {
+    outline: var(--border-width-strong) solid var(--color-focus);
+    outline-offset: calc(-1 * var(--focus-offset));
+  }
+
+  .expanded-slide {
+    position: relative;
+    flex: 0 0 100%;
+    width: 100%;
+    min-width: 0;
+    scroll-snap-align: center;
+  }
+
+  /* On mobile the slide starts below the top bar; a large scroll-margin keeps
+     fragment navigation from scrolling the vertical page and hiding the top
+     bar (only the horizontal track should move). On desktop the slide starts
+     at the top of the grid cell, so no margin is needed. */
+  @media (max-width: 1023px) {
+    .expanded-slide {
+      scroll-margin-top: 100vh;
+    }
+  }
+
+  .expanded-arrow {
+    display: none;
+    position: absolute;
+    top: calc(
+      var(--size-card-expanded-desktop-y) + var(--size-card-expanded-desktop-h) / 2
+    );
+    z-index: 3;
+    align-items: center;
+    justify-content: center;
+    width: var(--size-hit-target);
+    height: var(--size-hit-target);
+    padding: 0;
+    border: var(--border-width) solid var(--glass-border);
+    border-radius: var(--radius-pill);
+    background: var(--glass-fill);
+    color: var(--color-muted);
+    box-shadow: var(--elevation-dock);
+    backdrop-filter: blur(var(--glass-blur));
+    text-decoration: none;
+    transform: translateY(-50%);
+    transition:
+      border-color var(--motion-hover) var(--motion-ease-out),
+      color var(--motion-hover) var(--motion-ease-out);
+  }
+
+  .expanded-arrow:hover {
+    border-color: var(--color-boundary);
+    color: var(--color-text);
+  }
+
+  .expanded-arrow svg {
+    width: 16px;
+    height: 16px;
+  }
+
+  .expanded-arrow--prev {
+    left: var(--space-12);
+  }
+
+  .expanded-arrow--next {
+    right: var(--space-12);
+  }
+
+  @media (min-width: 1024px) {
+    .expanded-arrow {
+      display: inline-flex;
+      box-shadow: var(--elevation-desktop-arrow);
+    }
+  }
+
+  :global([data-frame='desktop']) .expanded-arrow {
+    display: inline-flex;
+    box-shadow: var(--elevation-desktop-arrow);
+  }
+
+  :global([data-frame='mobile']) .expanded-arrow {
+    display: none;
+    box-shadow: var(--elevation-dock);
+  }
+
+  :global([data-frame='mobile']) .expanded-slide {
+    scroll-margin-top: 100vh;
+  }
+</style>

@@ -19,13 +19,16 @@ same, because the handle resolves to that member's server.
 
 - Stories at `/stories`, the signed-in home: a rail of your friends' current
   stories (one large image card per person, your own story first as "your
-  story"), an expanded story view with its comments at
-  `/stories?story=<repo>/<rkey>`, and a bottom dock with `gallery`
-  (links to `/stories`), the camera button (opens the image-picker story
-  form; JPEG/PNG/WebP only, no video) and `friends`. The screen follows the
-  v1.7 mobile / v1.8 desktop v2 visual design
-  (`docs/design.md`, `docs/design-stories.md`); the old story-ring/compose
-  layout has been removed.
+  story", with the first card centered and following cards to the right), an
+  expanded story carousel at `/stories?story=<repo>/<rkey>` (one full-width
+  scroll-snap slide per active story, opening centered on the selected story;
+  native swipe on mobile, clamped prev/next arrows on desktop), and a bottom
+  dock with `gallery` (links to `/stories`), the camera button (opens the
+  image-picker story form; JPEG/PNG/WebP only, no video) and `friends`. Each
+  expanded slide has its own comments and comment bar (own story shows the
+  disabled note). The screen follows the v1.7 mobile / v1.8 desktop v2 visual
+  design (`docs/design.md`, `docs/design-stories.md`); the old
+  story-ring/compose layout has been removed.
 - Friends at `/friends`: invite by handle or DID, accept/decline incoming
   invites, cancel outgoing ones, and unfriend (which immediately hides that
   person's stories and comments).
