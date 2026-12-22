@@ -40,6 +40,9 @@ yapchat/
 │   │                    v1.7 mobile + v1.8 desktop v2 expanded composition)
 │   │                    and StoryExpandedCarousel (browser-native expanded
 │   │                    scroll-snap carousel, one slide per active story);
+│   │                    StoriesComments caps comments to the first four
+│   │                    visible with internal scroll (desktop bottom-right
+│   │                    panel / mobile list, D25);
 │   │                    story card helpers in src/server/story-cards.ts.
 │   │                    Shared: Alert, DidBadge, EmptyState (used by
 │   │                    /friends), Nav (used by Base for non-bare pages).
@@ -66,8 +69,9 @@ yapchat/
 │                        component preview (tokens, Nav, DidBadge, Alert,
 │                        EmptyState); stories preview renders the deterministic
 │                        v1.7 mobile + v1.8 desktop v2 frames (centered rail
-│                        and 7-slide expanded carousels) and is the source
-│                        for the stories screenshot suite (container-query driven
+│                        and 7-slide expanded carousels; maya has 5 comments
+│                        for the 4-visible cap/scroll) and is the source for
+│                        the stories screenshot suite (container-query driven
 │                        expanded stage; fixture scene PNGs in
 │                        public/dev/story-scenes/)
 ├── fixtures/            fake-mode JSON (space, profiles, stories, feed, media,

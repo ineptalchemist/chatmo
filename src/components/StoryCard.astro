@@ -68,7 +68,6 @@ const Tag = href ? 'a' : 'article';
     <>
       <span class="scrim scrim--top" aria-hidden="true"></span>
       <span class="scrim scrim--bottom" aria-hidden="true"></span>
-      <span class="scrim scrim--right" aria-hidden="true"></span>
     </>
   )}
   <div class="author-row">
@@ -182,8 +181,7 @@ const Tag = href ? 'a' : 'article';
      expanded container query below); the v1.7 card scrim above still serves
      rail cards and the mobile expanded card. */
   .scrim--top,
-  .scrim--bottom,
-  .scrim--right {
+  .scrim--bottom {
     display: none;
   }
 
@@ -288,6 +286,9 @@ const Tag = href ? 'a' : 'article';
       width: var(--size-card-expanded-desktop-w);
       height: var(--size-card-expanded-desktop-h);
       aspect-ratio: auto;
+      /* D25: the expanded overlay card is lighter without a drop shadow;
+         rail cards keep elevation.desktop.card. */
+      box-shadow: none;
     }
   }
 
@@ -308,6 +309,7 @@ const Tag = href ? 'a' : 'article';
     width: var(--size-card-expanded-desktop-w);
     height: var(--size-card-expanded-desktop-h);
     aspect-ratio: auto;
+    box-shadow: none;
   }
 
   :global([data-frame='mobile']) .story-card {
@@ -338,7 +340,8 @@ const Tag = href ? 'a' : 'article';
       height: var(--size-card-expanded-desktop-h);
       aspect-ratio: auto;
       border-radius: var(--radius-card-desktop);
-      box-shadow: var(--elevation-desktop-card);
+      /* D25: no drop shadow behind the expanded overlay card. */
+      box-shadow: none;
     }
 
     .story-card--expanded .scrim {
@@ -346,8 +349,7 @@ const Tag = href ? 'a' : 'article';
     }
 
     .story-card--expanded .scrim--top,
-    .story-card--expanded .scrim--bottom,
-    .story-card--expanded .scrim--right {
+    .story-card--expanded .scrim--bottom {
       display: block;
       position: absolute;
       pointer-events: none;
@@ -379,21 +381,6 @@ const Tag = href ? 'a' : 'article';
         transparent 0%,
         var(--glass-scrim-bottom) var(--size-scrim-bottom-solid),
         var(--glass-scrim-bottom) 100%
-      );
-    }
-
-    .story-card--expanded .scrim--right {
-      top: 0;
-      right: 0;
-      bottom: auto;
-      left: auto;
-      width: var(--size-scrim-right-w);
-      height: 100%;
-      background: linear-gradient(
-        to right,
-        transparent 0%,
-        var(--glass-scrim-right) var(--size-scrim-right-solid),
-        var(--glass-scrim-right) 100%
       );
     }
 
@@ -440,8 +427,11 @@ const Tag = href ? 'a' : 'article';
       display: flex;
       gap: var(--space-3);
       width: var(--size-alt-text-box-w);
+      /* D25: keep the bottom-left ALT TEXT block clear of the compact
+         bottom-right comments panel at every desktop card width (1024-1440). */
       max-width: calc(
-        100% - var(--size-comments-w) - var(--size-comments-right) - var(--space-5)
+        100% - var(--size-alt-text-left) - var(--space-5) - var(--size-comments-w) -
+          var(--size-comments-right)
       );
     }
 

@@ -718,7 +718,8 @@ the expanded view becomes the v2 overlay: 1000×640 card at x=220, y=112 with
 30px corners, top-left 44px avatar + 20px name plate, top-right time pill,
 bottom-left rose rule + `ALT TEXT` eyebrow + two-line 13px description over a
 bottom scrim, a right-side 260px comments column (`N COMMENTS` + hairline,
-24px avatar chips, names/times/text over a right gradient), and a 1000×64
+24px avatar chips, names/times/text over a right gradient; superseded by D25:
+compact bottom-right 320px panel, first four comments visible + scroll), and a 1000×64
 comment bar at x=220, y=772; 36px close in a 44px hit box. Mobile stays
 v1.7 (350×624 expanded, 350×64 bar). The `ALT TEXT` description uses the
 story's existing `text` payload (full text; rail shows the one-line excerpt) —
@@ -742,6 +743,12 @@ the v1.7 desktop mockups stay intact in the design repo as history.
 Revisit when: the owner changes the desktop direction, or the desktop v2
 overlay needs a design state not covered here (e.g. a separate alt-text field
 or desktop comment interactions requiring JS).
+
+Superseded in part by D25 (2026-12-22): the right-side 260px comments column,
+the right-edge ink scrim and the expanded-card drop shadow are replaced by a
+compact bottom-right 320px ink panel (first four comments visible, the rest
+scroll inside the panel) on a shadow-less expanded card; the rest of desktop
+v2 stands.
 
 ## D24 - Expanded story carousel and centered carousel starts (2026-12-22)
 
@@ -803,3 +810,58 @@ without any client script.
 Revisit when: active-slide tracking, indicator sync or rail arrow
 prev/next state is wanted (all need client JS), or the desktop arrow/card
 gutter geometry changes.
+
+## D25 - Lighter expanded card: compact bottom-right comments panel and no drop shadow (2026-12-22)
+
+Decision (2026-12-22, owner feedback on issue #54): on the v1.8 desktop v2
+expanded overlay the full-height 260px right-hand comments column and the
+right-edge ink scrim are retired, and the expanded card no longer casts
+`elevation.desktop.card`:
+
+- **Compact bottom-right comments panel.** Desktop comments move into a
+  rounded ink panel inside the expanded card, anchored 24px from the card's
+  right edge and 20px from its bottom (`size.commentsRight` /
+  `size.commentsBottom`), 320px wide (`size.commentsW`), 20px corners
+  (`radius.panel`), filled with `glass.scrim.panel` (`rgba(25,23,36,0.72)`,
+  the existing 0.72-ink level) and using fixed light `palette.light.surface`
+  text in both themes so worst-case contrast over a pure white photo is
+  **6.76:1** (AA). `StoryCard` drops the `scrim--right` element and the
+  right-scrim tokens/geometry (`glass.scrim.right`, `size.scrimRightW`,
+  `size.scrimRightSolid`) are removed. The bottom-left `ALT TEXT` block
+  reserves the panel width: `max-width: calc(100% - altTextLeft - space-5 -
+  commentsW - commentsRight)` keeps at least a 20px gutter at the narrowest
+  desktop card (1024px viewport → 800×640 card, 406px ALT box / 392px text,
+  four wrapped lines) and 64px at 1440px (562px box).
+- **First four visible, rest scroll inside the panel.** The panel is capped
+  at `size.commentsPanelMaxH` 220px so the `N COMMENTS` header (total
+  unchanged), hairline and first four comments (chronological, oldest first,
+  top four = first four) are visible; additional comments scroll vertically
+  inside the panel (`overflow-y: auto`, `overscroll-behavior: contain`,
+  `-webkit-overflow-scrolling: touch`, thin scrollbar, focusable `section`
+  with `tabindex="0"`). When `comments.length > 4` a subtle server-rendered
+  `scroll for more` hint sits in the header. No client JS.
+- **Mobile expanded keeps comments below the card** (no corner space) with the
+  same cap: `max-height: size.commentsMobileMaxH` 254px shows the header and
+  first four comments and scrolls the rest inside the focusable panel; the
+  comment bar stays above comments and the own-story disabled note is
+  unchanged. No arrows or layout regressions from J8.
+- **Expanded card shadow removed.** `box-shadow: none` on
+  `.story-card--expanded` in the desktop media query, the
+  `[data-frame='desktop']` preview pin and the `expanded` container query.
+  Rail cards keep `elevation.desktop.card`; dock/comment-bar, arrow, close
+  and camera/send shadows are unchanged.
+- **Demo/preview data.** `/dev/stories` maya comments grow 3 → 5 (adding noor
+  and omar, chronological oldest-first) and fake-mode `fixtures/comments.json`
+  adds Fin and Gia comments to Bob's own story (3 → 5) so the cap and panel
+  scroll are demonstrable; `fake-social.unit.test.ts` and `/dev/stories`
+  notes/state copy update. The J7 screenshot state names/count (10) are
+  unchanged; CI refreshes changed baselines.
+
+Because: the owner found the expanded card's big drop shadow over the page
+heavy and obstructive, and the full-height right column plus right-edge dark
+scrim blocked the image. The corner panel keeps comments readable over a
+compact AA fill and shows the first four without a full-height wall of text.
+
+Revisit when: the owner wants another desktop comment placement, or comments
+need client-side controls (reply/like/pagination) that a native scroll panel
+cannot express.

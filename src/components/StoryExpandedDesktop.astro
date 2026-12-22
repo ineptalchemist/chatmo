@@ -41,9 +41,10 @@ const {
 <!--
   Responsive expanded story composition: v1.7 mobile (card → comment bar →
   comments panel) and v1.8 desktop v2 overlay (1000x640 card at x=220 y=112,
-  ALT TEXT bottom-left, 260px comments column top-right, 1000x64 comment bar
-  at y=772). One DOM; the `expanded` container query switches layout at
-  1024px, so the 390px preview frame stays mobile on any viewport.
+  no drop shadow, ALT TEXT bottom-left, 320px compact comments panel at the
+  card's bottom-right (D25), 1000x64 comment bar at y=772). One DOM; the
+  `expanded` container query switches layout at 1024px, so the 390px preview
+  frame stays mobile on any viewport.
   DOM order is card (+ alt text) → comments → comment bar; the comment bar is
   visually re-ordered above the mobile comments panel with CSS order.
 -->

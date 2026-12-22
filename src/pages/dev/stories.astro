@@ -176,14 +176,24 @@ const mayaStoryUri = storyRecordUri(MAYA_REPO, mayaStory.rkey);
 
 const comments: StoryCommentItem[] = [
   {
-    repo: THEO_REPO,
-    rkey: 'comment-theo',
+    repo: NOOR_REPO,
+    rkey: 'comment-noor',
     storyUri: mayaStoryUri,
-    text: 'golden hour indeed',
-    createdAt: '2026-12-21T17:58:00.000Z', // 2m before NOW
-    expiresAt: '2026-12-22T17:58:00.000Z',
+    text: 'saving this walk for saturday',
+    createdAt: '2026-12-21T17:44:00.000Z', // 16m before NOW
+    expiresAt: '2026-12-22T17:44:00.000Z',
     cid: BLOB.cid,
-    author: { displayName: 'theo' },
+    author: { displayName: 'noor' },
+  },
+  {
+    repo: JULES_REPO,
+    rkey: 'comment-jules',
+    storyUri: mayaStoryUri,
+    text: 'that sky is unreal',
+    createdAt: '2026-12-21T17:51:00.000Z', // 9m before NOW
+    expiresAt: '2026-12-22T17:51:00.000Z',
+    cid: BLOB.cid,
+    author: { displayName: 'jules' },
   },
   {
     repo: INES_REPO,
@@ -196,20 +206,31 @@ const comments: StoryCommentItem[] = [
     author: { displayName: 'ines' },
   },
   {
-    repo: JULES_REPO,
-    rkey: 'comment-jules',
+    repo: THEO_REPO,
+    rkey: 'comment-theo',
     storyUri: mayaStoryUri,
-    text: 'that sky is unreal',
-    createdAt: '2026-12-21T17:51:00.000Z', // 9m before NOW
-    expiresAt: '2026-12-22T17:51:00.000Z',
+    text: 'golden hour indeed',
+    createdAt: '2026-12-21T17:58:00.000Z', // 2m before NOW
+    expiresAt: '2026-12-22T17:58:00.000Z',
     cid: BLOB.cid,
-    author: { displayName: 'jules' },
+    author: { displayName: 'theo' },
+  },
+  {
+    repo: OMAR_REPO,
+    rkey: 'comment-omar',
+    storyUri: mayaStoryUri,
+    text: 'those hills!',
+    createdAt: '2026-12-21T17:59:00.000Z', // 1m before NOW
+    expiresAt: '2026-12-22T17:59:00.000Z',
+    cid: BLOB.cid,
+    author: { displayName: 'omar' },
   },
 ];
 
 // Expanded-carousel preview slides: all 7 mutual stories (maya newest first),
-// each with its own scene and (for maya) the 3 fixture comments; the desktop
-// frame uses maya's full two-line ALT TEXT description.
+// each with its own scene and (for maya) 5 fixture comments (oldest first,
+// like the live list, so the D25 cap shows four and scrolls to the fifth);
+// the desktop frame uses maya's full two-line ALT TEXT description.
 function previewExpandedSlides(desktopAlt: boolean) {
   return base.cards.map((card) => {
     const story =
@@ -254,7 +275,7 @@ const SCREENS: ScreenDef[] = [
     key: 'mobile-expanded',
     frame: 'mobile',
     title: 'Mobile · expanded carousel + comments',
-    note: '390×844 · 7 slides, maya first centered · 350×624 card · 350×64 bar · swipe · comments below the fold (v1.7)',
+    note: '390×844 · 7 slides, maya first centered · 350×624 card · 350×64 bar · swipe · 5 comments capped to 4 visible, rest scroll inside the panel (v1.7)',
   },
   {
     key: 'empty',
@@ -278,7 +299,7 @@ const SCREENS: ScreenDef[] = [
     key: 'desktop-expanded',
     frame: 'desktop',
     title: 'Desktop · expanded carousel (v1.8 overlay)',
-    note: '1440×900 · 7 slides, maya first centered · arrows outside the 1000×640 card · ALT TEXT · 260px comments column · 1000×64 bar at 220,772',
+    note: '1440×900 · 7 slides, maya first centered · arrows outside the 1000×640 card · ALT TEXT bottom-left · 320px comments panel bottom-right (5 comments, 4 visible + scroll) · no card shadow · 1000×64 bar at 220,772',
   },
 ];
 
@@ -505,7 +526,7 @@ const hrefForDesktop = () => '#screen-desktop-expanded';
           </article>
 
           <article class="state-card">
-            <h3>StoriesComments · comments</h3>
+            <h3>StoriesComments · comments (5, capped)</h3>
             <div class="state-frame" data-frame="mobile">
               <StoriesComments comments={comments} headingId="comments-state-list" />
             </div>

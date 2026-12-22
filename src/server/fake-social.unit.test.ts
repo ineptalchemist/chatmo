@@ -62,8 +62,16 @@ describe('fake personal story space methods (D17/D18)', () => {
       'That fog looks magical!',
       'Wish I had seen it before work.',
       'The garden was glowing this morning.',
+      'The mist was thick that morning.',
+      'Saved me a walk, thanks!',
     ]);
-    expect(comments.items.map((c) => c.author?.displayName)).toEqual(['Carol', 'Alice', 'Erin']);
+    expect(comments.items.map((c) => c.author?.displayName)).toEqual([
+      'Carol',
+      'Alice',
+      'Erin',
+      'Fin',
+      'Gia',
+    ]);
 
     // Switching to another story's expanded view yields its own comment list.
     const giaStory = feed.mutuals.find((story) => story.repo === gia)!;

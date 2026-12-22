@@ -159,6 +159,25 @@ test('sign-in shows mutuals stories with images and comments', async ({ page }) 
   await expect(comments.getByText('Wish I had seen it before work.')).toBeVisible();
   await expect(comments.getByText('Carol')).toBeVisible();
   await expect(page.locator('#comment-text')).toHaveCount(1);
+  // D25: the expanded card has no drop shadow, the right-edge scrim is gone,
+  // and comments sit in a native-scroll panel inside the card's bottom-right.
+  await expect(card.locator('.scrim--right')).toHaveCount(0);
+  expect(await card.evaluate((el) => getComputedStyle(el).boxShadow)).toBe('none');
+  expect(await comments.evaluate((el) => getComputedStyle(el).overflowY)).toBe('auto');
+  const cardBox = await card.boundingBox();
+  const panelBox = await comments.boundingBox();
+  expect(cardBox).not.toBeNull();
+  expect(panelBox).not.toBeNull();
+  if (cardBox && panelBox) {
+    expect(panelBox.x).toBeGreaterThan(cardBox.x);
+    expect(panelBox.y).toBeGreaterThan(cardBox.y);
+    const rightInset = cardBox.x + cardBox.width - (panelBox.x + panelBox.width);
+    const bottomInset = cardBox.y + cardBox.height - (panelBox.y + panelBox.height);
+    expect(rightInset).toBeGreaterThan(23);
+    expect(rightInset).toBeLessThan(27);
+    expect(bottomInset).toBeGreaterThan(19);
+    expect(bottomInset).toBeLessThan(23);
+  }
   await expectSlideCentered(page, slide);
   expect(await duplicateDomIds(page)).toEqual([]);
 });

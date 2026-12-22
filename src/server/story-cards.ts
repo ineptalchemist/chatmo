@@ -222,7 +222,7 @@ export function storyExpandedHref(
 export type StoryAvatarTone = 'rose' | 'iris' | 'foam';
 
 // Deterministic pastel avatar chip tone from a repo DID (rose / iris / foam),
-// shared by the card author row and the desktop comments column.
+// shared by the card author row and the desktop comments panel.
 export function avatarToneFor(repo: string): StoryAvatarTone {
   let hash = 0;
   for (let i = 0; i < repo.length; i += 1) {

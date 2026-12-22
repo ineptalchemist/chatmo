@@ -90,7 +90,7 @@ in `design/tokens.json` (`typography.*`).
 | `sizeCaption` | 13px | 1.5 | 400 | Rail-card caption excerpts and mobile expanded caption |
 | `sizeDescription` | 13px | 1.55 (`lineHeightDescription`) | 400 | Desktop v2 expanded `ALT TEXT` description |
 | `sizeEyebrow` | 9px, 0.8px tracking (`letterSpacingEyebrow`) | 1.2 | 700 → DM Mono Medium 500 | Desktop v2 overlay eyebrows (`ALT TEXT`, `N COMMENTS`) and comment timestamps — uppercase eyebrows, AA contrast enforced despite the small size |
-| `sizeComment` | 11.5px | 1.35 (`lineHeightComment`) | 700 name / 400 text | Desktop v2 comments column name and text |
+| `sizeComment` | 11.5px | 1.35 (`lineHeightComment`) | 700 name / 400 text | Desktop v2 compact comments panel name and text |
 | `sizeHint` | 11px | 1.2 | 400 | `tap/click to share` hint under the dock — uses `muted` |
 
 ## 3. Colour
@@ -152,23 +152,26 @@ mode.
 - **Time-left pill:** ink at 68% alpha (`glass.pill.time`), urgent `<1h left`
   at 78% (`glass.pill.timeUrgent`), with fixed `#FFFAF3` text. Worst case over
   a pure white photo: 5.86:1 normal, 8.37:1 urgent (both AA).
-- **Desktop v2 overlay scrims** (expanded card only, ≥1024px): three gradients
-  built from tokens with a held full-alpha zone so every text region is
-  covered even over a pure white photo — fixed light `palette.light.surface`
-  `#FFFAF3` text throughout, no low-alpha timestamps/eyebrows:
+- **Desktop v2 overlay scrims and comments panel** (expanded card only, ≥1024px):
+  two gradients plus the compact comments-panel fill, built from tokens with a
+  held full-alpha zone so every text region is covered even over a pure white
+  photo — fixed light `palette.light.surface` `#FFFAF3` text throughout, no
+  low-alpha timestamps/eyebrows:
   - top (`glass.scrim.top` `rgba(25,23,36,0.72)`, 140px tall, solid to
     `size.scrimTopSolid` 55% = 77px; name plate ends at 22+44 = 66px) —
     **6.76:1** worst case;
   - bottom (`glass.scrim.bottom` `rgba(25,23,36,0.76)`, 240px tall, solid from
     `size.scrimBottomSolid` 40% = 96px; the max 200-grapheme / 4-line ALT TEXT
-    block starts 106.6px into the scrim) — **7.77:1** worst case;
-  - right (`glass.scrim.right` `rgba(25,23,36,0.72)`, 300px wide, full alpha
-    from `size.scrimRightSolid` 4% = 12px; the 260px comments column starts
-    16px into the scrim) — **6.76:1** worst case.
-  The reference's 50%-to-zero top gradient, 86% bottom linear fade and 0→74%
-  right gradient (with 55%/42% low-alpha eyebrow/timestamp text) fail AA over
-  bright photos and were replaced by these strengthened tokens; the hairline
-  under the comments eyebrow is a decorative `glass.scrim.overlayHairline`.
+    block — even at the 1024px card width's 392px text width — starts 106.6px
+    into the scrim) — **7.77:1** worst case;
+  - comments panel (`glass.scrim.panel` `rgba(25,23,36,0.72)`, the 320px
+    bottom-right compact panel, 20px corners, D25) — **6.76:1** worst case.
+  The reference's 50%-to-zero top gradient, 86% bottom linear fade, 0→74%
+  right gradient and full-height right comments column (with 55%/42% low-alpha
+  eyebrow/timestamp text) fail AA over bright photos and were replaced by
+  these strengthened tokens plus the compact bottom-right panel (D25); the
+  hairline under the comments eyebrow and the panel border use the decorative
+  `glass.scrim.overlayHairline`.
 
 ### Contrast (WCAG 2.1 AA)
 
@@ -198,7 +201,7 @@ Computed with the WCAG relative-luminance formula (scripted check,
 | fixed light surface on urgent time pill (worst case, white photo) | 8.37:1 | 8.37:1 | Pass AA |
 | fixed light surface on desktop v2 top scrim / name plate (worst case, white photo) | 6.76:1 | 6.76:1 | Pass AA |
 | fixed light surface on desktop v2 bottom scrim / ALT TEXT (worst case, white photo) | 7.77:1 | 7.77:1 | Pass AA |
-| fixed light surface on desktop v2 right scrim / comments column (worst case, white photo) | 6.76:1 | 6.76:1 | Pass AA |
+| fixed light surface on desktop v2 compact comments panel fill (worst case, white photo) | 6.76:1 | 6.76:1 | Pass AA |
 
 **Adjusted values (original mockup → shipped token):**
 
@@ -216,14 +219,17 @@ Computed with the WCAG relative-luminance formula (scripted check,
   45%/55% alphas after review found the earlier worst case was 2.79:1 over a
   white photo; 68% (urgent 78%) meets AA in the worst case and the solid text
   region is asserted in `src/styles/tokens.unit.test.ts`.
-- **Desktop v2 overlays** (top/bottom/right gradients, `ALT TEXT` body,
-  comments column names/timestamps/text) follow the same worst-case AA rule:
+- **Desktop v2 overlays** (top/bottom gradients, `ALT TEXT` body,
+  comments panel names/timestamps/text) follow the same worst-case AA rule:
   the hand-authored reference's low-alpha text (e.g. 55% eyebrow, 42%
   timestamp) and faint gradients were replaced by fixed light `surface`
   `#FFFAF3` text over the strengthened scrim tokens above (`glass.scrim.top`
-  /`bottom`/`right`, held solid across each text region); the gradient
-  geometry guard and composite ratios are asserted in
-  `src/styles/tokens.unit.test.ts` (6.76:1 / 7.77:1 / 6.76:1 over white).
+  /`bottom`, held solid across each text region) and the compact bottom-right
+  `glass.scrim.panel` comments panel (D25); the gradient geometry guard,
+  panel/ALT/nameplate budget at 1024 and 1440, and composite ratios are
+  asserted in `src/styles/tokens.unit.test.ts` (6.76:1 / 7.77:1 / 6.76:1 over
+  white). The expanded card itself has `box-shadow: none` (D25); rail cards
+  keep `elevation.desktop.card`.
 
 ## 4. Spacing, Radius, Border, Elevation, Motion
 
@@ -247,7 +253,8 @@ properties into `src/styles/tokens.css`.
   the `prefers-color-scheme` block (all emitted from `elevation.desktop` /
   `elevation.dark.desktop` as `--elevation-desktop-*`):
   - `card`: `0 24px 52px rgba(87,82,121,0.16)` / dark `rgba(7,6,12,0.5)` —
-    carousel and expanded overlay cards;
+    desktop carousel (rail) cards; the expanded overlay card has no drop
+    shadow (`box-shadow: none`, D25);
   - `dock`: `0 12px 32px rgba(87,82,121,0.16)` / dark `rgba(7,6,12,0.5)` —
     desktop dock and comment bar;
   - `arrow`: `0 6px 18px rgba(87,82,121,0.14)` / dark `rgba(7,6,12,0.4)`;
@@ -283,8 +290,9 @@ scene gradients in dev mode) is theme-independent by design.
   The 350/1000×64 comment bar draws one ring around the whole bar on
   `:focus-within` (reference treatment) instead of a doubled ring on the
   input. The expanded carousel track is focusable (`tabindex=0`) so arrow keys
-  scroll horizontally and snap, and the desktop v2 comments column is a
-  labelled, focusable (`tabindex=0`) native scroll region so long lists can be
+  scroll horizontally and snap, and the comments panel (desktop bottom-right
+  overlay panel and capped mobile list, D25) is a labelled, focusable
+  (`tabindex=0`) native scroll region so comments beyond the first four can be
   scrolled with the keyboard.
 - **Reading order (expanded view):** one responsive DOM per slide — card
   (+ desktop `ALT TEXT` section labelled "Alt text") → comments section
@@ -326,7 +334,12 @@ scene gradients in dev mode) is theme-independent by design.
   one grid cell on desktop so the card lands at y=112 at 1440×900. The
   expanded card clamp reserves the desktop arrow gutters
   (`min(1000px, 100% - 2 * 112px)`), so 1440×900 is unchanged and narrower
-  desktop widths keep the arrows outside the card (D24).
+  desktop widths keep the arrows outside the card (D24). D25 moves desktop
+  comments into a 320px rounded ink panel anchored 24px right / 20px bottom
+  inside the expanded card (capped at 220px, first four visible, rest scroll
+  inside; the bottom-left ALT TEXT block reserves its width), removes the
+  right-edge scrim and sets `box-shadow: none` on the expanded card; mobile
+  comments below the card cap at 254px with internal scroll.
 - Both carousels are browser-native scroll-snap: the rail centers its first
   card with symmetric start/end padding `(track width - card width) / 2`, and
   each expanded slide is 100% of the scrollport width, so the first slide is

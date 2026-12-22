@@ -87,7 +87,7 @@
   --glass-scrim-card: rgba(25, 23, 36, 0.68);
   --glass-scrim-top: rgba(25, 23, 36, 0.72);
   --glass-scrim-bottom: rgba(25, 23, 36, 0.76);
-  --glass-scrim-right: rgba(25, 23, 36, 0.72);
+  --glass-scrim-panel: rgba(25, 23, 36, 0.72);
   --glass-scrim-overlay-hairline: rgba(255, 250, 243, 0.28);
   --glass-pill-time: rgba(25, 23, 36, 0.68);
   --glass-pill-time-urgent: rgba(25, 23, 36, 0.78);
@@ -160,6 +160,7 @@
   --radius-dock: 32px;
   --radius-control: 12px;
   --radius-pill: 9999px;
+  --radius-panel: 20px;
   --radius-cradle: 24px;
 
   /* Border widths */
@@ -213,15 +214,15 @@
   --size-nameplate-inset-x: 26px;
   --size-nameplate-inset-y: 22px;
   --size-comment-avatar: 24px;
-  --size-comments-top: 82px;
   --size-comments-right: 24px;
-  --size-comments-w: 260px;
+  --size-comments-bottom: 20px;
+  --size-comments-w: 320px;
+  --size-comments-panel-max-h: 220px;
+  --size-comments-mobile-max-h: 254px;
   --size-scrim-top-h: 140px;
   --size-scrim-bottom-h: 240px;
-  --size-scrim-right-w: 300px;
   --size-scrim-top-solid: 55%;
   --size-scrim-bottom-solid: 40%;
-  --size-scrim-right-solid: 4%;
   --size-alt-text-left: 30px;
   --size-alt-text-bottom: 36px;
   --size-alt-text-box-w: 562px;

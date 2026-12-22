@@ -96,6 +96,7 @@ describe('design token source', () => {
     expect(tokens.space['1'].$value).toBe('4px');
     expect(tokens.radius.card.$value).toBe('26px');
     expect(tokens.radius.cardDesktop.$value).toBe('30px');
+    expect(tokens.radius.panel.$value).toBe('20px');
     expect(tokens.border.widthStrong.$value).toBe('2px');
     expect(tokens.elevation.dock.$type).toBe('shadow');
     expect(tokens.elevation.dark?.dock.$value).toBe('0 8px 24px rgba(0, 0, 0, 0.35)');
@@ -113,12 +114,13 @@ describe('design token source', () => {
     expect(tokens.size.commentBarDesktopY.$value).toBe('772px');
     expect(tokens.size.nameplateAvatar.$value).toBe('44px');
     expect(tokens.size.commentAvatar.$value).toBe('24px');
-    expect(tokens.size.commentsW.$value).toBe('260px');
-    expect(tokens.size.commentsTop.$value).toBe('82px');
+    expect(tokens.size.commentsW.$value).toBe('320px');
     expect(tokens.size.commentsRight.$value).toBe('24px');
+    expect(tokens.size.commentsBottom.$value).toBe('20px');
+    expect(tokens.size.commentsPanelMaxH.$value).toBe('220px');
+    expect(tokens.size.commentsMobileMaxH.$value).toBe('254px');
     expect(tokens.size.scrimTopH.$value).toBe('140px');
     expect(tokens.size.scrimBottomH.$value).toBe('240px');
-    expect(tokens.size.scrimRightW.$value).toBe('300px');
     expect(tokens.typography.sizeNameplate.$value).toBe('20px');
     expect(tokens.typography.sizeEyebrow.$value).toBe('9px');
     expect(tokens.typography.sizeComment.$value).toBe('11.5px');
@@ -128,7 +130,7 @@ describe('design token source', () => {
     expect(tokens.glass.scrim.card.$value).toBe('rgba(25, 23, 36, 0.68)');
     expect(tokens.glass.scrim.top.$value).toBe('rgba(25, 23, 36, 0.72)');
     expect(tokens.glass.scrim.bottom.$value).toBe('rgba(25, 23, 36, 0.76)');
-    expect(tokens.glass.scrim.right.$value).toBe('rgba(25, 23, 36, 0.72)');
+    expect(tokens.glass.scrim.panel.$value).toBe('rgba(25, 23, 36, 0.72)');
     expect(tokens.glass.pill.time.$value).toBe('rgba(25, 23, 36, 0.68)');
     expect(tokens.glass.pill.timeUrgent.$value).toBe('rgba(25, 23, 36, 0.78)');
   });
@@ -266,8 +268,33 @@ describe('WCAG AA contrast pairs from docs/design.md', () => {
     expect(nameplateBottom).toBeLessThanOrEqual(topH * topHold);
 
     // Bottom scrim: worst-case ALT TEXT block = 200 graphemes wrapping at the
-    // 520px text width (monospace advance ~0.6em) must start at or below the
-    // full-alpha stop (measured from the scrim's top edge).
+    // 1024px card width (the narrowest desktop card, where the D25 comments
+    // panel budget leaves the ALT text its smallest width) must start at or
+    // below the full-alpha stop (measured from the scrim's top edge).
+    const cardW = (viewport: number) =>
+      Math.min(
+        px(tokens.size.cardExpandedDesktopW.$value),
+        viewport -
+          2 *
+            (px(tokens.space['12'].$value) +
+              px(tokens.size.hitTarget.$value) +
+              px(tokens.space['5'].$value)),
+      );
+    const altBoxW = (cardWidth: number) =>
+      Math.min(
+        px(tokens.size.altTextBoxW.$value),
+        cardWidth -
+          px(tokens.size.altTextLeft.$value) -
+          px(tokens.space['5'].$value) -
+          px(tokens.size.commentsW.$value) -
+          px(tokens.size.commentsRight.$value),
+      );
+    expect(cardW(1440)).toBe(1000);
+    expect(cardW(1024)).toBe(800);
+    const altBodyW1024 =
+      altBoxW(cardW(1024)) -
+      px(tokens.border.widthStrong.$value) -
+      px(tokens.space['3'].$value);
     const cardH = px(tokens.size.cardExpandedDesktopH.$value);
     const bottomH = px(tokens.size.scrimBottomH.$value);
     const bottomHold = percent(tokens.size.scrimBottomSolid.$value);
@@ -276,30 +303,98 @@ describe('WCAG AA contrast pairs from docs/design.md', () => {
     const eyebrowH =
       px(tokens.typography.sizeEyebrow.$value) *
       (tokens.typography.lineHeightTight.$value as number);
-    const charsPerLine = Math.floor(px(tokens.size.altTextW.$value) / (descSize * 0.6));
+    const charsPerLine = Math.floor(altBodyW1024 / (descSize * 0.6));
+    expect(charsPerLine).toBeGreaterThan(0);
     const maxLines = Math.ceil(200 / charsPerLine);
+    expect(maxLines).toBeLessThanOrEqual(4);
     const altBlockH =
       px(tokens.size.altEyebrowGap.$value) + eyebrowH + maxLines * descSize * descLineHeight;
     const altTopInScrim =
       cardH - px(tokens.size.altTextBottom.$value) - altBlockH - (cardH - bottomH);
     expect(altTopInScrim).toBeGreaterThanOrEqual(bottomH * bottomHold);
 
-    // Right scrim: the comments column starts (commentsRight + commentsW) in
-    // from the card's right edge; that point must be past the full-alpha stop.
-    const rightW = px(tokens.size.scrimRightW.$value);
-    const rightHold = percent(tokens.size.scrimRightSolid.$value);
-    const commentsLeftInScrim =
-      rightW - (px(tokens.size.commentsRight.$value) + px(tokens.size.commentsW.$value));
-    expect(commentsLeftInScrim).toBeGreaterThanOrEqual(rightW * rightHold);
+    // D25 panel / ALT / nameplate budget at 1440 and 1024: the bottom-right
+    // panel and bottom-left ALT TEXT never overlap (>= 20px gutter), the panel
+    // sits inside the card and below the name plate/time pill, and the ALT box
+    // keeps at least 4 wrapped lines of the 520px token width at 1024.
+    const gapMin = px(tokens.space['5'].$value);
+    for (const viewport of [1440, 1024]) {
+      const width = cardW(viewport);
+      const boxW = altBoxW(width);
+      expect(boxW, `${viewport}: ALT box width`).toBeGreaterThan(0);
+      const panelLeftInCard = width - px(tokens.size.commentsRight.$value) - px(tokens.size.commentsW.$value);
+      const altRightInCard = px(tokens.size.altTextLeft.$value) + boxW;
+      expect(panelLeftInCard - altRightInCard, `${viewport}: ALT/panel gutter`).toBeGreaterThanOrEqual(
+        gapMin,
+      );
+      expect(panelLeftInCard).toBeGreaterThanOrEqual(px(tokens.size.commentsRight.$value));
+      const panelTopInCard =
+        cardH - px(tokens.size.commentsBottom.$value) - px(tokens.size.commentsPanelMaxH.$value);
+      const headerBottom = Math.max(
+        nameplateBottom,
+        px(tokens.space['5'].$value) + px(tokens.size.timePillDesktopH.$value),
+      );
+      expect(panelTopInCard, `${viewport}: panel below name plate`).toBeGreaterThan(headerBottom);
+      expect(px(tokens.size.commentsBottom.$value) + px(tokens.size.commentsPanelMaxH.$value)).toBeLessThan(
+        cardH,
+      );
+    }
   });
 
-  it('desktop v2 overlay scrims pass AA over a pure white photo (worst case)', () => {
+  it('D25 compact comments panels fit the header plus four comments and cap the fifth', () => {
+    const px = (value: unknown) => parseFloat(String(value));
+    const tight = tokens.typography.lineHeightTight.$value as number;
+
+    // Desktop bottom-right panel: padding, eyebrow header, rule, list gap,
+    // then four rows (name/time meta + 2px gap + wrapped single-line text)
+    // separated by space-3; the fifth row starts below the panel max height.
+    const pad = px(tokens.space['4'].$value);
+    const eyebrow = px(tokens.typography.sizeEyebrow.$value) * tight;
+    const commentSize = px(tokens.typography.sizeComment.$value);
+    const rowH = commentSize * tight + 2 + commentSize * (tokens.typography.lineHeightComment.$value as number);
+    const gap = px(tokens.space['3'].$value);
+    const chromeTop =
+      pad +
+      eyebrow +
+      px(tokens.space['2'].$value) +
+      px(tokens.space['2'].$value) +
+      px(tokens.border.width.$value) +
+      gap;
+    const fourRowsBottom = chromeTop + 4 * rowH + 3 * gap;
+    const fifthRowTop = fourRowsBottom + gap;
+    const panelMaxH = px(tokens.size.commentsPanelMaxH.$value);
+    expect(fourRowsBottom).toBeLessThanOrEqual(panelMaxH);
+    expect(fifthRowTop).toBeGreaterThan(panelMaxH);
+
+    // Mobile comments list below the card: section padding, 12px header +
+    // 8px gap, then four rows (meta + 2px gap + text) with 8px vertical
+    // padding and a 1px hairline between rows; the fifth row's text starts
+    // below the mobile max height.
+    const mobilePad = px(tokens.space['3'].$value);
+    const mobileHeader =
+      px(tokens.typography.sizeMeta.$value) * tight + px(tokens.space['2'].$value);
+    const bodySize = px(tokens.typography.sizeBody.$value);
+    const mobileRowContent =
+      bodySize * tight + 2 + bodySize * (tokens.typography.lineHeightBody.$value as number);
+    const mobileRowPad = px(tokens.space['2'].$value);
+    const hairline = px(tokens.border.width.$value);
+    const firstRow = mobileRowContent + mobileRowPad;
+    const nextRow = hairline + mobileRowPad * 2 + mobileRowContent;
+    const fourMobileRowsBottom =
+      mobilePad + mobileHeader + firstRow + 3 * nextRow;
+    const fifthMobileTextTop = mobilePad + mobileHeader + firstRow + 3 * nextRow + hairline + mobileRowPad;
+    const mobileMaxH = px(tokens.size.commentsMobileMaxH.$value);
+    expect(fourMobileRowsBottom).toBeLessThanOrEqual(mobileMaxH);
+    expect(fifthMobileTextTop).toBeGreaterThan(mobileMaxH);
+  });
+
+  it('desktop v2 overlay scrims and comments panel pass AA over a pure white photo (worst case)', () => {
     const surface = palette('light').surface;
     const white = '#ffffff';
     const cases: Array<[string, string, number]> = [
       ['scrim.top (name plate)', tokens.glass.scrim.top.$value as string, 6.76],
       ['scrim.bottom (ALT TEXT)', tokens.glass.scrim.bottom.$value as string, 7.77],
-      ['scrim.right (comments column)', tokens.glass.scrim.right.$value as string, 6.76],
+      ['scrim.panel (comments panel)', tokens.glass.scrim.panel.$value as string, 6.76],
     ];
     for (const [name, alpha, documented] of cases) {
       const composite = compositeOver(alpha, white);
@@ -307,6 +402,37 @@ describe('WCAG AA contrast pairs from docs/design.md', () => {
       expect(ratio, name).toBeGreaterThanOrEqual(4.5);
       expect(Number(ratio.toFixed(2)), name).toBe(documented);
     }
+  });
+});
+
+describe('D25 expanded overlay structure contract', () => {
+  it('removes the right scrim and the expanded card drop shadow', async () => {
+    const card = await readFile(path.join(ROOT, 'src', 'components', 'StoryCard.astro'), 'utf8');
+    expect(card).not.toContain('scrim--right');
+    expect(card).not.toContain('--size-scrim-right');
+    expect(card).not.toContain('--glass-scrim-right');
+    // Expanded card rules set shadow none in the desktop media/container
+    // queries while rail cards keep elevation.desktop.card.
+    expect(card).toMatch(/\.story-card--expanded\s*\{[^}]*box-shadow:\s*none;/);
+    expect(card.match(/\.story-card--expanded\s*\{[^}]*box-shadow:\s*none;/g)?.length).toBeGreaterThanOrEqual(3);
+    expect(card).toContain('box-shadow: var(--elevation-desktop-card)');
+    expect(card).toContain('--size-comments-w');
+  });
+
+  it('renders desktop comments as a capped bottom-right panel and mobile as a capped list', async () => {
+    const comments = await readFile(
+      path.join(ROOT, 'src', 'components', 'StoriesComments.astro'),
+      'utf8',
+    );
+    expect(comments).toContain('--size-comments-panel-max-h');
+    expect(comments).toContain('--size-comments-mobile-max-h');
+    expect(comments).toContain('--glass-scrim-panel');
+    expect(comments).toContain('--size-comments-bottom');
+    expect(comments).toContain('overflow-y: auto');
+    expect(comments).toContain('overscroll-behavior: contain');
+    expect(comments).toContain('-webkit-overflow-scrolling: touch');
+    expect(comments).toContain('tabindex="0"');
+    expect(comments).toContain('comments.length > 4');
   });
 });
 
@@ -421,7 +547,7 @@ describe('generated tokens.css', () => {
       '--glass-scrim-card: rgba(25, 23, 36, 0.68);',
       '--glass-scrim-top: rgba(25, 23, 36, 0.72);',
       '--glass-scrim-bottom: rgba(25, 23, 36, 0.76);',
-      '--glass-scrim-right: rgba(25, 23, 36, 0.72);',
+      '--glass-scrim-panel: rgba(25, 23, 36, 0.72);',
       '--glass-scrim-overlay-hairline: rgba(255, 250, 243, 0.28);',
       '--glass-pill-time: rgba(25, 23, 36, 0.68);',
       '--glass-pill-time-urgent: rgba(25, 23, 36, 0.78);',
@@ -444,6 +570,7 @@ describe('generated tokens.css', () => {
       '--space-1: 4px;',
       '--radius-card: 26px;',
       '--radius-card-desktop: 30px;',
+      '--radius-panel: 20px;',
       '--border-width: 1px;',
       '--border-width-strong: 2px;',
       '--elevation-dock: 0 8px 24px rgba(25, 23, 36, 0.12);',
@@ -474,15 +601,15 @@ describe('generated tokens.css', () => {
       '--size-nameplate-inset-x: 26px;',
       '--size-nameplate-inset-y: 22px;',
       '--size-comment-avatar: 24px;',
-      '--size-comments-top: 82px;',
       '--size-comments-right: 24px;',
-      '--size-comments-w: 260px;',
+      '--size-comments-bottom: 20px;',
+      '--size-comments-w: 320px;',
+      '--size-comments-panel-max-h: 220px;',
+      '--size-comments-mobile-max-h: 254px;',
       '--size-scrim-top-h: 140px;',
       '--size-scrim-bottom-h: 240px;',
-      '--size-scrim-right-w: 300px;',
       '--size-scrim-top-solid: 55%;',
       '--size-scrim-bottom-solid: 40%;',
-      '--size-scrim-right-solid: 4%;',
       '--size-alt-text-left: 30px;',
       '--size-alt-text-bottom: 36px;',
       '--size-alt-text-box-w: 562px;',
