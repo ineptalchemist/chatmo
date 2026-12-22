@@ -189,6 +189,20 @@ test('an unknown path renders the styled 404 with a way back in both states', as
   await expect(signOutForm.getByRole('button', { name: 'Sign out' })).toBeVisible();
 });
 
+test('decorative sparkles render as groups, never a lone sparkle', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByRole('link', { name: 'chatmo home' }).locator('svg')).toHaveCount(2);
+  await expect(page.locator('.topbar__sparkles svg')).toHaveCount(2);
+  await expect(page.locator('.sign-in__sparkles svg')).toHaveCount(2);
+  await expect(page.locator('.sign-in__eyebrow svg')).toHaveCount(2);
+  await page.goto('/this-page-does-not-exist');
+  await expect(page.locator('.error-topbar .wordmark svg')).toHaveCount(2);
+  await expect(page.locator('.error-sparkles svg')).toHaveCount(3);
+  await page.goto('/dev/stories?screen=empty');
+  await expect(page.locator('.topbar .wordmark svg')).toHaveCount(2);
+  await expect(page.locator('.stories-empty svg')).toHaveCount(3);
+});
+
 test('sign-out ends the session', async ({ page, context }) => {
   await signIn(page);
   // /stories renders its own full-screen shell: no Base Nav or Sign out here.

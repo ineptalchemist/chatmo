@@ -49,7 +49,9 @@ to share.
    the UI feels like a small circle, not a feed. Access is members-only and
    exclusive.
 6. **Calm surfaces, few motifs.** Sparkles, glass pills and the concave dock
-   cradle recur; no third competing shape.
+   cradle recur; sparkles always ship as a group of 2-3 from the same
+   four-point path, never a lone sparkle (D28), and there is no third
+   competing shape.
 
 ## 2. Typography
 
@@ -82,7 +84,7 @@ in `design/tokens.json` (`typography.*`).
 
 | Token | Size | Line-height | Weight | Used for |
 |---|---:|---:|---:|---|
-| `sizeWordmark` | 24px (desktop) / 20px (mobile) | 1.2 | 700 (Space Mono Bold) | `chatmo` wordmark + sparkle |
+| `sizeWordmark` | 24px (desktop) / 20px (mobile) | 1.2 | 700 (Space Mono Bold) | `chatmo` wordmark + two-sparkle group |
 | `sizeMeta` | 12px | 1.2 | 700 → DM Mono Medium 500 | `ACTIVE NOW`, `N from your circle`, time pills — uppercase, letter-spaced |
 | `sizeAuthor` | 16px | 1.2 | 700 → DM Mono Medium 500 | Card author names (mobile and desktop rail) |
 | `sizeNameplate` | 20px | 1.2 | 700 → DM Mono Medium 500 | Desktop v2 expanded name plate (top-left of the expanded card; 920×584 in the desktop track at 1440) |
@@ -440,6 +442,18 @@ scene gradients in dev mode) is theme-independent by design.
   `font-display: swap` and a `ui-monospace` fallback stack; the wordmark
   family is provisional pending the exact-typeface follow-up. `public/fonts/README.md`
   records the shipped weights and the DM Mono 700→Medium mapping.
+- **Sparkle groups (D28):** decorative sparkles always appear as a small group
+  of 2-3 from the top-bar four-point path, never a lone sparkle.
+  `src/components/SparkleGroup.astro` is the shared primitive: the `wordmark`
+  variant is a two-sparkle group (rose main + iris small, em-sized to the
+  wordmark) used by `StoriesTopBar`, `ErrorScreen.astro` and the sign-in
+  wordmark; the `cluster` variant is a two-sparkle group (tone main + gold
+  small, sized with `--sparkle-cluster-*` properties) used by the sign-in
+  top bar, card corner and eyebrow; and the `empty` variant is the
+  three-sparkle group (tone large + iris medium + gold small) used by
+  `StoriesEmptyState`. `/friends` predates the component with the same
+  two-sparkle wordmark group, two-sparkle top-right cluster and three-sparkle
+  empty card.
 - **App icon and favicon (issue #61, draft):** one mark at every size — a
   cluster of three top-bar sparkles in ink `#191724` on a rounded tile
   filled with the light camera-button gradient
@@ -482,7 +496,7 @@ fonts, native form POST only (no script, no external request).
   `spellcheck="false"`, `aria-describedby="handle-hint handle-note"`). The
   submit continues to the member's PDS OAuth consent flow.
 - **Copy (handoff README, kept verbatim; CSS uppercases eyebrows/labels):**
-  `chatmo` wordmark + rose sparkle; `24h stories` glass pill on the postcard;
+  `chatmo` wordmark + two-sparkle group (rose main + iris small); `24h stories` glass pill on the postcard;
   mobile caption `today from your circle` with M / T / I avatars; desktop
   postcard headline `Easy chat, directly on the Atmosphere` (with `<br>` after
   `directly`) and description `24-hour stories in your own personal space,
@@ -491,9 +505,14 @@ fonts, native form POST only (no script, no external request).
   Atmosphere handle to see today's stories from your circle.`; field label
   `Atmosphere handle`; hint `any PDS works`; submit `continue` + inline arrow
   SVG; note `no password — approve access on your server.`; footer `no feed ·
-  no strangers · just your circle`. Sparkles and the submit arrow are inline
-  SVGs (matching `StoriesTopBar`/`StoryDock`), never text glyphs. No meta
-  description/og/theme-color; `<title>` is `chatmo — sign in`.
+  no strangers · just your circle`. Every decorative sparkle is a
+  `SparkleGroup` two-sparkle group (D28): the top-bar cluster (iris main +
+  gold small) replaces the handoff's lone sparkle + dot, the card corner
+  cluster (iris main + gold small) replaces the lone corner sparkle, and the
+  eyebrow cluster (berry main + gold small) replaces the lone eyebrow sparkle.
+  The submit arrow is an inline SVG (matching `StoriesTopBar`/`StoryDock`),
+  never a text glyph. No meta description/og/theme-color; `<title>` is
+  `chatmo — sign in`.
 - **Mobile geometry (390×844, mobile-first):** page padding `22px 20px 50px`,
   max-width `1440px`; top bar height `23px`; `.login` column `max-width 350px`
   with 20px gutters (`.page`), `margin-top 31px`, `gap 16px`; postcard
@@ -527,7 +546,8 @@ fonts, native form POST only (no script, no external request).
   `color.bg` with a 1px `color.boundary` border; submit background
   `gradient.camera` (rose→iris) with `color.ink` label/arrow in both themes;
   focus ring/border `color.focus`; eyebrow and sparkles use `color.berry` /
-  `color.rose` / `color.iris` / `color.gold`; danger alert `color.danger` on
+  `color.rose` / `color.iris` / `color.gold` (eyebrow cluster berry + gold;
+  top-bar and card clusters iris + gold); danger alert `color.danger` on
   `color.danger-bg`; postcard overlay copy fixed light `palette.light.surface`
   `#FFFAF3`; postcard badge fill `glass.scrim.card` (63%) with
   `glass.scrim.overlayHairline` border; avatar fills fixed dark pastels
@@ -553,7 +573,8 @@ fonts, native form POST only (no script, no external request).
   - Light eyebrow used `rose` `#D7827E` (2.60:1 on bg, 2.74:1 on surface) for
     9px uppercase text → `berry` `#933E6E` in light (6.09:1 on bg, 6.41:1 on
     surface) and `berry` `#E390B4` in dark (7.50:1 on bg, 7.00:1 on surface)
-    instead of dark rose (10.45/9.76); sparkles stay decorative rose/iris.
+    instead of dark rose (10.45/9.76); sparkles stay decorative
+    berry/rose/iris/gold.
   - Light submit label `#FFFAF3` on the rose→iris gradient was 2.74:1 at the
     start and 3.65:1 at the end → ink `#191724` in both themes (6.21→4.66:1
     light, 10.45→8.43:1 dark), matching the camera/send buttons; hover
@@ -626,9 +647,10 @@ fonts, native form POST only (no script, no external request).
 
 `src/components/ErrorScreen.astro` is the shared calm error card and chrome used
 by `src/pages/404.astro` and `src/pages/500.astro`. It reuses the stories tokens
-and primitives only — no new design tokens — with the wordmark + iris sparkle
-in the top bar (desktop `size.gutterDesktop` / `sizeWordmark`, mobile
-`space-5` / `sizeWordmarkMobile`), a decorative pastel sparkle cluster, a
+and primitives only — no new design tokens — with the wordmark + two-sparkle
+group (rose main + iris small) in the top bar (desktop `size.gutterDesktop` /
+`sizeWordmark`, mobile `space-5` / `sizeWordmarkMobile`), a decorative pastel
+sparkle cluster, a
 surface card (mobile `radius.card` + `elevation.dock`, desktop
 `radius.cardDesktop` + `elevation.desktop.card`, centered at 390×844 and
 1440×900), a berry `sizeMeta` status code, the `sizeWordmarkMobile` /

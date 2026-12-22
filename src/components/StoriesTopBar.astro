@@ -1,4 +1,6 @@
 ---
+import SparkleGroup from './SparkleGroup.astro';
+
 interface Props {
   activeCount: number;
   closeHref?: string;
@@ -14,12 +16,7 @@ const safeCount =
   <div class="topbar-row">
     <a class="wordmark" href={wordmarkHref} aria-label="chatmo stories">
       chatmo
-      <svg class="wordmark-sparkle" viewBox="0 0 24 24" aria-hidden="true">
-        <path
-          d="M12 0c.4 6.6 5.4 11.6 12 12-6.6.4-11.6 5.4-12 12-.4-6.6-5.4-11.6-12-12C6.6 11.6 11.6 6.6 12 0Z"
-          fill="currentColor"
-        />
-      </svg>
+      <SparkleGroup variant="wordmark" />
     </a>
     {closeHref ? (
       <a class="close-link" href={closeHref} aria-label="Close story">
@@ -78,7 +75,9 @@ const safeCount =
 
   .wordmark {
     position: relative;
-    display: inline-block;
+    display: inline-flex;
+    align-items: flex-start;
+    gap: 0.25em;
     color: var(--color-text);
     font-family: var(--typography-family-wordmark);
     font-size: var(--typography-size-wordmark-mobile);
@@ -86,16 +85,6 @@ const safeCount =
     line-height: var(--typography-line-height-tight);
     text-decoration: none;
     letter-spacing: -0.01em;
-  }
-
-  .wordmark-sparkle {
-    position: absolute;
-    top: -0.18em;
-    left: 100%;
-    width: 0.46em;
-    height: 0.46em;
-    margin-left: 0.08em;
-    color: var(--color-iris);
   }
 
   .sparkle-cluster {

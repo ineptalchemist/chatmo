@@ -1,4 +1,6 @@
 ---
+import SparkleGroup from './SparkleGroup.astro';
+
 interface Props {
   title: string;
   body: string;
@@ -16,15 +18,12 @@ const {
   variant = 'empty',
   headingId = 'stories-empty-heading',
 } = Astro.props;
+
+const sparkleTone = variant === 'no-mutuals' ? 'iris' : variant === 'expired' ? 'gold' : 'rose';
 ---
 
 <section class="stories-empty" data-variant={variant} aria-labelledby={headingId}>
-  <svg class="empty-sparkle" viewBox="0 0 24 24" aria-hidden="true">
-    <path
-      d="M12 0c.4 6.6 5.4 11.6 12 12-6.6.4-11.6 5.4-12 12-.4-6.6-5.4-11.6-12-12C6.6 11.6 11.6 6.6 12 0Z"
-      fill="currentColor"
-    />
-  </svg>
+  <SparkleGroup variant="empty" tone={sparkleTone} />
   <h2 id={headingId}>{title}</h2>
   <p class="empty-body">{body}</p>
   {ctaLabel && ctaHref && (
@@ -47,20 +46,6 @@ const {
     box-shadow: var(--elevation-dock);
     text-align: center;
     font-family: var(--typography-family-ui);
-  }
-
-  .empty-sparkle {
-    width: 18px;
-    height: 18px;
-    color: var(--color-rose);
-  }
-
-  .stories-empty[data-variant='no-mutuals'] .empty-sparkle {
-    color: var(--color-iris);
-  }
-
-  .stories-empty[data-variant='expired'] .empty-sparkle {
-    color: var(--color-gold);
   }
 
   .stories-empty h2 {

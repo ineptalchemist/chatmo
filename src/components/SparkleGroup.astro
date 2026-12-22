@@ -1,0 +1,124 @@
+---
+// Four-point sparkle matching the stories kit (StoriesTopBar). Sparkles always
+// ship as a small group, never a lone sparkle (owner rule, D28): two sparkles
+// beside a wordmark, an inline cluster or empty state, all from the same path.
+interface Props {
+  variant?: 'wordmark' | 'empty' | 'cluster';
+  tone?: 'rose' | 'iris' | 'gold' | 'berry';
+  class?: string;
+}
+
+const { variant = 'wordmark', tone = 'rose', class: className } = Astro.props;
+const sparkPath =
+  'M12 0c.4 6.6 5.4 11.6 12 12-6.6.4-11.6 5.4-12 12-.4-6.6-5.4-11.6-12-12C6.6 11.6 11.6 6.6 12 0Z';
+---
+
+<span
+  class:list={['sparkle-group', `sparkle-group--${variant}`, `sparkle-group--${tone}`, className]}
+  aria-hidden="true"
+>
+  {variant === 'empty' ? (
+    <>
+      <svg class="sparkle-group__lg" viewBox="0 0 24 24" focusable="false">
+        <path d={sparkPath} fill="currentColor" />
+      </svg>
+      <svg class="sparkle-group__md" viewBox="0 0 24 24" focusable="false">
+        <path d={sparkPath} fill="currentColor" />
+      </svg>
+      <svg class="sparkle-group__xs" viewBox="0 0 24 24" focusable="false">
+        <path d={sparkPath} fill="currentColor" />
+      </svg>
+    </>
+  ) : (
+    <>
+      <svg class="sparkle-group__main" viewBox="0 0 24 24" focusable="false">
+        <path d={sparkPath} fill="currentColor" />
+      </svg>
+      <svg class="sparkle-group__small" viewBox="0 0 24 24" focusable="false">
+        <path d={sparkPath} fill="currentColor" />
+      </svg>
+    </>
+  )}
+</span>
+
+<style>
+  .sparkle-group {
+    display: inline-flex;
+    color: var(--color-rose);
+  }
+
+  .sparkle-group svg {
+    display: block;
+    flex: none;
+  }
+
+  .sparkle-group--iris {
+    color: var(--color-iris);
+  }
+
+  .sparkle-group--gold {
+    color: var(--color-gold);
+  }
+
+  .sparkle-group--berry {
+    color: var(--color-berry);
+  }
+
+  .sparkle-group--wordmark {
+    align-items: flex-start;
+    gap: 0.05em;
+  }
+
+  .sparkle-group--wordmark .sparkle-group__main {
+    width: 0.55em;
+    height: 0.55em;
+    margin-top: 0.05em;
+  }
+
+  .sparkle-group--wordmark .sparkle-group__small {
+    width: 0.3em;
+    height: 0.3em;
+    margin-top: 0.2em;
+    color: var(--color-iris);
+  }
+
+  .sparkle-group--cluster {
+    align-items: flex-end;
+    gap: var(--sparkle-cluster-gap, 1px);
+  }
+
+  .sparkle-group--cluster .sparkle-group__main {
+    width: var(--sparkle-cluster-main, 15px);
+    height: var(--sparkle-cluster-main, 15px);
+  }
+
+  .sparkle-group--cluster .sparkle-group__small {
+    width: var(--sparkle-cluster-small, 7px);
+    height: var(--sparkle-cluster-small, 7px);
+    color: var(--color-gold);
+    transform: translateY(var(--sparkle-cluster-offset, 4px));
+  }
+
+  .sparkle-group--empty {
+    align-items: flex-end;
+    gap: var(--space-1);
+  }
+
+  .sparkle-group--empty .sparkle-group__lg {
+    width: 22px;
+    height: 22px;
+  }
+
+  .sparkle-group--empty .sparkle-group__md {
+    width: 11px;
+    height: 11px;
+    color: var(--color-iris);
+    transform: translateY(-6px);
+  }
+
+  .sparkle-group--empty .sparkle-group__xs {
+    width: 7px;
+    height: 7px;
+    color: var(--color-gold);
+  }
+</style>

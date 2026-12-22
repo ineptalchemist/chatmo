@@ -1,5 +1,6 @@
 ---
 import Base from '../layouts/Base.astro';
+import SparkleGroup from '../components/SparkleGroup.astro';
 import { resolveViewer } from '../server/space-view';
 import { isSignedOutMarker, signInErrorMessage } from '../server/sign-in-messages';
 
@@ -8,10 +9,6 @@ if (session) return Astro.redirect('/stories');
 
 const errorMessage = signInErrorMessage(Astro.url.searchParams.get('error'));
 const signedOut = isSignedOutMarker(Astro.url.searchParams.get('signedout'));
-
-// Four-point sparkle matching the stories kit (StoriesTopBar).
-const sparkPath =
-  'M12 0c.4 6.6 5.4 11.6 12 12-6.6.4-11.6 5.4-12 12-.4-6.6-5.4-11.6-12-12C6.6 11.6 11.6 6.6 12 0Z';
 ---
 
 <Base title="chatmo — sign in" bare>
@@ -19,17 +16,10 @@ const sparkPath =
     <header class="topbar">
       <a class="brand" href="/" aria-label="chatmo home">
         chatmo
-        <svg class="brand__spark" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-          <path d={sparkPath} fill="currentColor" />
-        </svg>
+        <SparkleGroup variant="wordmark" />
       </a>
       <div class="topbar__sparkles" aria-hidden="true">
-        <svg class="topbar__spark" viewBox="0 0 24 24" focusable="false">
-          <path d={sparkPath} fill="currentColor" />
-        </svg>
-        <svg class="topbar__dot" viewBox="0 0 24 24" focusable="false">
-          <circle cx="12" cy="12" r="4" fill="currentColor" />
-        </svg>
+        <SparkleGroup variant="cluster" tone="iris" />
       </div>
     </header>
 
@@ -71,13 +61,11 @@ const sparkPath =
 
       <div class="sign-in-column">
         <section class="sign-in" aria-labelledby="sign-in-title">
-          <svg class="sign-in__spark" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-            <path d={sparkPath} fill="currentColor" />
-          </svg>
+          <span class="sign-in__sparkles" aria-hidden="true">
+            <SparkleGroup variant="cluster" tone="iris" />
+          </span>
           <p class="sign-in__eyebrow">
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-              <path d={sparkPath} fill="currentColor" />
-            </svg>
+            <SparkleGroup variant="cluster" tone="berry" />
             members-only stories
           </p>
           <h1 class="sign-in__title" id="sign-in-title">come on in</h1>
@@ -162,40 +150,15 @@ const sparkPath =
     text-decoration: none;
   }
 
-  .brand__spark {
-    display: block;
-    flex: none;
-    width: 11px;
-    height: 11px;
-    margin-top: 1px;
-    color: var(--color-rose);
-  }
-
   .topbar__sparkles {
-    position: absolute;
-    inset: 0;
-    color: var(--color-iris);
-    pointer-events: none;
-  }
-
-  .topbar__spark {
     position: absolute;
     top: 4px;
     right: 1px;
-    display: block;
-    width: 13px;
-    height: 13px;
-    opacity: 0.9;
-  }
-
-  .topbar__dot {
-    position: absolute;
-    top: 16px;
-    right: 19px;
-    display: block;
-    width: 10px;
-    height: 10px;
-    opacity: 0.55;
+    --sparkle-cluster-main: 13px;
+    --sparkle-cluster-small: 7px;
+    --sparkle-cluster-gap: 1px;
+    --sparkle-cluster-offset: 4px;
+    pointer-events: none;
   }
 
   .login {
@@ -338,15 +301,15 @@ const sparkPath =
     color: var(--color-text);
   }
 
-  .sign-in__spark {
+  .sign-in__sparkles {
     position: absolute;
     top: 21px;
     right: 25px;
     display: block;
-    width: 11px;
-    height: 11px;
-    color: var(--color-iris);
-    opacity: 0.8;
+    --sparkle-cluster-main: 11px;
+    --sparkle-cluster-small: 6px;
+    --sparkle-cluster-gap: 1px;
+    --sparkle-cluster-offset: 3px;
   }
 
   .sign-in__eyebrow {
@@ -354,19 +317,16 @@ const sparkPath =
     align-items: center;
     gap: 5px;
     margin: 0;
+    --sparkle-cluster-main: 9px;
+    --sparkle-cluster-small: 5px;
+    --sparkle-cluster-gap: 1px;
+    --sparkle-cluster-offset: 2px;
     color: var(--color-berry);
     font-size: var(--typography-size-eyebrow);
     font-weight: 500;
     line-height: 1.2;
     letter-spacing: var(--typography-letter-spacing-eyebrow);
     text-transform: uppercase;
-  }
-
-  .sign-in__eyebrow svg {
-    display: block;
-    flex: none;
-    width: 1em;
-    height: 1em;
   }
 
   .sign-in__title {
@@ -548,24 +508,11 @@ const sparkPath =
       font-size: var(--typography-size-wordmark);
     }
 
-    .brand__spark {
-      width: 13px;
-      height: 13px;
-      margin-top: 2px;
-    }
-
-    .topbar__spark {
+    .topbar__sparkles {
       top: 2px;
       right: 28px;
-      width: 15px;
-      height: 15px;
-    }
-
-    .topbar__dot {
-      top: 18px;
-      right: 55px;
-      width: 11px;
-      height: 11px;
+      --sparkle-cluster-main: 15px;
+      --sparkle-cluster-small: 8px;
     }
 
     .login {
@@ -643,11 +590,11 @@ const sparkPath =
       border-radius: var(--radius-card-desktop);
     }
 
-    .sign-in__spark {
+    .sign-in__sparkles {
       top: 24px;
       right: 34px;
-      width: 14px;
-      height: 14px;
+      --sparkle-cluster-main: 14px;
+      --sparkle-cluster-small: 7px;
     }
 
     .sign-in__title {

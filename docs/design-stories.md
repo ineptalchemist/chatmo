@@ -88,7 +88,7 @@ forms and the CSS selected/`:target` styling all still work without JS
 
 ```text
 +--------------------------------------+
-| chatmo*                  (sparkle)   |  top bar: wordmark + iris sparkle
+| chatmo*                  (sparkle)   |  top bar: wordmark + two-sparkle group
 | • ACTIVE NOW        7 from your circle|  active row: berry dot + label | muted count
 +--------------------------------------+
 | +----------------+ +---------|       |  rail: scroll-snap, cards peek
@@ -104,9 +104,9 @@ forms and the CSS selected/`:target` styling all still work without JS
 
 ### Top bar
 
-- Wordmark `chatmo` in the bold wordmark font (20px mobile) with a small iris
-  sparkle; links to `/stories`. Far top-right: a tiny decorative iris/gold
-  sparkle cluster.
+- Wordmark `chatmo` in the bold wordmark font (20px mobile) with a
+  two-sparkle group (rose main + iris small, `SparkleGroup`); links to
+  `/stories`. Far top-right: a tiny decorative iris/gold sparkle cluster.
 - Active row: 8px berry dot + `ACTIVE NOW` (12px, uppercase, letter-spaced,
   berry) on the left; `N from your circle` (12px, muted) on the right. N =
   mutuals with an active story, never total mutuals. No unread dot in the top
