@@ -26,6 +26,9 @@ const MAYA_REPO = 'did:plc:mayamayamayamayamayamaya';
 const THEO_REPO = 'did:plc:theotheotheotheotheotheo';
 const INES_REPO = 'did:plc:inesinesinesinesinesinec';
 const JULES_REPO = 'did:plc:julesjulesjulesjulesjules';
+const NOOR_REPO = 'did:plc:noornoornoornoornoornoorno';
+const OMAR_REPO = 'did:plc:omaromaromaromaromaromar';
+const PRIYA_REPO = 'did:plc:priyapriyapriyapriyapriya';
 const YOU_REPO = 'did:plc:youyouyouyouyouyouyouyou';
 
 const BLOB = {
@@ -91,6 +94,42 @@ const inesStory = makeStory({
   authorName: 'ines',
 });
 
+const julesStory = makeStory({
+  repo: JULES_REPO,
+  rkey: 'jules-lanterns',
+  text: 'lantern picnic',
+  createdAt: '2026-12-21T16:30:00.000Z',
+  expiresAt: '2026-12-22T04:00:00.000Z', // 10h left at NOW
+  authorName: 'jules',
+});
+
+const noorStory = makeStory({
+  repo: NOOR_REPO,
+  rkey: 'noor-garden',
+  text: 'library haul',
+  createdAt: '2026-12-21T16:25:00.000Z',
+  expiresAt: '2026-12-21T22:00:00.000Z', // 4h left at NOW
+  authorName: 'noor',
+});
+
+const omarStory = makeStory({
+  repo: OMAR_REPO,
+  rkey: 'omar-sea',
+  text: 'ferry at dusk',
+  createdAt: '2026-12-21T16:35:00.000Z',
+  expiresAt: '2026-12-22T02:00:00.000Z', // 8h left at NOW
+  authorName: 'omar',
+});
+
+const priyaStory = makeStory({
+  repo: PRIYA_REPO,
+  rkey: 'priya-rooftop',
+  text: 'rooftop seedlings',
+  createdAt: '2026-12-21T16:05:00.000Z',
+  expiresAt: '2026-12-22T00:30:00.000Z', // 6h left at NOW
+  authorName: 'priya',
+});
+
 const ownStory = makeStory({
   repo: YOU_REPO,
   rkey: 'you-evening',
@@ -111,12 +150,24 @@ const scenes: Record<string, { src: string; alt: string }> = {
   'maya-dusk': DUSK,
   'theo-sea': SEA,
   'ines-garden': GARDEN,
+  'jules-lanterns': DUSK,
+  'noor-garden': GARDEN,
+  'omar-sea': SEA,
+  'priya-rooftop': DUSK,
   'you-evening': SEA,
 };
 
 const imageFor = (item: StoryCardItem) => scenes[item.story.rkey];
 
-const mutualStories = [mayaStory, theoStory, inesStory];
+const mutualStories = [
+  mayaStory,
+  theoStory,
+  inesStory,
+  julesStory,
+  noorStory,
+  omarStory,
+  priyaStory,
+];
 const base = groupStoryCards({ own: [], mutuals: mutualStories }, NOW);
 const ownResult = groupStoryCards({ own: [ownStory], mutuals: mutualStories }, NOW);
 const activeMutuals = base.activeMutualCount;
@@ -177,7 +228,7 @@ const SCREENS: ScreenDef[] = [
     key: 'mobile-rail',
     frame: 'mobile',
     title: 'Mobile · rail',
-    note: '390×844 · maya / theo / ines · 3 from your circle · dock tap to share',
+    note: '390×844 · 7 from your circle · rail scrolls · dock tap to share',
   },
   {
     key: 'mobile-expanded',
@@ -195,13 +246,13 @@ const SCREENS: ScreenDef[] = [
     key: 'own-story',
     frame: 'mobile',
     title: 'Mobile · your story first',
-    note: '390×844 · own card first as “your story” · still 3 from your circle',
+    note: '390×844 · own card first as “your story” · still 7 from your circle',
   },
   {
     key: 'desktop-carousel',
     frame: 'desktop',
     title: 'Desktop · carousel',
-    note: '1440×900 · 360×560 cards, 30px corners, gap 32 · arrows · click to share',
+    note: '1440×900 · 360×560 cards, 30px corners, gap 32 · 7 cards, 3 visible · arrows · click to share',
   },
   {
     key: 'desktop-expanded',
@@ -235,12 +286,13 @@ const hrefForDesktop = () => '#screen-desktop-expanded';
         <p class="preview-kicker">Development preview · fixed now {NOW}</p>
         <h1>Stories v1.7 mobile + v1.8 desktop v2 preview</h1>
         <p class="preview-intro">
-          Deterministic fixture cast: maya / theo / ines / jules (own story optional). Frames pin mobile
-          (390) or desktop (1440) geometry with <code>data-frame</code>; the expanded stage also uses a
-          CSS container query so the same DOM renders mobile v1.7 and desktop v2 overlays. Live
-          components follow the 1024px CSS breakpoint. Scene PNGs in
-          <code>/dev/story-scenes/</code> are dev fixture art only, never production story content. No
-          client script and no external requests; both themes follow <code>prefers-color-scheme</code>.
+          Deterministic fixture cast: maya / theo / ines / jules / noor / omar / priya (7 from your
+          circle, own story optional). Frames pin mobile (390) or desktop (1440) geometry with
+          <code>data-frame</code>; the expanded stage also uses a CSS container query so the same DOM
+          renders mobile v1.7 and desktop v2 overlays. Live components follow the 1024px CSS
+          breakpoint. Scene PNGs in <code>/dev/story-scenes/</code> are dev fixture art only, never
+          production story content. No client script and no external requests; both themes follow
+          <code>prefers-color-scheme</code>.
         </p>
         <p class="preview-links">
           Single screens:

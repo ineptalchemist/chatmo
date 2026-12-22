@@ -6,7 +6,7 @@
       "storyRepo": "did:plc:p4n7w3x2q6z5v4b3m2k7r6yf",
       "storyRkey": "3lbc8a1s2d3f",
       "text": "That fog looks magical!",
-      "createdAt": "2026-12-17T07:12:00.000Z"
+      "createdMinutesAgo": 22
     },
     {
       "repo": "did:plc:k72mqx4v5tz2b3n7w6r4yf2a",
@@ -14,15 +14,63 @@
       "storyRepo": "did:plc:p4n7w3x2q6z5v4b3m2k7r6yf",
       "storyRkey": "3lbc8a1s2d3f",
       "text": "Wish I had seen it before work.",
-      "createdAt": "2026-12-17T07:25:00.000Z"
+      "createdMinutesAgo": 15
+    },
+    {
+      "repo": "did:plc:e4r5i6n7e8r9i0n1e2r3i4n5",
+      "rkey": "comment0003",
+      "storyRepo": "did:plc:p4n7w3x2q6z5v4b3m2k7r6yf",
+      "storyRkey": "3lbc8a1s2d3f",
+      "text": "The garden was glowing this morning.",
+      "createdMinutesAgo": 8
     },
     {
       "repo": "did:plc:p4n7w3x2q6z5v4b3m2k7r6yf",
-      "rkey": "comment0003",
+      "rkey": "comment0004",
       "storyRepo": "did:plc:q3w5e7r9t2y4u6j8k2m4n6p7",
       "storyRkey": "3lbc8b4g5h6j",
       "text": "Those look incredible.",
-      "createdAt": "2026-12-17T08:30:00.000Z"
+      "createdMinutesAgo": 300
+    },
+    {
+      "repo": "did:plc:p4n7w3x2q6z5v4b3m2k7r6yf",
+      "rkey": "comment0005",
+      "storyRepo": "did:plc:g1i2a3g4i5a6g7i8a9g0i1a2",
+      "storyRkey": "3lbc8f4g5h6j",
+      "text": "This is my favourite corner.",
+      "createdMinutesAgo": 25
+    },
+    {
+      "repo": "did:plc:p4n7w3x2q6z5v4b3m2k7r6yf",
+      "rkey": "comment0006",
+      "storyRepo": "did:plc:g1i2a3g4i5a6g7i8a9g0i1a2",
+      "storyRkey": "3lbc8f4g5h6j",
+      "text": "Save me a seat next time?",
+      "createdMinutesAgo": 10
+    },
+    {
+      "repo": "did:plc:p4n7w3x2q6z5v4b3m2k7r6yf",
+      "rkey": "comment0007",
+      "storyRepo": "did:plc:h1u2g3o4h5u6g7o8h9u0g1o2",
+      "storyRkey": "3lbc8g5h6j7k",
+      "text": "The lanterns look unreal.",
+      "createdMinutesAgo": 70
+    },
+    {
+      "repo": "did:plc:p4n7w3x2q6z5v4b3m2k7r6yf",
+      "rkey": "comment0008",
+      "storyRepo": "did:plc:e4r5i6n7e8r9i0n1e2r3i4n5",
+      "storyRkey": "3lbc8d2e3f4g",
+      "text": "Did you see any herons?",
+      "createdMinutesAgo": 40
+    },
+    {
+      "repo": "did:plc:p4n7w3x2q6z5v4b3m2k7r6yf",
+      "rkey": "comment0009",
+      "storyRepo": "did:plc:k72mqx4v5tz2b3n7w6r4yf2a",
+      "storyRkey": "3lbc8c1a2b3c",
+      "text": "The crate has seen things.",
+      "createdMinutesAgo": 120
     }
   ]
 }

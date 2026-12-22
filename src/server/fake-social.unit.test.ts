@@ -6,6 +6,9 @@ const alice = 'did:plc:k72mqx4v5tz2b3n7w6r4yf2a';
 const bob = 'did:plc:p4n7w3x2q6z5v4b3m2k7r6yf';
 const carol = 'did:plc:q3w5e7r9t2y4u6j8k2m4n6p7';
 const dave = 'did:plc:y8z2a4b6c8d2e4f6g8h2j4k6';
+const fin = 'did:plc:f1i2n3f4i5n6f7i8n9f0i1n2';
+const gia = 'did:plc:g1i2a3g4i5a6g7i8a9g0i1a2';
+const hugo = 'did:plc:h1u2g3o4h5u6g7o8h9u0g1o2';
 
 describe('fake personal story space methods (D17/D18)', () => {
   it('serves feeds, comments, and friend invitations with fixture data', async () => {
@@ -20,8 +23,34 @@ describe('fake personal story space methods (D17/D18)', () => {
     });
     expect(feed.own[0]?.uri).toBe(storyRecordUri(bob, '3lbc8a1s2d3f'));
     expect(feed.own[0]?.cid).toEqual(expect.any(String));
-    expect(feed.mutuals).toHaveLength(1);
+    expect(feed.mutuals).toHaveLength(6);
+    // Newest active mutual story first: Gia (6h old), then Hugo, Erin, Alice,
+    // Carol and Fin (oldest).
+    expect(feed.mutuals.map((story) => story.author?.displayName)).toEqual([
+      'Gia',
+      'Hugo',
+      'Erin',
+      'Alice',
+      'Carol',
+      'Fin',
+    ]);
     expect(feed.mutuals[0]).toMatchObject({
+      repo: gia,
+      rkey: '3lbc8f4g5h6j',
+      text: 'Coffee window opened early today',
+      author: { displayName: 'Gia' },
+    });
+    expect(feed.mutuals.find((story) => story.repo === hugo)).toMatchObject({
+      repo: hugo,
+      text: 'Night market lanterns down the lane',
+      author: { displayName: 'Hugo' },
+    });
+    expect(feed.mutuals.find((story) => story.repo === fin)).toMatchObject({
+      repo: fin,
+      text: 'First frost on the allotment',
+      author: { displayName: 'Fin' },
+    });
+    expect(feed.mutuals.find((story) => story.repo === carol)).toMatchObject({
       repo: carol,
       text: 'Fresh loaves at the corner bakery',
       author: { displayName: 'Carol' },
@@ -32,8 +61,34 @@ describe('fake personal story space methods (D17/D18)', () => {
     expect(comments.items.map((c) => c.text)).toEqual([
       'That fog looks magical!',
       'Wish I had seen it before work.',
+      'The garden was glowing this morning.',
     ]);
-    expect(comments.items.map((c) => c.author?.displayName)).toEqual(['Carol', 'Alice']);
+    expect(comments.items.map((c) => c.author?.displayName)).toEqual(['Carol', 'Alice', 'Erin']);
+
+    // Switching to another story's expanded view yields its own comment list.
+    const giaStory = feed.mutuals.find((story) => story.repo === gia)!;
+    const giaComments = await fakeSpaceView.listStoryComments(bob, {
+      uri: giaStory.uri!,
+      cid: giaStory.cid!,
+    });
+    expect(giaComments.items.map((c) => c.text)).toEqual([
+      'This is my favourite corner.',
+      'Save me a seat next time?',
+    ]);
+    expect(giaComments.items.map((c) => c.author?.displayName)).toEqual(['Bob', 'Bob']);
+    const hugoStory = feed.mutuals.find((story) => story.repo === hugo)!;
+    const hugoComments = await fakeSpaceView.listStoryComments(bob, {
+      uri: hugoStory.uri!,
+      cid: hugoStory.cid!,
+    });
+    expect(hugoComments.items.map((c) => c.text)).toEqual(['The lanterns look unreal.']);
+    const aliceStory = feed.mutuals.find((story) => story.repo === alice)!;
+    const aliceComments = await fakeSpaceView.listStoryComments(bob, {
+      uri: aliceStory.uri!,
+      cid: aliceStory.cid!,
+    });
+    expect(aliceComments.items.map((c) => c.text)).toEqual(['The crate has seen things.']);
+
     // Dave is not Bob's mutual.
     await expect(fakeSpaceView.listStoryComments(dave, ref)).rejects.toThrow('not a mutual');
 
@@ -49,7 +104,15 @@ describe('fake personal story space methods (D17/D18)', () => {
     );
 
     const state = await fakeSpaceView.getFriendsState(bob);
-    expect(state.friends.map((f) => f.displayName)).toEqual(['Alice', 'Carol']);
+    expect(state.friends).toHaveLength(6);
+    expect(state.friends.map((f) => f.displayName)).toEqual([
+      'Erin',
+      'Fin',
+      'Gia',
+      'Hugo',
+      'Alice',
+      'Carol',
+    ]);
     expect(state.incoming.map((i) => i.did)).toEqual([dave]);
     expect(state.outgoing).toEqual([]);
     await fakeSpaceView.declineInvite(bob, dave);
@@ -64,6 +127,9 @@ describe('fake personal story space methods (D17/D18)', () => {
     const ownStory = await fakeSpaceView.createOwnStory(alice, new Uint8Array([1, 2, 3]), 'image/png', 'hello');
     expect(ownStory.uri).toContain(`at:space/${alice}/`);
     const aliceFeed = await fakeSpaceView.getStoryFeed(alice);
-    expect(aliceFeed.own.map((s) => s.text)).toEqual(['hello']);
+    expect(aliceFeed.own.map((s) => s.text)).toEqual([
+      'hello',
+      'Bike repair co-op finished the last crate',
+    ]);
   });
 });

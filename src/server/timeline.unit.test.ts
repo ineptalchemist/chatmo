@@ -72,24 +72,52 @@ describe('fake SpaceView timeline contract', () => {
   it('returns stories and media as ListResult with joined authors', async () => {
     const stories = await fakeSpaceView.listStories(fakeViewerDid);
     expect(stories.errors).toEqual([]);
-    expect(stories.items).toHaveLength(2);
+    expect(stories.items).toHaveLength(7);
     expect(stories.items.every((story) => story.author?.displayName)).toBe(true);
-    // Newest createdAt first (carol 08:15, bob 07:00), not repo/rkey order.
-    expect(stories.items.map((story) => story.rkey)).toEqual(['3lbc8b4g5h6j', '3lbc8a1s2d3f']);
+    // Newest createdAt first across the seven fixture stories: Bob's own
+    // (60m ago) then mutuals newest-first down to Fin's 23h15m-old story.
+    expect(stories.items.map((story) => story.rkey)).toEqual([
+      '3lbc8a1s2d3f', // Bob
+      '3lbc8f4g5h6j', // Gia
+      '3lbc8g5h6j7k', // Hugo
+      '3lbc8d2e3f4g', // Erin
+      '3lbc8c1a2b3c', // Alice
+      '3lbc8b4g5h6j', // Carol
+      '3lbc8e3f4g5h', // Fin
+    ]);
+    expect(stories.items.map((story) => story.author?.displayName)).toEqual([
+      'Bob',
+      'Gia',
+      'Hugo',
+      'Erin',
+      'Alice',
+      'Carol',
+      'Fin',
+    ]);
     expect(stories.items.find((story) => story.rkey === '3lbc8a1s2d3f')?.author?.displayName).toBe(
       'Bob',
     );
 
-    const firstPage = await fakeSpaceView.listStories(fakeViewerDid, { limit: 1 });
-    expect(firstPage.items).toHaveLength(1);
-    expect(firstPage.cursor).toEqual(expect.any(String));
-    const secondPage = await fakeSpaceView.listStories(fakeViewerDid, {
-      limit: 1,
-      cursor: firstPage.cursor!,
-    });
-    expect(secondPage.items).toHaveLength(1);
-    expect(secondPage.cursor).toBeUndefined();
-    expect(key(secondPage.items[0]!)).not.toBe(key(firstPage.items[0]!));
+    const all = stories.items.map(key);
+    const seen: string[] = [];
+    let cursor: string | undefined;
+    let pages = 0;
+    do {
+      const page = await fakeSpaceView.listStories(fakeViewerDid, {
+        limit: 2,
+        ...(cursor !== undefined ? { cursor } : {}),
+      });
+      expect(page.errors).toEqual([]);
+      expect(page.items.length).toBeLessThanOrEqual(2);
+      expect(page.items.length).toBeGreaterThan(0);
+      seen.push(...page.items.map(key));
+      cursor = page.cursor;
+      pages += 1;
+    } while (cursor !== undefined && pages < 10);
+    expect(pages).toBe(4);
+    expect(cursor).toBeUndefined();
+    expect(seen).toEqual(all);
+    expect(new Set(seen).size).toBe(all.length);
 
     const media = await fakeSpaceView.listMedia(fakeViewerDid);
     expect(media.errors).toEqual([]);

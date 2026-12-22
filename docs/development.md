@@ -111,7 +111,12 @@ carries a DID. The personal-space fake view covers friends and comments too -
 outgoing invites, and `fixtures/comments.json` the comments on the fixture
 stories. Story images come from `src/server/fake-blobs.ts` -
 deterministic PNG bytes with real CIDv1 raw sha256 CIDs, served through the
-same `/media/[repo]/[cid]` route as real blobs. Posts and
+same `/media/[repo]/[cid]` route as real blobs. Fixture stories and comments
+in `fixtures/stories.json` / `fixtures/comments.json` use dev-only relative
+timing fields (`createdMinutesAgo`, `expiresInMinutes`, and a comment's
+`createdMinutesAgo`) resolved once by `fake-space.ts` at load against the
+process clock, so the demo always opens with active stories at varied
+remaining times and recent comments instead of hard-coded dates. Posts and
 stories made through the pages live only in memory for that dev server process.
 The branch is gated on `import.meta.env.DEV`, so production builds drop it.
 

@@ -205,7 +205,8 @@ describe('fake SpaceView story cleanup', () => {
     const aliceList = await fakeSpaceView.listStories(alice);
     expect(aliceList.items.some((s) => s.rkey === aliceRkey)).toBe(false);
     expect(aliceList.items.some((s) => s.rkey === bobRkey)).toBe(false);
-    // 2030 fixture stories remain active.
+    // Fixture stories load relative to the process clock; the fake December
+    // date is before their expiry, so they remain active here.
     expect(aliceList.items.map((s) => s.rkey)).toEqual(
       expect.arrayContaining(['3lbc8a1s2d3f', '3lbc8b4g5h6j']),
     );

@@ -31,6 +31,34 @@
       "rkey": "self",
       "displayName": "Dave",
       "updatedAt": "2026-12-14T12:00:00.000Z"
+    },
+    {
+      "did": "did:plc:e4r5i6n7e8r9i0n1e2r3i4n5",
+      "rkey": "self",
+      "displayName": "Erin",
+      "bio": "Canal side paddleboarder.",
+      "updatedAt": "2026-12-14T12:00:00.000Z"
+    },
+    {
+      "did": "did:plc:f1i2n3f4i5n6f7i8n9f0i1n2",
+      "rkey": "self",
+      "displayName": "Fin",
+      "bio": "Allotment keeper.",
+      "updatedAt": "2026-12-14T12:00:00.000Z"
+    },
+    {
+      "did": "did:plc:g1i2a3g4i5a6g7i8a9g0i1a2",
+      "rkey": "self",
+      "displayName": "Gia",
+      "bio": "Corner coffee regular.",
+      "updatedAt": "2026-12-14T12:00:00.000Z"
+    },
+    {
+      "did": "did:plc:h1u2g3o4h5u6g7o8h9u0g1o2",
+      "rkey": "self",
+      "displayName": "Hugo",
+      "bio": "Night market wanderer.",
+      "updatedAt": "2026-12-14T12:00:00.000Z"
     }
   ]
 }

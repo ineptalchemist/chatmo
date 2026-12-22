@@ -52,9 +52,45 @@ function readFixture<T>(name: string): T {
   return JSON.parse(readFileSync(url, 'utf8')) as T;
 }
 
+// Dev-only fixture-relative timing: a story or comment may carry
+// `createdMinutesAgo` / `expiresInMinutes` (or a comment's
+// `createdMinutesAgo`) instead of absolute ISO timestamps. fake-space.ts
+// resolves them once at module load against this process's clock, so fixture
+// stories always start active with varied realistic time-left pills and
+// fixture comments always look recent; no fixture date goes stale. Absolute
+// `createdAt` / `expiresAt` still work for fixed fixtures.
+interface FixtureStory {
+  repo: string;
+  rkey: string;
+  text?: string;
+  image: StoryItem['image'];
+  createdAt?: string;
+  expiresAt?: string;
+  createdMinutesAgo?: number;
+  expiresInMinutes?: number;
+  cid?: string;
+}
+interface FixtureComment {
+  repo: string;
+  rkey: string;
+  storyRepo: string;
+  storyRkey: string;
+  text: string;
+  createdAt?: string;
+  createdMinutesAgo?: number;
+}
+interface CommentsFixture {
+  comments: FixtureComment[];
+}
+
+const fixtureNowMs = Date.now();
+function fixtureMinutesFromNow(minutes: number): string {
+  return new Date(fixtureNowMs + minutes * 60_000).toISOString();
+}
+
 const spaceFixture = readFixture<SpaceFixture>('space.json');
 const feedFixture = readFixture<{ posts: FeedItem[] }>('feed.json');
-const storyFixture = readFixture<{ stories: StoryItem[] }>('stories.json');
+const storyFixture = readFixture<{ stories: FixtureStory[] }>('stories.json');
 const memberFixture = readFixture<{ members: SpaceMember[] }>('members.json');
 const mediaFixture = readFixture<{ media: MediaItem[] }>('media.json');
 const profileFixture = readFixture<{ profiles: ProfileItem[] }>('profiles.json');
@@ -64,16 +100,6 @@ interface FriendsFixture {
   outgoing: { did: string; createdAt: string }[];
 }
 const friendsFixture = readFixture<FriendsFixture>('friends.json');
-interface CommentsFixture {
-  comments: {
-    repo: string;
-    rkey: string;
-    storyRepo: string;
-    storyRkey: string;
-    text: string;
-    createdAt: string;
-  }[];
-}
 const commentsFixture = readFixture<CommentsFixture>('comments.json');
 
 export const fakeViewerDid = spaceFixture.viewerDid;
@@ -85,11 +111,25 @@ const posts: FeedItem[] = feedFixture.posts.map((p) => ({
   kind: 'post',
   ...(p.cid !== undefined ? {} : { cid: fakeCidFor(postUri(p)) }),
 }));
-const stories: StoryItem[] = storyFixture.stories.map((s) => ({
-  ...s,
-  uri: storyRecordUri(s.repo, s.rkey),
-  cid: s.cid ?? fakeCidFor(storyRecordUri(s.repo, s.rkey)),
-}));
+const stories: StoryItem[] = storyFixture.stories.map((s) => {
+  const createdAt =
+    typeof s.createdMinutesAgo === 'number' ? fixtureMinutesFromNow(-s.createdMinutesAgo) : s.createdAt;
+  const expiresAt =
+    typeof s.expiresInMinutes === 'number' ? fixtureMinutesFromNow(s.expiresInMinutes) : s.expiresAt;
+  if (!createdAt || !expiresAt) {
+    throw new Error(`fixture story ${s.repo}/${s.rkey} needs times`);
+  }
+  return {
+    repo: s.repo,
+    rkey: s.rkey,
+    ...(s.text !== undefined ? { text: s.text } : {}),
+    image: s.image,
+    createdAt,
+    expiresAt,
+    uri: storyRecordUri(s.repo, s.rkey),
+    cid: s.cid ?? fakeCidFor(storyRecordUri(s.repo, s.rkey)),
+  };
+});
 const members: SpaceMember[] = memberFixture.members.map((m) => ({ ...m }));
 const media: MediaItem[] = mediaFixture.media.map((m) => ({
   ...m,
@@ -141,6 +181,11 @@ const storyCommentItems: (StoryCommentItem & { ownerDid: string })[] = [];
 for (const c of commentsFixture.comments) {
   const target = stories.find((s) => s.repo === c.storyRepo && s.rkey === c.storyRkey);
   if (!target) continue;
+  const createdAt =
+    typeof c.createdMinutesAgo === 'number'
+      ? fixtureMinutesFromNow(-c.createdMinutesAgo)
+      : c.createdAt;
+  if (!createdAt) throw new Error(`fixture comment ${c.rkey} needs a time`);
   const uri = storyRecordUri(c.storyRepo, c.storyRkey);
   storyCommentItems.push({
     ownerDid: c.storyRepo,
@@ -148,7 +193,7 @@ for (const c of commentsFixture.comments) {
     rkey: c.rkey,
     storyUri: uri,
     text: c.text,
-    createdAt: c.createdAt,
+    createdAt,
     expiresAt: target.expiresAt,
     cid: fakeCidFor(uri + '/comment/' + c.rkey),
   });

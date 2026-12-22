@@ -1,7 +1,11 @@
 {
   "friends": [
     "did:plc:k72mqx4v5tz2b3n7w6r4yf2a",
-    "did:plc:q3w5e7r9t2y4u6j8k2m4n6p7"
+    "did:plc:q3w5e7r9t2y4u6j8k2m4n6p7",
+    "did:plc:e4r5i6n7e8r9i0n1e2r3i4n5",
+    "did:plc:f1i2n3f4i5n6f7i8n9f0i1n2",
+    "did:plc:g1i2a3g4i5a6g7i8a9g0i1a2",
+    "did:plc:h1u2g3o4h5u6g7o8h9u0g1o2"
   ],
   "incoming": [
     {

@@ -61,7 +61,7 @@ and no JS carousel (owner, 2026-12-21/22).
 ```text
 +--------------------------------------+
 | yapchat*                 (sparkle)   |  top bar: wordmark + iris sparkle
-| • ACTIVE NOW        3 from your circle|  active row: berry dot + label | muted count
+| • ACTIVE NOW        7 from your circle|  active row: berry dot + label | muted count
 +--------------------------------------+
 | +----------------+ +---------|       |  rail: scroll-snap, cards peek
 | |    story card  | | next    |       |
@@ -191,7 +191,7 @@ not an in-page overlay, so back/forward and refresh work).
 
 ```text
 +----------------------------------------------------------------+
-| yapchat*  • ACTIVE NOW          3 from your circle        (close) |
+| yapchat*  • ACTIVE NOW          7 from your circle        (close) |
 |                                                                |
 |  (prev) +--------+ +--------+ +--------+                 (next) |
 |        | 360x560 | | 360x560 | | 360x560 |  gap 32, y=144     |
@@ -201,8 +201,9 @@ not an in-page overlay, so back/forward and refresh work).
 +----------------------------------------------------------------+
 ```
 
-- **Carousel: three 360×560 cards, gap 32px, top y=144**, maya/theo/ines
-  order in the fixture; same card treatment as mobile. The rail is the same
+- **Carousel: three 360×560 cards, gap 32px, top y=144**, seven-card fixture
+  cast (maya / theo / ines / jules / noor / omar / priya) so the track scrolls
+  with three visible; same card treatment as mobile. The rail is the same
   scroll-snap component with wider snap slots; arrows are glass circles with
   inline SVG chevrons (no font glyph) outside the rail at x≈114/1325, y≈424 —
   plain links to the previous/next card's `#anchor` inside the scroll
@@ -315,7 +316,7 @@ deterministic preview. `src/pages/stories.astro` is wired to these components
 | Path | Props | Responsibility |
 |---|---|---|
 | `src/pages/stories.astro` (J4/J5) | viewer did; `rail: StoryListItem[]`; `ownStory: StoryListItem \| null`; `expanded?: {story, comments, canComment}`; `alert?: string`; `compose?: boolean` | resolve state (section 1), fetch rail + expanded data, choose bodies; expanded state renders `StoryExpandedDesktop` and a desktop grid cell for the top bar + stage |
-| `src/pages/dev/stories.astro` | `?screen=<key>`; fixed `NOW`, fixture cast/scenes (maya/theo/ines/jules) | deterministic 390/1440 frames + state gallery; `mobile-expanded` and `desktop-expanded` both render `StoryExpandedDesktop`; the container query switches v1.7/v1.8, solo mobile keeps its 390px pin; both themes via `colorScheme` |
+| `src/pages/dev/stories.astro` | `?screen=<key>`; fixed `NOW`, fixture cast/scenes (maya/theo/ines/jules/noor/omar/priya, 7 mutuals; own optional) | deterministic 390/1440 frames + state gallery; `mobile-expanded` and `desktop-expanded` both render `StoryExpandedDesktop`; the container query switches v1.7/v1.8, solo mobile keeps its 390px pin; both themes via `colorScheme` |
 | `src/components/StoriesTopBar.astro` | `activeCount: number`, `closeHref?: string`, `wordmarkHref?: string` (default `/stories`) | wordmark + sparkle, `ACTIVE NOW` row, optional inline-SVG close link (visual 32/36px in a padded 44px hit box); desktop 56px horizontal gutter (`size.gutterDesktop`) and `elevation.desktop.close` |
 | `src/components/StoryRail.astro` | `items: StoryCardItem[]`, `now: TimeInput`, `hrefFor?: (item) => string`, `imageFor?: (item) => {src, alt?}`, `activeIndex?: number` (default 0), `idPrefix?: string` | scroll-snap track, card anchors, inline-SVG prev/next arrows (desktop shadow token); no `desktop` prop — CSS breakpoint only |
 | `src/components/StoryCard.astro` | `story: StoryItem`, `variant?: 'rail' \| 'expanded'`, `own?: boolean`, `now: TimeInput`, `href?: string`, `imageSrc?`, `imageAlt?`, `id?: string` | 306×480 / 350×624 / 360×560 cards: image, time pill, author row, scrim, anchor `id`; desktop v2 cards use 30px radius + `elevation.desktop.card`; the expanded variant carries the desktop v2 name plate, time pill, top/bottom/right scrims and `ALT TEXT` section (all inside the `expanded` container query; hidden on mobile), while mobile keeps the 36px author row + caption; composed by `StoryExpandedDesktop` |
