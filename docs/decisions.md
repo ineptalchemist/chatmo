@@ -615,3 +615,80 @@ Revisit/unverified: real PDS ordinary-account space hosting and memberspace
 support; exact space-record URI form and `cid` matching for story comments;
 existing tests that assume single-space resolution; new OAuth scopes require
 re-consent of existing sessions. Implementation follows after this decision.
+
+## D19 - Visual direction: the v1.7 pastel design supersedes the old look
+
+Decision (2026-12-21/22): the approved `yapchat-design` v1.7 direction is the
+product's visual design - a pastel Rosé Pine-family palette designed as a
+matched light/dark pair, all-mono typography (provisional Space Mono Bold
+wordmark + DM Mono UI/body stand-ins), subtle retro cues (sparkles, glass
+pills, soft gradients), and the concave dock cradle as the single concave
+motif. The earlier warm "neighbourhood clubhouse" direction in `docs/design.md`
+and the old CSS tokens are superseded; they are a reference for product
+behaviour only. The token contract is `design/tokens.json` (W3C DTCG draft
+format), from which J2 generates the CSS custom properties; light-mode muted
+and control boundaries were adjusted from the mockup values to pass WCAG AA
+(original vs adjusted recorded in `docs/design.md`).
+
+Because: the owner reviewed the yapchat-design v1-v1.7 exports and approved
+v1.7 as the direction to implement; the old direction was explicitly rejected,
+and a machine-readable token source keeps Penpot, docs and CSS from drifting.
+
+Revisit when: the exact wordmark typeface is identified (Space Mono is a
+stand-in; the owner wants the real face), or the mono-family legibility review
+(D2's revisit clause) triggers a change.
+
+## D20 - Stories rail-first main screen, browser-native
+
+Decision (2026-12-21/22): the signed-in home is the stories rail
+(`/stories`): one large image-led card per person with an active story
+(306×480 mobile rail, 350×624 expanded at x=20 y=106 with a 350×64 comment
+bar; desktop 1440×900 carousel of 360×560 cards, gap 32, with 760×660
+expanded + 760×64 comment bar), a `your story` card first when the viewer has
+an active story, and a floating 286×64 glass dock (`gallery` / camera /
+`friends`). Interaction is browser-native only: CSS scroll-snap rail, native
+links/forms, no client framework, no JS carousel. The camera button opens the
+existing image-picker upload form (JPEG/PNG/WebP only, no video); the
+`gallery` dock label links to `/stories`. The full spec with states, routes
+and planned components is `docs/design-stories.md`.
+
+Because: the owner approved the rail-first model from the design project and
+wants the app to stay minimal and framework-free - native scroll, links and
+forms are enough for these interactions.
+
+Revisit when: a state is needed that links/forms/scroll-snap genuinely cannot
+express (e.g. live indicator sync), or a client framework decision changes.
+
+## D21 - Theme follows the system; minimal app for the stories MVP
+
+Decision (2026-12-21/22): theming follows `prefers-color-scheme` only - light
+and dark are a designed pair, and there is no manual theme toggle for now.
+Deferred as low-priority future work: the manual toggle and any seen/unread
+state utility (the v1.4 unread-dot design exists but waits for data). The app
+stays minimal for the stories MVP: no unread indicators, no video capture
+(image stories only), and the unused shared-space surfaces stay on the J6
+cleanup path (`/feed`, `/post`, `/members` redirect-only; old `PostCard`,
+`MemberList`, `MemberRow` and story-ring UI retired then), with server legacy
+modules and tests kept.
+
+Because: the owner wants the smallest thing that demonstrates the friends
+stories loop, and every deferred feature has a clean seam to add later without
+rework.
+
+Revisit when: unread state or a theme toggle is actually wanted, or J6
+cleanup starts.
+
+## D22 - Typography: self-hosted mono fonts now
+
+Decision (2026-12-21/22): all text is monospace. Fonts are self-hosted with
+their OFL licences (files land in J2): Space Mono Bold for the wordmark and DM
+Mono for all UI/body text - both explicit provisional stand-ins, and the
+wordmark is to be replaced by the exact typeface once it is identified; the
+owner wants the real face if possible. No external font CDNs.
+
+Because: the approved v1.7 direction is all-mono (design D2), self-hosting
+keeps the app dependency-free and deterministic for screenshot tests, and the
+exact wordmark face cannot be determined from the exports alone.
+
+Revisit when: the exact wordmark typeface is identified, or the mono body
+legibility review after living with DM Mono.

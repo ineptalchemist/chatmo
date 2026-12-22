@@ -17,9 +17,14 @@ same, because the handle resolves to that member's server.
 
 ## Inside
 
-- Stories at `/stories`: a ring of your friends' current stories, links to
-  your own active story, a compose form for a new 24-hour story, and comments
-  on the selected story.
+- Stories at `/stories`, the signed-in home: a rail of your friends' current
+  stories (one large image card per person, your own story first as "your
+  story"), an expanded story view with its comments at
+  `/stories?story=<repo>/<rkey>`, and a bottom dock with `gallery`
+  (links to `/stories`), the camera button (opens the image-picker story
+  form; JPEG/PNG/WebP only, no video) and `friends`. The screen follows the
+  v1.7 visual design (`docs/design.md`, `docs/design-stories.md`); the old
+  story-ring/compose layout is replaced when J3/J4 land.
 - Friends at `/friends`: invite by handle or DID, accept/decline incoming
   invites, cancel outgoing ones, and unfriend (which immediately hides that
   person's stories and comments).
