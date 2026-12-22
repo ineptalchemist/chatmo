@@ -49,14 +49,19 @@ yapchat/
 │   │                    D26 (J10), with D27 retiring the J10 neighbor peeks;
 │   │                    story card helpers in src/server/story-cards.ts.
 │   │                    Shared: Alert, DidBadge, EmptyState (used by
-│   │                    /friends), Nav (used by Base for non-bare pages).
+│   │                    /friends), ErrorScreen (shared 404/500 card and top
+│   │                    bar), Nav (used by Base for non-bare pages).
 │   ├── layouts/Base.astro  HTML shell, nav (skipped with bare), skip link,
 │   │                    token imports
 │   ├── styles/          tokens.css (generated from design/tokens.json by
 │   │                    scripts/build-tokens.mjs, D19), global.css
-│   ├── middleware.ts    gates /dev/* to dev builds (404 in production)
+│   ├── middleware.ts    gates /dev/* to dev builds (plain-text 404 in production)
 │   └── pages/           Astro routes - the HTTP surface
 │       ├── index.astro  home: sign-in form; redirects signed-in viewers to /stories
+│       ├── 404.astro    styled not-found page (status 404): signed-in Back to
+│       │                stories / top-right Sign out, signed-out Sign in to /
+│       ├── 500.astro    static session-free styled error page (status 500) for
+│       │                unhandled server errors; Back to yapchat (/)
 │       ├── stories.astro  rail-first stories home, bare full-screen shell
 │       │                (top bar, centered story rail, StoryExpandedCarousel
 │       │                of StoryExpandedDesktop slides for the expanded

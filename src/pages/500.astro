@@ -1,0 +1,19 @@
+---
+import Base from '../layouts/Base.astro';
+import ErrorScreen from '../components/ErrorScreen.astro';
+
+// Astro 7 SSR serves this route for unhandled server errors in both dev and
+// production. Keep it static and session-free so the error page cannot fail
+// while rendering the error.
+Astro.response.status = 500;
+---
+
+<Base title="yapchat - something went wrong" bare>
+  <ErrorScreen
+    statusCode={500}
+    title="A little hiccup"
+    body="Something went sideways on our side. Your circle is still here. Head back and try again in a moment."
+    ctaLabel="Back to yapchat"
+    ctaHref="/"
+  />
+</Base>

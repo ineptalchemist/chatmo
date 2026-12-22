@@ -1,0 +1,30 @@
+---
+import Base from '../layouts/Base.astro';
+import ErrorScreen from '../components/ErrorScreen.astro';
+import { resolveViewer } from '../server/space-view';
+
+// Fail closed: an unexpected session lookup failure treats the visitor as
+// signed out instead of turning a not-found into a server error. Never render
+// the DID or any credential here.
+Astro.response.status = 404;
+
+let signedIn = false;
+try {
+  signedIn = Boolean(await resolveViewer(Astro.cookies.get('sid')?.value));
+} catch {
+  signedIn = false;
+}
+---
+
+<Base title="yapchat - not found" bare>
+  <ErrorScreen
+    statusCode={404}
+    title="Lost in the circle"
+    body={signedIn
+      ? "This page isn't part of your story space. Your circle is right where you left it."
+      : "This page isn't part of yapchat. Sign in to get back to your circle."}
+    ctaLabel={signedIn ? 'Back to stories' : 'Sign in'}
+    ctaHref={signedIn ? '/stories' : '/'}
+    signedIn={signedIn}
+  />
+</Base>

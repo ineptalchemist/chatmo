@@ -1,0 +1,311 @@
+---
+interface Props {
+  statusCode: number;
+  title: string;
+  body: string;
+  ctaLabel: string;
+  ctaHref: string;
+  signedIn?: boolean;
+  wordmarkHref?: string;
+  headingId?: string;
+}
+
+const {
+  statusCode,
+  title,
+  body,
+  ctaLabel,
+  ctaHref,
+  signedIn = false,
+  wordmarkHref,
+  headingId = `error-heading-${statusCode}`,
+} = Astro.props;
+
+const brandHref = wordmarkHref ?? (signedIn ? '/stories' : '/');
+---
+
+<div class="error-screen">
+  <header class="error-topbar">
+    <a class="wordmark" href={brandHref} aria-label="yapchat">
+      yapchat
+      <svg class="wordmark-sparkle" viewBox="0 0 24 24" aria-hidden="true">
+        <path
+          d="M12 0c.4 6.6 5.4 11.6 12 12-6.6.4-11.6 5.4-12 12-.4-6.6-5.4-11.6-12-12C6.6 11.6 11.6 6.6 12 0Z"
+          fill="currentColor"
+        />
+      </svg>
+    </a>
+    {signedIn ? (
+      <form method="POST" action="/logout" class="sign-out-form">
+        <button type="submit" class="sign-out">Sign out</button>
+      </form>
+    ) : (
+      <span class="sparkle-cluster" aria-hidden="true">
+        <svg class="sparkle-main" viewBox="0 0 24 24">
+          <path
+            d="M12 0c.4 6.6 5.4 11.6 12 12-6.6.4-11.6 5.4-12 12-.4-6.6-5.4-11.6-12-12C6.6 11.6 11.6 6.6 12 0Z"
+            fill="currentColor"
+          />
+        </svg>
+        <svg class="sparkle-small" viewBox="0 0 24 24">
+          <path
+            d="M12 0c.4 6.6 5.4 11.6 12 12-6.6.4-11.6 5.4-12 12-.4-6.6-5.4-11.6-12-12C6.6 11.6 11.6 6.6 12 0Z"
+            fill="currentColor"
+          />
+        </svg>
+      </span>
+    )}
+  </header>
+
+  <div class="error-stage">
+    <section class="error-card" aria-labelledby={headingId}>
+      <span class="error-sparkles" aria-hidden="true">
+        <svg class="sparkle-lg" viewBox="0 0 24 24">
+          <path
+            d="M12 0c.4 6.6 5.4 11.6 12 12-6.6.4-11.6 5.4-12 12-.4-6.6-5.4-11.6-12-12C6.6 11.6 11.6 6.6 12 0Z"
+            fill="currentColor"
+          />
+        </svg>
+        <svg class="sparkle-md" viewBox="0 0 24 24">
+          <path
+            d="M12 0c.4 6.6 5.4 11.6 12 12-6.6.4-11.6 5.4-12 12-.4-6.6-5.4-11.6-12-12C6.6 11.6 11.6 6.6 12 0Z"
+            fill="currentColor"
+          />
+        </svg>
+        <svg class="sparkle-xs" viewBox="0 0 24 24">
+          <path
+            d="M12 0c.4 6.6 5.4 11.6 12 12-6.6.4-11.6 5.4-12 12-.4-6.6-5.4-11.6-12-12C6.6 11.6 11.6 6.6 12 0Z"
+            fill="currentColor"
+          />
+        </svg>
+      </span>
+      <p class="error-code">{statusCode}</p>
+      <h1 id={headingId}>{title}</h1>
+      <p class="error-copy">{body}</p>
+      <a class="error-cta" href={ctaHref}>{ctaLabel}</a>
+    </section>
+  </div>
+</div>
+
+<style>
+  .error-screen {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: 1fr;
+    width: 100%;
+    min-height: 100vh;
+    min-height: 100dvh;
+    background: var(--color-bg);
+    font-family: var(--typography-family-ui);
+  }
+
+  .error-topbar,
+  .error-stage {
+    grid-area: 1 / 1;
+  }
+
+  .error-topbar {
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    align-self: start;
+    gap: var(--space-4);
+    padding: var(--space-6) var(--space-5) 0;
+  }
+
+  .wordmark {
+    position: relative;
+    display: inline-block;
+    color: var(--color-text);
+    font-family: var(--typography-family-wordmark);
+    font-size: var(--typography-size-wordmark-mobile);
+    font-weight: var(--typography-weight-bold);
+    line-height: var(--typography-line-height-tight);
+    text-decoration: none;
+    letter-spacing: -0.01em;
+  }
+
+  .wordmark-sparkle {
+    position: absolute;
+    top: -0.18em;
+    left: 100%;
+    width: 0.46em;
+    height: 0.46em;
+    margin-left: 0.08em;
+    color: var(--color-iris);
+  }
+
+  .sparkle-cluster {
+    display: inline-flex;
+    align-items: flex-end;
+    justify-content: flex-end;
+    gap: 1px;
+    min-width: var(--size-close-button);
+    color: var(--color-iris);
+  }
+
+  .sparkle-main {
+    width: 15px;
+    height: 15px;
+  }
+
+  .sparkle-small {
+    width: 7px;
+    height: 7px;
+    color: var(--color-gold);
+    transform: translateY(4px);
+  }
+
+  .sign-out-form {
+    margin: 0;
+  }
+
+  .sign-out {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: var(--size-hit-target);
+    padding: 0 var(--space-4);
+    border: var(--border-width) solid var(--glass-border);
+    border-radius: var(--radius-pill);
+    background: var(--glass-fill);
+    color: var(--color-text);
+    font-family: var(--typography-family-ui);
+    font-size: var(--typography-size-caption);
+    font-weight: var(--typography-weight-bold);
+    line-height: var(--typography-line-height-tight);
+    box-shadow: var(--elevation-dock);
+    backdrop-filter: blur(var(--glass-blur));
+    transition:
+      background-color var(--motion-hover) var(--motion-ease-out),
+      border-color var(--motion-hover) var(--motion-ease-out);
+  }
+
+  .sign-out:hover {
+    border-color: var(--color-boundary);
+    filter: none;
+  }
+
+  .error-stage {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: var(--space-12) var(--space-5);
+  }
+
+  .error-card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--space-2);
+    width: min(var(--size-card-expanded-mobile-w), 100%);
+    max-width: 100%;
+    padding: var(--space-8) var(--space-6);
+    border: var(--border-width) solid var(--color-hairline);
+    border-radius: var(--radius-card);
+    background: var(--color-surface);
+    box-shadow: var(--elevation-dock);
+    text-align: center;
+  }
+
+  .error-sparkles {
+    display: inline-flex;
+    align-items: flex-end;
+    gap: var(--space-1);
+    color: var(--color-rose);
+  }
+
+  .sparkle-lg {
+    width: 22px;
+    height: 22px;
+  }
+
+  .sparkle-md {
+    width: 11px;
+    height: 11px;
+    color: var(--color-iris);
+    transform: translateY(-6px);
+  }
+
+  .sparkle-xs {
+    width: 7px;
+    height: 7px;
+    color: var(--color-gold);
+  }
+
+  .error-code {
+    margin: var(--space-2) 0 0;
+    color: var(--color-berry);
+    font-size: var(--typography-size-meta);
+    font-weight: var(--typography-weight-bold);
+    letter-spacing: 0.08em;
+    line-height: var(--typography-line-height-tight);
+    text-transform: uppercase;
+  }
+
+  .error-card h1 {
+    margin: 0;
+    color: var(--color-text);
+    font-size: var(--typography-size-wordmark-mobile);
+    font-weight: var(--typography-weight-bold);
+    line-height: var(--typography-line-height-tight);
+  }
+
+  .error-copy {
+    margin: var(--space-1) 0 0;
+    color: var(--color-muted);
+    font-size: var(--typography-size-body);
+    line-height: var(--typography-line-height-body);
+  }
+
+  .error-cta {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: var(--size-hit-target);
+    margin-top: var(--space-4);
+    padding: 0 var(--space-5);
+    border-radius: var(--radius-pill);
+    background: var(--color-berry);
+    color: var(--color-accent-ink);
+    font-size: var(--typography-size-body);
+    font-weight: var(--typography-weight-bold);
+    line-height: var(--typography-line-height-tight);
+    text-decoration: none;
+    transition: filter var(--motion-hover) var(--motion-ease-out);
+  }
+
+  .error-cta:hover {
+    filter: brightness(1.06);
+  }
+
+  @media (min-width: 1024px) {
+    .error-topbar {
+      padding: var(--space-8) var(--size-gutter-desktop) 0;
+    }
+
+    .wordmark {
+      font-size: var(--typography-size-wordmark);
+    }
+
+    .sign-out {
+      box-shadow: var(--elevation-desktop-close);
+    }
+
+    .error-stage {
+      padding: var(--space-12) var(--size-gutter-desktop);
+    }
+
+    .error-card {
+      width: 32rem;
+      padding: var(--space-12) var(--space-8);
+      border-radius: var(--radius-card-desktop);
+      box-shadow: var(--elevation-desktop-card);
+    }
+
+    .error-card h1 {
+      font-size: var(--typography-size-wordmark);
+    }
+  }
+</style>

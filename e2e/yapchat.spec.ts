@@ -107,6 +107,36 @@ test('an unknown sid cookie does not authenticate', async ({ page, context }) =>
   await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
 });
 
+test('an unknown path renders the styled 404 with a way back in both states', async ({
+  page,
+}) => {
+  const signedOut = await page.goto('/this-page-does-not-exist');
+  expect(signedOut?.status()).toBe(404);
+  await expect(
+    page.getByRole('heading', { name: 'Lost in the circle', level: 1 }),
+  ).toBeVisible();
+  const signedOutCta = page.getByRole('link', { name: 'Sign in' });
+  await expect(signedOutCta).toBeVisible();
+  await expect(signedOutCta).toHaveAttribute('href', '/');
+  await expect(page.locator('form[action="/logout"]')).toHaveCount(0);
+  expect(await page.locator('main').innerText()).not.toMatch(
+    /\b(private|confidential)\b/i,
+  );
+
+  await signIn(page, 'alice');
+  const signedIn = await page.goto('/this-page-does-not-exist');
+  expect(signedIn?.status()).toBe(404);
+  await expect(
+    page.getByRole('heading', { name: 'Lost in the circle', level: 1 }),
+  ).toBeVisible();
+  const signedInCta = page.getByRole('link', { name: 'Back to stories' });
+  await expect(signedInCta).toBeVisible();
+  await expect(signedInCta).toHaveAttribute('href', '/stories');
+  const signOutForm = page.locator('form[action="/logout"]');
+  await expect(signOutForm).toHaveAttribute('method', /post/i);
+  await expect(signOutForm.getByRole('button', { name: 'Sign out' })).toBeVisible();
+});
+
 test('sign-out ends the session', async ({ page, context }) => {
   await signIn(page);
   // /stories renders its own full-screen shell: no Base Nav or Sign out here.

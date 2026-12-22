@@ -419,7 +419,48 @@ scene gradients in dev mode) is theme-independent by design.
   accessibility), `DERIVED` (not visible in the exports, chosen here),
   `APPROXIMATED` (estimated from blurry/antialiased export regions).
 
-## 8. Follow-ups
+## 8. Not-found / error
+
+`src/components/ErrorScreen.astro` is the shared calm error card and chrome used
+by `src/pages/404.astro` and `src/pages/500.astro`. It reuses the stories tokens
+and primitives only — no new design tokens — with the wordmark + iris sparkle
+in the top bar (desktop `size.gutterDesktop` / `sizeWordmark`, mobile
+`space-5` / `sizeWordmarkMobile`), a decorative pastel sparkle cluster, a
+surface card (mobile `radius.card` + `elevation.dock`, desktop
+`radius.cardDesktop` + `elevation.desktop.card`, centered at 390×844 and
+1440×900), a berry `sizeMeta` status code, the `sizeWordmarkMobile` /
+`sizeWordmark` heading, `sizeBody` muted copy and a berry pill CTA
+(`hitTarget` 44px). Both themes come from `prefers-color-scheme`; there is no
+client script and no external request.
+
+- **404 (`src/pages/404.astro`)** always responds with HTTP status 404
+  (`Astro.response.status = 404`) and renders the friendly members-only copy
+  "Lost in the circle" (never "private" or "confidential"). `resolveViewer`
+  decides the way back in a fail-closed `try`/`catch` (an unexpected session
+  lookup failure counts as signed out): signed-in viewers get `Back to stories`
+  linking `/stories` plus top-right `Sign out` (POST `/logout`) in a glass pill;
+  signed-out visitors get `Sign in` linking `/`. No DID, session or credential
+  value is rendered.
+- **500 (`src/pages/500.astro`)** is included because Astro 7.5 SSR serves
+  `500.astro` for unhandled server errors in both dev and production (the dev
+  and default error handlers match the 500 error route and preserve the
+  status; a direct `/500` request also returns 500). It is static and
+  session-free so rendering the error cannot itself fail: "A little hiccup"
+  with `Back to yapchat` linking `/` (signed-in visitors redirect from `/` to
+  `/stories`, signed-out visitors land on sign-in). The 500 content is the same
+  signed-in or signed-out.
+- **Production `/dev/*`** stays a plain-text `Not found` 404 from
+  `src/middleware.ts`: the gate is a build-time dev-only check
+  (`import.meta.env.DEV` is false in production), no UI links to it, and
+  keeping it template-free keeps middleware independent of the design layer and
+  session lookup. It leaks no data either way.
+- **e2e:** `e2e/yapchat.spec.ts` requests an unknown path signed out and signed
+  in, asserting HTTP 404, the visible `Lost in the circle` heading, the
+  signed-out CTA targeting `/`, and the signed-in CTA targeting `/stories` with
+  a POST `/logout` sign-out form; the placeholder copy is checked against
+  "private"/"confidential".
+
+## 9. Follow-ups
 
 1. **Exact wordmark typeface** — identify it from the Penpot file or the
    owner's reference; until then Space Mono Bold stands in. Owner wants the

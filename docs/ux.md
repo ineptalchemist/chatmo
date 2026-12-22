@@ -55,6 +55,21 @@ Superseded by D17/D18: there is no community admin. Every account is the
 authority of its own personal story space, and membership is the mutual-friend
 relation managed through invitations - no allowlist or join requests.
 
+## Not found and errors
+
+- **Not found (unknown path):** a styled 404 card using the stories design
+  system — "Lost in the circle", friendly members-only copy (never
+  "private"/"confidential"), wordmark + sparkle motif, light/dark by
+  `prefers-color-scheme`. Signed-out visitors get `Sign in` linking `/`;
+  signed-in visitors get `Back to stories` linking `/stories` and a top-right
+  `Sign out` POST `/logout`. No session data is shown beyond that control, and
+  the response status is 404.
+- **Server error (unhandled failure):** a static, session-free 500 card
+  ("A little hiccup") with `Back to yapchat` linking `/`; `/` sends signed-in
+  visitors to `/stories` and signed-out visitors to sign-in. See
+  `docs/design.md` section 8 for the Astro 7 SSR behavior and the production
+  `/dev/*` plain-text 404 decision.
+
 ## Empty states
 
 No personal space yet, no active stories, an expired story, no mutuals - each
