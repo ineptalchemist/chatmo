@@ -183,7 +183,7 @@ describe('deleteExpiredStories', () => {
 describe('fake SpaceView story cleanup', () => {
   const alice = 'did:plc:k72mqx4v5tz2b3n7w6r4yf2a';
   const bob = 'did:plc:p4n7w3x2q6z5v4b3m2k7r6yf';
-  const png = new Uint8Array([1, 2, 3, 4]);
+  const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 
   it('deletes expired own stories on read, leaves other repos and fixtures alone', async () => {
     vi.useFakeTimers();

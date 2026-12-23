@@ -62,7 +62,10 @@ friend's comment sits in the commenter's repo *inside the owner's space*
   `astro dev` (`import.meta.env.DEV`) or the local fixture
   (`CHATMO_DEV_PLC_URL`); a built server is production and requires a valid
   `CHATMO_CLIENT_KEY` and a portless `https` `CHATMO_ORIGIN`, failing fast
-  with no key material printed (`scripts/start.mjs` preflights `pnpm start`).
+  with no key material printed (`scripts/start.mjs` preflights `pnpm start`;
+  starting `dist/server/entry.mjs` directly skips the preflight and validates
+  on first config use). A `kid`/`alg` present on the key must match
+  `chatmo-client-key-1` / `ES256`.
 - The OAuth callback stores the OAuth session in SQLite (`oauth_session`) and
   sets an opaque random `sid` cookie; only its SHA-256 hash is stored
   (`app_session`, 30 days) (`src/server/session.ts`,
@@ -84,7 +87,7 @@ friend's comment sits in the commenter's repo *inside the owner's space*
   `at:space/<did>/space.chatmo.community/self`, hosted by its own PDS (ordinary
   third-party PDS hosting and memberspace support is still unverified, D18).
   The space is created lazily on the first `/stories` load with a memberspace
-  policy (`ensureOwnSpaceWith`, `src/server/space.ts:808`).
+  policy (`ensureOwnSpaceWith`, `src/server/space.ts`).
 - Space access uses the protocol's credential dance (`docs/concepts.md`): the
   member's PDS issues a single-use ~60 s delegation token; the space host
   exchanges it (`authorizeSpaceSync`) for a ~10-minute, P-256-bound space
@@ -92,7 +95,7 @@ friend's comment sits in the commenter's repo *inside the owner's space*
 - The app uses `@atproto/lex-space` providers and keeps a process-level cache
   keyed by viewer DID + space URI (bounded to 256 entries, pending calls
   deduplicated), so reading N mutuals' spaces does not repeat the exchange N
-  times per request (`src/server/space.ts:103`, `src/server/space.ts:748`).
+  times per request (`credentialProviderFor`, `src/server/space.ts`).
 
 ## Records
 
@@ -118,32 +121,35 @@ Friendships are explicit mutual invitations - not Bluesky follows and not
 protocol records. The app's SQLite database is authoritative for accepted
 mutual edges: `friend_invite` (one row per normalized unordered DID pair,
 status pending/accepted/declined/cancelled) and `pending_membership`
-(`src/server/db.ts:10`, `src/server/friends.ts`).
+(`src/server/db.ts`, `src/server/friends.ts`).
 
 Accepting an invite applies both halves: each side adds the other to its own
 personal space as a member with read + write (`putMembers` through
 `MemberspacePolicyManager`) and writes a `space.chatmo.member` record with
-`role: "friend"` (`src/server/space.ts:1170`). If the counterpart's session is
+`role: "friend"` (`addMemberInOwnSpace`, `src/server/space.ts`). If the counterpart's session is
 absent, revoked or lacks the current scope, that half is queued and retried on
 their next `/friends` or `/stories` load. Stories are shown only once the
-actual membership exists both ways (`src/server/space.ts:941`). Unfriending
-reverses both sides the same way (`src/server/space.ts:1201`).
+actual membership exists both ways: the viewer's own pending add is skipped
+explicitly, and a still-missing membership on the owner's side makes the
+personal-space read fail (`getStoryFeed`). Unfriending reverses both sides the
+same way (`unfriend`).
 
 ## Stories, comments, blobs and expiry
 
-- **Story:** validate the upload (JPEG/PNG/WebP, max 10 MB, caption limits),
+- **Story:** validate the upload by content (magic bytes must be JPEG, PNG or
+  WebP and match the declared type; max 10 MB, caption limits),
   restore the author's session, ensure their personal space, upload the blob to
   their PDS, and create `space.chatmo.story` with `createdAt` and
-  `expiresAt = now + 24h` (`src/server/space.ts:999`).
+  `expiresAt = now + 24h` (`createOwnStory`, `src/server/space.ts`).
 - **Read:** `/stories` processes pending friend changes, reads the viewer's own
   space plus each accepted mutual's space on demand, keeps records with
   `expiresAt > now`, joins profiles from inside that space, sorts, and reports
-  per-repo errors (`src/server/space.ts:941`).
+  per-repo errors (`getStoryFeed`, `src/server/space.ts`).
 - **Comments:** a mutual writes `space.chatmo.storyComment` into the story
   owner's space from the commenter's repo. The server checks the mutual edge in
   SQLite, fetches the target story, verifies its URI and CID and that it is
   active, copies `expiresAt`, and ensures the commenter's profile record exists
-  in the owner's space (`src/server/space.ts:1138`). Comments are hidden once
+  in the owner's space (`createStoryComment`, `src/server/space.ts`). Comments are hidden once
   expired or when their author is no longer a mutual.
 - **Expiry:** app-level, not protocol-level. Reads filter expired stories and
   comments; the author's own expired stories and commenters' own expired

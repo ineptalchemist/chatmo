@@ -194,7 +194,7 @@ describe('fake SpaceView members and allowlist', () => {
   });
 
   it('refuses every write from a DID that is not on the allowlist', async () => {
-    const png = new Uint8Array([1, 2, 3, 4]);
+    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
     const target = 'at://did:plc:k72mqx4v5tz2b3n7w6r4yf2a/space.chatmo.post/3lbc7a2k4q2x';
 
     await expect(fakeSpaceView.createPost(outsider, 'hello')).rejects.toThrow(

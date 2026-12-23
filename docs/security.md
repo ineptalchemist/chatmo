@@ -109,6 +109,13 @@ ignore list is not a fix: re-check the advisories when `@atproto/*` or
 no longer uploads `results.sarif` - gitleaks `detect` does not write that file,
 so the upload step was dead.
 
+GitHub Dependabot also showed development-scope alerts on 2026-12-23 (45 open,
+from the `@atproto/dev-env`/test toolchain: `nodemailer`, `undici`,
+`fast-xml-parser`, `sharp`, `domutils`, `kysely`, `@fastify/busboy`). They are
+not in the production install and none are on the shipped request path;
+`pnpm audit --prod` reports only the two ignored runtime advisories above.
+Track them with dev-env/tooling updates, not runtime fixes.
+
 ## Sign-in binding (login CSRF)
 
 `POST /login` sets a 10-minute random `oauth_bind` cookie
@@ -123,11 +130,14 @@ therefore cannot be signed into the attacker's account.
 ## Request body limits
 
 The standalone adapter sets `bodySizeLimit` to 12 MiB (a 10 MiB image plus
-multipart overhead). `POST /login`, `/logout` and `/friends` are capped at
-64 KiB in middleware, checked from `Content-Length` and by a capped stream read
-when no length is sent; over-limit requests get a plain-text `413`. A
-`/stories` upload that exceeds the adapter limit also answers a plain-text
-`413` instead of a 500 page (`src/server/request-limits.ts`).
+multipart overhead; the 10 MiB limit lives once in
+`src/server/media-limits.ts`). `POST /login`, `/logout` and `/friends` are
+capped at 64 KiB in middleware, checked from `Content-Length` and by a capped
+stream read when no length is sent; over-limit requests get a plain-text `413`.
+A `/stories` upload that exceeds the adapter limit also answers a plain-text
+`413` instead of a 500 page (`src/server/request-limits.ts`). Story images are
+validated by magic bytes (JPEG/PNG/WebP) matching the declared type, not just
+the browser-supplied MIME string.
 
 ## Security headers
 
@@ -153,10 +163,13 @@ PDS/PLC fixture (`CHATMO_DEV_PLC_URL` set). Anything else, including a built
 server started with `pnpm start` or `node dist/server/entry.mjs`, is
 production: `loadConfig()` requires `CHATMO_ORIGIN` to be an `https` origin
 with no port, path, query or credentials, and requires `CHATMO_CLIENT_KEY` to
-be a valid ES256 private JWK (`src/server/config.ts`). `pnpm start` preflights
-this in `scripts/start.mjs` before the server listens. Errors name the
-variable and never print the key value, and production never reads or writes
-`.dev-keys/` (only development uses the generated dev key file).
+be a valid ES256 private JWK whose `kid` and `alg` fields, when present, match
+`chatmo-client-key-1` / `ES256` (`src/server/config.ts`). `pnpm start`
+preflights this in `scripts/start.mjs` before the server listens; starting
+`node dist/server/entry.mjs` directly skips the up-front preflight and runs
+the same validation on first config use. Errors name the variable and never
+print the key value, and production never reads or writes `.dev-keys/` (only
+development uses the generated dev key file).
 
 ## The rules that keep it true
 

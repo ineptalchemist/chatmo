@@ -17,19 +17,18 @@ namespace (`scripts/dev-netns.sh`):
 ## Running it
 
 The environment is a Nix flake devShell on Node 24 (`flake.nix`): Node 24, pnpm,
-mkcert, iproute2 and chromium (plus a C toolchain and Python for `node-gyp`).
-The shell exports everything the dev environment needs; nothing else has to be
-set by hand.
+mkcert, iproute2 and chromium (plus a C toolchain and Python). The shell exports
+everything the dev environment needs; nothing else has to be set by hand.
 
 ```sh
 nix develop                     # Node 24, pnpm, mkcert, chromium, iproute2
-pnpm install                    # builds better-sqlite3 for Node 24
+pnpm install                    # install dependencies
 pnpm dev                        # serve the app in the private netns
 pnpm dev:seeded                 # seed the space (alice, bob, carol, dave) then serve
-pnpm e2e                        # run the Playwright browser flow (12 tests) in the netns
+pnpm e2e                        # run the Playwright browser flow in the netns
 pnpm check                      # astro check (types + templates)
 pnpm test                       # unit + protocol + node tests
-pnpm test:unit                  # vitest unit tests (src/server/*.unit.test.ts)
+pnpm test:unit                  # vitest unit tests (src/**/*.unit.test.ts)
 pnpm test:protocol              # in-process dev-env PDS protocol tests (test/protocol/)
 pnpm test:node                  # node:test suites (lexicons + payload)
 pnpm test:lex                   # lexicon validation/type tests only
@@ -75,10 +74,12 @@ timestamps, texts and TID rkeys).
 Notes:
 - Everything runs on Node 24 (the PDS fixture needs >= 24 for
   `AsyncDisposableStack`), so `scripts/dev.mjs` starts the fixture with its own
-  `process.execPath`; `CHATMO_PDS_NODE` can still override that binary.
-  `better-sqlite3`'s native binding is built for the Node that ran `pnpm install`.
+  `process.execPath`; `CHATMO_PDS_NODE` can still override that binary. The app
+  database uses the built-in `node:sqlite` module, so there is no native
+  database build step.
 - The local certificate comes from `mkcert`; the fixture trusts the CA through
-  `NODE_EXTRA_CA_CERTS`.
+  `NODE_EXTRA_CA_CERTS` and the e2e raw HTTPS helper verifies it with
+  `CHATMO_DEV_CA` instead of disabling certificate validation.
 - The app needs `CHATMO_DEV_PLC_URL`, `CHATMO_ORIGIN`, and
   `CHATMO_DEV_CERT_DIR`; the devShell and `scripts/dev.mjs` wire these
   themselves.
@@ -104,9 +105,9 @@ Pages depend on the `SpaceView` interface (`src/server/space-view.ts`). With
 `CHATMO_DATA=fake` in development, the selector returns an in-memory view
 seeded from `fixtures/*.json` (`src/server/fake-space.ts`) instead of the
 PDS-backed one, so UI work needs no OAuth session or space data (dev still
-boots the fixture). In fake mode there is no OAuth login: with no `sid` cookie
-the viewer is the fixture viewer from `fixtures/space.json`; the cookie never
-carries a DID. The personal-space fake view covers friends and comments too -
+boots the fixture). In fake mode there is no OAuth login: the viewer is always
+the fixture viewer from `fixtures/space.json`, and any `sid` cookie value is
+ignored (the cookie never selects or carries a DID). The personal-space fake view covers friends and comments too -
 `fixtures/friends.json` holds the fixture viewer's friends, incoming and
 outgoing invites, and `fixtures/comments.json` the comments on the fixture
 stories. Story images come from `src/server/fake-blobs.ts` -
@@ -132,16 +133,20 @@ production:
 
 - `CHATMO_ORIGIN` is required and must be an `https` origin with no port, path,
   query or credentials (for example `https://chatmo.example`).
-- `CHATMO_CLIENT_KEY` is required and must be a valid ES256 private JWK.
-  Production never reads or generates `.dev-keys/client-key.json`.
+- `CHATMO_CLIENT_KEY` is required and must be a valid ES256 private JWK. Any
+  `kid` or `alg` field must match `chatmo-client-key-1` / `ES256`. Production
+  never reads or generates `.dev-keys/client-key.json`.
 - `pnpm start` runs `scripts/start.mjs`, which validates the config before the
   server listens and exits 1 with a clear message (printing no key material) if
-  it is invalid.
+  it is invalid. Starting `node dist/server/entry.mjs` directly skips that
+  up-front preflight; the same validation runs when config is first read, so
+  prefer `pnpm start` for a fail-fast boot.
 - Development (`astro dev`, `pnpm dev`, `pnpm e2e`, the cloudflared smoke run)
   keeps the dev default origin and may generate/read `.dev-keys/client-key.json`.
 
 ## Upgrading a checkout from before the rename
 
 A development signing key generated before the chatmo rename carries the old
-key id, and sign-in fails with "we couldn't finish signing you in". Delete
-`.dev-keys/client-key.json`; the next start generates a new one.
+key id and is rejected when loaded (with a `kid` message, at preflight time
+under `pnpm start`). Delete `.dev-keys/client-key.json`; the next start
+generates a new one.

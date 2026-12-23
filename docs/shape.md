@@ -14,6 +14,9 @@ chatmo/
 │   │   ├── config.ts    env-driven settings (origin, dev PLC, space scopes)
 │   │   ├── oauth.ts     the confidential OAuth client (keyset, metadata)
 │   │   ├── db.ts        SQLite persistence (node:sqlite; data/chatmo.sqlite)
+│   │   ├── media-limits.ts   shared 10 MiB media blob size limit
+│   │   ├── dev-gate.ts  pure /dev/* dev-build gate decision (used by middleware)
+│   │   ├── user-errors.ts   fixed user-facing error copy + server error logging
 │   │   ├── stores.ts    OAuth state / session stores (memory for tests, SQLite default)
 │   │   ├── session.ts   app sessions: opaque sid cookie -> DID (SHA-256 id)
 │   │   ├── oauth-binding.ts  sign-in browser binding: short-lived
@@ -32,13 +35,16 @@ chatmo/
 │   │   ├── story-cards.ts   pure story-card grouping, active mutual count,
 │   │   │                    time-left labels, slide flattening/anchors/
 │   │   │                    canonical expanded URL and stable anchor ids
-│   │   ├── space-view.ts   SpaceView interface + fake-data selector
+│   │   ├── space-view.ts   SpaceView interface + fake-data selector; image
+│   │   │                    content sniffing and story upload validation;
+│   │   │                    fake mode always serves the fixture viewer DID
 │   │   ├── request-limits.ts  request body caps: 12 MiB adapter limit,
 │   │   │                64 KiB form-route cap + capped stream reader, 413 helper
 │   │   ├── security-headers.ts  response headers: frame-ancestors/XFO,
 │   │   │                nosniff, referrer policy, no-store HTML; preserves media CSP/cache
 │   │   ├── space.ts     space operations: stories, comments, friends' spaces,
-│   │   │                media, profiles, members, blob reads
+│   │   │                media, profiles, members, blob reads (personal-space
+│   │   │                path separated from the non-mutual legacy fallback)
 │   │   ├── fake-blobs.ts   deterministic fixture PNGs with real CIDv1 CIDs (dev only)
 │   │   └── fake-space.ts   in-memory SpaceView backed by fixtures/ (dev only)
 │   ├── lexicons/        generated schemas from lexicons/ (pnpm lex:build; do not edit)
@@ -137,7 +143,8 @@ chatmo/
 │   ├── dev-netns.sh     dev server or Playwright runner in a private netns (port 443)
 │   ├── dev.mjs          fixture + dev server (--seeded runs scripts/seed.mjs first)
 │   ├── start.mjs        production preflight for `pnpm start` (validates config,
-│   │                    then loads dist/server/entry.mjs)
+│   │                    then loads dist/server/entry.mjs; starting dist directly
+│   │                    skips the up-front preflight)
 │   ├── local-pds.mjs    local PDS + PLC fixture (dev-env, in-memory)
 │   └── seed.mjs         deterministic personal-story-space seed (D17)
 ├── e2e/                 Playwright specs and global setup: chatmo.spec.ts
