@@ -2,8 +2,8 @@
 
 Status: working note. First real-PDS run of chatmo (`https://chatmo.space` on
 `main` `2df98c6a`); the runbook is `docs/smoke-test.md`. Sign-in, personal-space
-creation, image stories and media delivery worked against bsky.social;
-mutuals/comments are pending a second account.
+creation, image stories, media delivery, mutuals, comments and unfriend all
+worked against bsky.social with two accounts.
 
 ## Setup
 
@@ -20,7 +20,7 @@ mutuals/comments are pending a second account.
   CHATMO_DEV_PLC_URL, CHATMO_DATA=fake and the dev cert vars unset. Started
   04:17Z; the app and tunnel jobs time out after 8h.
 
-## Verified (2026-12-23 04:18-04:31Z)
+## Verified (2026-12-23 04:18-04:51Z)
 
 - Public endpoints through the tunnel: `/client-metadata.json` (client_id,
   redirect_uris [https://chatmo.space/oauth/callback], jwks_uri, 18 scope
@@ -43,11 +43,30 @@ mutuals/comments are pending a second account.
   unknown path -> styled 404 (status 404), `/` and the error/signed-out
   markers 200. Security headers seen on responses (CSP frame-ancestors none,
   X-Frame-Options DENY, nosniff, Referrer-Policy same-origin).
+- Mutuals (two bsky.social accounts): the second account
+  (`did:plc:i2t2bmwwtcvvlu56hxq4uhtk`) signed in and posted story
+  `3n5cqlehuki2c`. The original invited it by DID and accepted; acceptance
+  queued the inviter's half (`pending_membership` owner=original, action=add)
+  because only a space owner can write its roster. After the original signed
+  in again and loaded `/stories`, the pending row cleared, its space roster
+  included the second account, and both feeds showed the other's stories
+  (original: own 3, mutuals 1; second saw the original's 3) with 0 errors.
+- Comments: the original created two `space.chatmo.storyComment` records in
+  the second account's space on `3n5cqlehuki2c` ("hello" `3n5cqwzb3vl23`,
+  "hi" `3n5cqxplhex2a`); `listStoryComments` returned both with 0 errors and
+  the expanded page rendered them. The reverse direction (second commenting
+  on the original's stories) was not exercised.
+- Unfriend (04:48-04:51Z): the original unfriended the second account -
+  `friend_invite` cleared, the original's space roster was `[]` immediately,
+  its feed dropped to own 3 / mutuals 0, and `pending_membership` queued
+  owner=second action=remove. The second account signed in again: the queue
+  cleared, its roster was `[]`, its feed was own 1 / mutuals 0, and the two
+  comments on its story were no longer listed (records remain in its space;
+  only accepted mutuals' comments are listed).
 
 ## Not verified yet
 
-- Mutuals and memberspace: invite/accept, mutual stories in the feed,
-  comments read/create/delete (second bsky account pending).
+- Declined or cancelled invites.
 - Consent screen wording (seen during sign-in but not recorded).
 - 24h expiry cleanup and expired-comment deletion.
 - Quick-tunnel runbook steps (this run used the named tunnel + production
@@ -57,6 +76,8 @@ mutuals/comments are pending a second account.
 ## Left as-is / follow-ups
 
 - #71: log OAuth callback/login failures server-side without secrets.
+- Unfriended authors' comment records stay in the owner's space but are no
+  longer listed; decide whether unfriend should delete them.
 - `_lexicon.chatmo.space` TXT and S5 lexicon publish still pending (#32).
 - Tunnel and app jobs are ephemeral (8h timeouts); nothing is deployed
   permanently yet.

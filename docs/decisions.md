@@ -588,8 +588,9 @@ for worst-case JSON escaping.
   support are not yet confirmed. A friend whose PDS does not support spaces or
   memberspaces must get a clear error at accept/invite time instead of a
   half-applied handshake. (2026-12-23: personal-space hosting, story create
-  and read, and media fetch verified on bsky.social for one account -
-  `plan/2026-12-23-first-live-run.md`; memberspace/mutuals still unverified.)
+  and read, media fetch and the two-sided membership handshake (invite/accept,
+  unfriend) verified on bsky.social for two accounts -
+  `plan/2026-12-23-first-live-run.md`.)
 
 ### Personal space type and owner-only stories
 
@@ -627,9 +628,10 @@ Revisit/unverified: real PDS ordinary-account space hosting and memberspace
 support; exact space-record URI form and `cid` matching for story comments;
 existing tests that assume single-space resolution; new OAuth scopes require
 re-consent of existing sessions. Implementation follows after this decision.
-(2026-12-23: personal-space hosting verified on bsky.social - see
-`plan/2026-12-23-first-live-run.md`; memberspace, comments and `cid` matching
-still unverified.)
+(2026-12-23: personal-space hosting, memberspace changes and story comments
+verified on bsky.social for two accounts - see
+`plan/2026-12-23-first-live-run.md`; expiry cleanup and declined/cancelled
+invites still unverified.)
 
 ## D19 - Visual direction: the v1.7 pastel design supersedes the old look
 

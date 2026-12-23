@@ -1,10 +1,11 @@
 # Smoke test
 
 Status: draft - written 2026-12-18. First real-network run 2026-12-23 at
-https://chatmo.space (production build behind a Cloudflare named tunnel,
-bsky.social account): sign-in, personal-space creation, story posting, story
-reads and media worked; mutuals/comments, expiry and the quick-tunnel steps
-remain unverified. See "First real run - 2026-12-23" below.
+https://chatmo.space (production build behind a Cloudflare named tunnel, two
+bsky.social accounts): sign-in, personal-space creation, stories, media,
+mutuals, comments and unfriend worked; declined invites, expiry cleanup and
+the quick-tunnel steps remain unverified. See "First real run - 2026-12-23"
+below.
 
 ## Why
 
@@ -53,18 +54,29 @@ are in [plan/2026-12-23-first-live-run.md](../plan/2026-12-23-first-live-run.md)
 
 Verified: step 5 metadata/jwks from outside; step 6 sign-in at bsky.social
 (browser-bound state, opaque `sid` cookie, server-side OAuth session),
-personal-space lazy creation; step 7's first two rows (three image stories
-posted and read back, media through `/media/...` returned HTTP 200
-`image/jpeg` 1.3 MB); `/stories` and `/friends` signed-in; anonymous
-`/stories` and `/friends` redirect to `/`, `/media` returns 401; styled 404;
-security headers and `Cache-Control: private, no-store` on signed-in pages.
+personal-space lazy creation; step 7: three image stories posted and read
+back (media through `/media/...`, HTTP 200 `image/jpeg` 1.3 MB); a second
+bsky.social account invited by DID and accepted - acceptance queued its half
+of the membership (`pending_membership`), which applied on the inviter's next
+signed-in request, after which both accounts saw the other's stories in the
+circle feed; story comments written into the story owner's space and read
+back through `listStoryComments` and the expanded page; unfriend, where the
+unfriending account's roster cleared immediately, the other half queued and
+applied on the other account's next sign-in, both feeds went back to own
+stories only, and the unfriended account's comments were no longer listed
+(their records remain in the owner's space). `/stories` and `/friends`
+signed-in; anonymous `/stories` and `/friends` redirect to `/`, `/media`
+returns 401; styled 404; security headers and `Cache-Control: private,
+no-store` on signed-in pages.
 
 Not verified in this run: the quick-tunnel steps 1-4 and `astro dev` were not
-used; the consent screen wording was not recorded; the mutuals/comments rows
-of step 7, expiry cleanup, sign-out on the live origin and a full devtools
-leak check remain open. The first sign-in attempt failed at the callback with
-no server log and the immediate retry succeeded - the logging follow-up is
-#71.
+used; the consent screen wording was not recorded; declined/cancelled invites
+and 24h expiry cleanup (story and comment) remain open; comments were
+exercised in one direction only (the first account commenting on the second
+account's story - the same code path serves both); sign-out on the live origin
+and a full devtools leak check remain open. The first sign-in attempt failed
+at the callback with no server log and the immediate retry succeeded - the
+logging follow-up is #71.
 
 ## Gates and preconditions
 
