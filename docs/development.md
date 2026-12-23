@@ -144,6 +144,37 @@ production:
 - Development (`astro dev`, `pnpm dev`, `pnpm e2e`, the cloudflared smoke run)
   keeps the dev default origin and may generate/read `.dev-keys/client-key.json`.
 
+## Production deployment
+
+`https://chatmo.space` runs on a single Debian 13 VPS (Node 24, pnpm 11)
+behind the Cloudflare named tunnel `chatmo` (`cloudflared-chatmo.service`):
+the app listens on `127.0.0.1:8080` only and `ufw` allows SSH inbound alone.
+
+- `/srv/chatmo` - git checkout owned by `deploy`; `pnpm build` runs there.
+- `/etc/chatmo/chatmo.env` - root-only environment (`CHATMO_ORIGIN`,
+  `CHATMO_CLIENT_KEY` - the same production ES256 key - and
+  `CHATMO_DATA_DIR=/var/lib/chatmo/data`).
+- `chatmo.service` - runs `node scripts/start.mjs` as the `chatmo` system
+  user with a read-only system and writable `/var/lib/chatmo` plus private
+  `/tmp`.
+- `chatmo-backup.timer` - daily at 03:30 UTC, `sqlite3 .backup` snapshot to
+  `/var/backups/chatmo/` (14-day retention, integrity-checked). There is no
+  offsite copy yet.
+- `/etc/cloudflared/` - tunnel credentials and ingress config
+  (`chatmo.space` -> `http://127.0.0.1:8080`, fallback `http_status:404`).
+
+`.github/workflows/deploy.yml` deploys on every push to `main`: it waits up
+to 15 minutes for the nine required checks on that commit, then SSHes as
+`deploy` with the repository secrets and runs `git fetch`/`git reset --hard`,
+`pnpm install --frozen-lockfile`, `pnpm build`, `systemctl restart chatmo`,
+waits for the service to be active and checks `/client-metadata.json` on the
+server. Manual dispatch deploys the current `main` without the check wait.
+
+To restore a backup: `sqlite3 <file> 'PRAGMA integrity_check;'`, `systemctl
+stop chatmo`, replace `/var/lib/chatmo/data/chatmo.sqlite` with the chosen
+snapshot (remove any `-wal`/`-shm` files), `chown chatmo:chatmo` it, then
+`systemctl start chatmo`.
+
 ## Publishing lexicons
 
 The seven `space.chatmo.*` schemas in `lexicons/space/chatmo/` (community,

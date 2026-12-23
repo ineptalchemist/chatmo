@@ -23,17 +23,23 @@ security issue publicly.
 | `security.yml` | dependencies | **pnpm audit --prod**: known vulnerabilities in shipped dependencies |
 | `security.yml` | actions | **actionlint**: malformed or unsafe workflow syntax |
 | `codeql.yml` | analyze | GitHub **CodeQL** (javascript-typescript, security-and-quality) |
+| `deploy.yml` | deploy | after a push to `main` and all required checks are green, SSH-deploys that commit to the production VPS (repository secrets `DEPLOY_*`; no runner checkout) |
 | `dependabot.yml` | - | weekly grouped PRs for npm and GitHub Actions |
 
 Code scanning comes from `codeql.yml` on push, pull requests and a weekly
-schedule; it and branch protection are available now that the repository is
-public (branch protection on `main` requires the four `ci.yml` checks, the three
-`security.yml` checks and `analyze (javascript-typescript)` on an up-to-date
-branch; the newer `docs` relative-link job is not required yet).
+schedule. Branch protection on `main` requires all nine check contexts on an
+up-to-date branch: the five `ci.yml` jobs (`check`, `test`, `e2e`,
+`screenshots`, `docs`), the three `security.yml` jobs (`secret scanning
+(gitleaks)`, `dependency audit (pnpm)`, `workflow lint (actionlint)`) and
+`analyze (javascript-typescript)`.
 
 Repository settings that back this up: secret scanning and push protection,
 Dependabot alerts and security updates, private vulnerability reporting for
-`SECURITY.md`, `sha_pinning_required` for actions, and delete-branch-on-merge.
+`SECURITY.md`, `sha_pinning_required` for actions, delete-branch-on-merge, and
+the Actions secrets used by `deploy.yml` (`DEPLOY_HOST`, `DEPLOY_USER`,
+`DEPLOY_SSH_KEY`, `DEPLOY_KNOWN_HOSTS`; the deploy key is only trusted by the
+VPS `deploy` user, with passwordless sudo limited to `systemctl` for
+`chatmo`).
 
 `ci.yml` runs `step-security/harden-runner` (egress monitoring). Every workflow
 declares minimal `permissions:` (`contents: read` unless a job needs more),

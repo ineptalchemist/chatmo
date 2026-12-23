@@ -1,0 +1,97 @@
+name: Deploy
+
+# Deploys main to the production VPS once all required checks are green.
+# Host, user and SSH key live in repository secrets; nothing is built on the
+# runner - the server checks out and builds the exact tested commit.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  checks: read
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
+        with:
+          egress-policy: audit
+      - id: target
+        name: Wait for required checks on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          EVENT_NAME: ${{ github.event_name }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          target="$SHA"
+          if [ "$EVENT_NAME" = "push" ]; then
+            required=(
+              "check" "test" "e2e" "screenshots" "docs"
+              "secret scanning (gitleaks)"
+              "dependency audit (pnpm)"
+              "workflow lint (actionlint)"
+              "analyze (javascript-typescript)"
+            )
+            deadline=$((SECONDS + 900))
+            while :; do
+              checks=$(gh api --paginate --jq '.check_runs[] | "\(.name)\t\(.conclusion // "pending")"' \
+                "repos/$REPO/commits/$target/check-runs?per_page=100")
+              pending=0
+              for name in "${required[@]}"; do
+                conclusion=$(printf '%s\n' "$checks" | awk -F '\t' -v n="$name" '$1 == n { c = $2 } END { print (c == "" ? "missing" : c) }')
+                case "$conclusion" in
+                  success) ;;
+                  missing|pending|"") pending=1 ;;
+                  *)
+                    echo "required check not green: $name ($conclusion)"
+                    exit 1
+                    ;;
+                esac
+              done
+              if [ "$pending" -eq 0 ]; then
+                echo "all required checks green on $target"
+                break
+              fi
+              if [ "$SECONDS" -ge "$deadline" ]; then
+                echo "timed out waiting for required checks on $target"
+                exit 1
+              fi
+              sleep 15
+            done
+          fi
+          echo "target=$target" >> "$GITHUB_OUTPUT"
+      - name: Deploy over SSH
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          TARGET: ${{ steps.target.outputs.target }}
+        run: |
+          set -euo pipefail
+          install -d -m 700 "$HOME/.ssh"
+          printf '%s\n' "$DEPLOY_SSH_KEY" > "$HOME/.ssh/deploy_key"
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
+          chmod 600 "$HOME/.ssh/deploy_key" "$HOME/.ssh/known_hosts"
+          ssh -i "$HOME/.ssh/deploy_key" -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=20 \
+            "$DEPLOY_USER@$DEPLOY_HOST" \
+            "set -eu
+             cd /srv/chatmo
+             git fetch --quiet origin main
+             git reset --hard --quiet $TARGET
+             PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 pnpm install --frozen-lockfile --reporter=silent
+             pnpm build
+             sudo -n /usr/bin/systemctl restart chatmo
+             sleep 2
+             systemctl is-active --quiet chatmo
+             curl -fsS http://127.0.0.1:8080/client-metadata.json >/dev/null
+             git log -1 --oneline"
