@@ -71,7 +71,7 @@ jobs:
       - name: Create local dev certificate (mkcert)
         env:
           CAROOT: ${{ runner.temp }}/mkcert
-          YAPCHAT_DEV_CERT_DIR: ${{ runner.temp }}/yapchat-dev-cert
+          CHATMO_DEV_CERT_DIR: ${{ runner.temp }}/chatmo-dev-cert
         run: |
           version=1.4.4
           asset="mkcert-v${version}-linux-amd64"
@@ -82,10 +82,10 @@ jobs:
           chmod +x "$asset"
           sudo mv "$asset" /usr/local/bin/mkcert
           mkcert -install
-          mkdir -p "$YAPCHAT_DEV_CERT_DIR"
-          mkcert -cert-file "$YAPCHAT_DEV_CERT_DIR/dev.pem" \
-            -key-file "$YAPCHAT_DEV_CERT_DIR/dev-key.pem" \
-            yapchat.localtest.me localhost 127.0.0.1 ::1
+          mkdir -p "$CHATMO_DEV_CERT_DIR"
+          mkcert -cert-file "$CHATMO_DEV_CERT_DIR/dev.pem" \
+            -key-file "$CHATMO_DEV_CERT_DIR/dev-key.pem" \
+            chatmo.localtest.me localhost 127.0.0.1 ::1
       - name: Enable unprivileged user namespaces
         run: |
           if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
@@ -97,10 +97,10 @@ jobs:
           unshare -rmn -- true
       - name: Run Playwright e2e
         env:
-          YAPCHAT_DEV_CERT_DIR: ${{ runner.temp }}/yapchat-dev-cert
-          YAPCHAT_DEV_CA: ${{ runner.temp }}/mkcert/rootCA.pem
+          CHATMO_DEV_CERT_DIR: ${{ runner.temp }}/chatmo-dev-cert
+          CHATMO_DEV_CA: ${{ runner.temp }}/mkcert/rootCA.pem
           NODE_EXTRA_CA_CERTS: ${{ runner.temp }}/mkcert/rootCA.pem
-        run: env TMPDIR=/tmp pnpm e2e e2e/yapchat.spec.ts
+        run: env TMPDIR=/tmp pnpm e2e e2e/chatmo.spec.ts
       - name: Upload Playwright traces and report on failure
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -145,7 +145,7 @@ jobs:
       - name: Create local dev certificate (mkcert)
         env:
           CAROOT: ${{ runner.temp }}/mkcert
-          YAPCHAT_DEV_CERT_DIR: ${{ runner.temp }}/yapchat-dev-cert
+          CHATMO_DEV_CERT_DIR: ${{ runner.temp }}/chatmo-dev-cert
         run: |
           version=1.4.4
           asset="mkcert-v${version}-linux-amd64"
@@ -156,10 +156,10 @@ jobs:
           chmod +x "$asset"
           sudo mv "$asset" /usr/local/bin/mkcert
           mkcert -install
-          mkdir -p "$YAPCHAT_DEV_CERT_DIR"
-          mkcert -cert-file "$YAPCHAT_DEV_CERT_DIR/dev.pem" \
-            -key-file "$YAPCHAT_DEV_CERT_DIR/dev-key.pem" \
-            yapchat.localtest.me localhost 127.0.0.1 ::1
+          mkdir -p "$CHATMO_DEV_CERT_DIR"
+          mkcert -cert-file "$CHATMO_DEV_CERT_DIR/dev.pem" \
+            -key-file "$CHATMO_DEV_CERT_DIR/dev-key.pem" \
+            chatmo.localtest.me localhost 127.0.0.1 ::1
       - name: Enable unprivileged user namespaces
         run: |
           if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
@@ -171,8 +171,8 @@ jobs:
           unshare -rmn -- true
       - name: Run Playwright stories screenshots
         env:
-          YAPCHAT_DEV_CERT_DIR: ${{ runner.temp }}/yapchat-dev-cert
-          YAPCHAT_DEV_CA: ${{ runner.temp }}/mkcert/rootCA.pem
+          CHATMO_DEV_CERT_DIR: ${{ runner.temp }}/chatmo-dev-cert
+          CHATMO_DEV_CA: ${{ runner.temp }}/mkcert/rootCA.pem
           NODE_EXTRA_CA_CERTS: ${{ runner.temp }}/mkcert/rootCA.pem
         run: env TMPDIR=/tmp pnpm e2e e2e/stories.spec.ts
       - name: Upload Playwright screenshot results on failure

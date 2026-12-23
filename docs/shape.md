@@ -13,7 +13,7 @@ yapchat/
 │   ├── server/          server-only modules - everything that holds a secret
 │   │   ├── config.ts    env-driven settings (origin, dev PLC, space scopes)
 │   │   ├── oauth.ts     the confidential OAuth client (keyset, metadata)
-│   │   ├── db.ts        SQLite persistence (node:sqlite; data/yapchat.sqlite)
+│   │   ├── db.ts        SQLite persistence (node:sqlite; data/chatmo.sqlite)
 │   │   ├── stores.ts    OAuth state / session stores (memory for tests, SQLite default)
 │   │   ├── session.ts   app sessions: opaque sid cookie -> DID (SHA-256 id)
 │   │   ├── sign-in-messages.ts  fixed sign-in marker -> message mapping
@@ -122,7 +122,7 @@ yapchat/
 │   ├── dev.mjs          fixture + dev server (--seeded runs scripts/seed.mjs first)
 │   ├── local-pds.mjs    local PDS + PLC fixture (dev-env, in-memory)
 │   └── seed.mjs         deterministic personal-story-space seed (D17)
-├── e2e/                 Playwright specs and global setup: yapchat.spec.ts
+├── e2e/                 Playwright specs and global setup: chatmo.spec.ts
 │                        (browser flows), stories.spec.ts (visual regression
 │                        against __screenshots__/ baselines, Linux CI only)
 ├── test/protocol/       protocol tests against @atproto/dev-env (in-process PDS;

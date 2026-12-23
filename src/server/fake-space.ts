@@ -1,5 +1,5 @@
 // In-memory SpaceView backed by fixtures/*.json. Development only: selected
-// when YAPCHAT_DATA=fake under `astro dev`; never reachable in a build.
+// when CHATMO_DATA=fake under `astro dev`; never reachable in a build.
 import { readFileSync } from 'node:fs';
 import {
   buildReplyRef,

@@ -19,7 +19,7 @@ export interface OAuthClientDeps {
 let cached: Promise<NodeOAuthClient> | undefined;
 
 async function keyset(): Promise<JoseKey[]> {
-  const kid = 'yapchat-client-key-1';
+  const kid = 'chatmo-client-key-1';
   let jwk = loadClientJwk();
   if (!jwk) {
     const key = await JoseKey.generate(['ES256'], kid);

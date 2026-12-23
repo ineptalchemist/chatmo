@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run the yapchat dev environment inside a private network namespace.
+# Run the chatmo dev environment inside a private network namespace.
 #
 # Why: a confidential OAuth client's client_id must be https with no port, so
 # the dev server has to listen on 443, a privileged port. Instead of changing a
@@ -13,15 +13,15 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-if [ -z "${YAPCHAT_DEV_CERT_DIR:-}" ]; then
-  echo "set YAPCHAT_DEV_CERT_DIR to the directory with dev.pem / dev-key.pem" >&2
+if [ -z "${CHATMO_DEV_CERT_DIR:-}" ]; then
+  echo "set CHATMO_DEV_CERT_DIR to the directory with dev.pem / dev-key.pem" >&2
   exit 1
 fi
 
 hosts_file=$(mktemp)
 trap 'rm -f "$hosts_file"' EXIT
 cat >"$hosts_file" <<'EOF'
-127.0.0.1 yapchat.localtest.me localhost
+127.0.0.1 chatmo.localtest.me localhost
 ::1 localhost
 EOF
 
@@ -29,11 +29,11 @@ export HOSTS_FILE="$hosts_file"
 
 # The Playwright runner must itself run inside the namespace: its globalSetup
 # starts the PDS fixture, its webServer starts astro on port 443, and the
-# browser resolves https://yapchat.localtest.me there.
+# browser resolves https://chatmo.localtest.me there.
 if [ "${1:-}" = "--e2e" ]; then
   shift
   # e2e always runs the real PDS fixture, never fixture-only fake mode.
-  unset YAPCHAT_DATA
+  unset CHATMO_DATA
   exec unshare -rmn -- bash -c '
     set -euo pipefail
     mount --bind "$HOSTS_FILE" /etc/hosts

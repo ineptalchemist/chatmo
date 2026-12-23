@@ -64,9 +64,9 @@ export interface AppConfig {
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
-  const origin = (env.YAPCHAT_ORIGIN ?? 'https://yapchat.localtest.me').replace(/\/$/, '');
+  const origin = (env.CHATMO_ORIGIN ?? 'https://chatmo.localtest.me').replace(/\/$/, '');
   // Development only: the local PDS+PLC fixture (scripts/local-pds.mjs).
-  const devPlcUrl = env.YAPCHAT_DEV_PLC_URL || undefined;
+  const devPlcUrl = env.CHATMO_DEV_PLC_URL || undefined;
   return {
     origin,
     clientId: `${origin}/client-metadata.json`,
@@ -86,7 +86,7 @@ export function loadClientJwk(
   env: NodeJS.ProcessEnv = process.env,
   devKeyPath: string = DEFAULT_DEV_KEY_PATH,
 ): Record<string, unknown> | null {
-  if (env.YAPCHAT_CLIENT_KEY) return JSON.parse(env.YAPCHAT_CLIENT_KEY);
+  if (env.CHATMO_CLIENT_KEY) return JSON.parse(env.CHATMO_CLIENT_KEY);
   if (existsSync(devKeyPath)) return JSON.parse(readFileSync(devKeyPath, 'utf8'));
   return null;
 }

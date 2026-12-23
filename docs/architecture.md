@@ -35,7 +35,7 @@ bucket, feed indexer, sync stream or chat service in v1.
 | Member's PDS | OAuth provider; stores that member's repos and blobs; hosts their personal space | the member's PDS host (bsky.social, Blacksky, ...) |
 | Personal space | Access boundary `at:space/<did>/space.chatmo.community/self`; authority is the account DID | hosted by the member's PDS |
 | Space credential | Short-lived proof exchanged from a delegation token that authorizes space reads/writes | issued by the space host (the member's PDS in v1) |
-| App database | `data/yapchat.sqlite`: app sessions, OAuth state/sessions, friend invitations, pending membership changes | us |
+| App database | `data/chatmo.sqlite`: app sessions, OAuth state/sessions, friend invitations, pending membership changes | us |
 | Relay / AppView | Indexes the public network only; carries no space data | not involved |
 
 The "space" is not a server. It is an authorization and sync boundary over each
@@ -50,7 +50,7 @@ friend's comment sits in the commenter's repo *inside the owner's space*
 - chatmo is a confidential OAuth client: `client_id` is
   `https://<origin>/client-metadata.json`, authentication is `private_key_jwt`
   (ES256) with `/jwks.json`, tokens are DPoP-bound, and the private JWK comes
-  from `YAPCHAT_CLIENT_KEY` (development writes `.dev-keys/client-key.json`)
+  from `CHATMO_CLIENT_KEY` (development writes `.dev-keys/client-key.json`)
   (`src/server/oauth.ts`, `src/server/config.ts`).
 - The OAuth callback stores the OAuth session in SQLite (`oauth_session`) and
   sets an opaque random `sid` cookie; only its SHA-256 hash is stored
@@ -148,7 +148,7 @@ reverses both sides the same way (`src/server/space.ts:1201`).
 
 ## App state and deployment
 
-- `data/yapchat.sqlite` (`node:sqlite`, WAL, mode 0600) holds `app_session`,
+- `data/chatmo.sqlite` (`node:sqlite`, WAL, mode 0600) holds `app_session`,
   `oauth_state`, `oauth_session`, `friend_invite` and `pending_membership`.
   No records or blobs live in the app database; the friendship edges are
   authoritative app state and must be backed up.
@@ -158,5 +158,5 @@ reverses both sides the same way (`src/server/space.ts:1201`).
   members' PDSes and space hosts, plus the client private key and a persistent
   data directory.
 - Development substitutes a local PDS fixture and mkcert certificates inside a
-  private network namespace (`docs/development.md`); `YAPCHAT_DATA=fake` renders
+  private network namespace (`docs/development.md`); `CHATMO_DATA=fake` renders
   fixtures with no PDS.

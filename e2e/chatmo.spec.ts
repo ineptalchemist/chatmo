@@ -1,6 +1,6 @@
 import { test, expect, type Locator, type Page } from '@playwright/test';
 
-const ORIGIN = process.env.YAPCHAT_ORIGIN ?? 'https://yapchat.localtest.me';
+const ORIGIN = process.env.CHATMO_ORIGIN ?? 'https://chatmo.localtest.me';
 const PNG_BYTES = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEUlEQVR42mN4kR+DFTEMLQkAoT5swZgI26EAAAAASUVORK5CYII=',
   'base64',
@@ -13,8 +13,8 @@ interface Member {
 }
 
 function fixtureMembers(): Record<string, Member> {
-  const raw = process.env.YAPCHAT_E2E_MEMBERS;
-  if (!raw) throw new Error('YAPCHAT_E2E_MEMBERS is not set: globalSetup did not run');
+  const raw = process.env.CHATMO_E2E_MEMBERS;
+  if (!raw) throw new Error('CHATMO_E2E_MEMBERS is not set: globalSetup did not run');
   const list = JSON.parse(raw) as Member[];
   const out: Record<string, Member> = {};
   for (const m of list) out[m.handle.replace(/\.test$/, '')] = m;
@@ -104,8 +104,8 @@ test('signed-out visit redirects to /', async ({ page }) => {
 });
 
 test('a raw did cookie does not authenticate', async ({ page, context }) => {
-  const did = process.env.YAPCHAT_E2E_DID;
-  if (!did) throw new Error('YAPCHAT_E2E_DID is not set: globalSetup did not run');
+  const did = process.env.CHATMO_E2E_DID;
+  if (!did) throw new Error('CHATMO_E2E_DID is not set: globalSetup did not run');
   await context.addCookies([{ name: 'did', value: did, url: ORIGIN }]);
   await page.goto('/stories');
   await expect(page).toHaveURL(`${ORIGIN}/`);

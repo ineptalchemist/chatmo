@@ -42,11 +42,11 @@ const SCHEMA = `
 `;
 
 export function dataDir(env: NodeJS.ProcessEnv = process.env): string {
-  return resolve(env.YAPCHAT_DATA_DIR ?? 'data');
+  return resolve(env.CHATMO_DATA_DIR ?? 'data');
 }
 
 export function databaseFile(env: NodeJS.ProcessEnv = process.env): string {
-  return join(dataDir(env), 'yapchat.sqlite');
+  return join(dataDir(env), 'chatmo.sqlite');
 }
 
 // Open (or create) a database file with the schema applied. The directory is

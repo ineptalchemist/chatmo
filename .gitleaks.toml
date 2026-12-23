@@ -1,4 +1,4 @@
-# gitleaks configuration for yapchat.
+# gitleaks configuration for chatmo.
 #
 # All default gitleaks rules stay active. The single allowlist below is scoped
 # to the `generic-api-key` rule only and clears its false positives on

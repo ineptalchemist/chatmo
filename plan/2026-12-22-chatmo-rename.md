@@ -1,7 +1,7 @@
 # 2026-12-22 - chatmo rename plan
 
 Status: working note. Staged rename yapchat -> chatmo; the decision itself is
-D29 in `docs/decisions.md`. S0-S2 are done; S3-S5 pending, one worker per stage, one
+D29 in `docs/decisions.md`. S0-S3 are done; S4-S5 pending, one worker per stage, one
 at a time (they overlap in files). S1-S3 land before soft launch, S2 before any
 real records exist (D8's launch deadline); S4 at a quiet moment; S5 around
 launch.
@@ -68,7 +68,7 @@ makes the shapes a lasting public commitment.
 
 Rollback: revert the commit (and re-consent again).
 
-## S3 - Tooling identifiers (pending)
+## S3 - Tooling identifiers (done)
 
 `YAPCHAT_*` env vars -> `CHATMO_*` (`.env.example`, flake.nix, dev/netns/seed/
 local-PDS scripts, astro config, playwright config, e2e global setup);

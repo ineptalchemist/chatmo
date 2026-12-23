@@ -93,7 +93,7 @@ async function createAccount(label: string): Promise<TestAccount> {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({
-      email: `${label}${handleSeq}@yapchat.test`,
+      email: `${label}${handleSeq}@chatmo.test`,
       handle,
       password: PASSWORD,
     }),

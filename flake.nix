@@ -1,5 +1,5 @@
 {
-  description = "yapchat development environment";
+  description = "chatmo development environment";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
@@ -28,8 +28,8 @@
           shellHook = ''
             export CHROMIUM_BIN="${pkgs.chromium}/bin/chromium"
             export PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS="true"
-            export YAPCHAT_DEV_CERT_DIR="''${YAPCHAT_DEV_CERT_DIR:-$HOME/.local/share/yapchat-dev-cert}"
-            export YAPCHAT_DEV_CA="''${YAPCHAT_DEV_CA:-$HOME/.local/share/mkcert/rootCA.pem}"
+            export CHATMO_DEV_CERT_DIR="''${CHATMO_DEV_CERT_DIR:-$HOME/.local/share/chatmo-dev-cert}"
+            export CHATMO_DEV_CA="''${CHATMO_DEV_CA:-$HOME/.local/share/mkcert/rootCA.pem}"
           '';
         };
       });

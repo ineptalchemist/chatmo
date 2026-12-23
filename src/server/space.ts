@@ -219,7 +219,7 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
         if (decoded) records.push(decoded);
       }
     } catch (error) {
-      console.warn('yapchat: could not read community roster:', error);
+      console.warn('chatmo: could not read community roster:', error);
       return { roster: [], failed: true };
     }
     return { roster: buildMemberRoster(records), failed: false };
@@ -940,7 +940,7 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
 
   async function getStoryFeed(did: string): Promise<StoryFeedResult> {
     await processPendingFriendChanges(did).catch((error: unknown) => {
-      console.warn('yapchat: could not process pending friend changes:', error);
+      console.warn('chatmo: could not process pending friend changes:', error);
     });
     const errors: ListError[] = [];
     const restored = await restoreSessionFor(did);
@@ -1045,7 +1045,7 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
         { rkey: 'self' },
       );
     } catch (error) {
-      console.warn('yapchat: could not copy profile into space:', error);
+      console.warn('chatmo: could not copy profile into space:', error);
     }
   }
 
@@ -1250,7 +1250,7 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
         spaceFromLexClient(ownerLexClient, friendDid),
       );
     } catch (error) {
-      console.warn('yapchat: could not sync owner profile into friend space:', error);
+      console.warn('chatmo: could not sync owner profile into friend space:', error);
     }
     try {
       const friendRestored = await restoreSessionFor(friendDid);
@@ -1261,7 +1261,7 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
         spaceFromLexClient(friendRestored.lexClient, ownerDid),
       );
     } catch (error) {
-      console.warn('yapchat: could not sync friend profile into owner space:', error);
+      console.warn('chatmo: could not sync friend profile into owner space:', error);
     }
   }
 
@@ -1322,12 +1322,12 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
       // Only thrown errors reach here (unavailable sessions queue and return).
       await applyDirection(inviteeDid, inviterDid, 'remove', { allowQueue: false }).catch(
         (cleanupError: unknown) => {
-          console.warn('yapchat: could not roll back invitee membership after accept failure:', cleanupError);
+          console.warn('chatmo: could not roll back invitee membership after accept failure:', cleanupError);
         },
       );
       await applyDirection(inviterDid, inviteeDid, 'remove', { allowQueue: false }).catch(
         (cleanupError: unknown) => {
-          console.warn('yapchat: could not roll back inviter membership after accept failure:', cleanupError);
+          console.warn('chatmo: could not roll back inviter membership after accept failure:', cleanupError);
         },
       );
       friends.clearMembershipChange(inviteeDid, inviterDid);
@@ -1345,7 +1345,7 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
           fromQueue: true,
         });
       } catch (error) {
-        console.warn('yapchat: could not apply queued membership change:', error);
+        console.warn('chatmo: could not apply queued membership change:', error);
       }
     }
   }
@@ -1367,7 +1367,7 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
 
   async function getFriendsState(did: string): Promise<FriendsState> {
     await processPendingFriendChanges(did).catch((error: unknown) => {
-      console.warn('yapchat: could not process pending friend changes:', error);
+      console.warn('chatmo: could not process pending friend changes:', error);
     });
     const rows = friends.listState(did);
     const restored = await restoreSessionFor(did);
@@ -1451,7 +1451,7 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
         });
       } catch (error) {
         if (firstError === undefined) firstError = error;
-        console.warn('yapchat: membership removal queued after unfriend error:', error);
+        console.warn('chatmo: membership removal queued after unfriend error:', error);
       }
     }
     if (firstError !== undefined) throw firstError;

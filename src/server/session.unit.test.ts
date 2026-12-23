@@ -26,7 +26,7 @@ const stateValue = {
 const sessionValue = {
   dpopJwk: { kty: 'EC' },
   authMethod: 'oauth',
-  tokenSet: { sub: DID, iss: 'https://pds.test', aud: 'https://yapchat.test' },
+  tokenSet: { sub: DID, iss: 'https://pds.test', aud: 'https://chatmo.test' },
 } as unknown as NodeSavedSession;
 
 let root: string;
@@ -34,17 +34,17 @@ let dataDir: string;
 let previousDataDir: string | undefined;
 
 beforeEach(() => {
-  root = mkdtempSync(join(tmpdir(), 'yapchat-session-test-'));
+  root = mkdtempSync(join(tmpdir(), 'chatmo-session-test-'));
   dataDir = join(root, 'data');
-  previousDataDir = process.env.YAPCHAT_DATA_DIR;
-  process.env.YAPCHAT_DATA_DIR = dataDir;
+  previousDataDir = process.env.CHATMO_DATA_DIR;
+  process.env.CHATMO_DATA_DIR = dataDir;
   closeDatabase();
 });
 
 afterEach(() => {
   closeDatabase();
-  if (previousDataDir === undefined) delete process.env.YAPCHAT_DATA_DIR;
-  else process.env.YAPCHAT_DATA_DIR = previousDataDir;
+  if (previousDataDir === undefined) delete process.env.CHATMO_DATA_DIR;
+  else process.env.CHATMO_DATA_DIR = previousDataDir;
   rmSync(root, { recursive: true, force: true });
 });
 
@@ -131,8 +131,8 @@ describe('app sessions', () => {
   });
 
   it('treats an app session whose OAuth session is missing as signed out', async () => {
-    const previousData = process.env.YAPCHAT_DATA;
-    delete process.env.YAPCHAT_DATA;
+    const previousData = process.env.CHATMO_DATA;
+    delete process.env.CHATMO_DATA;
     try {
       const store = createAppSessionStore();
       const { sid } = await store.create(DID);
@@ -140,7 +140,7 @@ describe('app sessions', () => {
       expect(await resolveViewer(sid)).toBeNull();
       expect(await store.resolve(sid)).toBeNull();
     } finally {
-      if (previousData !== undefined) process.env.YAPCHAT_DATA = previousData;
+      if (previousData !== undefined) process.env.CHATMO_DATA = previousData;
     }
   });
 });

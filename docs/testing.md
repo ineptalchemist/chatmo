@@ -18,12 +18,12 @@ outside it, prefix `nix develop -c` (the shell provides Node 24 and pnpm).
 | Unit | `src/**/*.unit.test.ts` (Vitest) | `pnpm test:unit` | Pure logic: payload encode/decode and limits, feed merge/sort, story expiry, story-card grouping/slide anchors, scope config, helpers, AA token/contrast guards (including the D26 scrim/shadow values) and the D25/D26 expanded-overlay geometry budget |
 | Protocol | `test/protocol/*.test.ts` | `pnpm test:protocol` | Real space service and PDS behaviour against the in-process `@atproto/dev-env` TestNetwork: records, scopes, membership, blob uploads, list contracts |
 | Node | `src/server/lexicons.test.ts`, `src/server/payload.test.ts` | `pnpm test:node` | Lexicon schemas validate and payload limits match `docs/decisions.md` |
-| End-to-end | `e2e/yapchat.spec.ts` (Playwright) | `pnpm e2e` | Browser flows against the seeded local PDS fixture inside the private netns: sign-in, post, story, comment, invite/accept/remove, centered rail first card, expanded carousel selected slide and clamped next/prev, the desktop expanded overlay comments panel (inside the shadow-less card at bottom-right with native scroll), and the desktop expanded carousel's decorative neighbor peeks and lighter rail card shadow |
+| End-to-end | `e2e/chatmo.spec.ts` (Playwright) | `pnpm e2e` | Browser flows against the seeded local PDS fixture inside the private netns: sign-in, post, story, comment, invite/accept/remove, centered rail first card, expanded carousel selected slide and clamped next/prev, the desktop expanded overlay comments panel (inside the shadow-less card at bottom-right with native scroll), and the desktop expanded carousel's decorative neighbor peeks and lighter rail card shadow |
 | Screenshots | `e2e/stories.spec.ts` | CI only | 10 stories states from `/dev/stories` (mobile rail, expanded carousel and empty at 390×844; desktop carousel and expanded carousel at 1440×900; light + dark) against the committed baselines in `e2e/__screenshots__/` |
 
 `pnpm test` runs unit + protocol + node together. Screenshot baselines are
 generated on Linux CI and committed from a CI artifact; local runs skip them
-(`pnpm e2e` still runs the `e2e/yapchat.spec.ts` flows), and baselines are
+(`pnpm e2e` still runs the `e2e/chatmo.spec.ts` flows), and baselines are
 never generated or updated locally. When a stories screenshot changes, the
 `screenshots` job fails with the actual images: download the
 `playwright-screenshot-results` artifact, review the diff, and commit the
@@ -39,7 +39,7 @@ that [development.md](development.md) describes for the local machine.
 |---|---|
 | `check` | `pnpm check` (the Astro typecheck) |
 | `test` | `pnpm test:unit`, `pnpm test:protocol`, `pnpm test:node` |
-| `e2e` | `pnpm e2e e2e/yapchat.spec.ts` |
+| `e2e` | `pnpm e2e e2e/chatmo.spec.ts` |
 | `screenshots` | `pnpm e2e e2e/stories.spec.ts` |
 
 Security scanning (CodeQL) belongs to the Security policy in

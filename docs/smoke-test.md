@@ -6,7 +6,7 @@ unverified until the first real run.
 ## Why
 
 The local e2e passes, but only against the fixture (`scripts/local-pds.mjs`) and
-the dev origin `https://yapchat.localtest.me`, which lives inside a
+the dev origin `https://chatmo.localtest.me`, which lives inside a
 loopback-only network namespace behind an mkcert certificate
 (`scripts/dev-netns.sh`, docs/development.md). A real PDS - bsky.social is the
 obvious first one - resolves the member's handle and DID over public DNS and
@@ -15,10 +15,10 @@ cannot reach the dev origin, so everything we have verified against the fixture
 is unverified against a real PDS.
 
 The client is confidential (docs/decisions.md D9): `client_id` is
-`${YAPCHAT_ORIGIN}/client-metadata.json` and `redirect_uri`
-`${YAPCHAT_ORIGIN}/oauth/callback` (`src/server/config.ts`). Both must share a
+`${CHATMO_ORIGIN}/client-metadata.json` and `redirect_uri`
+`${CHATMO_ORIGIN}/oauth/callback` (`src/server/config.ts`). Both must share a
 portless `https:` origin, and the client signs with a private key JWK - in
-production from `YAPCHAT_CLIENT_KEY`, in development read from
+production from `CHATMO_CLIENT_KEY`, in development read from
 `.dev-keys/client-key.json` (generated if absent; this checkout already has
 one) (`src/server/config.ts`, `src/server/oauth.ts`). A smoke run needs a real,
 publicly reachable https origin and a real key.
@@ -43,17 +43,17 @@ Step 1 of the runbook is to retest that before anything else.
   (`src/server/session.ts`, SHA-256 id persisted in `src/server/db.ts`); the
   cookie never carries a DID, so there is nothing forgeable left.
 - #29 (persistent sessions) is done the same way: app sessions, OAuth state
-  and OAuth sessions persist in `data/yapchat.sqlite` (`YAPCHAT_DATA_DIR`
+  and OAuth sessions persist in `data/chatmo.sqlite` (`CHATMO_DATA_DIR`
   overrides the directory), so a restart mid-run no longer drops them.
-- Do not set `YAPCHAT_DATA=fake`: in dev it swaps in-memory fixtures for the
+- Do not set `CHATMO_DATA=fake`: in dev it swaps in-memory fixtures for the
   real PDS (`src/server/space-view.ts`).
 - A real atproto test account with spaces enabled (handles, consent screen, and
   what a spaces PDS shows are unverified - the fixture's consent screen is the
   only one seen so far).
-- A smoke client key in `YAPCHAT_CLIENT_KEY` (a JWK JSON, never committed).
+- A smoke client key in `CHATMO_CLIENT_KEY` (a JWK JSON, never committed).
   Without one, the existing `.dev-keys/client-key.json` dev key is reused (it
-  signs for any `YAPCHAT_ORIGIN`; a fresh key per run is cleaner).
-- `YAPCHAT_ORIGIN` set to the tunnel host per run.
+  signs for any `CHATMO_ORIGIN`; a fresh key per run is cleaner).
+- `CHATMO_ORIGIN` set to the tunnel host per run.
 
 ## Runbook
 
@@ -80,15 +80,15 @@ are marked.
 4. **Start the app** in a second shell, pointed at the tunnel:
 
    ```sh
-   export YAPCHAT_ORIGIN=https://<random>.trycloudflare.com
-   unset YAPCHAT_DEV_PLC_URL YAPCHAT_DEV_CERT_DIR
+   export CHATMO_ORIGIN=https://<random>.trycloudflare.com
+   unset CHATMO_DEV_PLC_URL CHATMO_DEV_CERT_DIR
    pnpm exec astro dev --port 8080
    ```
 
-   - Unset `YAPCHAT_DEV_PLC_URL` so DID resolution goes to the real PLC
+   - Unset `CHATMO_DEV_PLC_URL` so DID resolution goes to the real PLC
      (`src/server/oauth.ts` only enables the fixture PLC and `allow:Http` when
      it is set).
-   - Unset `YAPCHAT_DEV_CERT_DIR` so Vite serves plain HTTP locally; cloudflared
+   - Unset `CHATMO_DEV_CERT_DIR` so Vite serves plain HTTP locally; cloudflared
      terminates the public TLS. The netns is **not** needed here (see below).
    - `astro.config.mjs` pins port 443, so pass `--port 8080`.
    - **Vite `server.allowedHosts` is likely needed** for the tunnel host (Vite
@@ -150,7 +150,7 @@ are marked.
 
 ### The netns question
 
-The dev netns exists to bind port 443 for `yapchat.localtest.me`
+The dev netns exists to bind port 443 for `chatmo.localtest.me`
 (docs/development.md). The smoke origin is the portless tunnel URL, so the app
 can listen on a high local port and the netns is unnecessary - that is why the
 runbook skips it. If the app and cloudflared should still share one (to keep

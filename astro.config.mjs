@@ -6,7 +6,7 @@ import node from '@astrojs/node';
 // certificate on port 443 because a confidential client's client_id must be an
 // https: URL with no port. Astro's dev server ignores `server.https`, so the
 // certificate goes through vite.
-const certDir = process.env.YAPCHAT_DEV_CERT_DIR;
+const certDir = process.env.CHATMO_DEV_CERT_DIR;
 
 export default defineConfig({
   output: 'server',

@@ -1,15 +1,15 @@
 // Starts the local PDS+PLC fixture and the Astro dev server. Meant to run inside
 // the private network namespace set up by scripts/dev-netns.sh (which provides
-// port 443, loopback, and the hosts entry for yapchat.localtest.me).
+// port 443, loopback, and the hosts entry for chatmo.localtest.me).
 import { spawn } from 'node:child_process';
 import { connect } from 'node:net';
 import { setTimeout as sleep } from 'node:timers/promises';
 
 const args = process.argv.slice(2);
 const seeded = args.includes('--seeded');
-const origin = process.env.YAPCHAT_ORIGIN ?? 'https://yapchat.localtest.me';
-const certDir = process.env.YAPCHAT_DEV_CERT_DIR;
-const ca = process.env.YAPCHAT_DEV_CA; // the mkcert root CA, for the PDS's HTTPS fetches
+const origin = process.env.CHATMO_ORIGIN ?? 'https://chatmo.localtest.me';
+const certDir = process.env.CHATMO_DEV_CERT_DIR;
+const ca = process.env.CHATMO_DEV_CA; // the mkcert root CA, for the PDS's HTTPS fetches
 
 const children = [];
 function start(cmd, argv, opts = {}) {
@@ -49,7 +49,7 @@ function ready(port, host = '127.0.0.1', timeoutMs = 60000) {
 // 1. the local PDS+PLC fixture
 // @atproto/dev-env needs Node >= 24 (AsyncDisposableStack); the devShell is
 // Node 24, so the fixture uses this process's own binary.
-const pdsNode = process.env.YAPCHAT_PDS_NODE ?? process.execPath;
+const pdsNode = process.env.CHATMO_PDS_NODE ?? process.execPath;
 const pds = start(pdsNode, ['scripts/local-pds.mjs'], {
   capture: true,
   env: ca ? { NODE_EXTRA_CA_CERTS: ca } : {},
@@ -70,7 +70,7 @@ try {
   if (seeded) {
     await new Promise((resolve, reject) => {
       const seed = start(process.execPath, ['scripts/seed.mjs'], {
-        env: { YAPCHAT_FIXTURE: JSON.stringify(fixture) },
+        env: { CHATMO_FIXTURE: JSON.stringify(fixture) },
       });
       seed.on('error', reject);
       seed.on('exit', (code, signal) => {
@@ -84,9 +84,9 @@ try {
   // 2. the app
   start('pnpm', ['exec', 'astro', 'dev'], {
     env: {
-      YAPCHAT_DEV_PLC_URL: fixture.plc,
-      YAPCHAT_ORIGIN: origin,
-      YAPCHAT_DEV_CERT_DIR: certDir,
+      CHATMO_DEV_PLC_URL: fixture.plc,
+      CHATMO_ORIGIN: origin,
+      CHATMO_DEV_CERT_DIR: certDir,
     },
   });
   await ready(443);

@@ -14,7 +14,7 @@ const agent = pds.getAgent();
 const members = [];
 for (const name of HANDLES) {
   const account = await agent.api.com.atproto.server.createAccount({
-    email: `${name}@yapchat.test`,
+    email: `${name}@chatmo.test`,
     handle: `${name}.test`,
     password: PASSWORD,
   });

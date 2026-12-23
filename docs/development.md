@@ -10,7 +10,7 @@ host-wide setting, chatmo runs its dev environment inside a private network
 namespace (`scripts/dev-netns.sh`):
 
 - `unshare -rmn` gives a user + mount + network namespace (no root needed);
-- inside it, `/etc/hosts` is overridden (so `yapchat.localtest.me` resolves to
+- inside it, `/etc/hosts` is overridden (so `chatmo.localtest.me` resolves to
   127.0.0.1), loopback is brought up, and `net.ipv4.ip_unprivileged_port_start`
   is lowered to 443 - all local to the namespace, gone when it exits.
 
@@ -36,15 +36,15 @@ pnpm test:lex                   # lexicon validation/type tests only
 ```
 
 First run only: create the local CA and certificate with `mkcert` (the devShell
-exports `YAPCHAT_DEV_CERT_DIR` = `~/.local/share/yapchat-dev-cert` and
-`YAPCHAT_DEV_CA` = `~/.local/share/mkcert/rootCA.pem`):
+exports `CHATMO_DEV_CERT_DIR` = `~/.local/share/chatmo-dev-cert` and
+`CHATMO_DEV_CA` = `~/.local/share/mkcert/rootCA.pem`):
 
 ```sh
 mkcert -install
-mkdir -p ~/.local/share/yapchat-dev-cert
-mkcert -cert-file ~/.local/share/yapchat-dev-cert/dev.pem \
-  -key-file ~/.local/share/yapchat-dev-cert/dev-key.pem \
-  yapchat.localtest.me localhost 127.0.0.1 ::1
+mkdir -p ~/.local/share/chatmo-dev-cert
+mkcert -cert-file ~/.local/share/chatmo-dev-cert/dev.pem \
+  -key-file ~/.local/share/chatmo-dev-cert/dev-key.pem \
+  chatmo.localtest.me localhost 127.0.0.1 ::1
 ```
 
 Any of these can also be run non-interactively with `nix develop -c ...`, e.g.
@@ -75,20 +75,20 @@ timestamps, texts and TID rkeys).
 Notes:
 - Everything runs on Node 24 (the PDS fixture needs >= 24 for
   `AsyncDisposableStack`), so `scripts/dev.mjs` starts the fixture with its own
-  `process.execPath`; `YAPCHAT_PDS_NODE` can still override that binary.
+  `process.execPath`; `CHATMO_PDS_NODE` can still override that binary.
   `better-sqlite3`'s native binding is built for the Node that ran `pnpm install`.
 - The local certificate comes from `mkcert`; the fixture trusts the CA through
   `NODE_EXTRA_CA_CERTS`.
-- The app needs `YAPCHAT_DEV_PLC_URL`, `YAPCHAT_ORIGIN`, and
-  `YAPCHAT_DEV_CERT_DIR`; the devShell and `scripts/dev.mjs` wire these
+- The app needs `CHATMO_DEV_PLC_URL`, `CHATMO_ORIGIN`, and
+  `CHATMO_DEV_CERT_DIR`; the devShell and `scripts/dev.mjs` wire these
   themselves.
 
 ## State on disk
 
 App sessions, OAuth state/sessions, friend invitations and queued membership
 changes persist in SQLite through the built-in `node:sqlite` module
-(`src/server/db.ts`): `data/yapchat.sqlite` by default, with
-`YAPCHAT_DATA_DIR` overriding the directory. The database is opened
+(`src/server/db.ts`): `data/chatmo.sqlite` by default, with
+`CHATMO_DATA_DIR` overriding the directory. The database is opened
 lazily - fake mode and routes that never touch auth leave no file behind - and
 is created 0600 with WAL. `src/server/session.ts` maps the browser's opaque
 `sid` cookie to a DID through a SHA-256 session id stored in the database; the
@@ -101,7 +101,7 @@ the app retries when the owner's session is next available).
 ## Fake data mode
 
 Pages depend on the `SpaceView` interface (`src/server/space-view.ts`). With
-`YAPCHAT_DATA=fake` in development, the selector returns an in-memory view
+`CHATMO_DATA=fake` in development, the selector returns an in-memory view
 seeded from `fixtures/*.json` (`src/server/fake-space.ts`) instead of the
 PDS-backed one, so UI work needs no OAuth session or space data (dev still
 boots the fixture). In fake mode there is no OAuth login: with no `sid` cookie
@@ -120,5 +120,5 @@ remaining times and recent comments instead of hard-coded dates. Posts and
 stories made through the pages live only in memory for that dev server process.
 The branch is gated on `import.meta.env.DEV`, so production builds drop it.
 
-Run it by exporting the variable in the shell - `YAPCHAT_DATA=fake pnpm dev`
+Run it by exporting the variable in the shell - `CHATMO_DATA=fake pnpm dev`
 (Astro's dev server does not load `.env` into `process.env`).

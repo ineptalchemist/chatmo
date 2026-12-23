@@ -637,7 +637,7 @@ fonts, native form POST only (no script, no external request).
   text/control pair above (ink on `gradient.camera` both stops both themes,
   berry/muted/text/danger/boundary pairs, fixed light surface over
   `glass.scrim.card`/the dusk art composite, ink on the avatar pastels, and
-  the new display/elevation token values); `e2e/yapchat.spec.ts` asserts the
+  the new display/elevation token values); `e2e/chatmo.spec.ts` asserts the
   `come on in` heading, `Atmosphere handle` label, `continue` submit, the
   full sign-in → `/stories` flow, and fixed error/signed-out marker alerts
   (`/?error=signin`, `/?error=handle`, `/?error=handle-not-found`,
@@ -679,7 +679,7 @@ client script and no external request.
   (`import.meta.env.DEV` is false in production), no UI links to it, and
   keeping it template-free keeps middleware independent of the design layer and
   session lookup. It leaks no data either way.
-- **e2e:** `e2e/yapchat.spec.ts` requests an unknown path signed out and signed
+- **e2e:** `e2e/chatmo.spec.ts` requests an unknown path signed out and signed
   in, asserting HTTP 404, the visible `Lost in the circle` heading, the
   signed-out CTA targeting `/`, and the signed-in CTA targeting `/stories` with
   a POST `/logout` sign-out form; the placeholder copy is checked against
@@ -860,7 +860,7 @@ request).
   values, muted/berry/boundary/danger/glass ratios, ink on the camera gradient
   both stops both themes, ink on all four avatar pastels (gold 10.77, foam
   10.37, rose 10.45, iris 8.43) and the friends page structure (no script, no
-  external request, tokens/forms/sign-out/dock); `e2e/yapchat.spec.ts` covers
+  external request, tokens/forms/sign-out/dock); `e2e/chatmo.spec.ts` covers
   the new copy/roles and the full invite → accept → mutuals → remove flow.
 
 ## 11. Follow-ups

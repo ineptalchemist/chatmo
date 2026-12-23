@@ -8,7 +8,7 @@
 //
 // Usage:
 //   node scripts/seed.mjs '<fixture JSON>'     (the line local-pds.mjs prints)
-//   YAPCHAT_FIXTURE='<fixture JSON>' node scripts/seed.mjs
+//   CHATMO_FIXTURE='<fixture JSON>' node scripts/seed.mjs
 import { buildAgent, Client } from '@atproto/lex';
 import {
   SpaceClient,
@@ -32,9 +32,9 @@ import {
 import { getDatabase, closeDatabase } from '../src/server/db.ts';
 import { initFriendsSchema } from '../src/server/friends.ts';
 
-const rawFixture = process.argv[2] ?? process.env.YAPCHAT_FIXTURE;
+const rawFixture = process.argv[2] ?? process.env.CHATMO_FIXTURE;
 if (!rawFixture) {
-  console.error('[seed] missing fixture JSON: pass it as an argument or YAPCHAT_FIXTURE');
+  console.error('[seed] missing fixture JSON: pass it as an argument or CHATMO_FIXTURE');
   process.exit(1);
 }
 const fixture = JSON.parse(rawFixture);

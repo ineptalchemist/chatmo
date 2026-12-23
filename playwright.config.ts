@@ -2,8 +2,8 @@ import { defineConfig } from '@playwright/test';
 
 // The app's public origin. It is served on port 443 inside the private network
 // namespace created by scripts/dev-netns.sh; the Playwright runner itself runs
-// there (pnpm e2e) so it can resolve yapchat.localtest.me and reach port 443.
-const ORIGIN = process.env.YAPCHAT_ORIGIN ?? 'https://yapchat.localtest.me';
+// there (pnpm e2e) so it can resolve chatmo.localtest.me and reach port 443.
+const ORIGIN = process.env.CHATMO_ORIGIN ?? 'https://chatmo.localtest.me';
 
 export default defineConfig({
   testDir: './e2e',
@@ -38,7 +38,7 @@ export default defineConfig({
       name: 'chromium',
       use: { browserName: 'chromium' },
       // Project-level webServer starts after globalSetup (the top-level one
-      // starts before it), so astro inherits YAPCHAT_DEV_PLC_URL pointing at
+      // starts before it), so astro inherits CHATMO_DEV_PLC_URL pointing at
       // the PDS+PLC fixture that globalSetup started and seeded.
       webServer: {
         // `--ignore-lock` lets e2e start its own dev server inside the private
