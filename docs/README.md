@@ -14,6 +14,7 @@ The reference layer for chatmo. Start with concepts, then architecture and shape
 | [design.md](design.md) | Visual direction: mood, palette, type, glass/dock/card treatment, light/dark, accessibility; token source `design/tokens.json` |
 | [design-stories.md](design-stories.md) | The stories main screen spec: rail/expanded/dock geometry, states, routes, components (v1.7 mobile + v1.8 desktop v2) |
 | [stories.md](stories.md) | 24-hour stories: record shape, expiry strategy |
+| [trust.md](trust.md) | What chatmo can access, what it stores, and how to reduce user trust |
 | [security.md](security.md) | Threat model, secret handling, audit and supply-chain policy |
 | [decisions.md](decisions.md) | Settled v1 choices, each with a revisit trigger |
 | [open-questions.md](open-questions.md) | Undecided things, with the options |
