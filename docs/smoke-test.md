@@ -43,6 +43,16 @@ Known risk from the last attempt: on 2026-12-16 this host could not resolve a
 `trycloudflare` name at all (plan/2026-12-16-client-spike.md, "Blocked on").
 Step 1 of the runbook is to retest that before anything else.
 
+## Automated live tier
+
+The repeatable version of this run is `pnpm live:check` (`scripts/live-check.mjs`,
+never in CI): public endpoint checks by default, saved-state read-only signed-in
+checks, and `--mutating` for the two-account story/media/mutual/comment/unfriend
+flow; `pnpm live:state A|B` captures the browser states once. See
+[plan/2026-12-23-test-harness.md](../plan/2026-12-23-test-harness.md) and
+[development.md](development.md#test-harness-fixture-tier-and-live-tier). The
+manual runbook below remains for a human walkthrough and the consent screen.
+
 ## First real run - 2026-12-23
 
 The first end-to-end run used the real domain rather than a quick tunnel: a

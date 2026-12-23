@@ -73,12 +73,6 @@ async function duplicateDomIds(page: Page): Promise<string[]> {
   });
 }
 
-// Friends rows have no handle in FriendsState: the meta line is the truncated
-// DID (same truncation as DidBadge), so match fixture rows by that.
-function shortDid(value: string): string {
-  return value.length > 16 ? `${value.slice(0, 12)}…${value.slice(-4)}` : value;
-}
-
 async function signOut(page: Page) {
   // /stories is a bare full-screen shell with no Base Nav; sign-out lives in
   // the /friends chrome, reached from the stories dock.
@@ -97,6 +91,78 @@ async function signOut(page: Page) {
   await expect(page.getByRole('status')).toHaveText("you've been signed out.");
 }
 
+function storyKeyFromHref(href: string): string | null {
+  return new URL(href, ORIGIN).searchParams.get('story');
+}
+
+async function railStoryKeys(page: Page): Promise<string[]> {
+  const links = page.getByRole('region', { name: 'Active stories' }).locator('a.story-card');
+  await expect(links.first()).toBeVisible();
+  const hrefs = await links.evaluateAll((els) => els.map((el) => el.getAttribute('href') ?? ''));
+  return hrefs.map(storyKeyFromHref).filter((key): key is string => Boolean(key));
+}
+
+async function ownStoryKey(page: Page): Promise<string> {
+  const link = page
+    .getByRole('region', { name: 'Active stories' })
+    .locator('a.story-card')
+    .filter({ hasText: 'your story' })
+    .first();
+  await expect(link).toBeVisible();
+  const href = await link.getAttribute('href');
+  const key = href ? storyKeyFromHref(href) : null;
+  expect(key).toBeTruthy();
+  return key ?? '';
+}
+
+async function openStory(page: Page, key: string): Promise<void> {
+  await page.goto(`/stories?story=${encodeURIComponent(key)}`);
+  await expect(page).toHaveURL(/\/stories\?story=.*&carousel=1#story-slide-/);
+}
+
+function rawRequest(
+  method: 'GET' | 'POST',
+  path: string,
+  headers: Record<string, string> = {},
+  body = '',
+): Promise<{ status: number; headers: Record<string, string>; body: string }> {
+  return new Promise((resolve, reject) => {
+    const req = httpsRequest(
+      {
+        hostname: '127.0.0.1',
+        port: 443,
+        path,
+        method,
+        ...(DEV_CA ? { ca: DEV_CA } : {}),
+        servername: new URL(ORIGIN).hostname,
+        headers: { ...headers, ...(body ? { 'content-length': String(body.length) } : {}) },
+      },
+      (res) => {
+        let text = '';
+        res.setEncoding('utf8');
+        res.on('data', (chunk) => {
+          text += chunk;
+        });
+        res.on('end', () => {
+          resolve({
+            status: res.statusCode ?? 0,
+            headers: Object.fromEntries(
+              Object.entries(res.headers).map(([key, value]) => [
+                key,
+                Array.isArray(value) ? value.join(', ') : String(value ?? ''),
+              ]),
+            ),
+            body: text,
+          });
+        });
+      },
+    );
+    req.on('error', reject);
+    if (body) req.write(body);
+    req.end();
+  });
+}
+
 test('signed-out visit redirects to /', async ({ page }) => {
   await page.goto('/stories');
   await expect(page).toHaveURL(`${ORIGIN}/`);
@@ -107,6 +173,11 @@ test('signed-out visit redirects to /', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'continue' })).toBeVisible();
   await expect(page.locator('form[action="/login"]')).toBeVisible();
   await expect(page.getByRole('navigation', { name: 'Primary' })).toHaveCount(0);
+
+  // /friends is signed-in only too.
+  await page.goto('/friends');
+  await expect(page).toHaveURL(`${ORIGIN}/`);
+  await expect(page.getByRole('heading', { name: 'come on in', level: 1 })).toBeVisible();
 });
 
 test('a raw did cookie does not authenticate', async ({ page, context }) => {
@@ -162,6 +233,27 @@ test('sign-in markers render fixed friendly notices and never reflect query text
   });
   expect(failedCallback.status()).toBe(302);
   expect(failedCallback.headers().location).toMatch(/\/\?error=signin$/);
+});
+
+test('server redirects use CHATMO_ORIGIN, not the request Host header', async () => {
+  // Send requests to the dev server over loopback with a spoofed Host header.
+  // Auth redirects must still use the configured origin (chatmo.localtest.me),
+  // never the request URL built from the Host header. /login is deliberately
+  // not covered here (its error redirect is the separate #72 fix).
+  const logout = await rawRequest(
+    'POST',
+    '/logout',
+    { host: 'localhost', 'content-type': 'application/x-www-form-urlencoded' },
+    '',
+  );
+  expect(logout.status).toBe(302);
+  expect(logout.headers.location).toBe(`${ORIGIN}/?signedout=1`);
+
+  const callback = await rawRequest('GET', '/oauth/callback?state=bad&code=bad', {
+    host: 'localhost',
+  });
+  expect(callback.status).toBe(302);
+  expect(callback.headers.location).toBe(`${ORIGIN}/?error=signin`);
 });
 
 test('the OAuth callback only completes in the browser that started the sign-in', async ({
@@ -530,6 +622,9 @@ test('story uploads are checked by image content, with fixed error copy', async 
   await expect(page.locator('.expanded-slide--selected .story-card--expanded')).toContainText(
     caption,
   );
+  // Leave no dave app session behind so the queued-handshake test below can
+  // revoke his OAuth grant by signing out his only session.
+  await signOut(page);
 });
 
 test('friend action validation errors use fixed copy', async ({ page }) => {
@@ -661,9 +756,23 @@ test('a mutual can comment on a story', async ({ page }) => {
   await expectSlideCentered(page, slide);
 });
 
-test('invite by handle, accept, become mutuals, and remove', async ({ page }) => {
-  const members = fixtureMembers();
+test('invite by handle, queued handshake, mutual stories, comments and unfriend both sides', async ({
+  page,
+}) => {
+  // Capture Alice's current own story, then leave her page so Dave can invite
+  // her. The story-upload test signs Dave out, so his only app session is the
+  // one below; signing out revokes his OAuth grant and forces his half of the
+  // membership handshake to queue when Alice accepts.
   await signIn(page, 'alice');
+  await page.goto('/stories');
+  const aliceStoryKey = await ownStoryKey(page);
+  const aliceDid = aliceStoryKey.split('/')[0];
+  await signOut(page);
+
+  await signIn(page, 'dave');
+  await page.goto('/stories');
+  const daveStoryKey = await ownStoryKey(page);
+  const daveDid = daveStoryKey.split('/')[0];
   await page.goto('/friends');
   await expect(page.getByRole('heading', { name: 'your circle', level: 1 })).toBeVisible();
   // Top-right sign-out and the shared dock's active friends link.
@@ -681,30 +790,143 @@ test('invite by handle, accept, become mutuals, and remove', async ({ page }) =>
     'page',
   );
   await expect(page.getByLabel('Handle or DID')).toHaveAttribute('id', 'invite-handle');
-  await page.locator('#invite-handle').fill('dave.test');
+  await page.locator('#invite-handle').fill('alice.test');
   await page.getByRole('button', { name: 'Send invite' }).click();
   await expect(page).toHaveURL(`${ORIGIN}/friends`);
   await expect(page.getByRole('heading', { name: 'Pending invites', level: 2 })).toBeVisible();
-  await expect(page.getByText(shortDid(members.dave.did), { exact: false }).first()).toBeVisible();
+  await expect(page.locator(`.person-row--pending .person__did[title="${aliceDid}"]`)).toBeVisible();
 
+  // Dave signs out (revoking his stored OAuth session) before Alice accepts,
+  // so acceptance applies Alice's half and queues Dave's half.
   await signOut(page);
-  await signIn(page, 'dave');
-  await page.goto('/friends');
-  await expect(page.getByRole('heading', { name: 'Invitations for you', level: 2 })).toBeVisible();
-  await expect(page.getByText(shortDid(members.alice.did), { exact: false }).first()).toBeVisible();
-  await page.getByRole('button', { name: 'accept' }).click();
-  await expect(page).toHaveURL(`${ORIGIN}/friends`);
-  await expect(page.getByRole('heading', { name: 'Mutuals', level: 2 })).toBeVisible();
-  await expect(page.getByText(shortDid(members.alice.did), { exact: false }).first()).toBeVisible();
 
-  await signOut(page);
   await signIn(page, 'alice');
   await page.goto('/friends');
-  const daveRow = page.locator('.person-row').filter({ hasText: shortDid(members.dave.did) });
+  await expect(page.getByRole('heading', { name: 'Invitations for you', level: 2 })).toBeVisible();
+  const inviteRow = page
+    .locator('.person-row--invite')
+    .filter({ has: page.locator(`.person__handle[title="${daveDid}"]`) });
+  await expect(inviteRow).toBeVisible();
+  await inviteRow.getByRole('button', { name: 'accept' }).click();
+  await expect(page).toHaveURL(`${ORIGIN}/friends`);
+  await expect(page.getByRole('heading', { name: 'Mutuals', level: 2 })).toBeVisible();
+  const aliceMutuals = page
+    .locator('.person-row--mutual')
+    .filter({ has: page.locator(`.person__handle[title="${daveDid}"]`) });
+  await expect(aliceMutuals).toBeVisible();
+
+  // Dave's queued half means Alice cannot see his story yet.
+  await page.goto('/stories');
+  expect(await railStoryKeys(page)).not.toContain(daveStoryKey);
+  await signOut(page);
+
+  // Dave's next signed-in visit applies his queued membership half, then both
+  // feeds show the other account's story.
+  await signIn(page, 'dave');
+  await page.goto('/friends');
+  await expect(
+    page
+      .locator('.person-row--mutual')
+      .filter({ has: page.locator(`.person__handle[title="${aliceDid}"]`) }),
+  ).toBeVisible();
+  await page.goto('/stories');
+  expect(await railStoryKeys(page)).toContain(aliceStoryKey);
+  await signOut(page);
+
+  // Alice sees Dave's story, its media loads, and she comments in his space.
+  await signIn(page, 'alice');
+  await page.goto('/stories');
+  expect(await railStoryKeys(page)).toContain(daveStoryKey);
+  await openStory(page, daveStoryKey);
+  const daveSlide = page.locator('.expanded-slide--selected');
+  await expect(daveSlide.locator('.story-card--expanded')).toBeVisible();
+  const daveImage = daveSlide.locator('img.story-image');
+  await expect(daveImage).toBeVisible();
+  await expect
+    .poll(() => daveImage.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0))
+    .toBe(true);
+  const aliceCommentText = `alice on dave ${Date.now()}`;
+  await page.locator('#comment-text').fill(aliceCommentText);
+  await daveSlide.getByRole('button', { name: 'Send comment' }).click();
+  await expect(page).toHaveURL(/\/stories\?story=.*&carousel=1#story-slide-/);
+  const daveComments = page.locator('.expanded-slide--selected .stories-comments');
+  await expect(daveComments.getByText(aliceCommentText)).toBeVisible();
+  await expect(
+    page.locator('.expanded-slide--selected .comment-row').filter({ hasText: aliceCommentText }).locator('.comment-name'),
+  ).toHaveText('Alice');
+  await signOut(page);
+
+  // Dave sees Alice's story, media serves through /media/..., and he comments
+  // in her space. He then signs out, revoking his OAuth grant again.
+  await signIn(page, 'dave');
+  await page.goto('/stories');
+  expect(await railStoryKeys(page)).toContain(aliceStoryKey);
+  await openStory(page, aliceStoryKey);
+  const aliceSlide = page.locator('.expanded-slide--selected');
+  await expect(aliceSlide.locator('.story-card--expanded')).toBeVisible();
+  const aliceImage = aliceSlide.locator('img.story-image');
+  await expect(aliceImage).toBeVisible();
+  await expect
+    .poll(() => aliceImage.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0))
+    .toBe(true);
+  const aliceMediaSrc = await aliceImage.getAttribute('src');
+  expect(aliceMediaSrc).toMatch(/^\/media\/did:plc:[^/]+\/bafkrei[a-z0-9]+$/);
+  const mutualMedia = await page.request.get(aliceMediaSrc ?? '');
+  expect(mutualMedia.status()).toBe(200);
+  expect(mutualMedia.headers()['content-type']).toMatch(/^image\//);
+  expect((await mutualMedia.body()).byteLength).toBeGreaterThan(0);
+  const daveCommentText = `dave on alice ${Date.now()}`;
+  await page.locator('#comment-text').fill(daveCommentText);
+  await aliceSlide.getByRole('button', { name: 'Send comment' }).click();
+  await expect(page).toHaveURL(/\/stories\?story=.*&carousel=1#story-slide-/);
+  const aliceComments = page.locator('.expanded-slide--selected .stories-comments');
+  await expect(aliceComments.getByText(daveCommentText)).toBeVisible();
+  await expect(
+    page.locator('.expanded-slide--selected .comment-row').filter({ hasText: daveCommentText }).locator('.comment-name'),
+  ).toHaveText('Dave');
+  await signOut(page);
+
+  // Alice sees Dave's comment on her own story, then unfriends Dave. Her own
+  // roster clears immediately, her feed drops Dave's story and his comment is
+  // no longer listed; Dave's removal half is queued because he signed out.
+  await signIn(page, 'alice');
+  await page.goto('/stories');
+  await openStory(page, aliceStoryKey);
+  await expect(
+    page.locator('.expanded-slide--selected .stories-comments').getByText(daveCommentText),
+  ).toBeVisible();
+  await page.goto('/friends');
+  const daveRow = page
+    .locator('.person-row--mutual')
+    .filter({ has: page.locator(`.person__handle[title="${daveDid}"]`) });
   await expect(daveRow).toBeVisible();
   await daveRow.getByRole('button', { name: 'remove' }).click();
   await expect(page).toHaveURL(`${ORIGIN}/friends`);
-  await expect(page.getByText(shortDid(members.dave.did), { exact: false })).toHaveCount(0);
+  await expect(
+    page.locator('.person-row--mutual').filter({ has: page.locator(`.person__handle[title="${daveDid}"]`) }),
+  ).toHaveCount(0);
+  await page.goto('/stories');
+  expect(await railStoryKeys(page)).not.toContain(daveStoryKey);
+  await openStory(page, aliceStoryKey);
+  await expect(
+    page.locator('.expanded-slide--selected .stories-comments').getByText(daveCommentText),
+  ).toHaveCount(0);
+  await signOut(page);
+
+  // Dave's next visit clears the queued removal: his roster and feed are
+  // own-only and Alice's blob is denied to the non-mutual.
+  await signIn(page, 'dave');
+  await page.goto('/friends');
+  await expect(page.getByRole('heading', { name: 'your circle', level: 1 })).toBeVisible();
+  await expect(
+    page.locator('.person-row--mutual').filter({ has: page.locator(`.person__handle[title="${aliceDid}"]`) }),
+  ).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'no mutuals yet' })).toBeVisible();
+  await page.goto('/stories');
+  expect(await railStoryKeys(page)).not.toContain(aliceStoryKey);
+  const nonMutualMedia = await page.request.get(aliceMediaSrc ?? '');
+  expect(nonMutualMedia.status()).toBe(404);
+  expect(await nonMutualMedia.text()).toBe('not found');
 });
 
 test('rail first card starts centered at desktop and mobile widths', async ({ page }) => {

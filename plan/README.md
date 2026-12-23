@@ -3,6 +3,9 @@
 Working notes from design sessions, newest first. Unlike `docs/`, these carry
 the status of unfinished work and may go stale.
 
+- [`2026-12-23-test-harness.md`](2026-12-23-test-harness.md) - fixture tier
+  (protocol + e2e two-account flows) and on-demand `pnpm live:check` with saved
+  account states; what was verified and what remains.
 - [`2026-12-23-first-live-run.md`](2026-12-23-first-live-run.md) - first
   real-PDS run at chatmo.space: sign-in and personal-space stories worked;
   mutuals/comments pending.

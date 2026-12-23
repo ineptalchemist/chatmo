@@ -84,6 +84,41 @@ Notes:
   `CHATMO_DEV_CERT_DIR`; the devShell and `scripts/dev.mjs` wire these
   themselves.
 
+## Test harness: fixture tier and live tier
+
+The deterministic **fixture tier** is what CI runs: `pnpm test` (unit,
+protocol, node) and `pnpm e2e` (Playwright against the seeded local PDS
+fixture). The two-account flows live there: invite/accept with the queued
+`pending_membership` half, mutual stories in both feeds, comments through the
+story owner's space, unfriend from both sides, declined/cancelled invite
+status transitions, non-mutual media denial, and the HTTP surface checks
+(security headers, anonymous redirects/401, body cap 413, styled 404,
+origin-based auth redirects, production `/dev/*` gate).
+
+The **live tier** runs on demand against a real origin or a local production
+build, never in CI:
+
+```sh
+nix develop -c pnpm live:check                  # public + read-only signed-in checks
+nix develop -c pnpm live:check --mutating       # write scenarios (explicit opt-in)
+nix develop -c pnpm live:state A                # capture saved browser state once
+nix develop -c pnpm live:state B
+```
+
+`CHATMO_LIVE_ORIGIN` selects the expected origin (default
+`https://chatmo.space`); `CHATMO_LIVE_BASE_URL` overrides only the HTTP fetch
+target for a local production build. Account scenarios reuse Playwright
+`storageState` files at `CHATMO_LIVE_STATE_A` / `CHATMO_LIVE_STATE_B` (default
+`${XDG_CONFIG_HOME:-~/.config}/chatmo/live-state-a.json` and `-b.json`, mode
+0600, outside the repo). `pnpm live:state A|B` opens Chromium for one OAuth
+consent and saves that file. Account B's handle or DID for the mutating invite
+is `CHATMO_LIVE_ACCOUNT_B` (or `--invite-b`). Missing states produce SKIP rows;
+`--mutating` requires both states and the B identifier. Mutating runs write two
+24h stories and one comment record to the test accounts' spaces and remove the
+friendship/memberships; the script never prints tokens, cookies or state
+values. Details, the full check list and verification notes are in
+[plan/2026-12-23-test-harness.md](../plan/2026-12-23-test-harness.md).
+
 ## State on disk
 
 App sessions, OAuth state/sessions, friend invitations and queued membership

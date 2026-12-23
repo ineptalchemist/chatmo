@@ -18,6 +18,8 @@
     "test:protocol": "vitest run --config vitest.protocol.config.ts",
     "test:node": "node --test src/server/lexicons.test.ts src/server/payload.test.ts",
     "test:lex": "node --test src/server/lexicons.test.ts",
+    "live:check": "node scripts/live-check.mjs",
+    "live:state": "node scripts/live-state.mjs",
     "pds": "node scripts/local-pds.mjs",
     "e2e": "scripts/dev-netns.sh --e2e"
   },
