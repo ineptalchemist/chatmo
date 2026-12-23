@@ -144,6 +144,127 @@ production:
 - Development (`astro dev`, `pnpm dev`, `pnpm e2e`, the cloudflared smoke run)
   keeps the dev default origin and may generate/read `.dev-keys/client-key.json`.
 
+## Publishing lexicons
+
+The seven `space.chatmo.*` schemas in `lexicons/space/chatmo/` (community,
+media, member, post, profile, story, storyComment) are published as
+`com.atproto.lexicon.schema` records (rkey = NSID) from a dedicated publisher
+account. One Cloudflare TXT record at `_lexicon.chatmo.space` =
+`did=<publisher DID>` makes all seven resolve; the NSID authority is
+`space.chatmo`, reversed to `chatmo.space` (publishing guide, checked
+2026-12-23). `space.chatmo.community` carries `"title": "chatmo"`, which a PDS
+shows on the OAuth consent screen in place of the raw NSID (Lexicon spec,
+checked 2026-12-23).
+
+`lexicons/` also holds `com.atproto.repo.strongRef` and
+`com.atproto.identity.resolveHandle` for local validation. They are atproto's,
+not ours: publish `lexicons/space/chatmo/` (or individual files), never the
+whole `lexicons/` directory.
+
+### Owner steps (publisher account and DNS)
+
+1. Create or choose the dedicated publisher account (any PDS; bsky.social is
+   fine - these are public repo records, not space records) and give its DID
+   to whoever runs the publish. The app password used for publishing stays in
+   a password manager, never in the repo; bsky.social: Settings -> App
+   Passwords.
+2. In Cloudflare DNS for `chatmo.space`, add a TXT record: name `_lexicon`
+   (the dashboard shows `_lexicon.chatmo.space`), content
+   `did=<publisher DID>`, TTL auto. Verify:
+
+   ```sh
+   dig +short TXT _lexicon.chatmo.space
+   # "did=did:plc:..."
+   ```
+
+### Install goat
+
+`nixpkgs#goat` is a different program (a Markdeep SVG diagram CLI), not
+Bluesky's atproto CLI. Use a release binary from
+https://github.com/bluesky-social/goat/releases (v0.2.11 has Linux x86_64 and
+arm64 tarballs, macOS tarballs and checksums):
+
+```sh
+mkdir -p ~/.local/bin
+# use goat_Linux_arm64.tar.gz on aarch64
+curl -fsSL https://github.com/bluesky-social/goat/releases/download/v0.2.11/goat_Linux_x86_64.tar.gz \
+  | tar -xz -C ~/.local/bin goat
+~/.local/bin/goat --version
+```
+
+`go install github.com/bluesky-social/goat@latest` also works with a current Go
+toolchain; goat's `go.mod` asks for Go 1.27.3 while the pinned nixpkgs has Go
+1.26.10, so the release binary is the simpler path.
+
+### Preflight, publish, verify
+
+Run from the repo root. Preflight needs no credentials:
+
+```sh
+goat lex check-dns lexicons/space/chatmo/   # all lexicon schema NSIDs resolved successfully
+goat lex status lexicons/space/chatmo/      # before first publish: seven orange (local only)
+goat lex lint lexicons/space/chatmo/        # community green; six records warn missing description
+```
+
+The lint description warnings are style-only and do not block publishing (add
+descriptions if changing those schemas anyway; it is a lasting public
+commitment).
+
+Authenticate with the publisher's app password without putting it in the repo
+or shell history (goat also autoloads a `.env` in the current directory, so do
+not keep it there either):
+
+```sh
+export GOAT_USERNAME='<publisher handle or DID>'
+printf 'publisher app password: '; read -r -s GOAT_PASSWORD; echo
+export GOAT_PASSWORD
+goat lex publish lexicons/space/chatmo/     # expect seven green (new records)
+unset GOAT_USERNAME GOAT_PASSWORD
+```
+
+Environment credentials are used for an ephemeral session. `goat account
+login` is the alternative, but it stores the app password and tokens in
+cleartext at `$XDG_STATE_HOME/goat/auth-session.json` (0600; remove with `goat
+account logout`). `goat lex publish` writes one `com.atproto.lexicon.schema`
+record per NSID with `putRecord`; it refuses by default without matching DNS
+and skips existing schemas unless `--update` is passed. Do not use
+`--skip-dns-check` for a first publish: it can overwrite records under a
+namespace this account does not control.
+
+Verify:
+
+```sh
+dig +short TXT _lexicon.chatmo.space
+goat lex resolve --did space.chatmo.post   # the publisher DID
+for nsid in community media member post profile story storyComment; do
+  printf 'space.chatmo.%s ' "$nsid"
+  goat lex resolve --did "space.chatmo.$nsid"
+done
+goat lex resolve space.chatmo.community | grep -F '"title": "chatmo"'
+goat lex status lexicons/space/chatmo/      # after publish: seven green
+goat get "at://<publisher DID>/com.atproto.lexicon.schema/space.chatmo.community"
+```
+
+DNS and record propagation can take a moment; re-run `check-dns`/`resolve`
+if a just-published namespace is not visible yet.
+
+### Later changes and rollback
+
+Before changing a published schema, check evolution rules with
+`goat lex breaking lexicons/space/chatmo/`; then edit the JSON, run `pnpm
+lex:build`, and publish with `goat lex publish --update
+lexicons/space/chatmo/`. Rollback deletes the schema records with `goat lex
+unpublish <nsid>...` and removes the TXT record; caches may lag and third
+parties may already have resolved the shapes.
+
+After publication, verify named space-type resolution and the consent-screen
+title against a real PDS (docs/smoke-test.md never recorded the consent
+wording), then consider dropping `collection=*` from the read/manage grants
+and narrowing OAuth scopes (#32 remainder; `authority=*` stays for
+member-space access, D17 amendment). Narrowing `SPACE_SCOPES` in
+`src/server/config.ts` triggers re-consent through `sessionHasCurrentScope`;
+do not change scopes until publication is verified.
+
 ## Upgrading a checkout from before the rename
 
 A development signing key generated before the chatmo rename carries the old

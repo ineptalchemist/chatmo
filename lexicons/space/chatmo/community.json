@@ -5,6 +5,7 @@
     "main": {
       "type": "space",
       "key": "literal:self",
+      "title": "chatmo",
       "collections": [
         "space.chatmo.post",
         "space.chatmo.story",

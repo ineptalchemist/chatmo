@@ -7,7 +7,8 @@ the status of unfinished work and may go stale.
   real-PDS run at chatmo.space: sign-in and personal-space stories worked;
   mutuals/comments pending.
 - [`2026-12-22-chatmo-rename.md`](2026-12-22-chatmo-rename.md) - the staged
-  yapchat -> chatmo rename (D29): S0-S4 done, S5 pending.
+  yapchat -> chatmo rename (D29): S0-S4 done, S5 repo prep done and awaiting
+  the owner's publisher account and DNS.
 - [`2026-12-21-production-hosting-and-costs.md`](2026-12-21-production-hosting-and-costs.md) - hypothetical
   production hosting shape, responsibilities and rough running costs.
 - [`2026-12-16-app-skeleton.md`](2026-12-16-app-skeleton.md) - done: the spike

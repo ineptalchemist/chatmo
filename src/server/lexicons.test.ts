@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { l, parseCid } from '@atproto/lex';
 import { post, story, media, profile, member, communitySpace, storyComment } from './lexicons.ts';
 
@@ -389,6 +390,13 @@ test('community space keeps its space type and recommends all six records', () =
       'space.chatmo.storyComment',
     ],
   );
+});
+
+test('community space declaration carries the consent-screen title', () => {
+  const schema = JSON.parse(
+    readFileSync(new URL('../../lexicons/space/chatmo/community.json', import.meta.url), 'utf8'),
+  ) as { defs: { main: { title?: string } } };
+  assert.equal(schema.defs.main.title, 'chatmo');
 });
 
 test('valid storyComment passes $safeParse, $validate, and $build', () => {

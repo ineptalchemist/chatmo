@@ -81,7 +81,9 @@ there.
   only in the owner's personal space and the app lists only owner-authored
   stories; a signed-in viewer sees their own stories plus their friends'. Each
   account is the authority of its own space - there is no shared community
-  space.
+  space. The `space.chatmo.community` declaration sets `title: "chatmo"`, the
+  short name a PDS shows on the OAuth consent screen in place of the raw NSID
+  (https://atproto.com/specs/lexicon, checked 2026-12-23).
 - **Friends**: a friendship is mutual and starts with an invitation
   (`/friends`), made by handle (resolved through
   `com.atproto.identity.resolveHandle`) or DID. The invite writes only app
