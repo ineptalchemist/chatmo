@@ -116,6 +116,11 @@ export interface SpaceServiceDeps {
   devPlcUrl?: string;
   didResolver?: AtprotoDidResolver;
   friendStore?: FriendStore;
+  // Test seam: open the legacy shared community space for a non-mutual blob.
+  openLegacyBlobSpace?: (
+    lexClient: Client,
+    viewerDid: string,
+  ) => Pick<SpaceClient<typeof communitySpace>, 'getBlob'> | null;
   // Test seam: open the personal space that holds the requested blob.
   openPersonalBlobSpace?: (
     lexClient: Client,
@@ -708,9 +713,18 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
   // viewer's community space. Kept separate from the personal-space read so it
   // can never mask a personal-space failure.
   async function readLegacySharedSpaceBlob(did: string, repo: string, cid: string) {
-    const opened = await openCommunitySpace(did);
-    if (!opened) return null;
-    const { space } = opened;
+    let space: Pick<SpaceClient<typeof communitySpace>, 'getBlob'>;
+    if (deps.openLegacyBlobSpace) {
+      const restored = await restoreSessionFor(did);
+      if (!restored) return null;
+      const injected = deps.openLegacyBlobSpace(restored.lexClient, did);
+      if (!injected) return null;
+      space = injected;
+    } else {
+      const opened = await openCommunitySpace(did);
+      if (!opened) return null;
+      space = opened.space;
+    }
     try {
       const response = await space.getBlob({ repo: repo as Did, cid });
       const body = response.body;

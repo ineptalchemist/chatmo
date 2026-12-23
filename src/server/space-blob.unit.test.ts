@@ -13,13 +13,23 @@ function fakeAgentSession(did: string) {
   };
 }
 
+interface BlobResponse {
+  body?: Uint8Array;
+  encoding?: string;
+}
+
 function serviceWith(options: {
   restore: (did: string) => Promise<unknown>;
-  getBlob?: (options: { repo: string; cid: string }) => Promise<{ body?: Uint8Array; encoding?: string }>;
+  getBlob?: (options: { repo: string; cid: string }) => Promise<BlobResponse>;
+  legacyGetBlob?: (options: { repo: string; cid: string }) => Promise<BlobResponse>;
+  legacySpace?: boolean;
   isMutual?: boolean;
 }) {
   let restores = 0;
+  let legacyOpens = 0;
   const calls: { repo: string; cid: string }[] = [];
+  const legacyCalls: { repo: string; cid: string }[] = [];
+  const lexClients: unknown[] = [];
   const service = createSpaceService({
     getOAuthClient: async () =>
       ({
@@ -37,8 +47,27 @@ function serviceWith(options: {
           return options.getBlob(request);
         },
       }) as never,
+    openLegacyBlobSpace: (lexClient) => {
+      if (options.legacySpace === false) return null;
+      legacyOpens += 1;
+      lexClients.push(lexClient);
+      return {
+        getBlob: async (request: { repo: string; cid: string }) => {
+          legacyCalls.push(request);
+          if (!options.legacyGetBlob) throw new Error('unexpected legacy getBlob call');
+          return options.legacyGetBlob(request);
+        },
+      } as never;
+    },
   });
-  return { service, calls, restores: () => restores };
+  return {
+    service,
+    calls,
+    legacyCalls,
+    restores: () => restores,
+    legacyOpens: () => legacyOpens,
+    lexClients: () => lexClients,
+  };
 }
 
 describe('personal-space blob reads (#66)', () => {
@@ -103,18 +132,19 @@ describe('personal-space blob reads (#66)', () => {
   });
 
   it('has no legacy fallback on the personal-space path: a missing session restores once', async () => {
-    const { service, restores } = serviceWith({
+    const { service, restores, legacyOpens } = serviceWith({
       restore: async () => null,
     });
     expect(await service.getBlob(OWNER, OWNER, CID)).toBeNull();
     expect(restores()).toBe(1);
+    expect(legacyOpens()).toBe(0);
   });
 
   it('does not call the legacy fallback for a mutual personal-space read failure', async () => {
     const error = Object.assign(new Error('boom'), { status: 502, error: 'BadGateway' });
     const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
     try {
-      const { service, calls, restores } = serviceWith({
+      const { service, calls, restores, legacyOpens } = serviceWith({
         restore: async (did) => fakeAgentSession(did),
         isMutual: true,
         getBlob: async () => {
@@ -124,6 +154,7 @@ describe('personal-space blob reads (#66)', () => {
       await expect(service.getBlob(OWNER, OTHER, CID)).rejects.toBe(error);
       expect(calls).toHaveLength(1);
       expect(restores()).toBe(1);
+      expect(legacyOpens()).toBe(0);
     } finally {
       spy.mockRestore();
     }
@@ -139,5 +170,92 @@ describe('personal-space blob reads (#66)', () => {
       data: new Uint8Array([9]),
       mimeType: 'image/png',
     });
+  });
+});
+
+describe('non-mutual legacy shared-space blob fallback (#67)', () => {
+  it('serves a non-mutual blob only through the legacy shared space', async () => {
+    const bytes = new Uint8Array([7, 8, 9]);
+    const { service, calls, legacyCalls, restores, legacyOpens, lexClients } = serviceWith({
+      restore: async (did) => fakeAgentSession(did),
+      legacyGetBlob: async () => ({ body: bytes, encoding: 'image/jpeg' }),
+      isMutual: false,
+    });
+    expect(await service.getBlob(OWNER, OTHER, CID)).toEqual({
+      data: bytes,
+      mimeType: 'image/jpeg',
+    });
+    expect(calls).toEqual([]);
+    expect(legacyCalls).toEqual([{ repo: OTHER, cid: CID }]);
+    expect(restores()).toBe(1);
+    expect(legacyOpens()).toBe(1);
+    expect(lexClients()).toHaveLength(1);
+  });
+
+  it('answers null when the viewer session or legacy space is unavailable', async () => {
+    // No viewer session: restore fails before the legacy space opens.
+    const noSession = serviceWith({
+      restore: async () => null,
+      isMutual: false,
+    });
+    expect(await noSession.service.getBlob(OWNER, OTHER, CID)).toBeNull();
+    expect(noSession.calls).toEqual([]);
+    expect(noSession.legacyCalls).toEqual([]);
+    expect(noSession.legacyOpens()).toBe(0);
+
+    // Session exists but no legacy shared space is found.
+    const noSpace = serviceWith({
+      restore: async (did) => fakeAgentSession(did),
+      isMutual: false,
+      legacySpace: false,
+    });
+    expect(await noSpace.service.getBlob(OWNER, OTHER, CID)).toBeNull();
+    expect(noSpace.calls).toEqual([]);
+    expect(noSpace.legacyCalls).toEqual([]);
+    expect(noSpace.legacyOpens()).toBe(0);
+  });
+
+  it('returns null for known legacy not-found/forbidden errors', async () => {
+    for (const error of [{ status: 404 }, { status: 403 }, { error: 'BlobNotFound' }]) {
+      const { service } = serviceWith({
+        restore: async (did) => fakeAgentSession(did),
+        isMutual: false,
+        legacyGetBlob: async () => {
+          throw error;
+        },
+      });
+      expect(await service.getBlob(OWNER, OTHER, CID)).toBeNull();
+    }
+  });
+
+  it('logs a non-secret tag and surfaces unexpected legacy blob errors', async () => {
+    const error = Object.assign(new Error('legacy token=SUPERSECRET'), {
+      status: 500,
+      error: 'InternalServerError',
+      code: 'ERR_LEGACY',
+    });
+    const logged: unknown[][] = [];
+    const spy = vi.spyOn(console, 'error').mockImplementation((...args) => {
+      logged.push(args);
+    });
+    try {
+      const { service } = serviceWith({
+        restore: async (did) => fakeAgentSession(did),
+        isMutual: false,
+        legacyGetBlob: async () => {
+          throw error;
+        },
+      });
+      await expect(service.getBlob(OWNER, OTHER, CID)).rejects.toBe(error);
+      expect(logged).toHaveLength(1);
+      const line = logged[0]?.join(' ') ?? '';
+      expect(line).toContain('legacy shared-space blob read failed');
+      expect(line).toContain('status=500');
+      expect(line).toContain('error=InternalServerError');
+      expect(line).not.toContain('SUPERSECRET');
+      expect(line).not.toContain('legacy token');
+    } finally {
+      spy.mockRestore();
+    }
   });
 });

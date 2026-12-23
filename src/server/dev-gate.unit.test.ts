@@ -1,0 +1,22 @@
+import { describe, expect, it } from 'vitest';
+import { devRouteBlocked, isDevRequestPath } from './dev-gate';
+
+describe('/dev route gating (#67)', () => {
+  it('recognises the /dev tree only', () => {
+    for (const path of ['/dev', '/dev/', '/dev/gallery', '/dev/stories', '/dev/create-space']) {
+      expect(isDevRequestPath(path)).toBe(true);
+    }
+    for (const path of ['/', '/developer', '/devx', '/stories/dev', '/media/dev']) {
+      expect(isDevRequestPath(path)).toBe(false);
+    }
+  });
+
+  it('blocks the /dev tree in production builds and allows it in development', () => {
+    for (const path of ['/dev', '/dev/stories', '/dev/gallery']) {
+      expect(devRouteBlocked(path, false)).toBe(true);
+      expect(devRouteBlocked(path, true)).toBe(false);
+    }
+    expect(devRouteBlocked('/', false)).toBe(false);
+    expect(devRouteBlocked('/stories', false)).toBe(false);
+  });
+});

@@ -423,8 +423,13 @@ test('decorative sparkles render as groups, never a lone sparkle', async ({ page
   await expect(page.locator('.stories-empty svg')).toHaveCount(3);
 });
 
-test('sign-out ends the session', async ({ page, context }) => {
+test('sign-out ends the session and an old sid cannot be replayed', async ({ page, context }) => {
+  const members = fixtureMembers();
+  const validCid = 'bafkreihdwdcefgh4dqkjv67uzcmw7ojee6xedzdetojuzjevtenxquvyku';
   await signIn(page);
+  const signedInCookies = await context.cookies(ORIGIN);
+  const oldSid = signedInCookies.find((cookie) => cookie.name === 'sid')?.value;
+  expect(oldSid).toBeDefined();
   // /stories renders its own full-screen shell: no Base Nav or Sign out here.
   await expect(page.getByRole('button', { name: 'Sign out' })).toHaveCount(0);
   await expect(page.getByRole('navigation', { name: 'Primary' })).toHaveCount(0);
@@ -439,6 +444,101 @@ test('sign-out ends the session', async ({ page, context }) => {
   expect(cookies.find((cookie) => cookie.name === 'sid')).toBeUndefined();
   await page.goto('/stories');
   await expect(page).toHaveURL(`${ORIGIN}/`);
+
+  // Replaying the signed-out sid is rejected: the server-side session row is
+  // gone, not just the browser cookie.
+  await context.addCookies([{ name: 'sid', value: oldSid ?? '', url: ORIGIN }]);
+  await page.goto('/stories');
+  await expect(page).toHaveURL(`${ORIGIN}/`);
+  const rejectedMedia = await page.request.get(`/media/${members.bob.did}/${validCid}`);
+  expect(rejectedMedia.status()).toBe(401);
+  expect(await rejectedMedia.text()).toBe('sign in first');
+});
+
+test('blob route refuses missing sessions, malformed requests and non-mutual repos', async ({
+  page,
+}) => {
+  const members = fixtureMembers();
+  const validCid = 'bafkreihdwdcefgh4dqkjv67uzcmw7ojee6xedzdetojuzjevtenxquvyku';
+
+  const anonymous = await page.request.get(`/media/${members.bob.did}/${validCid}`);
+  expect(anonymous.status()).toBe(401);
+  expect(anonymous.headers()['content-type']).toBe('text/plain; charset=utf-8');
+  expect(await anonymous.text()).toBe('sign in first');
+
+  await signIn(page, 'alice');
+  // Alice and Bob are seeded mutuals: Bob's story blob loads through the
+  // personal-space path.
+  await page.goto(`/stories?story=${encodeURIComponent(`${members.bob.did}/3n4tvsdxz2222`)}`);
+  await expect(page).toHaveURL(/\/stories\?story=.*&carousel=1#story-slide-/);
+  const storyImage = page.locator('.expanded-slide--selected img.story-image');
+  await expect(storyImage).toBeVisible();
+  const bobBlob = await storyImage.getAttribute('src');
+  expect(bobBlob).toMatch(/^\/media\/did:plc:[^/]+\/bafkrei[a-z0-9]+$/);
+  const allowed = await page.request.get(bobBlob ?? '');
+  expect(allowed.status()).toBe(200);
+
+  // Malformed path parameters are refused before any session/blob work.
+  expect((await page.request.get(`/media/not-a-did/${validCid}`)).status()).toBe(400);
+  expect((await page.request.get(`/media/${members.bob.did}/not-a-cid`)).status()).toBe(400);
+
+  // An unknown blob CID answers 404 for a mutual repo.
+  const unknown = await page.request.get(`/media/${members.bob.did}/${validCid}`);
+  expect(unknown.status()).toBe(404);
+  expect(await unknown.text()).toBe('not found');
+
+  // Alice is not a mutual of Dave: Dave's repo cannot serve Bob's blob CID
+  // through the retained legacy shared-space fallback.
+  const nonMutual = await page.request.get(
+    `/media/${members.dave.did}/${bobBlob?.split('/').pop() ?? ''}`,
+  );
+  expect(nonMutual.status()).toBe(404);
+  expect(await nonMutual.text()).toBe('not found');
+});
+
+test('story uploads are checked by image content, with fixed error copy', async ({ page }) => {
+  // Use dave (no seeded mutuals) so the accepted story does not change the
+  // carousel state later tests assert on for alice's circle.
+  await signIn(page, 'dave');
+  await page.getByRole('link', { name: 'Share a story' }).click();
+  await expect(page).toHaveURL(/\/stories\?compose=1$/);
+
+  // Non-image bytes declared image/png are rejected; the raw validation
+  // message is not shown.
+  await page.locator('#story-image').setInputFiles({
+    name: 'not-an-image.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from('not an image'),
+  });
+  await page.getByRole('button', { name: 'Post story' }).click();
+  await expect(page).toHaveURL(/\/stories\?compose=1$/);
+  await expect(page.getByRole('alert')).toHaveText(
+    "That file isn't a JPEG, PNG or WebP image.",
+  );
+
+  // Real PNG bytes labelled application/octet-stream are accepted because the
+  // server detects the type from the bytes, not the browser MIME string.
+  const caption = `sniffed story ${Date.now()}`;
+  await page.locator('#story-image').setInputFiles({
+    name: 'story.bin',
+    mimeType: 'application/octet-stream',
+    buffer: PNG_BYTES,
+  });
+  await page.locator('#story-caption').fill(caption);
+  await page.getByRole('button', { name: 'Post story' }).click();
+  await expect(page).toHaveURL(/\/stories\?story=.*&carousel=1#story-slide-/);
+  await expect(page.locator('.expanded-slide--selected .story-card--expanded')).toContainText(
+    caption,
+  );
+});
+
+test('friend action validation errors use fixed copy', async ({ page }) => {
+  await signIn(page, 'alice');
+  await page.goto('/friends');
+  await page.locator('#invite-handle').fill('not a valid handle');
+  await page.getByRole('button', { name: 'Send invite' }).click();
+  await expect(page).toHaveURL(`${ORIGIN}/friends`);
+  await expect(page.getByRole('alert')).toHaveText('enter a valid handle or DID.');
 });
 
 test('sign-in shows mutuals stories with images and comments', async ({ page }) => {

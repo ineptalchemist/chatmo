@@ -5,6 +5,7 @@ import {
   rememberLimitedRequest,
   smallBodyLimitFor,
 } from './server/request-limits';
+import { devRouteBlocked } from './server/dev-gate';
 import { withSecurityHeaders } from './server/security-headers';
 
 function payloadTooLarge(): Response {
@@ -16,10 +17,11 @@ function payloadTooLarge(): Response {
 
 // Every /dev/* route is a development affordance (gallery, create-space).
 // `import.meta.env.DEV` is a build-time constant: true under `astro dev`,
-// false in a production build, so production returns 404 for the whole tree.
+// false in a production build, so production returns 404 for the whole tree
+// (the decision is tested in src/server/dev-gate.unit.test.ts).
 export const onRequest = defineMiddleware(async (context, next) => {
   const { pathname } = context.url;
-  if ((pathname === '/dev' || pathname.startsWith('/dev/')) && !import.meta.env.DEV) {
+  if (devRouteBlocked(pathname, import.meta.env.DEV)) {
     return withSecurityHeaders(
       new Response('Not found', {
         status: 404,
