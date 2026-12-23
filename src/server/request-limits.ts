@@ -2,8 +2,10 @@
 // story image (10 MiB) plus multipart overhead; small form routes get a much
 // smaller cap enforced by middleware, including for bodies sent without a
 // Content-Length header (chunked / streamed).
-export const MAX_MEDIA_BLOB_BYTES = 10 * 1024 * 1024;
-export const ADAPTER_BODY_SIZE_LIMIT = 12 * 1024 * 1024;
+import { MAX_MEDIA_BLOB_BYTES } from './media-limits';
+
+export { MAX_MEDIA_BLOB_BYTES } from './media-limits';
+export const ADAPTER_BODY_SIZE_LIMIT = MAX_MEDIA_BLOB_BYTES + 2 * 1024 * 1024;
 export const SMALL_BODY_LIMIT = 64 * 1024;
 export const SMALL_BODY_PATHS = ['/login', '/logout', '/friends'] as const;
 

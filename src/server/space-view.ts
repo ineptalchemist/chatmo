@@ -6,6 +6,7 @@ import { createSpaceService } from './space';
 import { encodeStoryPayload } from './payload';
 import { oauthClient } from './oauth';
 import { sessionHasCurrentScope } from './config';
+import { MAX_MEDIA_BLOB_BYTES } from './media-limits';
 import { destroyAppSession, resolveAppSession } from './session';
 import { sessionStore } from './stores';
 
@@ -234,15 +235,47 @@ export const ACCEPTED_MEDIA_MIME_TYPES = [
   'image/webp',
 ] as const;
 
+export { MAX_MEDIA_BLOB_BYTES } from './media-limits';
 export const MAX_MEDIA_BLOBS = 4;
-export const MAX_MEDIA_BLOB_BYTES = 10 * 1024 * 1024;
 export const MAX_AVATAR_BYTES = 2 * 1024 * 1024;
 
 const acceptedMimeTypes = new Set<string>(ACCEPTED_MEDIA_MIME_TYPES);
 
+export type StoryUploadErrorCode = 'required' | 'unsupported' | 'too-large';
+
+export class StoryUploadError extends Error {
+  constructor(
+    readonly code: StoryUploadErrorCode,
+    message: string,
+  ) {
+    super(message);
+    this.name = 'StoryUploadError';
+  }
+}
+
+// Detect the accepted image formats from their bytes; a browser-supplied MIME
+// type (or an empty one) is never trusted to decide the upload type.
+export function detectImageMimeType(
+  image: Uint8Array,
+): (typeof ACCEPTED_MEDIA_MIME_TYPES)[number] | null {
+  const startsWith = (offset: number, signature: readonly number[]): boolean => {
+    if (image.length < offset + signature.length) return false;
+    for (let i = 0; i < signature.length; i += 1) {
+      if (image[offset + i] !== signature[i]) return false;
+    }
+    return true;
+  };
+  if (startsWith(0, [0xff, 0xd8, 0xff])) return 'image/jpeg';
+  if (startsWith(0, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) return 'image/png';
+  if (startsWith(0, [0x52, 0x49, 0x46, 0x46]) && startsWith(8, [0x57, 0x45, 0x42, 0x50])) {
+    return 'image/webp';
+  }
+  return null;
+}
+
 function assertAcceptedMime(label: string, mime: string): void {
   if (!acceptedMimeTypes.has(mime)) {
-    throw new Error(`${label} has unsupported type: ${mime}`);
+    throw new StoryUploadError('unsupported', `${label} has unsupported type: ${mime}`);
   }
 }
 
@@ -275,11 +308,21 @@ export function validateAvatarUpload(avatar: ProfileAvatar): void {
 // a bad record cannot leave an orphaned blob behind. Returns the encoded payload.
 export function validateStoryUpload(image: Uint8Array, mime: string, caption?: string): string {
   if (!image || !(image instanceof Uint8Array) || image.byteLength === 0) {
-    throw new Error('story image is required');
+    throw new StoryUploadError('required', 'story image is required');
   }
   assertAcceptedMime('story image', mime);
   if (image.byteLength > MAX_MEDIA_BLOB_BYTES) {
-    throw new Error(`story image exceeds ${MAX_MEDIA_BLOB_BYTES} bytes`);
+    throw new StoryUploadError('too-large', `story image exceeds ${MAX_MEDIA_BLOB_BYTES} bytes`);
+  }
+  const detected = detectImageMimeType(image);
+  if (!detected) {
+    throw new StoryUploadError('unsupported', 'story image content is not a JPEG, PNG or WebP image');
+  }
+  if (detected !== mime) {
+    throw new StoryUploadError(
+      'unsupported',
+      `story image content type ${detected} does not match ${mime}`,
+    );
   }
   return encodeStoryPayload({ text: caption });
 }

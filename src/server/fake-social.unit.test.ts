@@ -132,7 +132,12 @@ describe('fake personal story space methods (D17/D18)', () => {
     await fakeSpaceView.unfriend(bob, dave);
     expect((await fakeSpaceView.getFriendsState(bob)).friends.map((f) => f.did)).not.toContain(dave);
 
-    const ownStory = await fakeSpaceView.createOwnStory(alice, new Uint8Array([1, 2, 3]), 'image/png', 'hello');
+    const ownStory = await fakeSpaceView.createOwnStory(
+      alice,
+      new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+      'image/png',
+      'hello',
+    );
     expect(ownStory.uri).toContain(`at:space/${alice}/`);
     const aliceFeed = await fakeSpaceView.getStoryFeed(alice);
     expect(aliceFeed.own.map((s) => s.text)).toEqual([

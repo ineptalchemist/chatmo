@@ -9,6 +9,8 @@ import StoryExpandedCarousel from '../components/StoryExpandedCarousel.astro';
 import StoryComposer from '../components/StoryComposer.astro';
 import StoriesEmptyState from '../components/StoriesEmptyState.astro';
 import {
+  MAX_MEDIA_BLOB_BYTES,
+  detectImageMimeType,
   resolveViewer,
   type ListError,
   type StoryCommentItem,
@@ -68,18 +70,30 @@ if (Astro.request.method === 'POST') {
   } else {
     const file = form.get('image');
     if (file instanceof File && file.size > 0) {
-      try {
-        const created = await view.createOwnStory(
-          did,
-          new Uint8Array(await file.arrayBuffer()),
-          file.type || 'image/jpeg',
-          String(form.get('text') ?? ''),
-        );
-        return Astro.redirect(storyExpandedHref(did, rkeyFromUri(created.uri)));
-      } catch (e) {
+      if (file.size > MAX_MEDIA_BLOB_BYTES) {
         composeFailed = true;
-        logServerError('could not post a story', e);
-        error = storyUploadErrorMessage(e);
+        error = ERROR_COPY.storyImageTooLarge;
+      } else {
+        const imageBytes = new Uint8Array(await file.arrayBuffer());
+        const mime = detectImageMimeType(imageBytes);
+        if (!mime) {
+          composeFailed = true;
+          error = ERROR_COPY.storyImageUnsupported;
+        } else {
+          try {
+            const created = await view.createOwnStory(
+              did,
+              imageBytes,
+              mime,
+              String(form.get('text') ?? ''),
+            );
+            return Astro.redirect(storyExpandedHref(did, rkeyFromUri(created.uri)));
+          } catch (e) {
+            composeFailed = true;
+            logServerError('could not post a story', e);
+            error = storyUploadErrorMessage(e);
+          }
+        }
       }
     } else {
       composeFailed = true;
