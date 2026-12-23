@@ -148,10 +148,12 @@ reverses both sides the same way (`src/server/space.ts:1201`).
   infrastructure.
 - **Blobs:** the browser only requests `/media/{repo}/{cid}`. The route
   requires a signed-in viewer, fetches the blob through the viewer's space
-  credential (the author's personal space first, legacy fallback), serves
-  images only, and sets ETag, `Cache-Control: private, no-cache`,
-  `X-Content-Type-Options: nosniff` and a restrictive CSP
-  (`src/pages/media/[repo]/[cid].ts`).
+  credential from the author's personal space, serves images only, and sets
+  ETag, `Cache-Control: private, no-cache`, `X-Content-Type-Options: nosniff`
+  and a restrictive CSP (`src/pages/media/[repo]/[cid].ts`). Middleware adds
+  the baseline security headers (including `frame-ancestors 'none'` and
+  `X-Frame-Options: DENY`) to every response; HTML is `private, no-store`
+  (`src/server/security-headers.ts`).
 
 ## App state and deployment
 

@@ -5,6 +5,7 @@ import {
   rememberLimitedRequest,
   smallBodyLimitFor,
 } from './server/request-limits';
+import { withSecurityHeaders } from './server/security-headers';
 
 function payloadTooLarge(): Response {
   return new Response('payload too large', {
@@ -19,10 +20,12 @@ function payloadTooLarge(): Response {
 export const onRequest = defineMiddleware(async (context, next) => {
   const { pathname } = context.url;
   if ((pathname === '/dev' || pathname.startsWith('/dev/')) && !import.meta.env.DEV) {
-    return new Response('Not found', {
-      status: 404,
-      headers: { 'content-type': 'text/plain; charset=utf-8' },
-    });
+    return withSecurityHeaders(
+      new Response('Not found', {
+        status: 404,
+        headers: { 'content-type': 'text/plain; charset=utf-8' },
+      }),
+    );
   }
 
   const bodyLimit = smallBodyLimitFor(pathname);
@@ -30,13 +33,14 @@ export const onRequest = defineMiddleware(async (context, next) => {
     // The middleware enforces the cap for every body shape (declared length or
     // chunked/no Content-Length) and buffers the accepted body for the route.
     if (declaredBodyTooLarge(context.request, bodyLimit)) {
-      return payloadTooLarge();
+      return withSecurityHeaders(payloadTooLarge());
     }
     const original = context.request;
     const limited = await applyBodyLimit(original, bodyLimit);
-    if (!limited) return payloadTooLarge();
+    if (!limited) return withSecurityHeaders(payloadTooLarge());
     rememberLimitedRequest(original, limited);
   }
 
-  return next();
+  const response = await next();
+  return withSecurityHeaders(response);
 });

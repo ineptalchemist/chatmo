@@ -129,6 +129,23 @@ when no length is sent; over-limit requests get a plain-text `413`. A
 `/stories` upload that exceeds the adapter limit also answers a plain-text
 `413` instead of a 500 page (`src/server/request-limits.ts`).
 
+## Security headers
+
+Middleware (`src/middleware.ts`, `src/server/security-headers.ts`) applies to
+every app response:
+
+- `Content-Security-Policy: frame-ancestors 'none'` (existing CSPs such as the
+  media route's `default-src 'none'` are kept with `frame-ancestors 'none'`
+  appended/normalised; no other CSP directives are set yet);
+- `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`,
+  `Referrer-Policy: same-origin`;
+- `Cache-Control: private, no-store` on HTML responses; the media route keeps
+  `Cache-Control: private, no-cache` and its stricter CSP. Redirects, errors
+  and the 413 responses get the baseline headers too.
+
+Astro's `security.checkOrigin` default remains enabled, so cross-origin form
+POSTs are rejected before route handlers run.
+
 ## The rules that keep it true
 
 - No secret ever enters the repo: client keys, tokens and space credentials

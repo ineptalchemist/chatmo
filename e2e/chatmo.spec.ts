@@ -317,6 +317,62 @@ test('oversized form posts are rejected with a plain 413, including chunked bodi
   expect(small.headers().location).toMatch(/\/\?error=handle$/);
 });
 
+test('security headers cover pages, redirects, errors and keep media caching', async ({
+  page,
+}) => {
+  const expectBaseline = (headers: Record<string, string>, csp: string) => {
+    expect(headers['content-security-policy']).toBe(csp);
+    expect(headers['x-frame-options']).toBe('DENY');
+    expect(headers['x-content-type-options']).toBe('nosniff');
+    expect(headers['referrer-policy']).toBe('same-origin');
+  };
+
+  const home = await page.goto('/');
+  expect(home?.status()).toBe(200);
+  expectBaseline(home?.headers() ?? {}, "frame-ancestors 'none'");
+  expect(home?.headers()['cache-control']).toBe('private, no-store');
+
+  const notFound = await page.goto('/this-page-does-not-exist');
+  expect(notFound?.status()).toBe(404);
+  expectBaseline(notFound?.headers() ?? {}, "frame-ancestors 'none'");
+  expect(notFound?.headers()['cache-control']).toBe('private, no-store');
+
+  const redirect = await page.request.get('/stories', { maxRedirects: 0 });
+  expect(redirect.status()).toBe(302);
+  expectBaseline(redirect.headers(), "frame-ancestors 'none'");
+
+  await signIn(page, 'alice');
+  for (const path of ['/stories', '/friends']) {
+    const response = await page.goto(path);
+    expect(response?.status()).toBe(200);
+    expectBaseline(response?.headers() ?? {}, "frame-ancestors 'none'");
+    expect(response?.headers()['cache-control']).toBe('private, no-store');
+  }
+
+  // The media route keeps its stricter CSP and private, no-cache caching while
+  // gaining frame-ancestors + frame denial from the middleware.
+  const members = fixtureMembers();
+  await page.goto(`/stories?story=${encodeURIComponent(`${members.bob.did}/3n4tvsdxz2222`)}`);
+  await expect(page).toHaveURL(/\/stories\?story=.*&carousel=1#story-slide-/);
+  const image = page.locator('.expanded-slide--selected img.story-image');
+  await expect(image).toBeVisible();
+  const src = await image.getAttribute('src');
+  expect(src).toMatch(/^\/media\/did:plc:[^/]+\/bafkrei[a-z0-9]+$/);
+  const media = await page.request.get(src ?? '');
+  expect(media.status()).toBe(200);
+  const mediaHeaders = media.headers();
+  expectBaseline(mediaHeaders, "default-src 'none'; frame-ancestors 'none'");
+  expect(mediaHeaders['cache-control']).toBe('private, no-cache');
+  const etag = mediaHeaders['etag'];
+  expect(etag).toBeTruthy();
+  const notModified = await page.request.get(src ?? '', {
+    headers: { 'if-none-match': etag ?? '' },
+  });
+  expect(notModified.status()).toBe(304);
+  expectBaseline(notModified.headers(), "default-src 'none'; frame-ancestors 'none'");
+  expect(notModified.headers()['cache-control']).toBe('private, no-cache');
+});
+
 test('an unknown path renders the styled 404 with a way back in both states', async ({
   page,
 }) => {

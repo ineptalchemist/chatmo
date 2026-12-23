@@ -35,6 +35,8 @@ chatmo/
 │   │   ├── space-view.ts   SpaceView interface + fake-data selector
 │   │   ├── request-limits.ts  request body caps: 12 MiB adapter limit,
 │   │   │                64 KiB form-route cap + capped stream reader, 413 helper
+│   │   ├── security-headers.ts  response headers: frame-ancestors/XFO,
+│   │   │                nosniff, referrer policy, no-store HTML; preserves media CSP/cache
 │   │   ├── space.ts     space operations: stories, comments, friends' spaces,
 │   │   │                media, profiles, members, blob reads
 │   │   ├── fake-blobs.ts   deterministic fixture PNGs with real CIDv1 CIDs (dev only)
@@ -67,7 +69,9 @@ chatmo/
 │   │                    scripts/build-tokens.mjs, D19), global.css
 │   ├── middleware.ts    gates /dev/* to dev builds (plain-text 404 in production);
 │   │                    caps POST bodies on /login, /logout, /friends at 64 KiB
-│   │                    (plain-text 413, including chunked requests)
+│   │                    (plain-text 413, including chunked requests); applies
+│   │                    security headers (frame-ancestors/XFO, nosniff,
+│   │                    same-origin referrer, private/no-store HTML)
 │   └── pages/           Astro routes - the HTTP surface
 │       ├── index.astro  signed-out landing + sign-in card at `/` (bare shell
 │       │                with its own top bar, inline SVG sparkles/arrow,
