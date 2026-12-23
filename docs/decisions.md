@@ -816,8 +816,11 @@ stories"`, `aria-roledescription="carousel"`) with grouped/labelled slides
 (`aria-roledescription="slide"`, `Story N of M: <author>`), a focusable
 keyboard-scrollable track (`tabindex="0"` native scroll), 44px glass arrows,
 no horizontal page overflow at 390/1440, and no new animation (reduced-motion
-rules unchanged). The mobile `scroll-margin-top` on slides keeps fragment
-navigation from scrolling the vertical page past the expanded top bar.
+rules unchanged). Mobile-native slice 3 (#83) removed the earlier mobile
+`scroll-margin-top` workaround: the expanded story scrolls inside its own
+scrollport (`.expanded-inner`) while the comment bar stays sticky, so
+fragment anchors only move the horizontal track and the document stays locked
+(see `docs/design-stories.md` section 3 and `docs/design.md` section 12).
 
 Because: the owner approved the expanded carousel and centered-start rules
 (2026-12-22) while keeping the app browser-native; fragment anchors plus one

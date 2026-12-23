@@ -236,19 +236,44 @@ state; per-slide comment load errors render the existing Alert in that slide.
 - Expanded card: **350×624 at x=20, y=106** on the 390px frame (slide width
   390, card centered). Same card treatment as mobile rail cards, larger: time
   pill, 36px avatar, name, full caption (not truncated), full-bleed image at
-  26px radius. Live mobile width is `min(350px, 100vw - 2 * var(--space-5))`
-  with the 350:624 aspect ratio preserved so narrower viewports do not
-  overflow; the mobile `[data-frame]` preview pin keeps exact geometry.
-  Expanded arrows are hidden on mobile (native swipe, like the rail); the
-  mobile slide's `scroll-margin-top` keeps fragment navigation from scrolling
-  the vertical page past the top bar.
+  26px radius. The card scales continuously from the expanded stage's size
+  container (mobile slice 3, §3.3 of the mobile-native handoff):
+  `--expanded-card-w: min(calc(100cqw - 2 * var(--space-5)), max(240px,
+  min(350px, calc((100cqh - 130px) * 350 / 624))))` with `width:
+  var(--expanded-card-w)`, `height: auto; aspect-ratio: 350 / 624`. The 130px
+  reserves the top padding (16) + gap (20) + comment bar (64) + bottom padding
+  (30); the 240px floor keeps the card readable on short/landscape screens
+  where it scrolls inside the stage. At 390×844 that resolves to 350×624 at
+  x=20, y=106; 375×667 gives 251×447 at x=62; 360×640 and 320×568 use the
+  240px floor (240×428); landscape 844×390 keeps 240×428 inside the scroll.
+  The mobile `[data-frame]` preview pin keeps exact preview geometry.
+  Expanded arrows are hidden on mobile (native swipe, like the rail).
+- Mobile inner scrollport (no DOM order change): `.expanded-stage` is a size
+  container (`.expanded-inner` sets the fluid card width), and
+  `.expanded-inner` is the vertical scrollport — `height: 100%; min-height:
+  0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch`, hidden scrollbar, safe-area padding
+  `16px var(--space-5) calc(30px + var(--safe-bottom))`, `scroll-padding-top:
+  calc(16px + var(--safe-top))` and `scroll-padding-bottom: calc(114px +
+  var(--safe-bottom))`. The existing DOM order (card → comments → comment bar)
+  stays; the mobile block re-orders card (1) → comments (2) → comment bar or
+  own-story note (3), with the footer `position: sticky; bottom: 0; width:
+  min(350px, 100%); margin-top: 20px`. The scrollport's 30px bottom padding
+  puts the 350×64 bar at y=750 on 390×844 and keeps it pinned there while the
+  card and comments scroll. The mobile block is scoped to
+  `@container expanded-viewport (max-width: 1023px)` (and the mobile preview
+  frame) so the desktop v2 overlay `@container expanded (min-width: 720px)`
+  rules stay untouched. The old mobile `scroll-margin-top: 100vh` workaround
+  is removed — the document is locked, so fragment anchors only move the
+  horizontal track.
 - Comments below the card (D25 cap): the comments panel keeps its v1.7 place
   under the comment bar (no corner space) but is capped at
   `size.commentsMobileMaxH` 254px: the `Comments` header + first four comments
   are visible and further comments scroll vertically inside the panel
   (`overflow-y: auto`, `overscroll-behavior: contain`,
-  `-webkit-overflow-scrolling: touch`, thin scrollbar, focusable `section`
-  with `tabindex="0"`). When `comments.length > 4` a small `scroll for more`
+  `-webkit-overflow-scrolling: touch`, `scroll-padding-block: var(--space-3)`,
+  thin scrollbar, focusable `section` with `tabindex="0"`). Its width follows
+  the fluid card width. When `comments.length > 4` a small `scroll for more`
   hint sits beside the header. The header still reflects the total in desktop
   overlay (`N COMMENTS`); mobile shows `Comments`. Own-story disabled note and
   comment bar stay above comments; no arrows on mobile (J8 unchanged).
@@ -261,9 +286,13 @@ state; per-slide comment load errors render the existing Alert in that slide.
   native (no Escape-to-close binding).
 - Comment bar: **350×64 at x=20, y=750** glass pill replacing the dock;
   `add a comment…` input (16px on mobile/touch to prevent iOS zoom, desktop
-  14px) + 44px gradient send button with an inline SVG arrow in `ink`, native
-  `<form method="post">` to the comment endpoint for this story. Live width
-  is `min(350px, 100vw - 2 * var(--space-5))`. Every slide has its own form
+  14px; `enterkeyhint="send"`, `autocorrect="off"`,
+  `autocapitalize="sentences"`) + 44px gradient send button with an inline
+  SVG arrow in `ink`, native `<form method="post">` to the comment endpoint
+  for this story. Live width is `min(350px, 100%)` in the sticky footer (and
+  inside the expanded scrollport, so it is fluid at every width and stays
+  pinned at the bottom); on desktop it follows the card width. Every slide has
+  its own form
   (own storyUri/storyCid/action); the selected slide keeps
   `comment-text`/`comments-heading`, other slides use
   `comment-text-<slug>`/`comments-heading-<slug>` with matching label `for`
@@ -657,7 +686,8 @@ regenerated only by the Linux CI screenshots job when geometry changes.
 
 Slice 1 (#81, design D16/D17) puts `/stories` inside the shared fixed
 `.app-shell` (see `docs/design.md` section 12); slice 2 (#82) adds the fluid
-rail, safe-area dock and inner scrollers.
+rail, safe-area dock and inner scrollers, and slice 3 (#83) adds the expanded
+story scrollport and sticky bar.
 
 - `src/layouts/Base.astro` serves the edge-to-edge viewport meta
   (`viewport-fit=cover, interactive-widget=resizes-content`; zoom enabled),
@@ -691,5 +721,23 @@ rail, safe-area dock and inner scrollers.
   rail breakpoint and it is a documented overflow fallback.
 - The approved 390×844 geometry, the 1440×900 desktop layout (rail body
   resets to normal flow at ≥1024px) and the existing visual structure are
-  unchanged. The expanded sticky comment bar, friends/login/error inner
-  scrollers and mobile touch polish remain slices 3–5.
+  unchanged.
+- **Expanded story (slice 3, #83):** at mobile/presentation widths
+  (`.expanded-carousel` `expanded-viewport` container ≤1023px) the
+  carousel/track/slides fill the shell row below the top bar, `.expanded-stage`
+  is a size container, `.expanded-inner` scrolls vertically with safe-area
+  padding/scroll-padding and `overscroll-behavior: contain`, the height-aware
+  card uses the fluid `--expanded-card-w` formula (240px floor, 350px cap,
+  350:624 aspect ratio) and the comment bar / own-story note is a sticky
+  footer (`position: sticky; bottom: 0; width: min(350px, 100%)`). The old
+  mobile `scroll-margin-top: 100vh` workaround is removed and
+  `overscroll-behavior-x: contain` sits on the expanded track. The desktop v2
+  expanded overlay at 1024px+ (its `@container expanded (min-width: 720px)`
+  rules, track/JS and 1440×900 geometry) is unchanged.
+- Expanded checks: `e2e/chatmo.spec.ts` covers the mobile expanded inner
+  scrollport/sticky bar at 390×844, 375×667, 360×640, 320×568, landscape
+  844×390 and a shorter keyboard-open viewport, plus own-story note/long
+  caption, zero/many comments and no document scroll; the desktop expanded
+  checks and screenshot geometry are unchanged.
+- Friends/login/error inner scrollers and mobile touch polish remain
+  slices 4–5.

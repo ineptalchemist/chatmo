@@ -556,6 +556,7 @@ const nextSlide = nextIndex === null ? undefined : slides[nextIndex];
     list-style: none;
     overflow-x: auto;
     overflow-y: hidden;
+    overscroll-behavior-x: contain;
     scroll-snap-type: x mandatory;
     scrollbar-width: none;
     -webkit-overflow-scrolling: touch;
@@ -578,13 +579,53 @@ const nextSlide = nextIndex === null ? undefined : slides[nextIndex];
     scroll-snap-align: center;
   }
 
-  /* On mobile the slide starts below the top bar; a large scroll-margin keeps
-     fragment navigation from scrolling the vertical page and hiding the top
-     bar (only the horizontal track should move). */
+  /* Mobile-native expanded shell: the carousel fills the shell row below the
+     top bar, the track and slides fill it, and `.expanded-inner` owns the
+     vertical scrollport. The old mobile `scroll-margin-top: 100vh` workaround
+     is gone: the document no longer scrolls, so fragment anchors only move
+     the horizontal track. */
   @media (max-width: 1023px) {
-    .expanded-slide {
-      scroll-margin-top: 100vh;
+    :global(.stories-screen--expanded) > :global(.topbar) {
+      flex: none;
     }
+
+    .expanded-carousel {
+      flex: 1 1 auto;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .expanded-track {
+      flex: 1 1 auto;
+      min-height: 0;
+      align-items: stretch;
+    }
+
+    .expanded-slide {
+      height: 100%;
+    }
+  }
+
+  /* Deterministic mobile preview frame (/dev/stories) pins the same shell row
+     geometry on any viewport width. */
+  :global([data-frame='mobile']) .expanded-carousel {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  :global([data-frame='mobile']) .expanded-track {
+    flex: 1 1 auto;
+    min-height: 0;
+    align-items: stretch;
+  }
+
+  :global([data-frame='mobile']) .expanded-slide {
+    height: 100%;
   }
 
   .expanded-arrow {

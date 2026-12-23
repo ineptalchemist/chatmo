@@ -112,6 +112,9 @@ const {
     margin-top: var(--space-12);
   }
 
+  /* Desktop v2 overlay: driven by the slide's `expanded` container
+     (>=720px), so live desktop and the 1440px preview frame get the overlay
+     while the 390px mobile preview frame stays on the v1.7 mobile card. */
   @container expanded (min-width: 720px) {
     .expanded-inner {
       margin-top: 0;
@@ -134,6 +137,75 @@ const {
     .expanded-inner > :global(.stories-comments) {
       order: 3;
       margin-top: 0;
+    }
+  }
+
+  /* Mobile-native shell (D27 expanded slice, §3.3): at mobile/presentation
+     widths the stage is a size container, the inner column is the vertical
+     scrollport and the comment bar (or own-story note) is a sticky footer.
+     Scoped to the mobile carousel width so the approved desktop overlay at
+     1024px+ keeps its `expanded` (>=720px) order rules above untouched. */
+  @container expanded-viewport (max-width: 1023px) {
+    .expanded-stage {
+      height: 100%;
+      min-height: 0;
+      container-type: size;
+      /* Rename so the desktop `expanded` (>=720px) overlay queries from
+         StoryCard/StoriesComments do not match a 720-1023px mobile slide;
+         container query units still resolve against this size container. */
+      container-name: expanded-mobile;
+    }
+
+    .expanded-inner {
+      --expanded-card-w: min(
+        calc(100cqw - 2 * var(--space-5)),
+        max(240px, min(350px, calc((100cqh - 130px) * 350 / 624)))
+      );
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      height: 100%;
+      min-height: 0;
+      margin: 0;
+      padding: 16px var(--space-5) calc(30px + var(--safe-bottom));
+      overflow-y: auto;
+      overflow-x: hidden;
+      overscroll-behavior: contain;
+      -webkit-overflow-scrolling: touch;
+      scrollbar-width: none;
+      scroll-padding-top: calc(16px + var(--safe-top));
+      scroll-padding-bottom: calc(114px + var(--safe-bottom));
+    }
+
+    .expanded-inner::-webkit-scrollbar {
+      display: none;
+    }
+
+    .expanded-inner > :global(.story-card--expanded) {
+      order: 1;
+      flex: none;
+      width: var(--expanded-card-w, 350px);
+      height: auto;
+      aspect-ratio: 350 / 624;
+      max-width: 100%;
+    }
+
+    .expanded-inner > :global(.stories-comments) {
+      order: 2;
+      flex: none;
+      width: var(--expanded-card-w, min(350px, calc(100vw - 2 * var(--space-5))));
+      margin-top: 48px;
+    }
+
+    .expanded-inner > :global(.comment-bar),
+    .expanded-inner > :global(.comment-note) {
+      order: 3;
+      flex: none;
+      align-self: center;
+      position: sticky;
+      bottom: 0; /* scrollport padding-bottom (30px + safe-bottom) supplies the gap */
+      margin-top: 20px;
+      width: min(350px, 100%);
     }
   }
 </style>

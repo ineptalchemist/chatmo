@@ -915,8 +915,8 @@ and 10.
   -webkit-overflow-scrolling: touch` (login and friends `.page`, the error
   stage, and on `/stories` the `.stories-empty-wrap`, `.compose-body` and
   short-height `.rail-body`). The `.stories-screen` shell itself is no longer a
-  scroller. Later slices refine the expanded-story scroller; no global
-  `touchmove` blocking applies.
+  scroller. Slice 3 refines the expanded-story `.expanded-inner` scroller; no
+  global `touchmove` blocking applies.
 
 ### 12.1 Stories rail (slice 2, #82)
 
@@ -970,11 +970,38 @@ approved 390×844 geometry and desktop 1440×900 stay unchanged.
 | 320×568 | 184×288, centered | same continuous formula |
 | 844×390 | 153×240 minimum | rail body scrolls inside the locked 390 shell; dock visible |
 
+### 12.2 Expanded story (slice 3, #83)
+
+Implemented from handoff README §3.3 (D16/D17), keeping desktop expanded
+geometry untouched. At mobile/presentation widths
+(`@container expanded-viewport (max-width: 1023px)`) the expanded
+carousel/track/slides fill the shell row below the top bar.
+`.expanded-stage` is a size container (`container-type: size`) and
+`.expanded-inner` is the vertical scrollport: safe-area padding `16px
+var(--space-5) calc(30px + var(--safe-bottom))`, `scroll-padding-top:
+calc(16px + var(--safe-top))`, `scroll-padding-bottom: calc(114px +
+var(--safe-bottom))`, `overscroll-behavior: contain`, hidden scrollbar.
+The height-aware card uses `--expanded-card-w: min(calc(100cqw - 2 *
+var(--space-5)), max(240px, min(350px, calc((100cqh - 130px) * 350 / 624))))`
+with `aspect-ratio: 350 / 624; height: auto`; comments follow the same
+fluid width, keep the 254px max-height inner scroll and gain
+`scroll-padding-block: var(--space-3)`. The comment bar (or own-story note)
+is a sticky footer (`position: sticky; bottom: 0; width: min(350px, 100%)`
+plus the 20px top margin), putting the 350×64 bar at y=750 on 390×844 while
+the card/comments scroll. The mobile block renames the stage's query
+container (`expanded-mobile`) so the desktop `@container expanded
+(min-width: 720px)` overlay rules only match at 1024px+; the old mobile
+`scroll-margin-top: 100vh` workaround is removed and the expanded track has
+`overscroll-behavior-x: contain`. The comment input keeps its 16px touch
+font and adds `enterkeyhint="send"`, `autocorrect="off"`,
+`autocapitalize="sentences"`.
+
 - **Safe-area and layout status:** at zero insets (desktop and normal mobile
   browser tabs) the approved 390×844 geometry and the 1440×900 desktop layouts
-  are unchanged. Slice 2 adds top-bar and dock safe-area padding and the rail's
-  container sizing; the expanded-story slice and the remaining touch polish
-  stay in slices 3–5 as mapped in the handoff README.
+  are unchanged. Slice 1 covers the shared foundation; slice 2 adds top-bar
+  and dock safe-area padding and the rail's container sizing; slice 3 adds the
+  mobile expanded scrollport/sticky bar; the friends/login/error slice and the
+  remaining touch polish stay in slices 4–5 as mapped in the handoff README.
 - **Verification:** `src/layouts/shell.unit.test.ts` guards the viewport meta,
   both theme-color metas, the inline viewport sync script, the `global.css`
   root/shell contract and `.app-shell` usage on all route roots;
@@ -985,4 +1012,8 @@ approved 390×844 geometry and desktop 1440×900 stay unchanged.
   exact 390×844 card geometry and indicator alignment, continuous card
   scaling at 375×667, 360×640 and 320×568, the 153×240 landscape floor with an
   inner-scrolling rail body, unchanged 1440×900 card geometry, and locked
-  composer/expired/no-mutuals states at those sizes.
+  composer/expired/no-mutuals states at those sizes. Expanded-story checks
+  add 390×844, 375×667, 360×640, 320×568, landscape 844×390 and a short
+  keyboard-open viewport, with the sticky bar/own-story note pinned while
+  `.expanded-inner` scrolls and zero/many comments and long captions covered;
+  desktop expanded geometry and screenshot geometry are unchanged.

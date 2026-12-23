@@ -871,6 +871,261 @@ test('posting a story shows it in your story and viewers', async ({ page }) => {
   await expect(ownCard).toContainText(caption);
 });
 
+test('mobile expanded scrolls inside its stage and pins the comment bar', async ({ page }) => {
+  const members = fixtureMembers();
+  const near = (actual: number, expected: number, label: string, tolerance = 1.5) => {
+    expect(Math.abs(actual - expected), `${label} (got ${actual}, expected ${expected})`).toBeLessThanOrEqual(tolerance);
+  };
+
+  // Deterministic fixture preview (5 comments on the first slide, no comments
+  // on the next): comments keep their 254px inner scroll + overscroll contain
+  // and the bar stays pinned while both the comments and the stage scroll.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/dev/stories?screen=mobile-expanded');
+  await expect(page.locator('.frame')).toBeVisible();
+  const previewComments = page.locator('.expanded-slide').first().locator('.stories-comments');
+  const previewBar = page.locator('.expanded-slide').first().locator('.comment-bar');
+  const previewCommentsBox = await previewComments.boundingBox();
+  const previewBarBox = await previewBar.boundingBox();
+  expect(previewCommentsBox).not.toBeNull();
+  expect(previewBarBox).not.toBeNull();
+  if (previewCommentsBox && previewBarBox) {
+    near(previewCommentsBox.width, 349.77, 'preview comments width');
+    near(previewBarBox.x, 20, 'preview bar x');
+    near(previewBarBox.y, 750, 'preview bar y');
+    near(previewBarBox.width, 350, 'preview bar width');
+    near(previewBarBox.height, 64, 'preview bar height');
+  }
+  const previewScrollState = await previewComments.evaluate((el) => ({
+    overflowY: getComputedStyle(el).overflowY,
+    overscroll: getComputedStyle(el).overscrollBehavior,
+    maxHeight: getComputedStyle(el).maxHeight,
+    scrollHeight: el.scrollHeight,
+    clientHeight: el.clientHeight,
+  }));
+  expect(previewScrollState.overflowY).toBe('auto');
+  expect(previewScrollState.overscroll).toBe('contain');
+  expect(previewScrollState.maxHeight).toBe('254px');
+  expect(previewScrollState.scrollHeight).toBeGreaterThan(previewScrollState.clientHeight);
+  await previewComments.evaluate((el) => {
+    el.scrollTop = el.scrollHeight;
+  });
+  await expect
+    .poll(async () => Math.abs(((await previewBar.boundingBox())?.y ?? Infinity) - 750))
+    .toBeLessThan(1);
+  // Zero comments on the next slide still fills the card width (fluid).
+  const secondSlide = page.locator('.expanded-slide').nth(1);
+  const secondCard = await secondSlide.locator('.story-card--expanded').boundingBox();
+  const secondComments = secondSlide.locator('.stories-comments');
+  await expect(secondComments).toContainText('No comments yet.');
+  const secondCommentsBox = await secondComments.boundingBox();
+  expect(secondCard).not.toBeNull();
+  expect(secondCommentsBox).not.toBeNull();
+  if (secondCard && secondCommentsBox) {
+    near(secondCommentsBox.width, secondCard.width, 'zero-comment panel width');
+  }
+
+  // Own story with a long caption: the note replaces the bar in the same
+  // sticky footer slot, and the caption wraps inside the fluid card. Use dave
+  // (no seeded mutuals) so posting this story does not add another own-story
+  // slide to alice's shared carousel, and sign him out again afterwards.
+  await signIn(page, 'dave');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/stories?compose=1');
+  const caption = `long caption ${Date.now()} ${'golden hour above the violet ridge '.repeat(7)}`.slice(0, 180).trim();
+  await page.locator('#story-image').setInputFiles({
+    name: 'story.png',
+    mimeType: 'image/png',
+    buffer: PNG_BYTES,
+  });
+  await page.locator('#story-caption').fill(caption);
+  await page.getByRole('button', { name: 'Post story' }).click();
+  await expect(page).toHaveURL(/\/stories\?story=.*&carousel=1#story-slide-/);
+  const ownSlide = page.locator('.expanded-slide--selected');
+  const ownInner = ownSlide.locator('.expanded-inner');
+  const ownNote = ownSlide.locator('.comment-note');
+  await expect(ownNote).toBeVisible();
+  await expect(ownSlide.locator('.comment-bar')).toHaveCount(0);
+  const ownCaption = ownSlide.locator('.story-card--expanded .caption');
+  await expect(ownCaption).toContainText(caption);
+  const ownCaptionState = await ownCaption.evaluate((el) => ({
+    scrollWidth: el.scrollWidth,
+    clientWidth: el.clientWidth,
+    height: el.getBoundingClientRect().height,
+    lineHeight: Number.parseFloat(getComputedStyle(el).lineHeight),
+  }));
+  expect(ownCaptionState.scrollWidth).toBeLessThanOrEqual(ownCaptionState.clientWidth + 1);
+  expect(ownCaptionState.height).toBeGreaterThan(ownCaptionState.lineHeight * 1.5);
+  const ownCardBox = await ownSlide.locator('.story-card--expanded').boundingBox();
+  const ownNoteBox = await ownNote.boundingBox();
+  expect(ownCardBox).not.toBeNull();
+  expect(ownNoteBox).not.toBeNull();
+  if (ownCardBox && ownNoteBox) {
+    near(ownCardBox.x, 20.11, 'own card x');
+    near(ownCardBox.width, 349.77, 'own card width');
+    near(ownCardBox.height, 623.58, 'own card height');
+    near(ownNoteBox.x, 20, 'own note x');
+    near(ownNoteBox.y, 750, 'own note y');
+    near(ownNoteBox.width, 350, 'own note width');
+    near(ownNoteBox.height, 64, 'own note height');
+  }
+  expect(
+    await ownNote.evaluate((el) => getComputedStyle(el).position),
+  ).toBe('sticky');
+  const ownInnerState = await ownInner.evaluate((el) => ({
+    scrollHeight: el.scrollHeight,
+    clientHeight: el.clientHeight,
+    overflowY: getComputedStyle(el).overflowY,
+    overscroll: getComputedStyle(el).overscrollBehavior,
+    scrollPaddingBottom: getComputedStyle(el).scrollPaddingBottom,
+  }));
+  expect(ownInnerState.overflowY).toBe('auto');
+  expect(ownInnerState.overscroll).toBe('contain');
+  expect(ownInnerState.scrollPaddingBottom).toBe('114px');
+  expect(ownInnerState.scrollHeight).toBeGreaterThan(ownInnerState.clientHeight);
+
+  // Sign dave out (revoking his OAuth session) before the alice checks below
+  // and the later mutual/invite flow.
+  await signOut(page);
+  await signIn(page, 'alice');
+
+  // Fluid bed at the approved 390x844 size and continuous scaling at the
+  // other mobile sizes + landscape (same formula, no per-size shapes).
+  const matrix = [
+    {
+      width: 390,
+      height: 844,
+      card: { x: 20.11, y: 106.39, width: 349.77, height: 623.58 },
+      bar: { x: 20, y: 750, width: 350, height: 64 },
+    },
+    {
+      width: 375,
+      height: 667,
+      card: { x: 62.25, y: 106.39, width: 250.5, height: 446.59 },
+      bar: { x: 20, y: 573, width: 335, height: 64 },
+    },
+    {
+      width: 360,
+      height: 640,
+      card: { x: 60, y: 106.39, width: 240, height: 427.88 },
+      bar: { x: 20, y: 546, width: 320, height: 64 },
+    },
+    {
+      width: 320,
+      height: 568,
+      card: { x: 40, y: 106.39, width: 240, height: 427.88 },
+      bar: { x: 20, y: 474, width: 280, height: 64 },
+    },
+    {
+      width: 844,
+      height: 390,
+      card: { x: 302, y: 106.39, width: 240, height: 427.88 },
+      bar: { x: 247, y: 296, width: 350, height: 64 },
+    },
+  ];
+  const bobKey = `${members.bob.did}/3n4tvsdxz2222`;
+  for (const expected of matrix) {
+    const label = `${expected.width}x${expected.height}`;
+    await page.setViewportSize({ width: expected.width, height: expected.height });
+    await page.goto(`/stories?story=${encodeURIComponent(bobKey)}`);
+    await expect(page).toHaveURL(/\/stories\?story=.*&carousel=1#story-slide-/);
+    const slide = page.locator('.expanded-slide--selected');
+    await expect(slide.locator('.story-card--expanded')).toBeVisible();
+    const lock = await page.evaluate(() => ({
+      doc: document.documentElement.scrollHeight,
+      body: document.body.scrollHeight,
+      innerHeight: window.innerHeight,
+      docWidth: document.documentElement.scrollWidth,
+      innerWidth: window.innerWidth,
+    }));
+    expect(lock.doc, `${label}: document scrollHeight`).toBe(lock.innerHeight);
+    expect(lock.body, `${label}: body scrollHeight`).toBe(lock.innerHeight);
+    expect(lock.docWidth, `${label}: document scrollWidth`).toBeLessThanOrEqual(lock.innerWidth);
+
+    const inner = slide.locator('.expanded-inner');
+    const innerState = await inner.evaluate((el) => ({
+      overflowY: getComputedStyle(el).overflowY,
+      overscroll: getComputedStyle(el).overscrollBehavior,
+      scrollHeight: el.scrollHeight,
+      clientHeight: el.clientHeight,
+      scrollTop: el.scrollTop,
+    }));
+    expect(innerState.overflowY, `${label}: inner overflow`).toBe('auto');
+    expect(innerState.overscroll, `${label}: inner overscroll`).toBe('contain');
+    expect(innerState.scrollHeight, `${label}: inner overflow height`).toBeGreaterThan(
+      innerState.clientHeight,
+    );
+    expect(innerState.scrollTop, `${label}: initial inner scrollTop`).toBe(0);
+
+    const cardBox = await slide.locator('.story-card--expanded').boundingBox();
+    const commentsBox = await slide.locator('.stories-comments').boundingBox();
+    const bar = slide.locator('.comment-bar');
+    const barBox = await bar.boundingBox();
+    expect(cardBox, `${label}: card box`).not.toBeNull();
+    expect(commentsBox, `${label}: comments box`).not.toBeNull();
+    expect(barBox, `${label}: bar box`).not.toBeNull();
+    if (cardBox && commentsBox && barBox) {
+      near(cardBox.x, expected.card.x, `${label} card x`);
+      near(cardBox.y, expected.card.y, `${label} card y`);
+      near(cardBox.width, expected.card.width, `${label} card width`);
+      near(cardBox.height, expected.card.height, `${label} card height`);
+      near(commentsBox.width, expected.card.width, `${label} comments width`);
+      near(barBox.x, expected.bar.x, `${label} bar x`);
+      near(barBox.y, expected.bar.y, `${label} bar y`);
+      near(barBox.width, expected.bar.width, `${label} bar width`);
+      near(barBox.height, expected.bar.height, `${label} bar height`);
+      expect(barBox.y + barBox.height, `${label}: bar within viewport`).toBeLessThanOrEqual(
+        expected.height + 1,
+      );
+    }
+    expect(await bar.evaluate((el) => getComputedStyle(el).position), `${label}: bar position`).toBe(
+      'sticky',
+    );
+    const input = bar.locator('input.comment-input');
+    await expect(input).toHaveAttribute('enterkeyhint', 'send');
+    await expect(input).toHaveAttribute('autocorrect', 'off');
+    await expect(input).toHaveAttribute('autocapitalize', 'sentences');
+    expect(await input.evaluate((el) => getComputedStyle(el).fontSize), `${label}: touch input`).toBe(
+      '16px',
+    );
+
+    // Scroll the stage content: the card/comments move, the bar stays pinned.
+    const beforeCardY = cardBox?.y ?? 0;
+    const beforeBarY = barBox?.y ?? 0;
+    await inner.evaluate((el) => {
+      el.scrollTop = el.scrollHeight;
+    });
+    await expect.poll(() => inner.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+    const afterCardBox = await slide.locator('.story-card--expanded').boundingBox();
+    const afterBarBox = await bar.boundingBox();
+    expect(afterCardBox, `${label}: scrolled card box`).not.toBeNull();
+    expect(afterBarBox, `${label}: scrolled bar box`).not.toBeNull();
+    if (afterCardBox && afterBarBox) {
+      expect(afterCardBox.y, `${label}: card scrolled`).toBeLessThan(beforeCardY - 10);
+      near(afterBarBox.y, beforeBarY, `${label} sticky bar y`);
+    }
+  }
+
+  // Keyboard-open approximation: a shorter visible viewport shrinks the shell,
+  // the inner scrollport and the height-aware card while the bar stays pinned.
+  await page.setViewportSize({ width: 390, height: 500 });
+  await page.goto(`/stories?story=${encodeURIComponent(bobKey)}`);
+  await expect(page).toHaveURL(/\/stories\?story=.*&carousel=1#story-slide-/);
+  const shortSlide = page.locator('.expanded-slide--selected');
+  await shortSlide.locator('input.comment-input').focus();
+  const shortCard = await shortSlide.locator('.story-card--expanded').boundingBox();
+  const shortBar = await shortSlide.locator('.comment-bar').boundingBox();
+  expect(shortCard).not.toBeNull();
+  expect(shortBar).not.toBeNull();
+  if (shortCard && shortBar) {
+    near(shortCard.width, 240, 'short viewport card width');
+    near(shortCard.height, 427.88, 'short viewport card height');
+    near(shortBar.x, 20, 'short viewport bar x');
+    near(shortBar.y, 406, 'short viewport bar y');
+    near(shortBar.width, 350, 'short viewport bar width');
+  }
+});
+
 test('a mutual can comment on a story', async ({ page }) => {
   const members = fixtureMembers();
   await signIn(page, 'alice');

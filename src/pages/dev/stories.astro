@@ -759,6 +759,17 @@ const hrefForDesktop = () => '#screen-desktop-expanded';
     padding-bottom: var(--space-8);
   }
 
+  /* Mobile expanded frame: the fixed 390×844 pin fills its height so the
+     top bar keeps its row and the carousel (and its inner scrollport) fills
+     the rest, like the live app shell. */
+  .frame--mobile .screen--expanded {
+    height: 100%;
+  }
+
+  .frame--mobile .screen--expanded > :global(.topbar) {
+    flex: none;
+  }
+
   /* Desktop v2 expanded frame: the top bar and expanded stage share one grid
      cell (card y=112 at 1440x900); the stage's own container query handles the
      overlay geometry. */
