@@ -3,6 +3,9 @@
 Working notes from design sessions, newest first. Unlike `docs/`, these carry
 the status of unfinished work and may go stale.
 
+- [`2026-12-23-first-live-run.md`](2026-12-23-first-live-run.md) - first
+  real-PDS run at chatmo.space: sign-in and personal-space stories worked;
+  mutuals/comments pending.
 - [`2026-12-22-chatmo-rename.md`](2026-12-22-chatmo-rename.md) - the staged
   yapchat -> chatmo rename (D29): S0-S4 done, S5 pending.
 - [`2026-12-21-production-hosting-and-costs.md`](2026-12-21-production-hosting-and-costs.md) - hypothetical

@@ -1,7 +1,10 @@
 # Smoke test
 
-Status: draft - written 2026-12-18, never run end to end. Marked steps are
-unverified until the first real run.
+Status: draft - written 2026-12-18. First real-network run 2026-12-23 at
+https://chatmo.space (production build behind a Cloudflare named tunnel,
+bsky.social account): sign-in, personal-space creation, story posting, story
+reads and media worked; mutuals/comments, expiry and the quick-tunnel steps
+remain unverified. See "First real run - 2026-12-23" below.
 
 ## Why
 
@@ -39,6 +42,30 @@ Known risk from the last attempt: on 2026-12-16 this host could not resolve a
 `trycloudflare` name at all (plan/2026-12-16-client-spike.md, "Blocked on").
 Step 1 of the runbook is to retest that before anything else.
 
+## First real run - 2026-12-23
+
+The first end-to-end run used the real domain rather than a quick tunnel: a
+Cloudflare named tunnel (`cloudflared tunnel create chatmo`, `route dns chatmo
+chatmo.space`) and the production build (`pnpm build` + `pnpm start` /
+`scripts/start.mjs`) at `https://chatmo.space` on `main` `2df98c6a`, with a
+fresh `CHATMO_CLIENT_KEY` and a fresh `CHATMO_DATA_DIR`. Details and evidence
+are in [plan/2026-12-23-first-live-run.md](../plan/2026-12-23-first-live-run.md).
+
+Verified: step 5 metadata/jwks from outside; step 6 sign-in at bsky.social
+(browser-bound state, opaque `sid` cookie, server-side OAuth session),
+personal-space lazy creation; step 7's first two rows (three image stories
+posted and read back, media through `/media/...` returned HTTP 200
+`image/jpeg` 1.3 MB); `/stories` and `/friends` signed-in; anonymous
+`/stories` and `/friends` redirect to `/`, `/media` returns 401; styled 404;
+security headers and `Cache-Control: private, no-store` on signed-in pages.
+
+Not verified in this run: the quick-tunnel steps 1-4 and `astro dev` were not
+used; the consent screen wording was not recorded; the mutuals/comments rows
+of step 7, expiry cleanup, sign-out on the live origin and a full devtools
+leak check remain open. The first sign-in attempt failed at the callback with
+no server log and the immediate retry succeeded - the logging follow-up is
+#71.
+
 ## Gates and preconditions
 
 - **#28 (forgeable `did` cookie) was fixed on `main`.** Sessions are now an
@@ -63,7 +90,8 @@ Step 1 of the runbook is to retest that before anything else.
 ## Runbook
 
 Run from the repo root in the nix devShell (`nix develop`). Unverified steps
-are marked.
+are marked. (The 2026-12-23 first run used the named tunnel and production
+build described above, so steps 1-4 below are still unverified.)
 
 1. **Retest egress/DNS.** `getent hosts trycloudflare.com api.trycloudflare.com`
    (and, if those resolve, `curl -sSI https://www.cloudflare.com`). Expected:
@@ -116,12 +144,13 @@ are marked.
    explicit `blob:` scopes and the `space:space.chatmo.community?...` scopes
    (read + `read_self`, `manage` create/update, and the per-collection
    create/delete actions - compare with `SPACE_SCOPES` in
-   `src/server/config.ts`), and `jwks.json` returns the ES256 key. *(expected
-   values from `src/server/oauth.ts` and `src/server/config.ts`)*
+   `src/server/config.ts`), and `jwks.json` returns the ES256 key. *(verified
+   2026-12-23 at chatmo.space; expected values from `src/server/oauth.ts` and
+   `src/server/config.ts`)*
 6. **Sign in.** Browser to `https://<tunnel>/`, submit the test account's
    handle, approve the PDS consent screen, land back on the app with an opaque
-   `sid` cookie and a redirect to `/stories`. *(unverified: consent screen
-   wording for a real PDS, and how long the round trip takes)* The first
+   `sid` cookie and a redirect to `/stories`. *(verified 2026-12-23 at
+   chatmo.space with bsky.social; consent screen wording not recorded)* The first
    `/stories` load lazily creates the account's personal space
    (`at:space/<did>/space.chatmo.community/self`, service
    `createCommunitySpace`) - the smoke check therefore exercises exactly the
