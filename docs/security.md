@@ -109,6 +109,17 @@ ignore list is not a fix: re-check the advisories when `@atproto/*` or
 no longer uploads `results.sarif` - gitleaks `detect` does not write that file,
 so the upload step was dead.
 
+## Sign-in binding (login CSRF)
+
+`POST /login` sets a 10-minute random `oauth_bind` cookie
+(`HttpOnly`, `SameSite=Lax`, `Secure` on https) and stores only its SHA-256
+hash in the OAuth state's `appState`. `GET /oauth/callback` checks the cookie
+against the state row before calling `client.callback`; missing or mismatched
+binding returns the fixed `/?error=signin` path and does not exchange the
+authorization code, so no OAuth grant or app session is created. The cookie is
+cleared on success and failure. A victim opening an attacker's callback URL
+therefore cannot be signed into the attacker's account.
+
 ## The rules that keep it true
 
 - No secret ever enters the repo: client keys, tokens and space credentials

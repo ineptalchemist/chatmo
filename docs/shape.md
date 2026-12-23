@@ -16,6 +16,9 @@ chatmo/
 │   │   ├── db.ts        SQLite persistence (node:sqlite; data/chatmo.sqlite)
 │   │   ├── stores.ts    OAuth state / session stores (memory for tests, SQLite default)
 │   │   ├── session.ts   app sessions: opaque sid cookie -> DID (SHA-256 id)
+│   │   ├── oauth-binding.ts  sign-in browser binding: short-lived
+│   │   │                oauth_bind cookie, SHA-256 hash in OAuth appState,
+│   │   │                verified before the callback exchanges code
 │   │   ├── sign-in-messages.ts  fixed sign-in marker -> message mapping
 │   │   │                (`?error=…` / `?signedout=1`); never echoes query text
 │   │   ├── lexicons.ts  re-exports of the generated record schemas
@@ -85,12 +88,15 @@ chatmo/
 │       │                invoke/accept/decline/cancel/unfriend); displayName/
 │       │                truncated-DID mapping, docs/design.md section 10
 │       ├── media/[repo]/[cid].ts   BFF blob proxy for signed-in image views
-│       ├── login.ts        POST handle -> OAuth redirect; missing/failed handle
+│       ├── login.ts        POST handle -> OAuth redirect (sets the oauth_bind
+│       │                cookie bound to the state); missing/failed handle
 │       │                redirects to `/?error=handle` / `handle-not-found`
 │       ├── logout.ts       POST sign-out: drop the session row, clear the cookie,
 │       │                redirect to `/?signedout=1`
-│       ├── oauth/callback.ts   success -> /stories; denied/expired/failed ->
-│       │                `/?error=signin` (no exception text echoed)
+│       ├── oauth/callback.ts   checks the oauth_bind cookie against the state,
+│       │                clears it; success -> /stories; missing/mismatched
+│       │                binding, denial or expired/failed -> `/?error=signin`
+│       │                (no exception text echoed, no code exchanged)
 │       ├── client-metadata.json.ts   OAuth client metadata
 │       ├── jwks.json.ts            the client's public keys
 │       └── dev/gallery.astro, dev/stories.astro, dev/create-space.ts
@@ -146,7 +152,7 @@ server function and render its result.
 | A new record type | `lexicons/space/chatmo/*.json` + `pnpm lex:build`, a payload kind/limits in `src/server/payload.ts`, a scope in `config.ts` |
 | A record shape change | `lexicons/` and `payload.ts` (D14 is settled; after v1 launch new content is a new NSID, D8) |
 | A new space operation | `src/server/space.ts` (and `fake-space.ts`), exposed by a page |
-| Sign-in / session behavior | `src/server/oauth.ts`, `stores.ts`, `session.ts`, `db.ts`, `pages/login.ts`, `pages/oauth/callback.ts`, `pages/logout.ts` |
+| Sign-in / session behavior | `src/server/oauth.ts`, `oauth-binding.ts`, `stores.ts`, `session.ts`, `db.ts`, `pages/login.ts`, `pages/oauth/callback.ts`, `pages/logout.ts` |
 | UI | `src/components/`, `src/layouts/`, `src/styles/`, `src/pages/` |
 | Configuration | `src/server/config.ts`, documented in `.env.example` |
 | Local tooling | `scripts/`, documented in `docs/development.md` |

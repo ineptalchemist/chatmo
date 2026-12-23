@@ -158,6 +158,89 @@ test('sign-in markers render fixed friendly notices and never reflect query text
   expect(failedCallback.headers().location).toMatch(/\/\?error=signin$/);
 });
 
+test('the OAuth callback only completes in the browser that started the sign-in', async ({
+  browser,
+}) => {
+  const member = fixtureMembers().alice;
+  const starter = await browser.newContext({ ignoreHTTPSErrors: true });
+  const page = await starter.newPage();
+  await page.goto(`${ORIGIN}/`);
+  await page.locator('input[name=handle]').fill(member.did);
+
+  let callbackUrl = '';
+  // Intercept the PDS's redirect endpoint (not the callback itself, which is a
+  // server redirect hop): capture the would-be callback URL without visiting
+  // it, so the starter browser keeps its oauth_bind cookie and the code is
+  // still unexchanged.
+  await page.route('**/oauth/authorize/redirect*', async (route) => {
+    const requested = new URL(route.request().url());
+    const target = new URL(requested.searchParams.get('redirect_uri') ?? '');
+    for (const key of ['iss', 'state', 'code']) {
+      const value = requested.searchParams.get(key);
+      if (value !== null) target.searchParams.set(key, value);
+    }
+    callbackUrl = target.toString();
+    await route.fulfill({ status: 200, contentType: 'text/plain', body: 'captured' });
+  });
+  await page.locator('form[action="/login"] button[type=submit]').click();
+
+  const identifier = page.locator('input[name=identifier]');
+  await expect(identifier).toBeVisible({ timeout: 30_000 });
+  if (await identifier.isEditable()) await identifier.fill(member.did);
+  await page.locator('input[name=password]').fill(member.password);
+  await page.getByRole('button', { name: /^sign in$/i }).click();
+  const trust = page.locator('input[type=checkbox]');
+  const authorize = page.getByRole('button', { name: /authorize/i });
+  await expect(authorize).toBeVisible({ timeout: 30_000 });
+  if (await trust.count()) await trust.first().check();
+  await expect(authorize).toBeEnabled({ timeout: 30_000 });
+  await authorize.click();
+  await expect.poll(() => callbackUrl).toContain('/oauth/callback?');
+  await page.unroute('**/oauth/authorize/redirect*');
+
+  const bindCookie = (await starter.cookies(ORIGIN)).find((c) => c.name === 'oauth_bind');
+  expect(bindCookie).toBeDefined();
+  expect(bindCookie?.httpOnly).toBe(true);
+  expect(bindCookie?.sameSite).toBe('Lax');
+  expect(bindCookie?.secure).toBe(true);
+
+  // A browser without the binding cookie cannot complete the attacker's flow.
+  const victim = await browser.newContext({ ignoreHTTPSErrors: true });
+  try {
+    const replay = await victim.request.get(callbackUrl, { maxRedirects: 0 });
+    expect(replay.status()).toBe(302);
+    expect(replay.headers().location).toMatch(/\/\?error=signin$/);
+    expect((await victim.cookies(ORIGIN)).find((c) => c.name === 'sid')).toBeUndefined();
+  } finally {
+    await victim.close();
+  }
+
+  // A wrong binding cookie is rejected the same way.
+  const tampered = await browser.newContext({ ignoreHTTPSErrors: true });
+  try {
+    await tampered.addCookies([
+      { name: 'oauth_bind', value: 'not-the-binding-token', url: ORIGIN },
+    ]);
+    const replay = await tampered.request.get(callbackUrl, { maxRedirects: 0 });
+    expect(replay.status()).toBe(302);
+    expect(replay.headers().location).toMatch(/\/\?error=signin$/);
+    expect((await tampered.cookies(ORIGIN)).find((c) => c.name === 'sid')).toBeUndefined();
+  } finally {
+    await tampered.close();
+  }
+
+  // The starter browser still has its matching cookie: the rejected attempts
+  // did not exchange the code, so the legitimate callback succeeds and clears
+  // both the binding cookie and the session flow's temporary state.
+  const matched = await starter.request.get(callbackUrl, { maxRedirects: 0 });
+  expect(matched.status()).toBe(302);
+  expect(matched.headers().location).toBe(`${ORIGIN}/stories`);
+  const starterCookies = await starter.cookies(ORIGIN);
+  expect(starterCookies.find((c) => c.name === 'sid')).toBeDefined();
+  expect(starterCookies.find((c) => c.name === 'oauth_bind')).toBeUndefined();
+  await starter.close();
+});
+
 test('an unknown path renders the styled 404 with a way back in both states', async ({
   page,
 }) => {

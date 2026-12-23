@@ -45,8 +45,15 @@ friend's comment sits in the commenter's repo *inside the owner's space*
 
 ## Sign-in and sessions
 
-- Any atproto account works on any PDS. `POST /login` posts a handle and
-  redirects to that account's PDS via atproto OAuth (`src/pages/login.ts`).
+- Any atproto account works on any PDS. `POST /login` posts a handle,
+  creates a short-lived random browser-binding token in an HttpOnly
+  `SameSite=Lax` cookie (`Secure` on https) and puts its SHA-256 hash into the
+  OAuth state's `appState`, then redirects to that account's PDS via atproto
+  OAuth (`src/pages/login.ts`, `src/server/oauth-binding.ts`). `GET
+  /oauth/callback` verifies the cookie against the state row before exchanging
+  the authorization code; a missing or mismatched cookie gets the generic
+  sign-in error without calling `client.callback`, so no OAuth grant is
+  created. The binding cookie is cleared after every callback attempt.
 - chatmo is a confidential OAuth client: `client_id` is
   `https://<origin>/client-metadata.json`, authentication is `private_key_jwt`
   (ES256) with `/jwks.json`, tokens are DPoP-bound, and the private JWK comes
