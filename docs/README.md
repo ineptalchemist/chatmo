@@ -1,6 +1,6 @@
 # Docs
 
-The reference layer for yapchat. Start with concepts, then architecture and shape.
+The reference layer for chatmo. Start with concepts, then architecture and shape.
 
 | Page | What's in it |
 |---|---|

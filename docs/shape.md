@@ -52,7 +52,8 @@ yapchat/
 │   │                    story card helpers in src/server/story-cards.ts.
 │   │                    Shared: Alert, DidBadge, EmptyState (legacy primitive;
 │   │                    `/friends` now renders its own empty card),
-│   │                    ErrorScreen (shared 404/500 card and top bar), Nav
+│   │                    ErrorScreen (shared 404/500 card and top bar),
+│   │                    SparkleGroup (grouped decorative sparkles, D28), Nav
 │   │                    (used by Base for non-bare pages; no page uses it
 │   │                    after `/friends` became bare).
 │   ├── layouts/Base.astro  HTML shell, nav (skipped with bare), skip link,
@@ -112,8 +113,6 @@ yapchat/
 │   └── dev/story-scenes/ fixture story-scene PNGs (306x480, dev/fake mode)
 ├── fixtures/            fake-mode JSON (space, profiles, stories, feed, media,
 │                        members, friends, comments)
-├── public/
-│   ├── fonts/           self-hosted Space Mono + DM Mono (OFL licences/README)
 │   └── login/           dusk-postcard SVGs for `/` (mobile 350×320, desktop
 │                        640×700; copied from the yapchat-design login handoff)
 ├── lexicons/            Lexicon JSON: space.chatmo.* (incl. storyComment),
