@@ -8,7 +8,7 @@ views and bottom dock. Target: **v1.7 mobile + v1.8 desktop v2** (owner,
 and [`design.md`](design.md); this page fixes geometry, states, routes, and
 the component kit for J3 (components/preview), J4 (comments/composer wiring
 and mobile) and J5 (desktop v2 overlay + polish). Geometry comes from the
-approved yapchat-design v1.5/v1.6/v1.7 mobile exports and v1.8 desktop
+approved chatmo-design v1.5/v1.6/v1.7 mobile exports and v1.8 desktop
 (`design/versions/v1.8/`, page `07 Desktop v2`; its hand-authored HTML/CSS
 reference lives at `design/exports/html/desktop-v2/` in that repo — read-only
 handoff, not copied raw).
@@ -322,7 +322,7 @@ state; per-slide comment load errors render the existing Alert in that slide.
   keeps the flow exactly 900px. At 1280×720 the layout keeps its 900px flow
   height and scrolls vertically natively (the comment bar stays reachable and
   focusable). Reference geometry above builds on the `expanded.html`/
-  `styles.css` pair in `yapchat-design/design/exports/html/desktop-v2/` with
+  `styles.css` pair in `chatmo-design/design/exports/html/desktop-v2/` with
   the J11 track changes.
 - **Scroll auto-focus (J11/D27):** the slide nearest the track center is
   `data-active="true"` / `.expanded-slide--active` (with

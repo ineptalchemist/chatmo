@@ -1,7 +1,7 @@
 # 2026-12-22 - chatmo rename plan
 
 Status: working note. Staged rename yapchat -> chatmo; the decision itself is
-D29 in `docs/decisions.md`. S0-S3 are done; S4-S5 pending, one worker per stage, one
+D29 in `docs/decisions.md`. S0-S4 are done; S5 pending, one worker per stage, one
 at a time (they overlap in files). S1-S3 land before soft launch, S2 before any
 real records exist (D8's launch deadline); S4 at a quiet moment; S5 around
 launch.
@@ -90,7 +90,11 @@ resets unless moved.
 
 Rollback: revert; old cert dir and data file remain on disk.
 
-## S4 - Repo and local names (pending)
+## S4 - Repo and local names - done
+
+Done 2026-12-23: both GitHub repositories and the local directories are renamed
+(old directory names remain as symlinks); the Hermes board and other tool
+reference names are unchanged.
 
 Precondition: no running task, all extra jj workspaces forgotten (moving the
 repo breaks them). Rename GitHub yapchat and yapchat-design, `jj git remote

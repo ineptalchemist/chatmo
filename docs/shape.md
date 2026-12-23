@@ -8,7 +8,7 @@ How the repository is laid out, what each part owns, and where a change goes.
 ## Directory map
 
 ```
-yapchat/
+chatmo/
 ├── src/
 │   ├── server/          server-only modules - everything that holds a secret
 │   │   ├── config.ts    env-driven settings (origin, dev PLC, space scopes)
@@ -114,7 +114,7 @@ yapchat/
 ├── fixtures/            fake-mode JSON (space, profiles, stories, feed, media,
 │                        members, friends, comments)
 │   └── login/           dusk-postcard SVGs for `/` (mobile 350×320, desktop
-│                        640×700; copied from the yapchat-design login handoff)
+│                        640×700; copied from the chatmo-design login handoff)
 ├── lexicons/            Lexicon JSON: space.chatmo.* (incl. storyComment),
 │                        com.atproto.repo.strongRef, com.atproto.identity.resolveHandle
 ├── scripts/

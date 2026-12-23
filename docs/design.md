@@ -4,14 +4,14 @@ Status: settled
 
 The visual direction for chatmo is the **v1.7 mobile system plus v1.8
 desktop v2** from the
-[`yapchat-design`](https://github.com/ineptalchemist/yapchat-design) project
+[`chatmo-design`](https://github.com/ineptalchemist/chatmo-design) project
 (design decisions D1–D13; v1.7 approved 2026-12-21, desktop v2 approved as
 the desktop target 2026-12-22). This document replaces the earlier warm
 "neighbourhood clubhouse" direction in full; the old warm token values are
 retired and `src/styles/tokens.css` is generated from
 [`design/tokens.json`](../design/tokens.json) by `scripts/build-tokens.mjs`.
 
-- **Design source:** the yapchat-design repository (Penpot file + versioned
+- **Design source:** the chatmo-design repository (Penpot file + versioned
   exports `design/versions/v1` … `v1.8`, page `07 Desktop v2`, and the
   hand-authored HTML/CSS reference under
   `design/exports/html/desktop-v2/`). Its exports are the approved look; this
@@ -482,8 +482,8 @@ scene gradients in dev mode) is theme-independent by design.
 ## 8. Sign-in / landing
 
 `src/pages/index.astro` is the signed-out landing and sign-in screen, built from
-the approved `08 Login` handoff in `yapchat-design` commit
-[`1fc4ec9`](https://github.com/ineptalchemist/yapchat-design/commit/1fc4ec9cb9e059ede55136c047c06069ccab2bd0)
+the approved `08 Login` handoff in `chatmo-design` commit
+[`1fc4ec9`](https://github.com/ineptalchemist/chatmo-design/commit/1fc4ec9cb9e059ede55136c047c06069ccab2bd0)
 (`design/exports/html/login/`, read-only). It is a bare `Base` shell (its own
 top bar, no `Nav`) — mobile-first for the 390×844 frame with desktop composed
 from the same CSS at ≥1100px, light/dark by `prefers-color-scheme`, self-hosted
@@ -688,8 +688,8 @@ client script and no external request.
 ## 10. Friends
 
 `src/pages/friends.astro` is the signed-in circle screen, built from the
-approved `09 Friends` handoff in `yapchat-design` commit
-[`fa76bbc`](https://github.com/ineptalchemist/yapchat-design/commit/fa76bbc)
+approved `09 Friends` handoff in `chatmo-design` commit
+[`fa76bbc`](https://github.com/ineptalchemist/chatmo-design/commit/fa76bbc)
 (`design/exports/html/friends/`, read-only). It is a bare `Base` shell (its own
 top bar, no `Nav`) with the existing `StoryDock active="friends"` fixed at the
 bottom — mobile-first for the 390×844 frame with desktop composed from the

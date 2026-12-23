@@ -122,3 +122,9 @@ The branch is gated on `import.meta.env.DEV`, so production builds drop it.
 
 Run it by exporting the variable in the shell - `CHATMO_DATA=fake pnpm dev`
 (Astro's dev server does not load `.env` into `process.env`).
+
+## Upgrading a checkout from before the rename
+
+A development signing key generated before the chatmo rename carries the old
+key id, and sign-in fails with "we couldn't finish signing you in". Delete
+`.dev-keys/client-key.json`; the next start generates a new one.
