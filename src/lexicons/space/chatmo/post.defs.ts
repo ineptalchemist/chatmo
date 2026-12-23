@@ -3,18 +3,19 @@
  */
 
 import { l } from "@atproto/lex";
+import * as RepoStrongRef from "../../com/atproto/repo/strongRef.defs.ts";
 
-const $nsid = "com.yapchat.member";
+const $nsid = "space.chatmo.post";
 
 type $nsid = typeof $nsid;
 
 export { $nsid };
 
-type Main = { $type: "com.yapchat.member";"subject":l.DidString;"role":string;"addedAt":l.DatetimeString };
+type Main = { $type: "space.chatmo.post";"createdAt":l.DatetimeString;"reply"?:ReplyRef;"payload":string };
 
 export type { Main };
 
-const main = /*#__PURE__*/ l.record<"any", Main>("any", $nsid, /*#__PURE__*/ l.object({"subject":/*#__PURE__*/ l.string({"format":"did"}),"role":/*#__PURE__*/ l.string(),"addedAt":/*#__PURE__*/ l.string({"format":"datetime"})}));
+const main = /*#__PURE__*/ l.record<"tid", Main>("tid", $nsid, /*#__PURE__*/ l.object({"createdAt":/*#__PURE__*/ l.string({"format":"datetime"}),"reply":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.ref<ReplyRef>((() => replyRef) as any)),"payload":/*#__PURE__*/ l.string({"maxLength":9000})}));
 
 export { main };
 
@@ -35,3 +36,11 @@ export const $parse = /*#__PURE__*/ main.parse.bind(main);
 export const $safeParse = /*#__PURE__*/ main.safeParse.bind(main);
 export const $validate = /*#__PURE__*/ main.validate.bind(main);
 export const $safeValidate = /*#__PURE__*/ main.safeValidate.bind(main);
+
+type ReplyRef = { $type?: "space.chatmo.post#replyRef";"root":RepoStrongRef.Main;"parent":RepoStrongRef.Main };
+
+export type { ReplyRef };
+
+const replyRef = /*#__PURE__*/ l.typedObject<ReplyRef>($nsid, "replyRef", /*#__PURE__*/ l.object({"root":/*#__PURE__*/ l.ref<RepoStrongRef.Main>((() => RepoStrongRef.main) as any),"parent":/*#__PURE__*/ l.ref<RepoStrongRef.Main>((() => RepoStrongRef.main) as any)}));
+
+export { replyRef };

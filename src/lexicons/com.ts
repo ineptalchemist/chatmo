@@ -3,4 +3,3 @@
  */
 
 export * as atproto from "./com/atproto.ts";
-export * as yapchat from "./com/yapchat.ts";

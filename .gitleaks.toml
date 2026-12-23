@@ -10,7 +10,7 @@
 #
 #   fixtures/feed.json          "rkey": "3lbc7e6r2t8m"
 #   src/server/*.unit.test.ts   item.rkey === '3lbc7e6r2t8m'
-#   src/server/*.unit.test.ts   at://did:plc:<did>/com.yapchat.post/<tid>
+#   src/server/*.unit.test.ts   at://did:plc:<did>/space.chatmo.post/<tid>
 #
 # The allowlist targets the extracted secret, not the match or the line:
 # gitleaks matches `regexTarget: match`/`line` only in git-history scans, so a

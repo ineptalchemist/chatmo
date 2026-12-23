@@ -108,7 +108,7 @@ are marked.
    Pass: `client_id` is exactly `https://<tunnel>/client-metadata.json`,
    `redirect_uris` is `["https://<tunnel>/oauth/callback"]`, `jwks_uri`
    matches `https://<tunnel>/jwks.json`, the scope contains `atproto`, the
-   explicit `blob:` scopes and the `space:com.yapchat.community?...` scopes
+   explicit `blob:` scopes and the `space:space.chatmo.community?...` scopes
    (read + `read_self`, `manage` create/update, and the per-collection
    create/delete actions - compare with `SPACE_SCOPES` in
    `src/server/config.ts`), and `jwks.json` returns the ES256 key. *(expected
@@ -118,7 +118,7 @@ are marked.
    `sid` cookie and a redirect to `/stories`. *(unverified: consent screen
    wording for a real PDS, and how long the round trip takes)* The first
    `/stories` load lazily creates the account's personal space
-   (`at:space/<did>/com.yapchat.community/self`, service
+   (`at:space/<did>/space.chatmo.community/self`, service
    `createCommunitySpace`) - the smoke check therefore exercises exactly the
    key D17 assumption: a real PDS hosts and serves a personal space for an
    ordinary account (no `@atproto/lex-space` listSpaces/memberspace

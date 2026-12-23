@@ -203,7 +203,7 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
     failed: boolean;
   }
 
-  // The roster is the space authority's com.yapchat.member records in the
+  // The roster is the space authority's space.chatmo.member records in the
   // space. Role comes from the record; the roster itself is the accepted
   // membership intent (D18), so write is true for every roster entry. A
   // legitimately empty roster is not an error; a failed roster read is
@@ -671,7 +671,7 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
     return uri;
   }
 
-  // The roster is read from the authority's com.yapchat.member records. If
+  // The roster is read from the authority's space.chatmo.member records. If
   // there is no space or no roster to read, return an empty list.
   async function listMembers(did: string): Promise<SpaceMember[]> {
     const { opened } = await openForList(did);

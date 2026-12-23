@@ -3,7 +3,7 @@
 Status: draft (record flow updated for D17/D18)
 
 24-hour media posts, like Snapchat/Instagram stories, each in their author's
-own personal `com.yapchat.community` space (D17) - friends read them through
+own personal `space.chatmo.community` space (D17) - friends read them through
 the author's space, and comment on them (D18).
 
 ## The honest limitation
@@ -25,7 +25,7 @@ The story lexicon follows D14: a plaintext envelope (`image`, `createdAt`,
 ```json
 {
   "lexicon": 1,
-  "id": "com.yapchat.story",
+  "id": "space.chatmo.story",
   "defs": { "main": { "type": "record", "key": "tid", "record": {
     "type": "object",
     "required": ["image", "createdAt", "expiresAt", "payload"],

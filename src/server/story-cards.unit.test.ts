@@ -41,7 +41,7 @@ function story(
     createdAt,
     expiresAt,
     cid: 'bafkreistorycid',
-    uri: `at:space/${repo}/com.yapchat.community/self/${repo}/com.yapchat.story/${rkey}`,
+    uri: `at:space/${repo}/space.chatmo.community/self/${repo}/space.chatmo.story/${rkey}`,
   };
 }
 

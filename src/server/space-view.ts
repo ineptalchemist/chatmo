@@ -83,9 +83,9 @@ export interface StoryItem {
 }
 
 // D18: canonical record URI for a story in its owner's personal space:
-// at:space/<owner>/com.yapchat.community/self/<owner>/com.yapchat.story/<rkey>.
+// at:space/<owner>/space.chatmo.community/self/<owner>/space.chatmo.story/<rkey>.
 export function storyRecordUri(owner: string, rkey: string): string {
-  return `at:space/${owner}/com.yapchat.community/self/${owner}/com.yapchat.story/${rkey}`;
+  return `at:space/${owner}/space.chatmo.community/self/${owner}/space.chatmo.story/${rkey}`;
 }
 
 export interface StoryCommentItem {

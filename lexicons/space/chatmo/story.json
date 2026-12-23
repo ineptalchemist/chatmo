@@ -1,6 +1,6 @@
 {
   "lexicon": 1,
-  "id": "com.yapchat.story",
+  "id": "space.chatmo.story",
   "defs": {
     "main": {
       "type": "record",

@@ -101,7 +101,7 @@ describe('fake personal story space methods (D17/D18)', () => {
     await expect(fakeSpaceView.listStoryComments(dave, ref)).rejects.toThrow('not a mutual');
 
     const created = await fakeSpaceView.createStoryComment(alice, ref, 'Lovely light');
-    expect(created.uri).toContain(`${alice}/com.yapchat.storyComment/`);
+    expect(created.uri).toContain(`${alice}/space.chatmo.storyComment/`);
     const after = await fakeSpaceView.listStoryComments(bob, ref);
     expect(after.items.map((c) => c.text)).toContain('Lovely light');
     await expect(fakeSpaceView.createStoryComment(bob, ref, 'own')).rejects.toThrow(

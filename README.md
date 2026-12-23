@@ -36,7 +36,7 @@ chatmo is members-only, not a sealed envelope.
 - `scripts/` - local tooling: the dev environment, the PDS fixture, the seed script (Playwright specs live in `e2e/`).
 - `docs/` - the reference layer: concepts, architecture, shape, UX, stories, open questions.
 - `plan/` - working notes and sketches, indexed by `plan/README.md`.
-- `lexicons/` - Lexicon JSON for the `com.yapchat.*` records and space type (generated TS in `src/lexicons/`).
+- `lexicons/` - Lexicon JSON for the `space.chatmo.*` records and space type (generated TS in `src/lexicons/`).
 
 ## Development
 

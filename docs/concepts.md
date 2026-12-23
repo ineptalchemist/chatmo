@@ -33,8 +33,8 @@ groups       optional: a DID that owns roles, membership and many spaces
 - **Group**: a DID that collectively owns spaces and formalizes membership,
   roles, invites and moderation. A group always has at least `meta/self` and
   `members/self` spaces. chatmo does not use one - each account owns its own
-  `com.yapchat.community` space with key `literal:self`
-  (`at:space/<did>/com.yapchat.community/self`).
+  `space.chatmo.community` space with key `literal:self`
+  (`at:space/<did>/space.chatmo.community/self`).
 
 ## Access control
 
@@ -76,7 +76,7 @@ there.
 
 ## What chatmo does with them
 
-- **Personal story spaces**: every account has one `com.yapchat.community`
+- **Personal story spaces**: every account has one `space.chatmo.community`
   space of its own, created lazily on the first stories load. Stories live
   only in the owner's personal space and the app lists only owner-authored
   stories; a signed-in viewer sees their own stories plus their friends'. Each
@@ -93,7 +93,7 @@ there.
   the edge, applies the removals (same queue fallback) and hides stories and
   comments immediately.
 - **Roster**: within a space, membership is the friend relation. Accepting an
-  invite adds a `com.yapchat.member` record (`role: friend`) in the space
+  invite adds a `space.chatmo.member` record (`role: friend`) in the space
   authority's repo; the roster is enforced on writes, so only the owner and
   accepted mutuals can write in a personal space. When a mutual connection is
   applied, each member's current profile/self text is copied into their repo

@@ -4,17 +4,17 @@
 
 import { l } from "@atproto/lex";
 
-const $nsid = "com.yapchat.media";
+const $nsid = "space.chatmo.story";
 
 type $nsid = typeof $nsid;
 
 export { $nsid };
 
-type Main = { $type: "com.yapchat.media";"blobs":(l.BlobRef)[];"createdAt":l.DatetimeString;"payload":string };
+type Main = { $type: "space.chatmo.story";"image":l.BlobRef;"createdAt":l.DatetimeString;"expiresAt":l.DatetimeString;"payload":string };
 
 export type { Main };
 
-const main = /*#__PURE__*/ l.record<"tid", Main>("tid", $nsid, /*#__PURE__*/ l.object({"blobs":/*#__PURE__*/ l.array(/*#__PURE__*/ l.blob({"accept":["image/jpeg","image/png","image/webp","application/octet-stream"],"maxSize":10485760}), {"minLength":1,"maxLength":4}),"createdAt":/*#__PURE__*/ l.string({"format":"datetime"}),"payload":/*#__PURE__*/ l.string({"maxLength":20000})}));
+const main = /*#__PURE__*/ l.record<"tid", Main>("tid", $nsid, /*#__PURE__*/ l.object({"image":/*#__PURE__*/ l.blob({"accept":["image/jpeg","image/png","image/webp","application/octet-stream"],"maxSize":10485760}),"createdAt":/*#__PURE__*/ l.string({"format":"datetime"}),"expiresAt":/*#__PURE__*/ l.string({"format":"datetime"}),"payload":/*#__PURE__*/ l.string({"maxLength":6000})}));
 
 export { main };
 

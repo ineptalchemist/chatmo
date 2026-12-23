@@ -18,10 +18,10 @@ function record(did: string, role = 'member'): RosterRecord {
 }
 
 describe('member record decoding', () => {
-  it('decodes a valid com.yapchat.member value into a roster record', () => {
+  it('decodes a valid space.chatmo.member value into a roster record', () => {
     expect(
       decodeMemberRecord({
-        $type: 'com.yapchat.member',
+        $type: 'space.chatmo.member',
         subject: alice,
         role: 'admin',
         addedAt,
@@ -33,11 +33,11 @@ describe('member record decoding', () => {
     expect(decodeMemberRecord(null)).toBeNull();
     expect(decodeMemberRecord({ subject: 'not-a-did', role: 'admin', addedAt })).toBeNull();
     expect(
-      decodeMemberRecord({ $type: 'com.yapchat.member', subject: alice, addedAt }),
+      decodeMemberRecord({ $type: 'space.chatmo.member', subject: alice, addedAt }),
     ).toBeNull();
     expect(
       decodeMemberRecord({
-        $type: 'com.yapchat.member',
+        $type: 'space.chatmo.member',
         subject: alice,
         role: 'admin',
         addedAt: 'yesterday',

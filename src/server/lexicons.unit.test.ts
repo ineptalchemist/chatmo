@@ -15,25 +15,25 @@ const image = makeBlob();
 const postPayload = JSON.stringify({ v: 1, text: 'hello community' });
 const emptyPayload = JSON.stringify({ v: 1 });
 const strongRef = {
-  uri: 'at://did:plc:ewvi7nxzyoun6zhxrhs64oiz/com.yapchat.post/3k2yihcrp6f2c' as l.AtUriString,
+  uri: 'at://did:plc:ewvi7nxzyoun6zhxrhs64oiz/space.chatmo.post/3k2yihcrp6f2c' as l.AtUriString,
   cid: cidString as l.CidString,
 };
 
 describe('lexicon validation', () => {
   it('accepts a valid post through $safeParse, $validate and $build', () => {
-    const value = { $type: 'com.yapchat.post', createdAt, payload: postPayload };
+    const value = { $type: 'space.chatmo.post', createdAt, payload: postPayload };
     expect(post.$safeParse(value).success).toBe(true);
     expect(post.$validate(value)).toEqual(value);
 
     const built = post.$build({ payload: postPayload, createdAt });
-    expect(built.$type).toBe('com.yapchat.post');
+    expect(built.$type).toBe('space.chatmo.post');
     expect(built.payload).toBe(postPayload);
     expect(built.createdAt).toBe(createdAt);
   });
 
   it('accepts a post reply ref and rejects an incomplete one', () => {
     const value = {
-      $type: 'com.yapchat.post',
+      $type: 'space.chatmo.post',
       createdAt,
       payload: postPayload,
       reply: { root: strongRef, parent: strongRef },
@@ -41,7 +41,7 @@ describe('lexicon validation', () => {
     expect(post.$safeParse(value).success).toBe(true);
     expect(
       post.$safeParse({
-        $type: 'com.yapchat.post',
+        $type: 'space.chatmo.post',
         createdAt,
         payload: postPayload,
         reply: { root: strongRef },
@@ -49,7 +49,7 @@ describe('lexicon validation', () => {
     ).toBe(false);
     expect(
       post.$safeParse({
-        $type: 'com.yapchat.post',
+        $type: 'space.chatmo.post',
         createdAt,
         payload: postPayload,
         reply: { root: { ...strongRef, uri: 'not-an-at-uri' }, parent: strongRef },
@@ -58,31 +58,31 @@ describe('lexicon validation', () => {
   });
 
   it('rejects malformed post records', () => {
-    expect(post.$safeParse({ $type: 'com.yapchat.post', createdAt }).success).toBe(false);
-    expect(post.$safeParse({ $type: 'com.yapchat.post', payload: postPayload }).success).toBe(false);
+    expect(post.$safeParse({ $type: 'space.chatmo.post', createdAt }).success).toBe(false);
+    expect(post.$safeParse({ $type: 'space.chatmo.post', payload: postPayload }).success).toBe(false);
     expect(
-      post.$safeParse({ $type: 'com.yapchat.post', payload: postPayload, createdAt: 'not-a-datetime' })
+      post.$safeParse({ $type: 'space.chatmo.post', payload: postPayload, createdAt: 'not-a-datetime' })
         .success,
     ).toBe(false);
     expect(
-      post.$safeParse({ $type: 'com.yapchat.post', payload: 'x'.repeat(9001), createdAt }).success,
+      post.$safeParse({ $type: 'space.chatmo.post', payload: 'x'.repeat(9001), createdAt }).success,
     ).toBe(false);
     expect(
-      post.$safeParse({ $type: 'com.yapchat.post', payload: 'é'.repeat(4501), createdAt }).success,
+      post.$safeParse({ $type: 'space.chatmo.post', payload: 'é'.repeat(4501), createdAt }).success,
     ).toBe(false);
     expect(
-      post.$safeParse({ $type: 'com.yapchat.post', payload: 'é'.repeat(4500), createdAt }).success,
+      post.$safeParse({ $type: 'space.chatmo.post', payload: 'é'.repeat(4500), createdAt }).success,
     ).toBe(true);
   });
 
   it('validates story fields, image mime types and size limits', () => {
-    const value = { $type: 'com.yapchat.story', image, createdAt, expiresAt: createdAt, payload: emptyPayload };
+    const value = { $type: 'space.chatmo.story', image, createdAt, expiresAt: createdAt, payload: emptyPayload };
     expect(story.$safeParse(value).success).toBe(true);
 
     for (const mimeType of ['image/jpeg', 'image/png', 'image/webp', 'application/octet-stream']) {
       expect(
         story.$safeParse({
-          $type: 'com.yapchat.story',
+          $type: 'space.chatmo.story',
           image: makeBlob(mimeType, 10485760),
           createdAt,
           expiresAt: createdAt,
@@ -92,15 +92,15 @@ describe('lexicon validation', () => {
     }
 
     expect(
-      story.$safeParse({ $type: 'com.yapchat.story', image, createdAt, payload: emptyPayload }).success,
+      story.$safeParse({ $type: 'space.chatmo.story', image, createdAt, payload: emptyPayload }).success,
     ).toBe(false);
     expect(
-      story.$safeParse({ $type: 'com.yapchat.story', image, createdAt, expiresAt: 'yesterday', payload: emptyPayload })
+      story.$safeParse({ $type: 'space.chatmo.story', image, createdAt, expiresAt: 'yesterday', payload: emptyPayload })
         .success,
     ).toBe(false);
     expect(
       story.$safeParse({
-        $type: 'com.yapchat.story',
+        $type: 'space.chatmo.story',
         image: makeBlob('image/gif'),
         createdAt,
         expiresAt: createdAt,
@@ -109,7 +109,7 @@ describe('lexicon validation', () => {
     ).toBe(false);
     expect(
       story.$safeParse({
-        $type: 'com.yapchat.story',
+        $type: 'space.chatmo.story',
         image: makeBlob('image/png', 10485761),
         createdAt,
         expiresAt: createdAt,
@@ -117,7 +117,7 @@ describe('lexicon validation', () => {
       }).success,
     ).toBe(false);
     expect(
-      story.$safeParse({ $type: 'com.yapchat.story', image, createdAt, expiresAt: createdAt, payload: 'x'.repeat(6001) })
+      story.$safeParse({ $type: 'space.chatmo.story', image, createdAt, expiresAt: createdAt, payload: 'x'.repeat(6001) })
         .success,
     ).toBe(false);
   });
@@ -125,18 +125,18 @@ describe('lexicon validation', () => {
   it('validates media, profile and member records', () => {
     expect(
       media.$safeParse({
-        $type: 'com.yapchat.media',
+        $type: 'space.chatmo.media',
         blobs: [image],
         createdAt,
         payload: JSON.stringify({ v: 1, caption: 'a photo', alt: ['a photo'] }),
       }).success,
     ).toBe(true);
     expect(
-      media.$safeParse({ $type: 'com.yapchat.media', blobs: [], createdAt, payload: emptyPayload }).success,
+      media.$safeParse({ $type: 'space.chatmo.media', blobs: [], createdAt, payload: emptyPayload }).success,
     ).toBe(false);
     expect(
       media.$safeParse({
-        $type: 'com.yapchat.media',
+        $type: 'space.chatmo.media',
         blobs: [image, image, image, image, image],
         createdAt,
         payload: emptyPayload,
@@ -145,14 +145,14 @@ describe('lexicon validation', () => {
 
     expect(
       profile.$safeParse({
-        $type: 'com.yapchat.profile',
+        $type: 'space.chatmo.profile',
         updatedAt: createdAt,
         payload: JSON.stringify({ v: 1, displayName: 'Alice', bio: 'hello' }),
       }).success,
     ).toBe(true);
     expect(
       profile.$safeParse({
-        $type: 'com.yapchat.profile',
+        $type: 'space.chatmo.profile',
         updatedAt: createdAt,
         payload: emptyPayload,
         avatar: makeBlob('image/gif'),
@@ -160,32 +160,32 @@ describe('lexicon validation', () => {
     ).toBe(false);
 
     expect(
-      member.$safeParse({ $type: 'com.yapchat.member', subject: did, role: 'admin', addedAt: createdAt }).success,
+      member.$safeParse({ $type: 'space.chatmo.member', subject: did, role: 'admin', addedAt: createdAt }).success,
     ).toBe(true);
     expect(
-      member.$safeParse({ $type: 'com.yapchat.member', subject: 'not-a-did', role: 'admin', addedAt: createdAt })
+      member.$safeParse({ $type: 'space.chatmo.member', subject: 'not-a-did', role: 'admin', addedAt: createdAt })
         .success,
     ).toBe(false);
     expect(
-      member.$safeParse({ $type: 'com.yapchat.member', subject: did, addedAt: createdAt }).success,
+      member.$safeParse({ $type: 'space.chatmo.member', subject: did, addedAt: createdAt }).success,
     ).toBe(false);
   });
 
   it('keeps the community space type and its six recommended records', () => {
-    expect(communitySpace.spaceType).toBe('com.yapchat.community');
+    expect(communitySpace.spaceType).toBe('space.chatmo.community');
     expect(communitySpace.collections.map((c) => c.$type)).toEqual([
-      'com.yapchat.post',
-      'com.yapchat.story',
-      'com.yapchat.media',
-      'com.yapchat.profile',
-      'com.yapchat.member',
-      'com.yapchat.storyComment',
+      'space.chatmo.post',
+      'space.chatmo.story',
+      'space.chatmo.media',
+      'space.chatmo.profile',
+      'space.chatmo.member',
+      'space.chatmo.storyComment',
     ]);
   });
 
   it('validates storyComment refs, timestamps, and the 9000-byte payload cap', () => {
     const value = {
-      $type: 'com.yapchat.storyComment',
+      $type: 'space.chatmo.storyComment',
       story: strongRef,
       createdAt,
       expiresAt: createdAt,

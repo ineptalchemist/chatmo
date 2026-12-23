@@ -22,7 +22,7 @@ yapchat/
 │   │   ├── payload.ts   D14 payload encode/decode/validation and limits
 │   │   ├── list.ts      list contracts: sort, cursor paging, profile join (D15)
 │   │   ├── feed.ts      pure feed-sort and story-expiry helpers
-│   │   ├── members.ts   roster from com.yapchat.member records + allowlist rules
+│   │   ├── members.ts   roster from space.chatmo.member records + allowlist rules
 │   │   ├── friends.ts   mutual invitations: friend_invite rows, accepted edges,
 │   │   │                queued membership changes (pending_membership)
 │   │   ├── story-cleanup.ts   best-effort deletion of the author's own expired stories
@@ -116,7 +116,7 @@ yapchat/
 │   ├── fonts/           self-hosted Space Mono + DM Mono (OFL licences/README)
 │   └── login/           dusk-postcard SVGs for `/` (mobile 350×320, desktop
 │                        640×700; copied from the yapchat-design login handoff)
-├── lexicons/            Lexicon JSON: com.yapchat.* (incl. storyComment),
+├── lexicons/            Lexicon JSON: space.chatmo.* (incl. storyComment),
 │                        com.atproto.repo.strongRef, com.atproto.identity.resolveHandle
 ├── scripts/
 │   ├── dev-netns.sh     dev server or Playwright runner in a private netns (port 443)
@@ -144,7 +144,7 @@ server function and render its result.
 
 | Change | Lives in |
 |---|---|
-| A new record type | `lexicons/com/yapchat/*.json` + `pnpm lex:build`, a payload kind/limits in `src/server/payload.ts`, a scope in `config.ts` |
+| A new record type | `lexicons/space/chatmo/*.json` + `pnpm lex:build`, a payload kind/limits in `src/server/payload.ts`, a scope in `config.ts` |
 | A record shape change | `lexicons/` and `payload.ts` (D14 is settled; after v1 launch new content is a new NSID, D8) |
 | A new space operation | `src/server/space.ts` (and `fake-space.ts`), exposed by a page |
 | Sign-in / session behavior | `src/server/oauth.ts`, `stores.ts`, `session.ts`, `db.ts`, `pages/login.ts`, `pages/oauth/callback.ts`, `pages/logout.ts` |
@@ -172,7 +172,7 @@ app stores the session in SQLite, sets an opaque sid cookie, redirects to /stori
 ```
 
 Stories (`/stories`): the signed-in viewer's personal space
-(`at:space/<did>/com.yapchat.community/self`) is created lazily on first load
+(`at:space/<did>/space.chatmo.community/self`) is created lazily on first load
 (`createCommunitySpace`), their own stories and friends' stories are listed,
 and each story's comments load from the commenters' repos inside the owner's
 space.
@@ -198,7 +198,7 @@ browser --cookie--> app --restore session--> PDS
 ## Growth plan
 
 - `src/server/moderation.ts`: takedown labels and writer removal. The allowlist
-  itself lives in `src/server/members.ts` (roster + `com.yapchat.member`
+  itself lives in `src/server/members.ts` (roster + `space.chatmo.member`
   records, enforced on writes).
 
 Anything that crosses a boundary (a new credential, a new external service, a

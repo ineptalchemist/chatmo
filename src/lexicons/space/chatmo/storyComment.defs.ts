@@ -3,15 +3,15 @@
  */
 
 import { l } from "@atproto/lex";
-import * as RepoStrongRef from "../atproto/repo/strongRef.defs.ts";
+import * as RepoStrongRef from "../../com/atproto/repo/strongRef.defs.ts";
 
-const $nsid = "com.yapchat.storyComment";
+const $nsid = "space.chatmo.storyComment";
 
 type $nsid = typeof $nsid;
 
 export { $nsid };
 
-type Main = { $type: "com.yapchat.storyComment";"story":RepoStrongRef.Main;"createdAt":l.DatetimeString;"expiresAt":l.DatetimeString;"payload":string };
+type Main = { $type: "space.chatmo.storyComment";"story":RepoStrongRef.Main;"createdAt":l.DatetimeString;"expiresAt":l.DatetimeString;"payload":string };
 
 export type { Main };
 

@@ -1,0 +1,18 @@
+{
+  "lexicon": 1,
+  "id": "space.chatmo.community",
+  "defs": {
+    "main": {
+      "type": "space",
+      "key": "literal:self",
+      "collections": [
+        "space.chatmo.post",
+        "space.chatmo.story",
+        "space.chatmo.media",
+        "space.chatmo.profile",
+        "space.chatmo.member",
+        "space.chatmo.storyComment"
+      ]
+    }
+  }
+}

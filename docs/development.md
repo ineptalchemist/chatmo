@@ -61,7 +61,7 @@ leaves a trace under `test-results/` (ignored).
 
 With `--seeded` (`pnpm dev:seeded`), `scripts/dev.mjs` runs `scripts/seed.mjs`
 against the fresh in-memory fixture before starting the app (D17 seed): alice,
-bob, carol and dave each get their own personal `com.yapchat.community` space
+bob, carol and dave each get their own personal `space.chatmo.community` space
 and profile, with accepted mutual pairs alice-bob, alice-carol and bob-carol
 (spoken in both directions as space memberships, `role: friend` roster records
 and profile copies, plus `friend_invite` rows in the app database). Bob and

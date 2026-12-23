@@ -1,5 +1,5 @@
 // Member roster and allowlist rules shared by the real space service and the
-// fake fixture view. The roster is the set of `com.yapchat.member` records in
+// fake fixture view. The roster is the set of `space.chatmo.member` records in
 // the space authority's repo; roles come from those records, write capability
 // from the space writer set.
 import { member } from './lexicons';
@@ -13,7 +13,7 @@ export interface RosterRecord {
   addedAt: string;
 }
 
-// Decode one `com.yapchat.member` record value. Returns null for anything that
+// Decode one `space.chatmo.member` record value. Returns null for anything that
 // does not validate against the lexicon (e.g. a malformed record).
 export function decodeMemberRecord(value: unknown): RosterRecord | null {
   const parsed = member.$safeParse(value);

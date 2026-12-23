@@ -4,17 +4,17 @@
 
 import { l } from "@atproto/lex";
 
-const $nsid = "com.yapchat.profile";
+const $nsid = "space.chatmo.member";
 
 type $nsid = typeof $nsid;
 
 export { $nsid };
 
-type Main = { $type: "com.yapchat.profile";"updatedAt":l.DatetimeString;"avatar"?:l.BlobRef;"payload":string };
+type Main = { $type: "space.chatmo.member";"subject":l.DidString;"role":string;"addedAt":l.DatetimeString };
 
 export type { Main };
 
-const main = /*#__PURE__*/ l.record<"literal:self", Main>("literal:self", $nsid, /*#__PURE__*/ l.object({"updatedAt":/*#__PURE__*/ l.string({"format":"datetime"}),"avatar":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.blob({"accept":["image/jpeg","image/png","image/webp","application/octet-stream"],"maxSize":2097152})),"payload":/*#__PURE__*/ l.string({"maxLength":4000})}));
+const main = /*#__PURE__*/ l.record<"any", Main>("any", $nsid, /*#__PURE__*/ l.object({"subject":/*#__PURE__*/ l.string({"format":"did"}),"role":/*#__PURE__*/ l.string(),"addedAt":/*#__PURE__*/ l.string({"format":"datetime"})}));
 
 export { main };
 

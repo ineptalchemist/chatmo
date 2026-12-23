@@ -11,23 +11,23 @@ describe('OAuth scopes', () => {
   it('names the community space type with every used grant', () => {
     expect(SCOPE).toContain('atproto');
     expect(SPACE_SCOPES).toEqual([
-      'space:com.yapchat.community?authority=*&collection=*&action=read',
-      'space:com.yapchat.community?authority=self&collection=*&action=read_self&manage=create',
-      'space:com.yapchat.community?authority=self&collection=*&action=read_self&manage=update',
-      'space:com.yapchat.community?authority=self&collection=com.yapchat.post&action=create',
-      'space:com.yapchat.community?authority=self&collection=com.yapchat.story&action=create',
-      'space:com.yapchat.community?authority=self&collection=com.yapchat.story&action=delete',
-      'space:com.yapchat.community?authority=self&collection=com.yapchat.media&action=create',
-      'space:com.yapchat.community?authority=*&collection=com.yapchat.profile&action=create',
-      'space:com.yapchat.community?authority=*&collection=com.yapchat.profile&action=update',
-      'space:com.yapchat.community?authority=*&collection=com.yapchat.storyComment&action=create',
-      'space:com.yapchat.community?authority=*&collection=com.yapchat.storyComment&action=delete',
-      'space:com.yapchat.community?authority=self&collection=com.yapchat.member&action=create',
-      'space:com.yapchat.community?authority=self&collection=com.yapchat.member&action=update',
-      'space:com.yapchat.community?authority=self&collection=com.yapchat.member&action=delete',
+      'space:space.chatmo.community?authority=*&collection=*&action=read',
+      'space:space.chatmo.community?authority=self&collection=*&action=read_self&manage=create',
+      'space:space.chatmo.community?authority=self&collection=*&action=read_self&manage=update',
+      'space:space.chatmo.community?authority=self&collection=space.chatmo.post&action=create',
+      'space:space.chatmo.community?authority=self&collection=space.chatmo.story&action=create',
+      'space:space.chatmo.community?authority=self&collection=space.chatmo.story&action=delete',
+      'space:space.chatmo.community?authority=self&collection=space.chatmo.media&action=create',
+      'space:space.chatmo.community?authority=*&collection=space.chatmo.profile&action=create',
+      'space:space.chatmo.community?authority=*&collection=space.chatmo.profile&action=update',
+      'space:space.chatmo.community?authority=*&collection=space.chatmo.storyComment&action=create',
+      'space:space.chatmo.community?authority=*&collection=space.chatmo.storyComment&action=delete',
+      'space:space.chatmo.community?authority=self&collection=space.chatmo.member&action=create',
+      'space:space.chatmo.community?authority=self&collection=space.chatmo.member&action=update',
+      'space:space.chatmo.community?authority=self&collection=space.chatmo.member&action=delete',
     ]);
     for (const scope of SPACE_SCOPES) {
-      expect(scope).toMatch(/^space:com\.yapchat\.community\?/);
+      expect(scope).toMatch(/^space:space\.chatmo\.community\?/);
       expect(SCOPE.split(' ')).toContain(scope);
     }
   });
@@ -56,6 +56,18 @@ describe('session scope re-consent check (D18)', () => {
     expect(await sessionHasCurrentScope({ did: 'did:plc:test' })).toBe(true);
     expect(await sessionHasCurrentScope(null)).toBe(false);
     expect(scopeCoversConfig(undefined)).toBe(false);
+  });
+
+  it('treats a session holding the old com.yapchat scopes as not current', async () => {
+    const legacy = SCOPE.replaceAll('space.chatmo.', 'com.yapchat.');
+    expect(legacy).toContain(
+      'space:com.yapchat.community?authority=*&collection=*&action=read',
+    );
+    expect(scopeCoversConfig(legacy)).toBe(false);
+    expect(await sessionHasCurrentScope({ scope: legacy })).toBe(false);
+    expect(
+      await sessionHasCurrentScope({ getTokenInfo: async () => ({ scope: legacy }) }),
+    ).toBe(false);
   });
 
   it('reads the scope of real OAuthSession-like objects via getTokenInfo(false)', async () => {

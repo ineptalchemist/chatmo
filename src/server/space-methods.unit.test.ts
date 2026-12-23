@@ -10,7 +10,7 @@ const dave = 'did:plc:y8z2a4b6c8d2e4f6g8h2j4k6';
 const outsider = 'did:plc:notamember1234567890abcdef';
 
 const target: StrongRef = {
-  uri: 'at://did:plc:replyrootexample123456789/com.yapchat.post/root',
+  uri: 'at://did:plc:replyrootexample123456789/space.chatmo.post/root',
   cid: 'bafybeifakerootcid',
 };
 
@@ -22,7 +22,7 @@ describe('reply ref helper', () => {
   it('copies root from the target record for a nested reply', () => {
     const targetReply = { root: { ...target }, parent: { ...target } };
     const nestedTarget: StrongRef = {
-      uri: 'at://did:plc:replyparentexample12345678/com.yapchat.post/parent',
+      uri: 'at://did:plc:replyparentexample12345678/space.chatmo.post/parent',
       cid: 'bafybeifakeparentcid',
     };
 
@@ -68,13 +68,13 @@ describe('fake SpaceView replies', () => {
     expect(replies[0]?.reply.parent).toEqual(ref);
 
     await expect(
-      fakeSpaceView.createReply(did, 'orphan', 'at://did:plc:missing/com.yapchat.post/nope'),
+      fakeSpaceView.createReply(did, 'orphan', 'at://did:plc:missing/space.chatmo.post/nope'),
     ).rejects.toThrow(/reply target not found/);
     await expect(fakeSpaceView.createReply(did, '', ref)).rejects.toThrow(/at least 1 grapheme/);
   });
 
   it('returns fixture replies by root URI', async () => {
-    const rootUri = 'at://did:plc:k72mqx4v5tz2b3n7w6r4yf2a/com.yapchat.post/3lbc7a2k4q2x';
+    const rootUri = 'at://did:plc:k72mqx4v5tz2b3n7w6r4yf2a/space.chatmo.post/3lbc7a2k4q2x';
     const replies = await fakeSpaceView.listReplies('did:plc:p4n7w3x2q6z5v4b3m2k7r6yf', rootUri);
     expect(replies.some((r) => r.rkey === '3lbc7e6r2t8m')).toBe(true);
   });
@@ -135,7 +135,7 @@ describe('fake SpaceView profiles', () => {
       data: avatar,
       mime: 'image/png',
     });
-    expect(written.uri).toBe(`at://${did}/com.yapchat.profile/self`);
+    expect(written.uri).toBe(`at://${did}/space.chatmo.profile/self`);
 
     const profile = await fakeSpaceView.getProfile(did);
     expect(profile).toMatchObject({
@@ -195,7 +195,7 @@ describe('fake SpaceView members and allowlist', () => {
 
   it('refuses every write from a DID that is not on the allowlist', async () => {
     const png = new Uint8Array([1, 2, 3, 4]);
-    const target = 'at://did:plc:k72mqx4v5tz2b3n7w6r4yf2a/com.yapchat.post/3lbc7a2k4q2x';
+    const target = 'at://did:plc:k72mqx4v5tz2b3n7w6r4yf2a/space.chatmo.post/3lbc7a2k4q2x';
 
     await expect(fakeSpaceView.createPost(outsider, 'hello')).rejects.toThrow(
       NOT_ALLOWLISTED_ERROR,

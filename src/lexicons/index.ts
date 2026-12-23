@@ -3,3 +3,4 @@
  */
 
 export * as com from "./com.ts";
+export * as space from "./space.ts";

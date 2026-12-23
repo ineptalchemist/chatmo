@@ -33,7 +33,7 @@ bucket, feed indexer, sync stream or chat service in v1.
 |---|---|---|
 | Web app | Pages, OAuth client, session store, credential cache, blob proxy, the view over spaces | us (one shared instance) |
 | Member's PDS | OAuth provider; stores that member's repos and blobs; hosts their personal space | the member's PDS host (bsky.social, Blacksky, ...) |
-| Personal space | Access boundary `at:space/<did>/com.yapchat.community/self`; authority is the account DID | hosted by the member's PDS |
+| Personal space | Access boundary `at:space/<did>/space.chatmo.community/self`; authority is the account DID | hosted by the member's PDS |
 | Space credential | Short-lived proof exchanged from a delegation token that authorizes space reads/writes | issued by the space host (the member's PDS in v1) |
 | App database | `data/yapchat.sqlite`: app sessions, OAuth state/sessions, friend invitations, pending membership changes | us |
 | Relay / AppView | Indexes the public network only; carries no space data | not involved |
@@ -70,7 +70,7 @@ friend's comment sits in the commenter's repo *inside the owner's space*
 ## Spaces and credentials
 
 - Each account is the authority of its own personal space,
-  `at:space/<did>/com.yapchat.community/self`, hosted by its own PDS (ordinary
+  `at:space/<did>/space.chatmo.community/self`, hosted by its own PDS (ordinary
   third-party PDS hosting and memberspace support is still unverified, D18).
   The space is created lazily on the first `/stories` load with a memberspace
   policy (`ensureOwnSpaceWith`, `src/server/space.ts:808`).
@@ -85,7 +85,7 @@ friend's comment sits in the commenter's repo *inside the owner's space*
 
 ## Records
 
-Six collections under the `com.yapchat.community` space type: `story`,
+Six collections under the `space.chatmo.community` space type: `story`,
 `storyComment`, `profile`, `member`, plus dormant `post` and `media`
 ([decisions.md](decisions.md) D14, D18).
 
@@ -111,7 +111,7 @@ status pending/accepted/declined/cancelled) and `pending_membership`
 
 Accepting an invite applies both halves: each side adds the other to its own
 personal space as a member with read + write (`putMembers` through
-`MemberspacePolicyManager`) and writes a `com.yapchat.member` record with
+`MemberspacePolicyManager`) and writes a `space.chatmo.member` record with
 `role: "friend"` (`src/server/space.ts:1170`). If the counterpart's session is
 absent, revoked or lacks the current scope, that half is queued and retried on
 their next `/friends` or `/stories` load. Stories are shown only once the
@@ -122,13 +122,13 @@ reverses both sides the same way (`src/server/space.ts:1201`).
 
 - **Story:** validate the upload (JPEG/PNG/WebP, max 10 MB, caption limits),
   restore the author's session, ensure their personal space, upload the blob to
-  their PDS, and create `com.yapchat.story` with `createdAt` and
+  their PDS, and create `space.chatmo.story` with `createdAt` and
   `expiresAt = now + 24h` (`src/server/space.ts:999`).
 - **Read:** `/stories` processes pending friend changes, reads the viewer's own
   space plus each accepted mutual's space on demand, keeps records with
   `expiresAt > now`, joins profiles from inside that space, sorts, and reports
   per-repo errors (`src/server/space.ts:941`).
-- **Comments:** a mutual writes `com.yapchat.storyComment` into the story
+- **Comments:** a mutual writes `space.chatmo.storyComment` into the story
   owner's space from the commenter's repo. The server checks the mutual edge in
   SQLite, fetches the target story, verifies its URI and CID and that it is
   active, copies `expiresAt`, and ensures the commenter's profile record exists

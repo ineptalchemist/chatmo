@@ -199,7 +199,7 @@ async function setupCommunity({ includeDave = false } = {}): Promise<CommunityFi
   const spaceUri = (await service.createCommunitySpace(alice.did)) as SpaceRefString;
   await putMembers(alice, spaceUri, [alice, bob, carol, ...(dave ? [dave] : [])]);
 
-  // The roster lives in the authority's repo as com.yapchat.member records.
+  // The roster lives in the authority's repo as space.chatmo.member records.
   const rawSpace = openRawSpace(alice, spaceUri);
   const roster: [string, string, TestAccount][] = [
     ['alice', 'admin', alice],
@@ -674,7 +674,7 @@ describe('real space service against the dev-env PDS', () => {
       const account = await createAccount(name);
       people[name] = account;
       const uri = (await service.createCommunitySpace(account.did)) as SpaceRefString;
-      expect(uri).toBe(`at:space/${account.did}/com.yapchat.community/self`);
+      expect(uri).toBe(`at:space/${account.did}/space.chatmo.community/self`);
       spaceUris.set(account.did, uri);
       await service.putProfile(account.did, name[0].toUpperCase() + name.slice(1), `${name} bio`);
     }
@@ -701,7 +701,7 @@ describe('real space service against the dev-env PDS', () => {
     // Alice posts a story before inviting anyone.
     const created = await service.createOwnStory(alice.did, PNG_BYTES, 'image/png', 'before invite');
     expect(created.uri).toBe(
-      `at:space/${alice.did}/com.yapchat.community/self/${alice.did}/com.yapchat.story/${created.uri.split('/').pop()}`,
+      `at:space/${alice.did}/space.chatmo.community/self/${alice.did}/space.chatmo.story/${created.uri.split('/').pop()}`,
     );
 
     const invite = await service.inviteFriend(alice.did, bob.handle);

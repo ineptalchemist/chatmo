@@ -13,36 +13,36 @@ import { dirname } from 'node:path';
 // which fails while `_lexicon` DNS publication is deferred.
 export const SPACE_SCOPES = [
   // Reads friends' personal spaces (and own), so authority=*.
-  'space:com.yapchat.community?authority=*&collection=*&action=read',
+  'space:space.chatmo.community?authority=*&collection=*&action=read',
   // `manage` is disjoint from `action`; specify read_self explicitly so the
   // parser does not default to the broad read/create/update/delete action set.
   // Creates the signed-in member's own personal space.
-  'space:com.yapchat.community?authority=self&collection=*&action=read_self&manage=create',
+  'space:space.chatmo.community?authority=self&collection=*&action=read_self&manage=create',
   // D18: manage=update adds/removes friends in your own personal space
   // (putMembers / removeMembers). Keep action=read_self explicit.
-  'space:com.yapchat.community?authority=self&collection=*&action=read_self&manage=update',
+  'space:space.chatmo.community?authority=self&collection=*&action=read_self&manage=update',
   // Posts go to the signed-in member's own space (openCommunitySpace opens
   // at:space/<own did>/...).
-  'space:com.yapchat.community?authority=self&collection=com.yapchat.post&action=create',
-  'space:com.yapchat.community?authority=self&collection=com.yapchat.story&action=create',
+  'space:space.chatmo.community?authority=self&collection=space.chatmo.post&action=create',
+  'space:space.chatmo.community?authority=self&collection=space.chatmo.story&action=create',
   // Used only for opportunistic cleanup of the signed-in author's own expired
   // stories; another repo's records cannot be deleted by the space authority.
-  'space:com.yapchat.community?authority=self&collection=com.yapchat.story&action=delete',
-  'space:com.yapchat.community?authority=self&collection=com.yapchat.media&action=create',
+  'space:space.chatmo.community?authority=self&collection=space.chatmo.story&action=delete',
+  'space:space.chatmo.community?authority=self&collection=space.chatmo.media&action=create',
   // The profile is also copied into the other member's space
   // (ensureProfileInSpace), so authority=*.
-  'space:com.yapchat.community?authority=*&collection=com.yapchat.profile&action=create',
-  'space:com.yapchat.community?authority=*&collection=com.yapchat.profile&action=update',
+  'space:space.chatmo.community?authority=*&collection=space.chatmo.profile&action=create',
+  'space:space.chatmo.community?authority=*&collection=space.chatmo.profile&action=update',
   // D18 story comments live in the story owner's space: create own comments;
   // delete own expired comments while still a member (createStoryComment and
   // expired comment cleanup), so authority=*.
-  'space:com.yapchat.community?authority=*&collection=com.yapchat.storyComment&action=create',
-  'space:com.yapchat.community?authority=*&collection=com.yapchat.storyComment&action=delete',
+  'space:space.chatmo.community?authority=*&collection=space.chatmo.storyComment&action=create',
+  'space:space.chatmo.community?authority=*&collection=space.chatmo.storyComment&action=delete',
   // D18 friend roster records live in the owner's own space
   // (addMemberInOwnSpace / removeMemberFromOwnSpace).
-  'space:com.yapchat.community?authority=self&collection=com.yapchat.member&action=create',
-  'space:com.yapchat.community?authority=self&collection=com.yapchat.member&action=update',
-  'space:com.yapchat.community?authority=self&collection=com.yapchat.member&action=delete',
+  'space:space.chatmo.community?authority=self&collection=space.chatmo.member&action=create',
+  'space:space.chatmo.community?authority=self&collection=space.chatmo.member&action=update',
+  'space:space.chatmo.community?authority=self&collection=space.chatmo.member&action=delete',
 ];
 // Explicit blob scopes replace transition:generic, which grants nothing in
 // spaces; these match ACCEPTED_MEDIA_MIME_TYPES in space-view.ts.

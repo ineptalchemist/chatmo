@@ -1,7 +1,7 @@
 # 2026-12-22 - chatmo rename plan
 
 Status: working note. Staged rename yapchat -> chatmo; the decision itself is
-D29 in `docs/decisions.md`. S0 and S1 are done; S2-S5 pending, one worker per stage, one
+D29 in `docs/decisions.md`. S0-S2 are done; S3-S5 pending, one worker per stage, one
 at a time (they overlap in files). S1-S3 land before soft launch, S2 before any
 real records exist (D8's launch deadline); S4 at a quiet moment; S5 around
 launch.
@@ -44,7 +44,7 @@ green. Then CI/Security/CodeQL green on main.
 Risks: users see the new name on the PDS consent screen.
 Rollback: revert the commit (including baselines).
 
-## S2 - Lexicon namespace `com.yapchat.*` -> `space.chatmo.*` (pending)
+## S2 - Lexicon namespace `com.yapchat.*` -> `space.chatmo.*` (done)
 
 Move `lexicons/com/yapchat/*.json` to `lexicons/space/chatmo/` (7 files incl.
 `community.json`; space type name stays `community`), regenerate

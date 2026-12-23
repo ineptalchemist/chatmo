@@ -251,11 +251,11 @@ function fakeCidFor(uri: string): string {
 }
 
 function postUri(item: Pick<FeedItem, 'repo' | 'rkey'>): string {
-  return `at://${item.repo}/com.yapchat.post/${item.rkey}`;
+  return `at://${item.repo}/space.chatmo.post/${item.rkey}`;
 }
 
 function mediaUri(item: Pick<MediaItem, 'repo' | 'rkey'>): string {
-  return `at://${item.repo}/com.yapchat.media/${item.rkey}`;
+  return `at://${item.repo}/space.chatmo.media/${item.rkey}`;
 }
 
 function cloneReply(reply: ReplyRef): ReplyRef {
@@ -311,7 +311,7 @@ async function createReply(did: string, text: string, target: ReplyTarget) {
   assertAllowlisted(members, did, fakeAuthorityDid);
   const { root, parent } = resolveReplyTarget(target);
   const rkey = `fakepost${++postSeq}`;
-  const out = fakeWrite('com.yapchat.post', did, rkey);
+  const out = fakeWrite('space.chatmo.post', did, rkey);
   posts.push({
     kind: 'post',
     repo: did,
@@ -373,7 +373,7 @@ export const fakeSpaceView: SpaceView = {
     const cleaned = decodePostPayload(encodePostPayload({ text }));
     assertAllowlisted(members, did, fakeAuthorityDid);
     const rkey = `fakepost${++postSeq}`;
-    const out = fakeWrite('com.yapchat.post', did, rkey);
+    const out = fakeWrite('space.chatmo.post', did, rkey);
     posts.push({
       kind: 'post',
       repo: did,
@@ -423,7 +423,7 @@ export const fakeSpaceView: SpaceView = {
     const now = new Date();
     const expires = new Date(now.getTime() + 24 * 60 * 60 * 1000);
     const uri = storyRecordUri(did, rkey);
-    const out = fakeWrite('com.yapchat.story', did, rkey);
+    const out = fakeWrite('space.chatmo.story', did, rkey);
     stories.push({
       repo: did,
       rkey,
@@ -447,7 +447,7 @@ export const fakeSpaceView: SpaceView = {
       blobs.push(await storeFakeBlob(did, upload.data, upload.mime));
     }
     const rkey = `fakemedia${++mediaSeq}`;
-    const out = fakeWrite('com.yapchat.media', did, rkey);
+    const out = fakeWrite('space.chatmo.media', did, rkey);
     media.push({
       kind: 'media',
       repo: did,
@@ -484,7 +484,7 @@ export const fakeSpaceView: SpaceView = {
     const index = profiles.findIndex((p) => p.did === did && p.rkey === 'self');
     if (index >= 0) profiles[index] = profile;
     else profiles.push(profile);
-    return fakeWrite('com.yapchat.profile', did, 'self');
+    return fakeWrite('space.chatmo.profile', did, 'self');
   },
 
   async getProfile(_did, subject) {
@@ -501,7 +501,7 @@ export const fakeSpaceView: SpaceView = {
 
   async createCommunitySpace(did) {
     if (!communitySpace) {
-      communitySpace = `at:space/${did}/com.yapchat.community/self`;
+      communitySpace = `at:space/${did}/space.chatmo.community/self`;
     }
     return communitySpace;
   },
@@ -556,7 +556,7 @@ export const fakeSpaceView: SpaceView = {
     if (!(Date.parse(story.expiresAt) > Date.now())) throw new Error('story has expired');
     const rkey = `fakecomment${++commentSeq}`;
     const out = {
-      uri: `at:space/${story.repo}/com.yapchat.community/self/${did}/com.yapchat.storyComment/${rkey}`,
+      uri: `at:space/${story.repo}/space.chatmo.community/self/${did}/space.chatmo.storyComment/${rkey}`,
       cid: fakeCidFor(`${did}/${rkey}/${Date.now()}`),
       validationStatus: 'valid',
     };
