@@ -7,6 +7,11 @@ import {
   type FriendsState,
 } from '../server/space-view';
 import { readFormDataWithLimit } from '../server/request-limits';
+import {
+  ERROR_COPY,
+  friendsActionErrorMessage,
+  logServerError,
+} from '../server/user-errors';
 
 const session = await resolveViewer(Astro.cookies.get('sid')?.value);
 if (!session) return Astro.redirect('/');
@@ -32,7 +37,8 @@ if (Astro.request.method === 'POST') {
     else throw new Error('Unknown action.');
     return Astro.redirect('/friends');
   } catch (e) {
-    error = e instanceof Error ? e.message : 'Something went wrong.';
+    logServerError('could not apply a friends action', e);
+    error = friendsActionErrorMessage(e);
   }
 }
 
@@ -41,7 +47,8 @@ let loadError: string | null = null;
 try {
   state = await view.getFriendsState(did);
 } catch (e) {
-  loadError = e instanceof Error ? e.message : 'Could not load friends.';
+  logServerError('could not load friends', e);
+  loadError = ERROR_COPY.friendsLoadFailed;
 }
 
 // Four-point sparkle matching the stories kit (StoriesTopBar). Sparkles always

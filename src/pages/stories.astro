@@ -23,6 +23,7 @@ import {
   storySlides,
 } from '../server/story-cards';
 import { isBodyTooLargeError } from '../server/request-limits';
+import { ERROR_COPY, logServerError, storyUploadErrorMessage } from '../server/user-errors';
 
 const session = await resolveViewer(Astro.cookies.get('sid')?.value);
 if (!session) return Astro.redirect('/');
@@ -61,7 +62,8 @@ if (Astro.request.method === 'POST') {
       const rkey = parts[parts.length - 1] ?? '';
       return Astro.redirect(storyExpandedHref(owner, rkey));
     } catch (e) {
-      error = e instanceof Error ? e.message : 'Could not add comment.';
+      logServerError('could not add a comment', e);
+      error = ERROR_COPY.commentFailed;
     }
   } else {
     const file = form.get('image');
@@ -76,7 +78,8 @@ if (Astro.request.method === 'POST') {
         return Astro.redirect(storyExpandedHref(did, rkeyFromUri(created.uri)));
       } catch (e) {
         composeFailed = true;
-        error = e instanceof Error ? e.message : 'Could not post story.';
+        logServerError('could not post a story', e);
+        error = storyUploadErrorMessage(e);
       }
     } else {
       composeFailed = true;
@@ -90,7 +93,11 @@ let feedError: string | null = null;
 try {
   feed = await view.getStoryFeed(did);
 } catch (e) {
-  feedError = e instanceof Error ? e.message : 'Could not load stories.';
+  logServerError('could not load stories', e);
+  feedError = ERROR_COPY.storiesLoadFailed;
+}
+if (feed.errors.length > 0) {
+  console.error('chatmo: story feed reported errors:', feed.errors);
 }
 
 // One clock for the whole render so card grouping, time-left labels and the
@@ -158,10 +165,12 @@ if (selected) {
           });
           comments = result.items;
           commentErrors = result.errors;
+          if (result.errors.length > 0) {
+            console.error('chatmo: story comments reported errors:', result.errors);
+          }
         } catch (e) {
-          commentErrors = [
-            { message: e instanceof Error ? e.message : 'Could not load comments.' },
-          ];
+          logServerError('could not load story comments', e);
+          commentErrors = [{ message: ERROR_COPY.commentsLoadFailed }];
         }
       }
       return { story, own: item.own, comments, commentErrors };
