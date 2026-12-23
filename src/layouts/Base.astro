@@ -18,13 +18,45 @@ const { title, did, activeNav, bare = false } = Astro.props;
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content"
+    />
+    <meta name="theme-color" content="#FAF4ED" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#191724" media="(prefers-color-scheme: dark)" />
     <title>{title}</title>
     <link rel="icon" href="/icons/favicon.svg" type="image/svg+xml" />
     <link rel="icon" href="/icons/favicon-32.png" type="image/png" sizes="32x32" />
     <link rel="icon" href="/icons/favicon-16.png" type="image/png" sizes="16x16" />
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" sizes="180x180" />
     <link rel="preload" href="/fonts/SpaceMono-Bold.woff2" as="font" type="font/woff2" crossorigin />
+    <script is:inline>
+      // Progressive enhancement for the mobile-native app shell (D16/D17):
+      // keep --app-height/--app-offset-top tied to the visible viewport when
+      // iOS Safari shows the keyboard or pans the visual viewport. Skips
+      // pinch-zoom changes; the 100dvh fallback works without JavaScript.
+      (() => {
+        const root = document.documentElement;
+        const vv = window.visualViewport;
+        if (!vv) return;
+        let frame = 0;
+
+        function sync() {
+          frame = 0;
+          if (Math.abs(vv.scale - 1) > 0.01) return;
+          root.style.setProperty("--app-height", `${Math.max(0, Math.round(vv.height))}px`);
+          root.style.setProperty("--app-offset-top", `${Math.max(0, Math.round(vv.offsetTop))}px`);
+        }
+
+        function queue() {
+          if (!frame) frame = requestAnimationFrame(sync);
+        }
+
+        vv.addEventListener("resize", queue, { passive: true });
+        vv.addEventListener("scroll", queue, { passive: true });
+        sync();
+      })();
+    </script>
   </head>
   <body>
     <a class="skip-link" href="#main">Skip to content</a>

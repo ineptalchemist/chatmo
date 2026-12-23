@@ -26,7 +26,7 @@ const {
 const brandHref = wordmarkHref ?? (signedIn ? '/stories' : '/');
 ---
 
-<div class="error-screen">
+<div class="app-shell error-screen">
   <header class="error-topbar">
     <a class="wordmark" href={brandHref} aria-label="chatmo">
       chatmo
@@ -90,8 +90,7 @@ const brandHref = wordmarkHref ?? (signedIn ? '/stories' : '/');
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: 1fr;
     width: 100%;
-    min-height: 100vh;
-    min-height: 100dvh;
+    min-height: 0;
     background: var(--color-bg);
     font-family: var(--typography-family-ui);
   }
@@ -180,7 +179,11 @@ const brandHref = wordmarkHref ?? (signedIn ? '/stories' : '/');
     display: flex;
     align-items: center;
     justify-content: center;
+    min-height: 0;
     padding: var(--space-12) var(--space-5);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
   }
 
   .error-card {

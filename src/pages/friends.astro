@@ -98,7 +98,8 @@ const showEmpty = !loadError && !hasCircle;
 ---
 
 <Base title="chatmo — friends" bare>
-  <div class="page">
+  <div class="app-shell">
+    <div class="page">
     <header class="topbar">
       <a class="brand" href="/stories" aria-label="chatmo stories">
         chatmo
@@ -367,18 +368,23 @@ const showEmpty = !loadError && !hasCircle;
     </div>
   </div>
 
-  <div class="friends-dock">
-    <StoryDock active="friends" />
+    <div class="friends-dock">
+      <StoryDock active="friends" />
+    </div>
   </div>
 </Base>
 
 <style>
   .page {
+    flex: 1 1 auto;
+    min-height: 0;
     width: 100%;
     max-width: var(--size-viewport-desktop);
-    min-height: 100svh;
     margin: 0 auto;
     padding: 22px 20px 112px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
     font-family: var(--typography-family-ui);
   }
 

@@ -470,9 +470,10 @@ scene gradients in dev mode) is theme-independent by design.
   `apple-touch-icon.png` (180) and `icon-512.png` are full-bleed opaque
   squares with the cluster inside the 80% safe zone. `src/layouts/Base.astro`
   links the SVG + 16/32 PNG + 180 apple-touch-icon in `<head>` for both bare
-  and non-bare pages; no manifest, `theme-color`, description or share meta
-  yet (owner, 2026-12-22). `src/layouts/icons.unit.test.ts` checks the links,
-  PNG sizes and palette values.
+  and non-bare pages; no manifest, description or share meta yet (owner,
+  2026-12-22; the light/dark `theme-color` metas were added with the
+  mobile-native shell in section 12). `src/layouts/icons.unit.test.ts` checks
+  the links, PNG sizes and palette values.
 - The old warm tokens (`--bg #faf7f2`, `--accent #a8431f`, …) are retired
   with this document; screenshot baselines are refreshed on Linux CI.
 - Marked token provenance: `ADJUSTED` (changed from the mockup for
@@ -511,7 +512,8 @@ fonts, native form POST only (no script, no external request).
   cluster (iris main + gold small) replaces the lone corner sparkle, and the
   eyebrow cluster (berry main + gold small) replaces the lone eyebrow sparkle.
   The submit arrow is an inline SVG (matching `StoriesTopBar`/`StoryDock`),
-  never a text glyph. No meta description/og/theme-color; `<title>` is
+  never a text glyph. No meta description/og; the light/dark `theme-color`
+  metas come from the shared Base shell (section 12), and `<title>` is
   `chatmo — sign in`.
 - **Mobile geometry (390×844, mobile-first):** page padding `22px 20px 50px`,
   max-width `1440px`; top bar height `23px`; `.login` column `max-width 350px`
@@ -816,8 +818,10 @@ request).
     (4.96:1 light / 5.12:1 dark) with `text` hover (7.00:1 / 12.50:1); the
     accept gradient label is ink (above). Eyebrows use berry on bg/surface
     (6.09 / 6.41 light; 7.50 / 7.00 dark), never light rose.
-  - Handoff Google Fonts link, `?theme=` script and `meta theme-color` are not
-    copied; theme follows `prefers-color-scheme` only, fonts are self-hosted.
+  - Handoff Google Fonts link and `?theme=` script are not copied; theme
+    follows `prefers-color-scheme` only and fonts are self-hosted. The
+    light/dark `theme-color` metas were added later by the mobile-native shell
+    (section 12).
   - Reference text glyph `→` and `✦` are inline SVGs from the stories kit
     sparkle path and the login arrow path.
 - **Deviations from the reference (owner direction, 2026-12-22 / D28):**
@@ -874,3 +878,51 @@ request).
    backgrounds/pixels in browser QA (token math is covered by tests).
 4. **Manual theme toggle** — deferred low-priority future work (owner,
    2026-12-21/22).
+
+## 12. Mobile-native app shell (viewport, safe areas, overscroll)
+
+Added by #81 as slice 1 of the mobile-native shell pass (design decisions
+D16/D17 and `design/exports/html/mobile-native/README.md` §3.1, §3.6, §4).
+This supersedes the earlier "no `theme-color`" handoff notes in sections 7, 8
+and 10.
+
+- **Head (`src/layouts/Base.astro`):** viewport meta
+  `width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content`
+  (zoom stays enabled: never `maximum-scale` or `user-scalable=no`); light/dark
+  `theme-color` metas `#FAF4ED` / `#191724`; one inline
+  progressive-enhancement script syncs `--app-height` and `--app-offset-top`
+  from `visualViewport` on `resize`/`scroll`, skipping while
+  `visualViewport.scale !== 1` so pinch zoom is untouched. Without JavaScript
+  the `100dvh` fallback keeps every screen usable.
+- **Root contract (`src/styles/global.css`):** `:root` defines
+  `--safe-top/right/bottom/left` from `env(safe-area-inset-*, 0px)`,
+  `--app-height: 100dvh` and `--app-offset-top: 0px`. `html` and `body` are
+  `block-size: 100%`, `background: var(--color-bg)` and
+  `overscroll-behavior: none`; `body` is `overflow: hidden`; `html` keeps
+  `-webkit-text-size-adjust: 100%`, `-webkit-tap-highlight-color: transparent`
+  and `scroll-behavior: smooth` for in-page anchors.
+- **Shell (`.app-shell`):** fixed to the visible viewport
+  (`position: fixed; inset-inline: 0; top: var(--app-offset-top, 0px)`), flex
+  column, `height: 100vh; height: 100dvh; height: var(--app-height, 100dvh)`
+  with matching `max-height`, `overflow: hidden`, `overscroll-behavior: none`,
+  `background: var(--color-bg)` and inline safe-area padding
+  `padding-inline: var(--safe-left) var(--safe-right)`. The background paints
+  edge to edge; the document never scrolls. Every route root uses it:
+  `/stories` (`.stories-screen`), `/friends` and `/` (`.page` inside the
+  shell), and `ErrorScreen` (404/500).
+- **Inner scrollers:** because the root is locked, inner regions own vertical
+  scrolling with `overflow-y: auto; overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch` (login and friends `.page`, the stories
+  screen fallback, the error stage). Later slices refine the rail, expanded
+  story and composer scrollers; no global `touchmove` blocking.
+- **Safe-area and layout status:** at zero insets (desktop and normal mobile
+  browser tabs) the approved 390×844 geometry and the 1440×900 desktop layouts
+  are unchanged. Slice 1 covers the shared foundation; safe-area padding on
+  individual chrome (top bar, dock, comment bar) and the rail/expanded/composer
+  sizing arrive in slices 2–5 as mapped in the handoff README.
+- **Verification:** `src/layouts/shell.unit.test.ts` guards the viewport meta,
+  both theme-color metas, the inline viewport sync script, the `global.css`
+  root/shell contract and `.app-shell` usage on all route roots;
+  `e2e/chatmo.spec.ts` asserts the document is locked
+  (`documentElement.scrollHeight === body.scrollHeight === innerHeight`) at
+  390×844 and 375×667 on `/`, 404, `/stories`, the composer and `/friends`.

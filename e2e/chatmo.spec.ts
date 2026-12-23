@@ -180,6 +180,83 @@ test('signed-out visit redirects to /', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'come on in', level: 1 })).toBeVisible();
 });
 
+test('mobile app shell locks the document and tracks the viewport on every route', async ({
+  page,
+}) => {
+  const expectLocked = async (label: string) => {
+    const state = await page.evaluate(() => {
+      const shell = document.querySelector<HTMLElement>('.app-shell');
+      const shellStyle = shell ? getComputedStyle(shell) : null;
+      return {
+        docScroll: document.documentElement.scrollHeight,
+        bodyScroll: document.body.scrollHeight,
+        innerHeight: window.innerHeight,
+        rootOverscroll: getComputedStyle(document.documentElement).overscrollBehavior,
+        bodyOverflow: getComputedStyle(document.body).overflow,
+        shells: document.querySelectorAll('.app-shell').length,
+        shellPosition: shellStyle?.position,
+        shellHeight: shell?.getBoundingClientRect().height,
+        appHeight: document.documentElement.style.getPropertyValue('--app-height'),
+      };
+    });
+    expect(state.docScroll, `${label}: document scrollHeight`).toBe(state.innerHeight);
+    expect(state.bodyScroll, `${label}: body scrollHeight`).toBe(state.innerHeight);
+    expect(state.rootOverscroll, `${label}: root overscroll`).toBe('none');
+    expect(state.bodyOverflow, `${label}: body overflow`).toBe('hidden');
+    expect(state.shells, `${label}: shell count`).toBe(1);
+    expect(state.shellPosition, `${label}: shell position`).toBe('fixed');
+    expect(state.shellHeight, `${label}: shell height`).toBeGreaterThan(0);
+    expect(Math.abs((state.shellHeight ?? 0) - state.innerHeight), `${label}: shell height`).toBeLessThanOrEqual(1);
+    expect(state.appHeight, `${label}: --app-height`).toBe(`${state.innerHeight}px`);
+  };
+
+  const expectHead = async () => {
+    await expect(page.locator('meta[name="viewport"]')).toHaveAttribute(
+      'content',
+      'width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content',
+    );
+    const themeColors = await page
+      .locator('meta[name="theme-color"]')
+      .evaluateAll((metas) =>
+        metas.map((meta) => ({
+          media: meta.getAttribute('media'),
+          content: meta.getAttribute('content'),
+        })),
+      );
+    expect(themeColors).toEqual([
+      { media: '(prefers-color-scheme: light)', content: '#FAF4ED' },
+      { media: '(prefers-color-scheme: dark)', content: '#191724' },
+    ]);
+  };
+
+  for (const viewport of [
+    { width: 390, height: 844 },
+    { width: 375, height: 667 },
+  ]) {
+    await page.setViewportSize(viewport);
+    await page.goto('/');
+    await expectHead();
+    await expectLocked(`sign-in ${viewport.width}x${viewport.height}`);
+    await page.goto('/this-page-does-not-exist');
+    await expectLocked(`404 ${viewport.width}x${viewport.height}`);
+  }
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signIn(page, 'alice');
+  for (const viewport of [
+    { width: 390, height: 844 },
+    { width: 375, height: 667 },
+  ]) {
+    await page.setViewportSize(viewport);
+    await page.goto('/stories');
+    await expectLocked(`stories ${viewport.width}x${viewport.height}`);
+    await page.goto('/stories?compose=1');
+    await expectLocked(`composer ${viewport.width}x${viewport.height}`);
+    await page.goto('/friends');
+    await expectLocked(`friends ${viewport.width}x${viewport.height}`);
+  }
+});
+
 test('a raw did cookie does not authenticate', async ({ page, context }) => {
   const did = process.env.CHATMO_E2E_DID;
   if (!did) throw new Error('CHATMO_E2E_DID is not set: globalSetup did not run');

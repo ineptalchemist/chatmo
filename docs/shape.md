@@ -65,22 +65,26 @@ chatmo/
 │   │                    story card helpers in src/server/story-cards.ts.
 │   │                    Shared: Alert, DidBadge, EmptyState (legacy primitive;
 │   │                    `/friends` now renders its own empty card),
-│   │                    ErrorScreen (shared 404/500 card and top bar),
+│   │                    ErrorScreen (shared 404/500 card and top bar, .app-shell locked),
 │   │                    SparkleGroup (grouped decorative sparkles, D28), Nav
 │   │                    (used by Base for non-bare pages; no page uses it
 │   │                    after `/friends` became bare).
-│   ├── layouts/Base.astro  HTML shell, nav (skipped with bare), skip link,
+│   ├── layouts/Base.astro  HTML shell: mobile-native viewport meta +
+│   │                    light/dark theme-color, inline visualViewport
+│   │                    sync script, nav (skipped with bare), skip link,
 │   │                    token imports
 │   ├── styles/          tokens.css (generated from design/tokens.json by
 │   │                    scripts/build-tokens.mjs, D19), global.css
+│   │                    (viewport/safe-area vars, html/body lock, .app-shell)
 │   ├── middleware.ts    gates /dev/* to dev builds (plain-text 404 in production);
 │   │                    caps POST bodies on /login, /logout, /friends at 64 KiB
 │   │                    (plain-text 413, including chunked requests); applies
 │   │                    security headers (frame-ancestors/XFO, nosniff,
 │   │                    same-origin referrer, private/no-store HTML)
 │   └── pages/           Astro routes - the HTTP surface
-│       ├── index.astro  signed-out landing + sign-in card at `/` (bare shell
-│       │                with its own top bar, inline SVG sparkles/arrow,
+│       ├── index.astro  signed-out landing + sign-in card at `/` (bare
+│       │                .app-shell with scrolling .page, own top bar,
+│       │                inline SVG sparkles/arrow,
 │       │                postcard `<picture>` assets in public/login/, native
 │       │                POST /login, fixed error/signed-out notices);
 │       │                redirects signed-in viewers to /stories
@@ -88,12 +92,12 @@ chatmo/
 │       │                stories / top-right Sign out, signed-out Sign in to /
 │       ├── 500.astro    static session-free styled error page (status 500) for
 │       │                unhandled server errors; Back to chatmo (/)
-│       ├── stories.astro  rail-first stories home, bare full-screen shell
+│       ├── stories.astro  rail-first stories home, bare .app-shell full-screen shell
 │       │                (top bar, centered story rail, StoryExpandedCarousel
 │       │                of StoryExpandedDesktop slides for the expanded
 │       │                v1.7 mobile/v1.8 desktop overlay + J11 continuous
 │       │                desktop track, composer, empty states; no Base Nav)
-│       ├── friends.astro  bare-shell circle screen at `/friends` (own top bar
+│       ├── friends.astro  bare .app-shell circle screen at `/friends` (scrolling .page, own top bar
 │       │                with wordmark sparkle group + sparkle cluster +
 │       │                top-right Sign out POST /logout, invite card,
 │       │                Invitations for you / Pending invites / Mutuals
@@ -148,7 +152,7 @@ chatmo/
 │   ├── local-pds.mjs    local PDS + PLC fixture (dev-env, in-memory)
 │   └── seed.mjs         deterministic personal-story-space seed (D17)
 ├── e2e/                 Playwright specs and global setup: chatmo.spec.ts
-│                        (browser flows), stories.spec.ts (visual regression
+│                        (browser flows incl. app-shell document-lock checks), stories.spec.ts (visual regression
 │                        against __screenshots__/ baselines, Linux CI only)
 ├── test/protocol/       protocol tests against @atproto/dev-env (in-process PDS;
 │                        community-space + real space-service coverage)

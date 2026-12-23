@@ -43,7 +43,7 @@ collapse button or clicking the card/backdrop restores the track). `/dev/stories
 with one small local progressive-enhancement script and no external requests.
 `/stories` is a bare full-screen shell (`Base` `bare` opt-out): it renders no
 shared `Nav` and no centered `.container`, so the stories top bar is the only
-header and the screen fills `100dvh`. The Base Nav chrome stays on `/`,
+header and the screen fills the locked `.app-shell` (section 8). The Base Nav chrome stays on `/`,
 `/friends` and legacy routes; sign-out is reached via the dock `friends` link
 to `/friends`, whose Nav carries `Sign out` (no sign-out control is added to
 the stories mockup).
@@ -648,3 +648,28 @@ regenerated only by the Linux CI screenshots job when geometry changes.
   `PostCard`, `MemberList`, `MemberRow` and the old story-ring UI
   (`StoryRing`, `StoryViewer`, `StoryComments`); server legacy modules and
   tests remain.
+
+## 8. Mobile-native app shell (viewport, safe areas, overscroll)
+
+Slice 1 (#81, design D16/D17) puts `/stories` inside the shared fixed
+`.app-shell` (see `docs/design.md` section 12):
+
+- `src/layouts/Base.astro` serves the edge-to-edge viewport meta
+  (`viewport-fit=cover, interactive-widget=resizes-content`; zoom enabled),
+  the light/dark `theme-color` metas and the inline `visualViewport` sync
+  script (`--app-height`, `--app-offset-top`, skipped while scale !== 1).
+- `src/styles/global.css` locks `html`/`body` (`block-size: 100%`,
+  `overflow: hidden`, `overscroll-behavior: none`,
+  `background: var(--color-bg)`) and defines `--safe-*`, `--app-height`
+  (`100dvh` fallback) and `.app-shell` (fixed, flex column, safe inline
+  padding).
+- `.stories-screen` is the shell for `/stories` (rail, empty, expired,
+  composer and expanded): it drops its `min-height: 100vh/100dvh` and
+  `position: relative` so the fixed shell owns the viewport, and it is the
+  inner vertical scroller (`overflow-y: auto; overscroll-behavior: contain`)
+  until the rail and expanded-story slices add their own container/scrollport
+  rules.
+- The approved 390×844 geometry, the 1440×900 desktop layout and the existing
+  visual structure are unchanged; the shell only changes viewport locking and
+  scroll ownership. Rail sizing, the expanded sticky comment bar, safe-area
+  chrome padding and touch polish remain slices 2–5.

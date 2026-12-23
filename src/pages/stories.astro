@@ -218,7 +218,7 @@ const expandedState = !composeOpen && requestedStory !== null && Boolean(selecte
 
 <Base title="chatmo - stories" bare>
   <h1 class="visually-hidden">Stories</h1>
-  <div class:list={['stories-screen', { 'stories-screen--expanded': expandedState }]}>
+  <div class:list={['app-shell', 'stories-screen', { 'stories-screen--expanded': expandedState }]}>
     <StoriesTopBar activeCount={cards.activeMutualCount} closeHref={closeHref} />
 
     {hasAlerts && (
@@ -304,13 +304,14 @@ const expandedState = !composeOpen && requestedStory !== null && Boolean(selecte
 
 <style>
   .stories-screen {
-    position: relative;
     display: flex;
     flex-direction: column;
-    min-height: 100vh;
-    min-height: 100dvh;
+    min-height: 0;
     width: 100%;
-    overflow-x: clip;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
     background: var(--color-bg);
     font-family: var(--typography-family-ui);
   }

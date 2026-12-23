@@ -12,7 +12,8 @@ const signedOut = isSignedOutMarker(Astro.url.searchParams.get('signedout'));
 ---
 
 <Base title="chatmo — sign in" bare>
-  <div class="page">
+  <div class="app-shell">
+    <div class="page">
     <header class="topbar">
       <a class="brand" href="/" aria-label="chatmo home">
         chatmo
@@ -119,16 +120,21 @@ const signedOut = isSignedOutMarker(Astro.url.searchParams.get('signedout'));
         <p class="page-footer">no feed · no strangers · just your circle</p>
       </div>
     </div>
+    </div>
   </div>
 </Base>
 
 <style>
   .page {
+    flex: 1 1 auto;
+    min-height: 0;
     width: 100%;
     max-width: var(--size-viewport-desktop);
-    min-height: 100svh;
     margin: 0 auto;
     padding: 22px 20px 50px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
     font-family: var(--typography-family-ui);
   }
 
