@@ -6,12 +6,13 @@ const SECRET_CODE = 'auth-code-SUPERSECRETCODE123';
 const SECRET_STATE = 'state-SUPERSECRETSTATE456';
 const SECRET_TOKEN = 'access-token-SUPERSECRETTOKEN789';
 const SECRET_BEARER = 'bearer-SUPERSECRETBEARER999';
+const DESCRIPTION_TEXT = 'authorization server explained the rejection in free text';
 
-describe('sanitized auth failure logging (#71)', () => {
-  it('logs safe callback error fields without codes, state or tokens', () => {
+describe('sanitized auth failure logging (#71, #80)', () => {
+  it('logs safe callback error fields without params, free text or descriptions', () => {
     const params = new URLSearchParams({
       error: 'invalid_grant',
-      error_description: `code ${SECRET_CODE} was rejected (state=${SECRET_STATE})`,
+      error_description: `${DESCRIPTION_TEXT}: code ${SECRET_CODE} was rejected (state=${SECRET_STATE})`,
       code: SECRET_CODE,
       state: SECRET_STATE,
       access_token: SECRET_TOKEN,
@@ -34,26 +35,53 @@ describe('sanitized auth failure logging (#71)', () => {
         stage: string;
         error: {
           name: string;
-          message: string;
-          cause: { name: string; message: string };
-          oauth: { error?: string; error_description?: string };
+          cause: { name: string };
+          oauth: { error?: string };
         };
       };
 
-      expect(logged.stage).toBe('callback');
-      expect(logged.error.name).toBe('OAuthCallbackError');
-      expect(logged.error.message).toContain('[redacted]');
-      expect(logged.error.cause.name).toBe('Error');
-      expect(logged.error.cause.message).toContain('[redacted]');
-      expect(logged.error.oauth.error).toBe('invalid_grant');
-      expect(logged.error.oauth.error_description).toContain('[redacted]');
+      expect(logged).toEqual({
+        stage: 'callback',
+        error: {
+          name: 'OAuthCallbackError',
+          cause: { name: 'Error' },
+          oauth: { error: 'invalid_grant' },
+        },
+      });
 
       for (const secret of [SECRET_CODE, SECRET_STATE, SECRET_TOKEN, SECRET_BEARER]) {
         expect(line).not.toContain(secret);
       }
+      // Raw OAuth text, messages and descriptions never reach the log line.
+      expect(line).not.toContain(DESCRIPTION_TEXT);
+      expect(line).not.toContain('Unknown authorization session');
+      expect(line).not.toContain('PDS rejected');
+      expect(line).not.toContain('error_description');
+      expect(line).not.toContain('message');
       // A raw OAuthCallbackError would carry params (code/state) or state.
       expect(line).not.toContain('"code"');
       expect(line).not.toContain('"state"');
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('redacts a non-allowlisted OAuth error code', () => {
+    const params = new URLSearchParams({
+      error: `free text ${SECRET_TOKEN} not a code`,
+      error_description: DESCRIPTION_TEXT,
+    });
+    const error = new OAuthCallbackError(params, 'callback failed', SECRET_STATE);
+
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      logAuthFailure('callback', error);
+      const line = String(spy.mock.calls[0]?.[0] ?? '');
+      expect(line).not.toContain(SECRET_TOKEN);
+      expect(line).not.toContain(DESCRIPTION_TEXT);
+      expect(line).not.toContain('free text');
+      const logged = JSON.parse(line.slice(line.indexOf('{')));
+      expect(logged.error.oauth.error).toBe('[redacted]');
     } finally {
       spy.mockRestore();
     }
@@ -75,13 +103,28 @@ describe('sanitized auth failure logging (#71)', () => {
     }
   });
 
-  it('keeps name, message and cause for a plain authorize failure', () => {
-    const cause = new TypeError('failed to resolve handle');
+  it('logs safe names only for a plain authorize failure', () => {
+    const cause = new TypeError(`failed to resolve handle ${SECRET_STATE}`);
     const error = new Error(`authorize failed for state=${SECRET_STATE}`, { cause });
     const summary = sanitizeAuthError(error);
-    expect(summary?.name).toBe('Error');
-    expect(summary?.message).toBe('authorize failed for state=[redacted]');
-    expect(summary?.cause).toEqual({ name: 'TypeError', message: 'failed to resolve handle' });
-    expect(summary?.oauth).toBeUndefined();
+    expect(summary).toEqual({
+      name: 'Error',
+      cause: { name: 'TypeError' },
+    });
+
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      logAuthFailure('login-authorize', error);
+      const line = String(spy.mock.calls[0]?.[0] ?? '');
+      expect(line).not.toContain(SECRET_STATE);
+      expect(line).not.toContain('authorize failed');
+      expect(line).not.toContain('failed to resolve handle');
+      expect(JSON.parse(line.slice(line.indexOf('{')))).toEqual({
+        stage: 'login-authorize',
+        error: { name: 'Error', cause: { name: 'TypeError' } },
+      });
+    } finally {
+      spy.mockRestore();
+    }
   });
 });
