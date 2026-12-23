@@ -36,7 +36,8 @@ up-to-date branch: the five `ci.yml` jobs (`check`, `test`, `e2e`,
 Repository settings that back this up: secret scanning and push protection,
 Dependabot alerts and security updates, private vulnerability reporting for
 `SECURITY.md`, `sha_pinning_required` for actions, delete-branch-on-merge, and
-the Actions secrets used by `deploy.yml` (`DEPLOY_HOST`, `DEPLOY_USER`,
+the GitHub `production` environment (deployment branch policy limited to
+`main`, with `deploy.yml` environment secrets `DEPLOY_HOST`, `DEPLOY_USER`,
 `DEPLOY_SSH_KEY`, `DEPLOY_KNOWN_HOSTS`; the deploy key is only trusted by the
 VPS `deploy` user, with passwordless sudo limited to `systemctl` for
 `chatmo`).

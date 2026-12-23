@@ -165,7 +165,7 @@ the app listens on `127.0.0.1:8080` only and `ufw` allows SSH inbound alone.
 
 `.github/workflows/deploy.yml` deploys on every push to `main`: it waits up
 to 15 minutes for the nine required checks on that commit, then SSHes as
-`deploy` with the repository secrets and runs `git fetch`/`git reset --hard`,
+`deploy` with the `production` environment secrets and runs `git fetch`/`git reset --hard`,
 `pnpm install --frozen-lockfile`, `pnpm build`, `systemctl restart chatmo`,
 waits for the service to be active and checks `/client-metadata.json` on the
 server. Manual dispatch deploys the current `main` without the check wait.
