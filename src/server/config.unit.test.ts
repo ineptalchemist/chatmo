@@ -4,6 +4,8 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
+  CLIENT_KEY_ALG,
+  CLIENT_KEY_ID,
   SCOPE,
   SPACE_SCOPES,
   isDevelopmentMode,
@@ -192,6 +194,32 @@ describe('production configuration (#65)', () => {
       }
       expect(message).toMatch(/CHATMO_CLIENT_KEY/);
       expect(message).not.toContain(sentinel);
+      expect(message).not.toContain(String(jwk.d));
+    }
+  });
+
+  it('rejects a client key with a mismatched kid or alg before startup', () => {
+    const jwk = validEs256Jwk();
+    expect(loadConfig({
+      CHATMO_ORIGIN: origin,
+      CHATMO_CLIENT_KEY: JSON.stringify({ ...jwk, kid: CLIENT_KEY_ID, alg: CLIENT_KEY_ALG }),
+    }, false).origin).toBe(origin);
+    for (const bad of [
+      { ...jwk, kid: 'yapchat-client-key-1' },
+      { ...jwk, kid: 123 },
+      { ...jwk, kid: null },
+      { ...jwk, alg: 'ES384' },
+      { ...jwk, alg: 'none' },
+      { ...jwk, alg: 256 },
+    ]) {
+      let message = '';
+      try {
+        loadConfig({ CHATMO_ORIGIN: origin, CHATMO_CLIENT_KEY: JSON.stringify(bad) }, false);
+      } catch (error) {
+        message = error instanceof Error ? error.message : String(error);
+      }
+      expect(message).toMatch(/CHATMO_CLIENT_KEY/);
+      expect(message).toMatch(/kid|alg/);
       expect(message).not.toContain(String(jwk.d));
     }
   });

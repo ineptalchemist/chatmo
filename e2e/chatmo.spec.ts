@@ -1,7 +1,12 @@
 import { test, expect, type Locator, type Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
 import { request as httpsRequest } from 'node:https';
 
 const ORIGIN = process.env.CHATMO_ORIGIN ?? 'https://chatmo.localtest.me';
+// Trust the local mkcert CA for raw https requests instead of disabling
+// certificate validation.
+const DEV_CA_PATH = process.env.CHATMO_DEV_CA;
+const DEV_CA = DEV_CA_PATH ? readFileSync(DEV_CA_PATH) : undefined;
 const PNG_BYTES = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEUlEQVR42mN4kR+DFTEMLQkAoT5swZgI26EAAAAASUVORK5CYII=',
   'base64',
@@ -254,7 +259,7 @@ function postChunked(
         port: Number(origin.port || 443),
         path,
         method: 'POST',
-        rejectUnauthorized: false,
+        ...(DEV_CA ? { ca: DEV_CA } : {}),
         headers: {
           'content-type': 'application/x-www-form-urlencoded',
           'transfer-encoding': 'chunked',

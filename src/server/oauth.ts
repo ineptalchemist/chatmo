@@ -3,7 +3,13 @@
 import { NodeOAuthClient, requestLocalLock } from '@atproto/oauth-client-node';
 import { createDidResolver, type AtprotoDidResolver } from '@atproto-labs/did-resolver';
 import { JoseKey } from '@atproto/jwk-jose';
-import { loadConfig, loadClientJwk, saveDevClientJwk, type AppConfig } from './config';
+import {
+  CLIENT_KEY_ID,
+  loadConfig,
+  loadClientJwk,
+  saveDevClientJwk,
+  type AppConfig,
+} from './config';
 import { sessionStore, stateStore, type Store } from './stores';
 import type { NodeSavedSession, NodeSavedState } from '@atproto/oauth-client-node';
 
@@ -19,7 +25,7 @@ export interface OAuthClientDeps {
 let cached: Promise<NodeOAuthClient> | undefined;
 
 async function keyset(config: AppConfig): Promise<JoseKey[]> {
-  const kid = 'chatmo-client-key-1';
+  const kid = CLIENT_KEY_ID;
   let jwk = loadClientJwk(process.env, undefined, config.isDevelopment);
   if (!jwk) {
     if (!config.isDevelopment) {

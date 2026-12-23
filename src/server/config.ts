@@ -3,6 +3,12 @@ import { readFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { createPrivateKey, type JsonWebKey } from 'node:crypto';
 
+// The confidential client's single signing key id and algorithm. Preflight
+// validates any JWK `kid`/`alg` fields against these so a stale or mismatched
+// key is rejected before the server starts.
+export const CLIENT_KEY_ID = 'chatmo-client-key-1';
+export const CLIENT_KEY_ALG = 'ES256';
+
 // The app's space scopes, narrowed to the named community space type and the
 // collections/actions the app currently uses. Under D17/D18 every account is
 // the authority of its own personal space: grants that only ever touch the
@@ -130,6 +136,16 @@ function parseClientJwk(raw: string, source: string): Record<string, unknown> {
     throw new Error(`${source} must be a JSON Web Key object (value not shown).`);
   }
   const jwk = parsed as Record<string, unknown>;
+  if (jwk.kid !== undefined && jwk.kid !== CLIENT_KEY_ID) {
+    throw new Error(
+      `${source} has an unsupported kid (expected ${CLIENT_KEY_ID}; value not shown).`,
+    );
+  }
+  if (jwk.alg !== undefined && jwk.alg !== CLIENT_KEY_ALG) {
+    throw new Error(
+      `${source} has an unsupported alg (expected ${CLIENT_KEY_ALG}; value not shown).`,
+    );
+  }
   if (
     jwk.kty !== 'EC' ||
     jwk.crv !== 'P-256' ||
