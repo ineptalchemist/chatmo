@@ -18,15 +18,26 @@ export interface OAuthClientDeps {
 
 let cached: Promise<NodeOAuthClient> | undefined;
 
-async function keyset(): Promise<JoseKey[]> {
+async function keyset(config: AppConfig): Promise<JoseKey[]> {
   const kid = 'chatmo-client-key-1';
-  let jwk = loadClientJwk();
+  let jwk = loadClientJwk(process.env, undefined, config.isDevelopment);
   if (!jwk) {
+    if (!config.isDevelopment) {
+      throw new Error(
+        'CHATMO_CLIENT_KEY is required in production: set it to the confidential client private JWK JSON (value not shown).',
+      );
+    }
     const key = await JoseKey.generate(['ES256'], kid);
     jwk = key.jwk;
     await saveDevClientJwk(jwk);
   }
-  return [await JoseKey.fromImportable(jwk as never, kid)];
+  try {
+    return [await JoseKey.fromImportable(jwk as never, kid)];
+  } catch {
+    throw new Error(
+      'CHATMO_CLIENT_KEY could not be imported as an ES256 signing key (value not shown).',
+    );
+  }
 }
 
 export async function createOAuthClient(deps: OAuthClientDeps = {}): Promise<NodeOAuthClient> {
@@ -50,7 +61,7 @@ export async function createOAuthClient(deps: OAuthClientDeps = {}): Promise<Nod
       dpop_bound_access_tokens: true,
       jwks_uri: `${config.origin}/jwks.json`,
     },
-    keyset: deps.keyset ?? await keyset(),
+    keyset: deps.keyset ?? await keyset(config),
     stateStore: deps.stateStore ?? stateStore,
     sessionStore: deps.sessionStore ?? sessionStore,
     requestLock: requestLocalLock,

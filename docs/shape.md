@@ -134,6 +134,8 @@ chatmo/
 ├── scripts/
 │   ├── dev-netns.sh     dev server or Playwright runner in a private netns (port 443)
 │   ├── dev.mjs          fixture + dev server (--seeded runs scripts/seed.mjs first)
+│   ├── start.mjs        production preflight for `pnpm start` (validates config,
+│   │                    then loads dist/server/entry.mjs)
 │   ├── local-pds.mjs    local PDS + PLC fixture (dev-env, in-memory)
 │   └── seed.mjs         deterministic personal-story-space seed (D17)
 ├── e2e/                 Playwright specs and global setup: chatmo.spec.ts
@@ -163,7 +165,7 @@ server function and render its result.
 | Sign-in / session behavior | `src/server/oauth.ts`, `oauth-binding.ts`, `stores.ts`, `session.ts`, `db.ts`, `pages/login.ts`, `pages/oauth/callback.ts`, `pages/logout.ts` |
 | UI | `src/components/`, `src/layouts/`, `src/styles/`, `src/pages/` |
 | Configuration | `src/server/config.ts`, documented in `.env.example` |
-| Local tooling | `scripts/`, documented in `docs/development.md` |
+| Local tooling | `scripts/`, documented in `docs/development.md` (including `scripts/start.mjs`, the production preflight for `pnpm start`) |
 | Tests | `src/**/*.unit.test.ts` (Vitest), `test/protocol/` (dev-env PDS), `e2e/` (Playwright via `pnpm e2e`) |
 
 Record shapes are settled for v1 in [decisions.md](decisions.md) (D14, D18: six

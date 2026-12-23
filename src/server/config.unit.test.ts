@@ -1,6 +1,23 @@
 import { describe, expect, it } from 'vitest';
-import { SCOPE, SPACE_SCOPES, scopeCoversConfig, sessionHasCurrentScope } from './config';
+import { generateKeyPairSync } from 'node:crypto';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import {
+  SCOPE,
+  SPACE_SCOPES,
+  isDevelopmentMode,
+  loadClientJwk,
+  loadConfig,
+  scopeCoversConfig,
+  sessionHasCurrentScope,
+} from './config';
 import { ACCEPTED_MEDIA_MIME_TYPES } from './space-view';
+
+function validEs256Jwk(): Record<string, unknown> {
+  const { privateKey } = generateKeyPairSync('ec', { namedCurve: 'P-256' });
+  return privateKey.export({ format: 'jwk' }) as unknown as Record<string, unknown>;
+}
 
 describe('OAuth scopes', () => {
   it('does not request the wildcard space type or transition:generic', () => {
@@ -112,5 +129,103 @@ describe('session scope re-consent check (D18)', () => {
         getTokenInfo: async () => ({ scope: granted }),
       }),
     ).toBe(true);
+  });
+});
+
+describe('production configuration (#65)', () => {
+  const origin = 'https://chatmo.example';
+
+  it('accepts an https portless origin and a valid ES256 client key', () => {
+    const jwk = validEs256Jwk();
+    for (const rawOrigin of [origin, `${origin}/`]) {
+      const config = loadConfig(
+        { CHATMO_ORIGIN: rawOrigin, CHATMO_CLIENT_KEY: JSON.stringify(jwk) },
+        false,
+      );
+      expect(config.origin).toBe(origin);
+      expect(config.clientId).toBe(`${origin}/client-metadata.json`);
+      expect(config.redirectUri).toBe(`${origin}/oauth/callback`);
+      expect(config.isDevelopment).toBe(false);
+    }
+  });
+
+  it('rejects missing or invalid production origins', () => {
+    const env = { CHATMO_CLIENT_KEY: JSON.stringify(validEs256Jwk()) };
+    for (const rawOrigin of [
+      undefined,
+      '',
+      'http://chatmo.example',
+      'https://chatmo.example:8443',
+      'https://chatmo.example:443',
+      'https://chatmo.example/path',
+      'https://chatmo.example/?x=1',
+      'https://chatmo.example?x=1',
+      'https://user:pass@chatmo.example',
+      'not a url',
+    ]) {
+      expect(() => loadConfig({ ...env, CHATMO_ORIGIN: rawOrigin }, false)).toThrow(
+        /CHATMO_ORIGIN/,
+      );
+    }
+  });
+
+  it('requires a valid CHATMO_CLIENT_KEY in production without printing key material', () => {
+    expect(() => loadConfig({ CHATMO_ORIGIN: origin }, false)).toThrow(/CHATMO_CLIENT_KEY/);
+
+    const jwk = validEs256Jwk();
+    const sentinel = 'SENTINEL_KEY_MATERIAL_DO_NOT_PRINT';
+    const invalidValues = [
+      `not-json-${sentinel}`,
+      JSON.stringify({ kty: 'EC', crv: 'P-256', x: sentinel, y: sentinel }),
+      JSON.stringify({ ...jwk, d: undefined }),
+      JSON.stringify({ ...jwk, crv: 'P-384' }),
+      JSON.stringify({ ...jwk, x: sentinel }),
+      JSON.stringify([sentinel]),
+      'null',
+    ];
+    for (const value of invalidValues) {
+      let message = '';
+      try {
+        loadConfig({ CHATMO_ORIGIN: origin, CHATMO_CLIENT_KEY: value }, false);
+      } catch (error) {
+        message = error instanceof Error ? error.message : String(error);
+      }
+      expect(message).toMatch(/CHATMO_CLIENT_KEY/);
+      expect(message).not.toContain(sentinel);
+      expect(message).not.toContain(String(jwk.d));
+    }
+  });
+
+  it('never reads the dev key file in production; development may use it', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'chatmo-config-test-'));
+    const devKeyPath = join(dir, 'client-key.json');
+    const jwk = validEs256Jwk();
+    writeFileSync(devKeyPath, JSON.stringify(jwk));
+    try {
+      expect(() => loadClientJwk({}, devKeyPath, false)).toThrow(/CHATMO_CLIENT_KEY/);
+      expect(loadClientJwk({ CHATMO_CLIENT_KEY: JSON.stringify(jwk) }, devKeyPath, false)).toEqual(
+        jwk,
+      );
+      expect(loadClientJwk({}, devKeyPath, true)).toEqual(jwk);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('defines development explicitly as astro dev or the local PDS fixture', () => {
+    expect(isDevelopmentMode({}, true)).toBe(true);
+    expect(isDevelopmentMode({}, false)).toBe(false);
+    expect(isDevelopmentMode({ CHATMO_DEV_PLC_URL: 'http://127.0.0.1:1' }, false)).toBe(true);
+
+    const dev = loadConfig({}, true);
+    expect(dev.origin).toBe('https://chatmo.localtest.me');
+    expect(dev.isDevelopment).toBe(true);
+
+    const fixtureDev = loadConfig(
+      { CHATMO_DEV_PLC_URL: 'http://127.0.0.1:1' },
+      false,
+    );
+    expect(fixtureDev.isDevelopment).toBe(true);
+    expect(fixtureDev.devPlcUrl).toBe('http://127.0.0.1:1');
   });
 });

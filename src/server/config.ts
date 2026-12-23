@@ -1,6 +1,7 @@
 // Configuration, read lazily from the environment. Server-only.
 import { readFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
+import { createPrivateKey, type JsonWebKey } from 'node:crypto';
 
 // The app's space scopes, narrowed to the named community space type and the
 // collections/actions the app currently uses. Under D17/D18 every account is
@@ -58,21 +59,123 @@ export interface AppConfig {
   clientId: string;
   redirectUri: string;
   devPlcUrl: string | undefined;
-  isDev: boolean;
+  isDevelopment: boolean;
   spaceScopes: string[];
   scope: string;
 }
 
-export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
-  const origin = (env.CHATMO_ORIGIN ?? 'https://chatmo.localtest.me').replace(/\/$/, '');
+// Development is explicit: `astro dev` (`import.meta.env.DEV`, replaced at
+// build time) or the local PDS/PLC fixture (`CHATMO_DEV_PLC_URL`). A built
+// server without the fixture is production and validates its key and origin.
+function isDevBuild(): boolean {
+  // Vite/Astro replaces `import.meta.env.DEV` with a literal at build time.
+  // The try/catch keeps this module importable from plain Node (the
+  // scripts/start.mjs preflight), where import.meta.env does not exist.
+  try {
+    return import.meta.env.DEV === true;
+  } catch {
+    return false;
+  }
+}
+
+export function isDevelopmentMode(
+  env: NodeJS.ProcessEnv = process.env,
+  devBuild: boolean = isDevBuild(),
+): boolean {
+  return devBuild || Boolean(env.CHATMO_DEV_PLC_URL);
+}
+
+function validateProductionOrigin(raw: string | undefined): string {
+  if (!raw) {
+    throw new Error(
+      'CHATMO_ORIGIN is required in production: set it to an https origin with no port or path (for example https://chatmo.example).',
+    );
+  }
+  const origin = raw.replace(/\/$/, '');
+  let url: URL;
+  try {
+    url = new URL(origin);
+  } catch {
+    throw new Error(
+      'CHATMO_ORIGIN is not a valid URL in production: expected an https origin with no port or path (for example https://chatmo.example).',
+    );
+  }
+  if (
+    url.protocol !== 'https:' ||
+    url.username !== '' ||
+    url.password !== '' ||
+    url.port !== '' ||
+    url.pathname !== '/' ||
+    url.search !== '' ||
+    url.hash !== '' ||
+    url.origin !== origin
+  ) {
+    throw new Error(
+      'CHATMO_ORIGIN must be an https origin with no port or path in production (for example https://chatmo.example).',
+    );
+  }
+  return origin;
+}
+
+// A client key must be a complete ES256 private JWK. Error messages never
+// include the value (or a parse error snippet that could contain it).
+function parseClientJwk(raw: string, source: string): Record<string, unknown> {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    throw new Error(`${source} is not valid JSON (value not shown).`);
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new Error(`${source} must be a JSON Web Key object (value not shown).`);
+  }
+  const jwk = parsed as Record<string, unknown>;
+  if (
+    jwk.kty !== 'EC' ||
+    jwk.crv !== 'P-256' ||
+    typeof jwk.x !== 'string' ||
+    typeof jwk.y !== 'string' ||
+    typeof jwk.d !== 'string' ||
+    jwk.x.length === 0 ||
+    jwk.y.length === 0 ||
+    jwk.d.length === 0
+  ) {
+    throw new Error(
+      `${source} must be an ES256 private JWK (kty EC, crv P-256, x, y, d; value not shown).`,
+    );
+  }
+  try {
+    createPrivateKey({ key: jwk as JsonWebKey, format: 'jwk' });
+  } catch {
+    throw new Error(`${source} is not a valid ES256 private JWK (value not shown).`);
+  }
+  return jwk;
+}
+
+export function loadConfig(
+  env: NodeJS.ProcessEnv = process.env,
+  devBuild: boolean = isDevBuild(),
+): AppConfig {
   // Development only: the local PDS+PLC fixture (scripts/local-pds.mjs).
   const devPlcUrl = env.CHATMO_DEV_PLC_URL || undefined;
+  const development = devBuild || Boolean(devPlcUrl);
+  const origin = development
+    ? (env.CHATMO_ORIGIN ?? 'https://chatmo.localtest.me').replace(/\/$/, '')
+    : validateProductionOrigin(env.CHATMO_ORIGIN);
+
+  if (env.CHATMO_CLIENT_KEY) parseClientJwk(env.CHATMO_CLIENT_KEY, 'CHATMO_CLIENT_KEY');
+  if (!development && !env.CHATMO_CLIENT_KEY) {
+    throw new Error(
+      'CHATMO_CLIENT_KEY is required in production: set it to the confidential client private JWK JSON (value not shown).',
+    );
+  }
+
   return {
     origin,
     clientId: `${origin}/client-metadata.json`,
     redirectUri: `${origin}/oauth/callback`,
     devPlcUrl,
-    isDev: Boolean(devPlcUrl),
+    isDevelopment: development,
     spaceScopes: SPACE_SCOPES,
     scope: SCOPE,
   };
@@ -80,14 +183,25 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
 
 // The confidential client's signing key: a JWK from the environment in
 // production, or a generated key persisted under .dev-keys/ in development.
+// Production never reads or writes the dev key file.
 export const DEFAULT_DEV_KEY_PATH = new URL('../../.dev-keys/client-key.json', import.meta.url).pathname;
 
 export function loadClientJwk(
   env: NodeJS.ProcessEnv = process.env,
   devKeyPath: string = DEFAULT_DEV_KEY_PATH,
+  devBuild: boolean = isDevBuild(),
 ): Record<string, unknown> | null {
-  if (env.CHATMO_CLIENT_KEY) return JSON.parse(env.CHATMO_CLIENT_KEY);
-  if (existsSync(devKeyPath)) return JSON.parse(readFileSync(devKeyPath, 'utf8'));
+  if (env.CHATMO_CLIENT_KEY) return parseClientJwk(env.CHATMO_CLIENT_KEY, 'CHATMO_CLIENT_KEY');
+  const development = devBuild || Boolean(env.CHATMO_DEV_PLC_URL);
+  if (!development) {
+    throw new Error(
+      'CHATMO_CLIENT_KEY is required in production: set it to the confidential client private JWK JSON (value not shown).',
+    );
+  }
+  if (existsSync(devKeyPath)) {
+    const raw = readFileSync(devKeyPath, 'utf8');
+    return parseClientJwk(raw, `the development client key file (${devKeyPath})`);
+  }
   return null;
 }
 

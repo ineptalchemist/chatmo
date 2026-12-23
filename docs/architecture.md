@@ -58,7 +58,11 @@ friend's comment sits in the commenter's repo *inside the owner's space*
   `https://<origin>/client-metadata.json`, authentication is `private_key_jwt`
   (ES256) with `/jwks.json`, tokens are DPoP-bound, and the private JWK comes
   from `CHATMO_CLIENT_KEY` (development writes `.dev-keys/client-key.json`)
-  (`src/server/oauth.ts`, `src/server/config.ts`).
+  (`src/server/oauth.ts`, `src/server/config.ts`). Development is explicitly
+  `astro dev` (`import.meta.env.DEV`) or the local fixture
+  (`CHATMO_DEV_PLC_URL`); a built server is production and requires a valid
+  `CHATMO_CLIENT_KEY` and a portless `https` `CHATMO_ORIGIN`, failing fast
+  with no key material printed (`scripts/start.mjs` preflights `pnpm start`).
 - The OAuth callback stores the OAuth session in SQLite (`oauth_session`) and
   sets an opaque random `sid` cookie; only its SHA-256 hash is stored
   (`app_session`, 30 days) (`src/server/session.ts`,

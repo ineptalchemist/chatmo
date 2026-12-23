@@ -9,7 +9,7 @@
     "dev": "scripts/dev-netns.sh",
     "dev:seeded": "scripts/dev-netns.sh --seeded",
     "build": "astro build",
-    "start": "node ./dist/server/entry.mjs",
+    "start": "node ./scripts/start.mjs",
     "check": "astro check",
     "tokens:build": "node scripts/build-tokens.mjs",
     "lex:build": "lex build --lexicons ./lexicons --out ./src/lexicons --import-ext .ts --index-file --clear",

@@ -146,6 +146,18 @@ every app response:
 Astro's `security.checkOrigin` default remains enabled, so cross-origin form
 POSTs are rejected before route handlers run.
 
+## Production configuration
+
+"Development" is explicit: `astro dev` (`import.meta.env.DEV`) or the local
+PDS/PLC fixture (`CHATMO_DEV_PLC_URL` set). Anything else, including a built
+server started with `pnpm start` or `node dist/server/entry.mjs`, is
+production: `loadConfig()` requires `CHATMO_ORIGIN` to be an `https` origin
+with no port, path, query or credentials, and requires `CHATMO_CLIENT_KEY` to
+be a valid ES256 private JWK (`src/server/config.ts`). `pnpm start` preflights
+this in `scripts/start.mjs` before the server listens. Errors name the
+variable and never print the key value, and production never reads or writes
+`.dev-keys/` (only development uses the generated dev key file).
+
 ## The rules that keep it true
 
 - No secret ever enters the repo: client keys, tokens and space credentials

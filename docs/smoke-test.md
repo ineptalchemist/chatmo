@@ -17,11 +17,14 @@ is unverified against a real PDS.
 The client is confidential (docs/decisions.md D9): `client_id` is
 `${CHATMO_ORIGIN}/client-metadata.json` and `redirect_uri`
 `${CHATMO_ORIGIN}/oauth/callback` (`src/server/config.ts`). Both must share a
-portless `https:` origin, and the client signs with a private key JWK - in
-production from `CHATMO_CLIENT_KEY`, in development read from
-`.dev-keys/client-key.json` (generated if absent; this checkout already has
-one) (`src/server/config.ts`, `src/server/oauth.ts`). A smoke run needs a real,
-publicly reachable https origin and a real key.
+portless `https:` origin, and the client signs with a private key JWK - from
+`CHATMO_CLIENT_KEY` in production; the smoke run below uses `astro dev`
+(development), so it may read `.dev-keys/client-key.json` (generated if
+absent; this checkout already has one) unless `CHATMO_CLIENT_KEY` is set
+(`src/server/config.ts`, `src/server/oauth.ts`). A built production server
+refuses to start without a valid `CHATMO_CLIENT_KEY` and portless `https`
+`CHATMO_ORIGIN` (`scripts/start.mjs`). A smoke run needs a real, publicly
+reachable https origin and a real key.
 
 ## Decision
 
@@ -51,8 +54,10 @@ Step 1 of the runbook is to retest that before anything else.
   what a spaces PDS shows are unverified - the fixture's consent screen is the
   only one seen so far).
 - A smoke client key in `CHATMO_CLIENT_KEY` (a JWK JSON, never committed).
-  Without one, the existing `.dev-keys/client-key.json` dev key is reused (it
-  signs for any `CHATMO_ORIGIN`; a fresh key per run is cleaner).
+  The smoke run uses `astro dev` (development), so without one the existing
+  `.dev-keys/client-key.json` dev key is reused (it signs for any
+  `CHATMO_ORIGIN`; a fresh key per run is cleaner). A built server would
+  require `CHATMO_CLIENT_KEY` instead.
 - `CHATMO_ORIGIN` set to the tunnel host per run.
 
 ## Runbook

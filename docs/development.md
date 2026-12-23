@@ -123,6 +123,23 @@ The branch is gated on `import.meta.env.DEV`, so production builds drop it.
 Run it by exporting the variable in the shell - `CHATMO_DATA=fake pnpm dev`
 (Astro's dev server does not load `.env` into `process.env`).
 
+## Production vs development configuration
+
+"Development" is explicit: `astro dev` (`import.meta.env.DEV`) or the local
+PDS/PLC fixture (`CHATMO_DEV_PLC_URL` set). A built server started with
+`pnpm start` (or `node dist/server/entry.mjs`) without the fixture is
+production:
+
+- `CHATMO_ORIGIN` is required and must be an `https` origin with no port, path,
+  query or credentials (for example `https://chatmo.example`).
+- `CHATMO_CLIENT_KEY` is required and must be a valid ES256 private JWK.
+  Production never reads or generates `.dev-keys/client-key.json`.
+- `pnpm start` runs `scripts/start.mjs`, which validates the config before the
+  server listens and exits 1 with a clear message (printing no key material) if
+  it is invalid.
+- Development (`astro dev`, `pnpm dev`, `pnpm e2e`, the cloudflared smoke run)
+  keeps the dev default origin and may generate/read `.dev-keys/client-key.json`.
+
 ## Upgrading a checkout from before the rename
 
 A development signing key generated before the chatmo rename carries the old
