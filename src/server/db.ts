@@ -2,7 +2,7 @@
 // built-in SQLite module. Opened lazily so fake mode, the gallery and unit
 // tests that never touch auth do not create a database on disk.
 import { DatabaseSync } from 'node:sqlite';
-import { chmodSync, closeSync, existsSync, mkdirSync, openSync } from 'node:fs';
+import { chmodSync, closeSync, mkdirSync, openSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 
 const SCHEMA = `
@@ -54,8 +54,12 @@ export function databaseFile(env: NodeJS.ProcessEnv = process.env): string {
 // from blocking on writes.
 export function openDatabase(file: string = databaseFile()): DatabaseSync {
   const dir = dirname(file);
-  if (!existsSync(dir)) mkdirSync(dir, { recursive: true, mode: 0o700 });
-  if (!existsSync(file)) closeSync(openSync(file, 'a', 0o600));
+  // Idempotent and race-free: mode only applies when this call creates the
+  // directory. Opening with 'a' unconditionally creates the SQLite file when
+  // missing (mode 0600) without a check-then-open window, and chmod below also
+  // restricts a pre-existing file to 0600.
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  closeSync(openSync(file, 'a', 0o600));
   chmodSync(file, 0o600);
   const db = new DatabaseSync(file);
   db.exec('PRAGMA busy_timeout = 5000');
