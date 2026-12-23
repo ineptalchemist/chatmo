@@ -361,14 +361,16 @@ export interface ViewerSession {
   view: SpaceView;
 }
 
-// In fake mode there is no OAuth login, so a missing `sid` cookie is treated as
-// the fixture viewer. Otherwise the cookie holds an opaque session id that
-// maps to a DID through the session store (never a DID itself). A session
-// whose stored OAuth grant is missing or revoked is treated as signed out.
+// In fake mode there is no OAuth login: the viewer is always the fixture
+// viewer from fixtures/space.json, and any `sid` cookie value is ignored (the
+// cookie never selects or carries a DID). Otherwise the cookie holds an opaque
+// session id that maps to a DID through the session store (never a DID
+// itself). A session whose stored OAuth grant is missing or revoked is treated
+// as signed out.
 export async function resolveViewer(cookieSid: string | undefined): Promise<ViewerSession | null> {
   if (FAKE_ENABLED) {
     const { fakeSpaceView, fakeViewerDid } = await import('./fake-space');
-    return { did: cookieSid || fakeViewerDid, view: fakeSpaceView };
+    return { did: fakeViewerDid, view: fakeSpaceView };
   }
   if (!cookieSid) return null;
   const did = await resolveAppSession(cookieSid);
