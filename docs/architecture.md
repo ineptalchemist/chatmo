@@ -163,7 +163,9 @@ reverses both sides the same way (`src/server/space.ts:1201`).
   (`astro.config.mjs`, `@astrojs/node`), with a domain and TLS on an `https`
   origin with no port so `client_id` is valid. It needs outbound HTTPS to
   members' PDSes and space hosts, plus the client private key and a persistent
-  data directory.
+  data directory. Its request body limits are 12 MiB globally (a 10 MiB story
+  image plus multipart overhead) and 64 KiB on `/login`, `/logout` and
+  `/friends` (`src/server/request-limits.ts`, `src/middleware.ts`).
 - Development substitutes a local PDS fixture and mkcert certificates inside a
   private network namespace (`docs/development.md`); `CHATMO_DATA=fake` renders
   fixtures with no PDS.

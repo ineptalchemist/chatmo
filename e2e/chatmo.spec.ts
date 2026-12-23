@@ -1,4 +1,5 @@
 import { test, expect, type Locator, type Page } from '@playwright/test';
+import { request as httpsRequest } from 'node:https';
 
 const ORIGIN = process.env.CHATMO_ORIGIN ?? 'https://chatmo.localtest.me';
 const PNG_BYTES = Buffer.from(
@@ -239,6 +240,81 @@ test('the OAuth callback only completes in the browser that started the sign-in'
   expect(starterCookies.find((c) => c.name === 'sid')).toBeDefined();
   expect(starterCookies.find((c) => c.name === 'oauth_bind')).toBeUndefined();
   await starter.close();
+});
+
+function postChunked(
+  path: string,
+  body: string,
+): Promise<{ status: number; contentType: string; body: string }> {
+  const origin = new URL(ORIGIN);
+  return new Promise((resolve, reject) => {
+    const req = httpsRequest(
+      {
+        hostname: origin.hostname,
+        port: Number(origin.port || 443),
+        path,
+        method: 'POST',
+        rejectUnauthorized: false,
+        headers: {
+          'content-type': 'application/x-www-form-urlencoded',
+          'transfer-encoding': 'chunked',
+        },
+      },
+      (res) => {
+        let text = '';
+        res.setEncoding('utf8');
+        res.on('data', (chunk) => {
+          text += chunk;
+        });
+        res.on('end', () => {
+          resolve({
+            status: res.statusCode ?? 0,
+            contentType: String(res.headers['content-type'] ?? ''),
+            body: text,
+          });
+        });
+      },
+    );
+    req.on('error', reject);
+    // Write in pieces without a Content-Length header so the cap must hold
+    // for a streamed/chunked body too.
+    const chunkSize = 8 * 1024;
+    for (let i = 0; i < body.length; i += chunkSize) {
+      req.write(body.slice(i, i + chunkSize));
+    }
+    req.end();
+  });
+}
+
+test('oversized form posts are rejected with a plain 413, including chunked bodies', async ({
+  page,
+}) => {
+  const tooBig = 'handle='.padEnd(70 * 1024, 'a');
+  for (const path of ['/login', '/logout', '/friends']) {
+    const declared = await page.request.post(path, {
+      data: tooBig,
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      maxRedirects: 0,
+    });
+    expect(declared.status()).toBe(413);
+    expect(declared.headers()['content-type']).toBe('text/plain; charset=utf-8');
+    expect(await declared.text()).toBe('payload too large');
+
+    const chunked = await postChunked(path, tooBig);
+    expect(chunked.status).toBe(413);
+    expect(chunked.contentType).toBe('text/plain; charset=utf-8');
+    expect(chunked.body).toBe('payload too large');
+  }
+
+  // A small chunked body still reaches the route handler.
+  const smallChunked = await postChunked('/login', 'handle=+');
+  expect(smallChunked.status).toBe(303);
+  const small = await page.request.post('/login', {
+    form: { handle: '   ' },
+    maxRedirects: 0,
+  });
+  expect(small.status()).toBe(303);
+  expect(small.headers().location).toMatch(/\/\?error=handle$/);
 });
 
 test('an unknown path renders the styled 404 with a way back in both states', async ({

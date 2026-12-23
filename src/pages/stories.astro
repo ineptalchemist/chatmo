@@ -22,6 +22,7 @@ import {
   storyExpandedHref,
   storySlides,
 } from '../server/story-cards';
+import { isBodyTooLargeError } from '../server/request-limits';
 
 const session = await resolveViewer(Astro.cookies.get('sid')?.value);
 if (!session) return Astro.redirect('/');
@@ -34,7 +35,20 @@ function rkeyFromUri(uri: string): string {
 }
 
 if (Astro.request.method === 'POST') {
-  const form = await Astro.request.formData();
+  let form: FormData;
+  try {
+    form = await Astro.request.formData();
+  } catch (e) {
+    // The adapter's bodySizeLimit (10 MiB image + multipart overhead) is
+    // enforced while reading; answer a plain 413 rather than a 500 page.
+    if (isBodyTooLargeError(e)) {
+      return new Response('payload too large', {
+        status: 413,
+        headers: { 'content-type': 'text/plain; charset=utf-8' },
+      });
+    }
+    throw e;
+  }
   const intent = String(form.get('intent') ?? 'story');
   if (intent === 'comment') {
     const storyUri = String(form.get('storyUri') ?? '');

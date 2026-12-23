@@ -8,13 +8,22 @@ import {
   oauthBindCookieOptions,
 } from '../server/oauth-binding';
 import { SIGN_IN_PATHS } from '../server/sign-in-messages';
+import { readFormDataWithLimit } from '../server/request-limits';
 
 function backToSignIn(request: Request, path: string, status = 303): Response {
   return Response.redirect(new URL(path, request.url).toString(), status);
 }
 
+function payloadTooLarge(): Response {
+  return new Response('payload too large', {
+    status: 413,
+    headers: { 'content-type': 'text/plain; charset=utf-8' },
+  });
+}
+
 export const POST: APIRoute = async ({ request, cookies }) => {
-  const form = await request.formData();
+  const form = await readFormDataWithLimit(request);
+  if (!form) return payloadTooLarge();
   const handle = String(form.get('handle') ?? '').trim();
   if (!handle) return backToSignIn(request, SIGN_IN_PATHS.error('handle'));
 

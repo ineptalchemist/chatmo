@@ -120,6 +120,15 @@ authorization code, so no OAuth grant or app session is created. The cookie is
 cleared on success and failure. A victim opening an attacker's callback URL
 therefore cannot be signed into the attacker's account.
 
+## Request body limits
+
+The standalone adapter sets `bodySizeLimit` to 12 MiB (a 10 MiB image plus
+multipart overhead). `POST /login`, `/logout` and `/friends` are capped at
+64 KiB in middleware, checked from `Content-Length` and by a capped stream read
+when no length is sent; over-limit requests get a plain-text `413`. A
+`/stories` upload that exceeds the adapter limit also answers a plain-text
+`413` instead of a 500 page (`src/server/request-limits.ts`).
+
 ## The rules that keep it true
 
 - No secret ever enters the repo: client keys, tokens and space credentials

@@ -10,7 +10,12 @@ const certDir = process.env.CHATMO_DEV_CERT_DIR;
 
 export default defineConfig({
   output: 'server',
-  adapter: node({ mode: 'standalone' }),
+  adapter: node({
+    mode: 'standalone',
+    // A maximum-size story image (10 MiB) plus multipart overhead; small form
+    // routes are capped to 64 KiB in src/middleware.ts (request-limits.ts).
+    bodySizeLimit: 12 * 1024 * 1024,
+  }),
   server: { port: 443, host: '127.0.0.1' },
   // Keep dev pages deterministic (and the /dev/stories preview free of the
   // floating dev toolbar); e2e/screenshots and production are unaffected.

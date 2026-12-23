@@ -6,6 +6,7 @@ import {
   resolveViewer,
   type FriendsState,
 } from '../server/space-view';
+import { readFormDataWithLimit } from '../server/request-limits';
 
 const session = await resolveViewer(Astro.cookies.get('sid')?.value);
 if (!session) return Astro.redirect('/');
@@ -13,7 +14,13 @@ const { did, view } = session;
 let error: string | null = null;
 
 if (Astro.request.method === 'POST') {
-  const form = await Astro.request.formData();
+  const form = await readFormDataWithLimit(Astro.request);
+  if (!form) {
+    return new Response('payload too large', {
+      status: 413,
+      headers: { 'content-type': 'text/plain; charset=utf-8' },
+    });
+  }
   const intent = String(form.get('intent') ?? '');
   const target = String(form.get('did') ?? '');
   try {

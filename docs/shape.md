@@ -33,6 +33,8 @@ chatmo/
 │   │   │                    time-left labels, slide flattening/anchors/
 │   │   │                    canonical expanded URL and stable anchor ids
 │   │   ├── space-view.ts   SpaceView interface + fake-data selector
+│   │   ├── request-limits.ts  request body caps: 12 MiB adapter limit,
+│   │   │                64 KiB form-route cap + capped stream reader, 413 helper
 │   │   ├── space.ts     space operations: stories, comments, friends' spaces,
 │   │   │                media, profiles, members, blob reads
 │   │   ├── fake-blobs.ts   deterministic fixture PNGs with real CIDv1 CIDs (dev only)
@@ -63,7 +65,9 @@ chatmo/
 │   │                    token imports
 │   ├── styles/          tokens.css (generated from design/tokens.json by
 │   │                    scripts/build-tokens.mjs, D19), global.css
-│   ├── middleware.ts    gates /dev/* to dev builds (plain-text 404 in production)
+│   ├── middleware.ts    gates /dev/* to dev builds (plain-text 404 in production);
+│   │                    caps POST bodies on /login, /logout, /friends at 64 KiB
+│   │                    (plain-text 413, including chunked requests)
 │   └── pages/           Astro routes - the HTTP surface
 │       ├── index.astro  signed-out landing + sign-in card at `/` (bare shell
 │       │                with its own top bar, inline SVG sparkles/arrow,
