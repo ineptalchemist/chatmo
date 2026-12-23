@@ -73,6 +73,38 @@ async function duplicateDomIds(page: Page): Promise<string[]> {
   });
 }
 
+async function expectDocumentLocked(page: Page, label: string): Promise<void> {
+  const state = await page.evaluate(() => {
+    const shell = document.querySelector<HTMLElement>('.app-shell');
+    const scroller = document.querySelector<HTMLElement>(
+      '.compose-body, .stories-empty-wrap',
+    );
+    return {
+      docScroll: document.documentElement.scrollHeight,
+      bodyScroll: document.body.scrollHeight,
+      innerHeight: window.innerHeight,
+      scrollY: window.scrollY,
+      shellHeight: shell?.getBoundingClientRect().height,
+      shellOverflowY: shell ? getComputedStyle(shell).overflowY : null,
+      innerOverflowY: scroller ? getComputedStyle(scroller).overflowY : null,
+      innerOverscroll: scroller ? getComputedStyle(scroller).overscrollBehavior : null,
+    };
+  });
+  expect(state.docScroll, `${label}: document scrollHeight`).toBe(state.innerHeight);
+  expect(state.bodyScroll, `${label}: body scrollHeight`).toBe(state.innerHeight);
+  expect(state.scrollY, `${label}: document scrollY`).toBe(0);
+  expect(state.shellHeight, `${label}: shell height`).toBeGreaterThan(0);
+  expect(
+    Math.abs((state.shellHeight ?? 0) - state.innerHeight),
+    `${label}: shell height matches viewport`,
+  ).toBeLessThanOrEqual(1);
+  expect(state.shellOverflowY, `${label}: shell overflow`).toBe('hidden');
+  if (state.innerOverflowY !== null) {
+    expect(state.innerOverflowY, `${label}: inner scroller overflow`).toBe('auto');
+    expect(state.innerOverscroll, `${label}: inner scroller overscroll`).toBe('contain');
+  }
+}
+
 async function signOut(page: Page) {
   // /stories is a bare full-screen shell with no Base Nav; sign-out lives in
   // the /friends chrome, reached from the stories dock.
@@ -665,6 +697,32 @@ test('blob route refuses missing sessions, malformed requests and non-mutual rep
   expect(await nonMutual.text()).toBe('not found');
 });
 
+test('stories no-mutuals state stays inside the locked shell at target sizes', async ({
+  page,
+}) => {
+  // Runs before the story-upload flow gives Dave his own active story, while
+  // the seeded fixture still has no mutuals and no stories for him.
+  await signIn(page, 'dave');
+  for (const size of [
+    { width: 390, height: 844 },
+    { width: 375, height: 667 },
+    { width: 360, height: 640 },
+    { width: 320, height: 568 },
+    { width: 844, height: 390 },
+  ]) {
+    const label = `${size.width}x${size.height}`;
+    await page.setViewportSize(size);
+    await page.goto('/stories');
+    await expect(page.getByRole('heading', { name: 'Your circle is empty' })).toBeVisible();
+    await expect(page.locator('.stories-empty-wrap')).toBeVisible();
+    await expectDocumentLocked(page, `no-mutuals ${label}`);
+    await expect(page.getByRole('navigation', { name: 'Stories navigation' })).toBeVisible();
+  }
+  // Leave no dave session behind: the story-upload flow expects to own his
+  // only app session so signing out queues his half of the handshake later.
+  await signOut(page);
+});
+
 test('story uploads are checked by image content, with fixed error copy', async ({ page }) => {
   // Use dave (no seeded mutuals) so the accepted story does not change the
   // carousel state later tests assert on for alice's circle.
@@ -1026,6 +1084,226 @@ test('rail first card starts centered at desktop and mobile widths', async ({ pa
       })
       .toBeLessThan(2);
   }
+});
+
+test('stories rail scales continuously with the viewport without scrolling the document', async ({
+  page,
+}) => {
+  await signIn(page, 'alice');
+
+  const portraitSizes = [
+    { width: 390, height: 844, cardW: 306, cardH: 480, x: 42 },
+    { width: 375, height: 667, cardW: 247, cardH: 387 },
+    { width: 360, height: 640, cardW: 230, cardH: 360 },
+    { width: 320, height: 568, cardW: 184, cardH: 288 },
+  ];
+  let previousWidth = Number.POSITIVE_INFINITY;
+
+  for (const size of portraitSizes) {
+    const label = `${size.width}x${size.height}`;
+    await page.setViewportSize({ width: size.width, height: size.height });
+    await page.goto('/stories');
+    const rail = page.getByRole('region', { name: 'Active stories' });
+    await expect(rail).toBeVisible();
+    const cards = rail.locator('a.story-card');
+    await expect(cards.first()).toBeVisible();
+    await expect(cards.nth(1)).toBeVisible();
+
+    const geometry = await page.evaluate(() => {
+      const box = (el: Element | null) => {
+        if (!el) return null;
+        const rect = el.getBoundingClientRect();
+        return {
+          x: rect.x,
+          y: rect.y,
+          width: rect.width,
+          height: rect.height,
+          bottom: rect.bottom,
+        };
+      };
+      const railBody = document.querySelector<HTMLElement>('.rail-body');
+      const railCards = Array.from(
+        document.querySelectorAll<HTMLElement>('.story-rail a.story-card'),
+      );
+      const indicator = document.querySelector<HTMLElement>(
+        '.stories-indicator .story-indicator',
+      );
+      const dock = document.querySelector<HTMLElement>('.stories-dock');
+      const shell = document.querySelector<HTMLElement>('.stories-screen');
+      return {
+        docScroll: document.documentElement.scrollHeight,
+        bodyScroll: document.body.scrollHeight,
+        innerHeight: window.innerHeight,
+        scrollY: window.scrollY,
+        shellOverflowY: shell ? getComputedStyle(shell).overflowY : null,
+        railBody: box(railBody),
+        first: box(railCards[0] ?? null),
+        second: box(railCards[1] ?? null),
+        indicator: box(indicator),
+        dock: box(dock),
+      };
+    });
+
+    expect(geometry.docScroll, `${label}: document scrollHeight`).toBe(geometry.innerHeight);
+    expect(geometry.bodyScroll, `${label}: body scrollHeight`).toBe(geometry.innerHeight);
+    expect(geometry.scrollY, `${label}: document scrollY`).toBe(0);
+    expect(geometry.shellOverflowY, `${label}: shell overflow`).toBe('hidden');
+    expect(geometry.railBody, `${label}: rail body`).not.toBeNull();
+    expect(geometry.first, `${label}: first card`).not.toBeNull();
+    if (!geometry.railBody || !geometry.first) continue;
+
+    const card = geometry.first;
+    // One continuous formula drives the card: min(306px, container width
+    // clamp, height-derived width) with the 306:480 aspect ratio.
+    const expectedWidth = Math.min(
+      306,
+      size.width - 40,
+      ((geometry.railBody.height - 32) * 306) / 480,
+    );
+    expect(Math.abs(card.width - expectedWidth), `${label}: fluid card width`).toBeLessThan(0.6);
+    expect(
+      Math.abs(card.height / card.width - 480 / 306),
+      `${label}: 306:480 aspect ratio`,
+    ).toBeLessThan(0.01);
+    expect(Math.round(card.width), `${label}: design card width`).toBe(size.cardW);
+    expect(Math.round(card.height), `${label}: design card height`).toBe(size.cardH);
+    expect(
+      Math.abs(card.x + card.width / 2 - size.width / 2),
+      `${label}: card centered`,
+    ).toBeLessThan(1.5);
+    if (size.x !== undefined) {
+      expect(Math.round(card.x), `${label}: approved card x`).toBe(size.x);
+      expect(Math.round(card.y), `${label}: approved card y`).toBe(114);
+    }
+    expect(card.width, `${label}: shrinks continuously`).toBeLessThan(previousWidth);
+    previousWidth = card.width;
+
+    // The indicator reuses --rail-card-w, so its left edge tracks the card.
+    expect(geometry.indicator, `${label}: indicator`).not.toBeNull();
+    if (geometry.indicator) {
+      expect(
+        Math.abs(geometry.indicator.x - card.x),
+        `${label}: indicator aligned to card`,
+      ).toBeLessThan(1);
+    }
+
+    // Next card peeks 30px at the approved 390x844 geometry.
+    expect(geometry.second, `${label}: second card`).not.toBeNull();
+    if (geometry.second && size.width === 390) {
+      expect(Math.round(size.width - geometry.second.x), `${label}: next card peek`).toBe(30);
+    }
+
+    // Dock footer remains visible inside the locked shell.
+    expect(geometry.dock, `${label}: dock`).not.toBeNull();
+    if (geometry.dock) {
+      expect(geometry.dock.bottom, `${label}: dock inside shell`).toBeLessThanOrEqual(
+        size.height,
+      );
+      expect(geometry.dock.bottom, `${label}: dock bottom aligned`).toBeGreaterThan(
+        size.height - 2,
+      );
+    }
+  }
+
+  // Landscape / short-height fallback: the shell stays locked and the rail
+  // body scrolls inside it at the 153x240 card floor.
+  await page.setViewportSize({ width: 844, height: 390 });
+  await page.goto('/stories');
+  await expect(page.getByRole('region', { name: 'Active stories' })).toBeVisible();
+  const landscape = await page.evaluate(() => {
+    const box = (el: Element | null) => {
+      if (!el) return null;
+      const rect = el.getBoundingClientRect();
+      return { x: rect.x, y: rect.y, width: rect.width, height: rect.height, bottom: rect.bottom };
+    };
+    const railBody = document.querySelector<HTMLElement>('.rail-body');
+    const card = document.querySelector<HTMLElement>('.story-rail a.story-card');
+    const dock = document.querySelector<HTMLElement>('.stories-dock');
+    return {
+      docScroll: document.documentElement.scrollHeight,
+      bodyScroll: document.body.scrollHeight,
+      innerHeight: window.innerHeight,
+      card: box(card),
+      dock: box(dock),
+      railBodyScrollHeight: railBody?.scrollHeight ?? 0,
+      railBodyClientHeight: railBody?.clientHeight ?? 0,
+      railBodyOverflowY: railBody ? getComputedStyle(railBody).overflowY : null,
+    };
+  });
+  expect(landscape.docScroll, 'landscape: document scrollHeight').toBe(landscape.innerHeight);
+  expect(landscape.bodyScroll, 'landscape: body scrollHeight').toBe(landscape.innerHeight);
+  expect(landscape.railBodyOverflowY, 'landscape: rail body scrolls').toBe('auto');
+  expect(
+    landscape.railBodyScrollHeight,
+    'landscape: rail body content exceeds its viewport',
+  ).toBeGreaterThan(landscape.railBodyClientHeight + 100);
+  expect(landscape.card, 'landscape: card').not.toBeNull();
+  if (landscape.card) {
+    expect(Math.round(landscape.card.width), 'landscape: card floor width').toBe(153);
+    expect(Math.round(landscape.card.height), 'landscape: card floor height').toBe(240);
+    expect(
+      Math.abs(landscape.card.height / landscape.card.width - 480 / 306),
+      'landscape: card aspect ratio',
+    ).toBeLessThan(0.01);
+  }
+  expect(landscape.dock, 'landscape: dock').not.toBeNull();
+  if (landscape.dock) {
+    expect(landscape.dock.y, 'landscape: dock top').toBeGreaterThan(0);
+    expect(Math.round(landscape.dock.bottom), 'landscape: dock bottom').toBe(390);
+  }
+  await expect(page.getByText('tap to share')).toBeVisible();
+
+  // Desktop 1440x900 geometry stays on the approved 360x560 rail card.
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/stories');
+  const desktopRail = page.getByRole('region', { name: 'Active stories' });
+  await expect(desktopRail).toBeVisible();
+  const desktopCard = await desktopRail.locator('a.story-card').first().boundingBox();
+  expect(desktopCard).not.toBeNull();
+  if (desktopCard) {
+    expect(Math.round(desktopCard.width), 'desktop: card width').toBe(360);
+    expect(Math.round(desktopCard.height), 'desktop: card height').toBe(560);
+    expect(
+      Math.abs(desktopCard.x + desktopCard.width / 2 - 1440 / 2),
+      'desktop: card centered',
+    ).toBeLessThan(2);
+  }
+  const desktopLocked = await page.evaluate(() => ({
+    docScroll: document.documentElement.scrollHeight,
+    bodyScroll: document.body.scrollHeight,
+    innerHeight: window.innerHeight,
+  }));
+  expect(desktopLocked.docScroll, 'desktop: document locked').toBe(desktopLocked.innerHeight);
+  expect(desktopLocked.bodyScroll, 'desktop: body locked').toBe(desktopLocked.innerHeight);
+});
+
+test('stories empty, expired and composer states stay inside the locked shell', async ({
+  page,
+}) => {
+  await signIn(page, 'alice');
+  const sizes = [
+    { width: 390, height: 844 },
+    { width: 375, height: 667 },
+    { width: 360, height: 640 },
+    { width: 320, height: 568 },
+    { width: 844, height: 390 },
+  ];
+
+  for (const size of sizes) {
+    const label = `${size.width}x${size.height}`;
+    await page.setViewportSize(size);
+
+    await page.goto('/stories?compose=1');
+    await expect(page.locator('.compose-body')).toBeVisible();
+    await expectDocumentLocked(page, `composer ${label}`);
+
+    await page.goto('/stories?story=did:plc:expired/expired-story');
+    await expect(
+      page.getByRole('heading', { name: 'This story has expired' }),
+    ).toBeVisible();
+    await expectDocumentLocked(page, `expired ${label}`);
+  }
+
 });
 
 test('expanded carousel opens on the selected story and clamps next/prev at the ends', async ({

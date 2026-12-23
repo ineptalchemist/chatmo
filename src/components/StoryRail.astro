@@ -94,21 +94,35 @@ function storyHref(item: StoryCardItem): string {
 
 <style>
   .story-rail {
+    /* Container-query card width: rail-body (.rail-body in stories.astro) is
+       the size container, so cards scale continuously with both available
+       width and height (100cqh - 32px = card height; 306/480 aspect ratio). */
     --rail-card-w: min(
-      var(--size-card-rail-mobile-w),
-      calc(100vw - 2 * var(--space-5))
+      306px,
+      calc(100cqw - 2 * var(--space-5)),
+      calc((100cqh - 32px) * 306 / 480)
     );
     /* Symmetric start/end padding = (track width - card width) / 2, so
        the first card is horizontally centered at scrollLeft 0 and every card
        centers when snapped/anchor-scrolled (J8). */
     --rail-pad: max(0px, calc((100% - var(--rail-card-w)) / 2));
     position: relative;
+    display: flex;
+    align-items: center;
+    flex: 1 1 auto;
     width: 100%;
+    height: 100%;
+    min-height: 0;
+    -webkit-user-select: none;
+    user-select: none;
   }
 
   .rail-track {
     display: flex;
+    align-items: center;
     gap: var(--space-3);
+    width: 100%;
+    height: 100%;
     margin: 0;
     padding: 0 var(--rail-pad);
     list-style: none;
@@ -118,6 +132,7 @@ function storyHref(item: StoryCardItem): string {
     scroll-padding-inline: var(--rail-pad);
     scrollbar-width: none;
     -webkit-overflow-scrolling: touch;
+    overscroll-behavior-x: contain;
   }
 
   .rail-track::-webkit-scrollbar {
@@ -126,7 +141,9 @@ function storyHref(item: StoryCardItem): string {
 
   .rail-item {
     display: flex;
+    align-items: center;
     flex: 0 0 auto;
+    height: 100%;
     scroll-snap-align: center;
   }
 
@@ -173,13 +190,33 @@ function storyHref(item: StoryCardItem): string {
     right: var(--space-12);
   }
 
+  @media (max-height: 559px) {
+    .story-rail {
+      --rail-card-w: min(
+        306px,
+        calc(100cqw - 2 * var(--space-5)),
+        calc(240px * 306 / 480)
+      );
+      flex: 0 0 240px;
+      height: 240px;
+      min-height: 240px;
+    }
+  }
+
   @media (min-width: 1024px) {
     .story-rail {
       --rail-card-w: var(--size-card-desktop-w);
+      flex: none;
+      height: auto;
     }
 
     .rail-track {
       gap: var(--size-rail-gap-desktop);
+      height: auto;
+    }
+
+    .rail-item {
+      height: auto;
     }
 
     .rail-arrow {

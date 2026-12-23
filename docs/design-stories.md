@@ -124,12 +124,15 @@ forms and the CSS selected/`:target` styling all still work without JS
   longer shows a left-aligned/group-centered three-card row.
 - **Rail card: 306×480 on the 390px frame** (matches the
   `design/assets/story-scenes` assets — the same size live photos are cropped
-  to). Live cards use `min(306px, 100vw - 2 * var(--space-5))` with the
-  306:480 aspect ratio preserved, so narrow viewports do not overflow; the
-  `[data-frame='mobile']` preview pin keeps exact geometry. Centered on mobile
-  the card spans x=42..348 at 390 (next card peeks 30px at the right edge:
-  x=360). Fully rounded 26px corners, full-bleed image (`object-fit: cover`),
-  thin glass inner border.
+  to). Live cards are fluid and height-aware: `.rail-body` is a size container
+  and both the rail and indicator share
+  `--rail-card-w: min(306px, calc(100cqw - 2 * var(--space-5)), calc((100cqh - 32px) * 306 / 480))`,
+  so the card shrinks continuously with the available width/height while
+  keeping the `306 / 480` aspect ratio (no `100vw` clamp, no per-viewport card
+  sizes). The `[data-frame='mobile']` preview pin keeps exact geometry.
+  Centered on mobile the card spans x=42..348 at 390 (next card peeks 30px at
+  the right edge: x=360). Fully rounded 26px corners, full-bleed image
+  (`object-fit: cover`), thin glass inner border.
 - Card overlays:
   - Time-left pill, top-right: ink 68% pill (`--glass-pill-time`), fixed
     `surface` `#FFFAF3` text — worst case over a pure white photo 5.86:1
@@ -157,8 +160,9 @@ forms and the CSS selected/`:target` styling all still work without JS
   the dots cannot track scroll; they reflect the server-rendered focus card
   (`?story=…`) only. In the plain rail state (no `?story=`), the active index
   is 0 (the first card, matching `StoryRail`'s `activeIndex` default 0), and
-  on mobile the indicator row aligns with the centered card's left edge
-  (x=42 at 390). A numeric `1 / N` text variant is available as an accessible
+  on mobile the indicator row reuses the shared `--rail-card-w` for its inline
+  padding, so it aligns with the card's left edge at every height (x=42 at
+  390). A numeric `1 / N` text variant is available as an accessible
   alternative; the component renders `role="img"` with `aria-label="Story X
   of N"`.
 - **Focus state (progressive enhancement):** the focused (snapped) card is
@@ -652,7 +656,8 @@ regenerated only by the Linux CI screenshots job when geometry changes.
 ## 8. Mobile-native app shell (viewport, safe areas, overscroll)
 
 Slice 1 (#81, design D16/D17) puts `/stories` inside the shared fixed
-`.app-shell` (see `docs/design.md` section 12):
+`.app-shell` (see `docs/design.md` section 12); slice 2 (#82) adds the fluid
+rail, safe-area dock and inner scrollers.
 
 - `src/layouts/Base.astro` serves the edge-to-edge viewport meta
   (`viewport-fit=cover, interactive-widget=resizes-content`; zoom enabled),
@@ -663,13 +668,28 @@ Slice 1 (#81, design D16/D17) puts `/stories` inside the shared fixed
   `background: var(--color-bg)`) and defines `--safe-*`, `--app-height`
   (`100dvh` fallback) and `.app-shell` (fixed, flex column, safe inline
   padding).
-- `.stories-screen` is the shell for `/stories` (rail, empty, expired,
-  composer and expanded): it drops its `min-height: 100vh/100dvh` and
-  `position: relative` so the fixed shell owns the viewport, and it is the
-  inner vertical scroller (`overflow-y: auto; overscroll-behavior: contain`)
-  until the rail and expanded-story slices add their own container/scrollport
-  rules.
-- The approved 390×844 geometry, the 1440×900 desktop layout and the existing
-  visual structure are unchanged; the shell only changes viewport locking and
-  scroll ownership. Rail sizing, the expanded sticky comment bar, safe-area
-  chrome padding and touch polish remain slices 2–5.
+- `.stories-screen` is the fixed shell flex column for `/stories` (rail,
+  empty, expired, composer and expanded). It is no longer a whole-screen
+  scroller; the top bar is `flex: none` with safe-area top padding, alerts are
+  `flex: none`, and the dock footer carries safe-area bottom padding.
+- **Rail (slice 2):** `.rail-body` is the size container
+  (`flex: 0 1 512px; container-type: size; container-name: rail`), and the
+  rail/indicator share
+  `--rail-card-w: min(306px, calc(100cqw - 2 * var(--space-5)), calc((100cqh - 32px) * 306 / 480))`.
+  The card keeps `aspect-ratio: 306 / 480` with `height: auto`; the track
+  fills the height, centers cards, contains horizontal overscroll, and card/
+  rail chrome is `user-select: none`. At 390×844 the card is still 306×480 at
+  x=42, y=114 with the next card peeking 30px; it scales continuously to
+  247×387 at 375×667, 230×360 at 360×640 and 184×288 at 320×568. The
+  indicator reuses the same variable so it stays aligned with the card's left
+  edge.
+- **Inner scrollers (slice 2):** `.stories-empty-wrap` and `.compose-body`
+  own vertical scroll (`min-height: 0; overflow-y: auto; overscroll-behavior:
+  contain; -webkit-overflow-scrolling: touch`) with safe-area bottom padding.
+  At `max-height: 559px` (landscape/small windows) the shell stays locked and
+  `.rail-body` scrolls inside it at the 153×240 card floor; this is the only
+  rail breakpoint and it is a documented overflow fallback.
+- The approved 390×844 geometry, the 1440×900 desktop layout (rail body
+  resets to normal flow at ≥1024px) and the existing visual structure are
+  unchanged. The expanded sticky comment bar, friends/login/error inner
+  scrollers and mobile touch polish remain slices 3–5.

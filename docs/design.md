@@ -912,17 +912,77 @@ and 10.
   shell), and `ErrorScreen` (404/500).
 - **Inner scrollers:** because the root is locked, inner regions own vertical
   scrolling with `overflow-y: auto; overscroll-behavior: contain;
-  -webkit-overflow-scrolling: touch` (login and friends `.page`, the stories
-  screen fallback, the error stage). Later slices refine the rail, expanded
-  story and composer scrollers; no global `touchmove` blocking.
+  -webkit-overflow-scrolling: touch` (login and friends `.page`, the error
+  stage, and on `/stories` the `.stories-empty-wrap`, `.compose-body` and
+  short-height `.rail-body`). The `.stories-screen` shell itself is no longer a
+  scroller. Later slices refine the expanded-story scroller; no global
+  `touchmove` blocking applies.
+
+### 12.1 Stories rail (slice 2, #82)
+
+Implemented from handoff README §3.2 and §3.7 (D16/D17). The mobile rail is
+fluid and height-aware instead of a set of per-viewport card sizes; the
+approved 390×844 geometry and desktop 1440×900 stay unchanged.
+
+- **Shell layout:** `.stories-screen` remains the fixed `.app-shell` flex
+  column. The top bar is `flex: none` with top padding
+  `calc(var(--space-6) + var(--safe-top))`; alerts stay `flex: none`.
+- **Rail container:** `.rail-body` is the size container
+  (`container-type: size; container-name: rail; flex: 0 1 512px; height:
+  512px; min-height: 0; display: flex; flex-direction: column; margin-top:
+  var(--space-8)`), matching the 390×844 block of 480 card + 24 margin + 8 dot.
+  It shrinks when the viewport or an alert is shorter so the dock stays inside
+  the locked shell.
+- **Shared card formula:** `StoryRail`'s `.story-rail` and `.stories-indicator`
+  both define
+  `--rail-card-w: min(306px, calc(100cqw - 2 * var(--space-5)), calc((100cqh - 32px) * 306 / 480))`
+  (no `100vw` clamps). `StoryCard`'s rail variant uses
+  `width: var(--rail-card-w, 306px); height: auto; aspect-ratio: 306 / 480`.
+  `100cqw` is the shell content width (safe-area inline padding already
+  removed) and `100cqh - 32px` is the rail viewport height, so cards scale
+  continuously with both axes. `.rail-track` and `.rail-item` fill the height
+  and center the card; `overscroll-behavior-x: contain`; rail chrome and cards
+  are `user-select: none`.
+- **Indicator:** uses the same `--rail-card-w` for its inline padding, so the
+  dots stay aligned with the card's left edge at every height.
+- **Dock footer:** `.stories-dock` is `flex: none; margin-top: auto; padding:
+  var(--space-8) 0 calc(var(--space-4) + var(--safe-bottom))`.
+- **Inner scrollers:** `.stories-empty-wrap` and `.compose-body` are
+  `flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior:
+  contain; -webkit-overflow-scrolling: touch` with
+  `padding-bottom: calc(var(--space-8) + var(--safe-bottom))`. The empty wrap
+  top-aligns its card; the composer has no dock.
+- **Short viewports (`max-height: 559px`):** the shell stays locked and
+  `.rail-body` becomes `flex: 1 1 0; overflow-y: auto; overscroll-behavior:
+  contain`; `.story-rail` keeps a 240px viewport and the card clamps to
+  `153×240` (`min(306px, 100cqw - 40px, 240px * 306 / 480)`). This is a
+  landscape/small-window fallback, not a separate portrait design.
+- **Desktop (≥1024px):** the rail body resets to normal flow container
+  (`flex: none; height: auto; container-type: normal`), indicator centers, and
+  the existing 360×560 desktop card specs stay in force; the approved
+  1440×900 layout is unchanged.
+
+| Viewport | Rail card | Locked shell / notes |
+| --- | --- | --- |
+| 390×844 | 306×480 at x=42, y=114 | next card peeks 30px; indicator aligned to x=42; dock bottom has safe-area padding |
+| 375×667 | 247×387, centered | rail body shrinks; indicator tracks card left edge |
+| 360×640 | 230×360, centered | same continuous formula |
+| 320×568 | 184×288, centered | same continuous formula |
+| 844×390 | 153×240 minimum | rail body scrolls inside the locked 390 shell; dock visible |
+
 - **Safe-area and layout status:** at zero insets (desktop and normal mobile
   browser tabs) the approved 390×844 geometry and the 1440×900 desktop layouts
-  are unchanged. Slice 1 covers the shared foundation; safe-area padding on
-  individual chrome (top bar, dock, comment bar) and the rail/expanded/composer
-  sizing arrive in slices 2–5 as mapped in the handoff README.
+  are unchanged. Slice 2 adds top-bar and dock safe-area padding and the rail's
+  container sizing; the expanded-story slice and the remaining touch polish
+  stay in slices 3–5 as mapped in the handoff README.
 - **Verification:** `src/layouts/shell.unit.test.ts` guards the viewport meta,
   both theme-color metas, the inline viewport sync script, the `global.css`
   root/shell contract and `.app-shell` usage on all route roots;
-  `e2e/chatmo.spec.ts` asserts the document is locked
-  (`documentElement.scrollHeight === body.scrollHeight === innerHeight`) at
-  390×844 and 375×667 on `/`, 404, `/stories`, the composer and `/friends`.
+  `src/components/stories-rail.unit.test.ts` guards the slice 2 rail container,
+  shared `--rail-card-w` formula, aspect ratio, scrollers and short-height
+  fallback. `e2e/chatmo.spec.ts` asserts the document is locked
+  (`documentElement.scrollHeight === body.scrollHeight === innerHeight`),
+  exact 390×844 card geometry and indicator alignment, continuous card
+  scaling at 375×667, 360×640 and 320×568, the 153×240 landscape floor with an
+  inner-scrolling rail body, unchanged 1440×900 card geometry, and locked
+  composer/expired/no-mutuals states at those sizes.

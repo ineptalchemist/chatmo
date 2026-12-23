@@ -308,15 +308,12 @@ const expandedState = !composeOpen && requestedStory !== null && Boolean(selecte
     flex-direction: column;
     min-height: 0;
     width: 100%;
-    overflow-x: hidden;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    -webkit-overflow-scrolling: touch;
     background: var(--color-bg);
     font-family: var(--typography-family-ui);
   }
 
   .stories-alerts {
+    flex: none;
     position: relative;
     z-index: 3;
     width: 100%;
@@ -325,42 +322,67 @@ const expandedState = !composeOpen && requestedStory !== null && Boolean(selecte
     padding-inline: var(--space-5);
   }
 
+  /* Rail body is the height container: basis 512px is the approved 390x844
+     block (480 card + 24 indicator margin + 8 dot) and it shrinks to absorb
+     shorter viewports/alerts so the dock stays inside the locked shell. */
   .rail-body {
+    flex: 0 1 512px;
+    height: 512px;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
     margin-top: var(--space-8);
+    container-type: size;
+    container-name: rail;
   }
 
   .stories-indicator {
+    --rail-card-w: min(
+      306px,
+      calc(100cqw - 2 * var(--space-5)),
+      calc((100cqh - 32px) * 306 / 480)
+    );
+    flex: none;
     display: flex;
     justify-content: flex-start;
     margin-top: var(--space-6);
-    padding-inline: max(
-      var(--space-5),
-      calc(
-        (100% - min(var(--size-card-rail-mobile-w), calc(100vw - 2 * var(--space-5)))) / 2
-      )
-    );
+    padding-inline: max(var(--space-5), calc((100% - var(--rail-card-w)) / 2));
   }
 
   .stories-dock {
+    flex: none;
     margin-top: auto;
     padding-top: var(--space-8);
-    padding-bottom: var(--space-4);
+    padding-bottom: calc(var(--space-4) + var(--safe-bottom));
   }
 
   .stories-empty-wrap {
+    flex: 1 1 auto;
+    min-height: 0;
     display: flex;
+    align-items: flex-start;
     justify-content: center;
     margin-top: var(--space-8);
     padding-inline: var(--space-5);
+    padding-bottom: calc(var(--space-8) + var(--safe-bottom));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
   }
 
   .compose-body {
+    flex: 1 1 auto;
+    min-height: 0;
     display: flex;
     flex-direction: column;
     align-items: center;
     gap: var(--space-4);
     margin-top: var(--space-8);
     padding-inline: var(--space-5);
+    padding-bottom: calc(var(--space-8) + var(--safe-bottom));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
   }
 
   .compose-back {
@@ -377,18 +399,46 @@ const expandedState = !composeOpen && requestedStory !== null && Boolean(selecte
     text-decoration: underline;
   }
 
+  /* Short viewports (phones in landscape or small windows): keep the shell
+     locked and let the rail body scroll inside it; StoryRail keeps the card
+     at the 153x240 readability floor. */
+  @media (max-height: 559px) {
+    .rail-body {
+      flex: 1 1 0;
+      height: auto;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    .stories-indicator {
+      --rail-card-w: min(
+        306px,
+        calc(100cqw - 2 * var(--space-5)),
+        calc(240px * 306 / 480)
+      );
+    }
+  }
+
   @media (min-width: 1024px) {
     .stories-indicator {
+      --rail-card-w: var(--size-card-desktop-w);
       justify-content: center;
       padding-inline: 0;
     }
 
     .rail-body {
+      flex: none;
+      height: auto;
+      overflow-y: visible;
+      overscroll-behavior: auto;
+      container-type: normal;
+      container-name: none;
       margin-top: var(--space-12);
     }
 
     .stories-dock {
-      padding-bottom: var(--space-8);
+      padding-bottom: calc(var(--space-8) + var(--safe-bottom));
     }
 
     /* Desktop v2 expanded: the top bar and the expanded stage share one grid
