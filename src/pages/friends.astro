@@ -173,7 +173,9 @@ const showEmpty = !loadError && !hasCircle;
               placeholder="friend.bsky.social"
               autocomplete="off"
               autocapitalize="none"
+              autocorrect="off"
               spellcheck="false"
+              enterkeyhint="send"
               aria-describedby="invite-hint invite-note"
               required
             />
@@ -381,10 +383,11 @@ const showEmpty = !loadError && !hasCircle;
     width: 100%;
     max-width: var(--size-viewport-desktop);
     margin: 0 auto;
-    padding: 22px 20px 112px;
+    padding: calc(22px + var(--safe-top)) var(--space-5) var(--space-6);
     overflow-y: auto;
     overscroll-behavior: contain;
     -webkit-overflow-scrolling: touch;
+    scroll-padding-bottom: var(--space-6);
     font-family: var(--typography-family-ui);
   }
 
@@ -1057,14 +1060,14 @@ const showEmpty = !loadError && !hasCircle;
     filter: brightness(1.06);
   }
 
-  /* Floating dock: fixed 44px above the bottom (wrapper bottom 23px + hint
-     13.2px + 8px gap = 44.2px), centered. */
+  /* Footer row: the shell owns the viewport lock, so the dock sits in flow
+     below the inner-scrolling page (wrapper bottom 23px + hint 13.2px + 8px
+     gap = 44.2px above the bottom) and clears the home indicator. */
   .friends-dock {
-    position: fixed;
-    bottom: 23px;
-    left: 50%;
-    z-index: 10;
-    transform: translateX(-50%);
+    flex: none;
+    display: flex;
+    justify-content: center;
+    padding: 0 var(--space-5) calc(23px + var(--safe-bottom));
   }
 
   @media (prefers-reduced-motion: no-preference) {
@@ -1085,7 +1088,8 @@ const showEmpty = !loadError && !hasCircle;
 
   @media (min-width: 1100px) {
     .page {
-      padding: 32px 56px 132px;
+      padding: calc(var(--space-8) + var(--safe-top)) var(--size-gutter-desktop)
+        calc(var(--space-12) + var(--safe-bottom));
     }
 
     .topbar {

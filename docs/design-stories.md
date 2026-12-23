@@ -739,5 +739,8 @@ story scrollport and sticky bar.
   844×390 and a shorter keyboard-open viewport, plus own-story note/long
   caption, zero/many comments and no document scroll; the desktop expanded
   checks and screenshot geometry are unchanged.
-- Friends/login/error inner scrollers and mobile touch polish remain
-  slices 4–5.
+- **Friends, login and errors (slice 4, #84):** `/friends` and `/` use `.page`
+  as the flex inner scroll row with safe-area padding, and `ErrorScreen`
+  makes `.error-stage` the inner scroller (see `docs/design.md` section 12);
+  the friends dock is a shell footer row with safe-area bottom padding and
+  input keyboard hints are added. Mobile touch polish remains slice 5.

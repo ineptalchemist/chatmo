@@ -94,7 +94,9 @@ const signedOut = isSignedOutMarker(Astro.url.searchParams.get('signedout'));
               placeholder="maya.bsky.social"
               autocomplete="username"
               autocapitalize="none"
+              autocorrect="off"
               spellcheck="false"
+              enterkeyhint="go"
               aria-describedby="handle-hint handle-note"
               required
             />
@@ -131,7 +133,7 @@ const signedOut = isSignedOutMarker(Astro.url.searchParams.get('signedout'));
     width: 100%;
     max-width: var(--size-viewport-desktop);
     margin: 0 auto;
-    padding: 22px 20px 50px;
+    padding: calc(22px + var(--safe-top)) var(--space-5) calc(50px + var(--safe-bottom));
     overflow-y: auto;
     overscroll-behavior: contain;
     -webkit-overflow-scrolling: touch;
@@ -502,7 +504,8 @@ const signedOut = isSignedOutMarker(Astro.url.searchParams.get('signedout'));
 
   @media (min-width: 1100px) {
     .page {
-      padding: var(--space-8) var(--size-gutter-desktop) var(--space-12);
+      padding: calc(var(--space-8) + var(--safe-top)) var(--size-gutter-desktop)
+        calc(var(--space-12) + var(--safe-bottom));
     }
 
     .topbar {

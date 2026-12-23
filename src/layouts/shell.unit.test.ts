@@ -88,3 +88,88 @@ describe('mobile app shell foundation (#81, docs/design.md section 12)', () => {
     }
   });
 });
+
+describe('secondary screens inner scrolls, dock footer and safe areas (#84)', () => {
+  it('friends page scrolls inside the shell and moves the dock into a footer row', async () => {
+    const friends = await read('src/pages/friends.astro');
+
+    const pageRule = friends.match(/\n  \.page\s*\{([^}]+)\}/)?.[1] ?? '';
+    for (const declaration of [
+      'flex: 1 1 auto;',
+      'min-height: 0;',
+      'max-width: var(--size-viewport-desktop);',
+      'margin: 0 auto;',
+      'padding: calc(22px + var(--safe-top)) var(--space-5) var(--space-6);',
+      'overflow-y: auto;',
+      'overscroll-behavior: contain;',
+      '-webkit-overflow-scrolling: touch;',
+      'scroll-padding-bottom: var(--space-6);',
+    ]) {
+      expect(pageRule, declaration).toContain(declaration);
+    }
+    expect(pageRule).not.toContain('112px');
+
+    const dockRule = friends.match(/\n  \.friends-dock\s*\{([^}]+)\}/)?.[1] ?? '';
+    for (const declaration of [
+      'flex: none;',
+      'display: flex;',
+      'justify-content: center;',
+      'padding: 0 var(--space-5) calc(23px + var(--safe-bottom));',
+    ]) {
+      expect(dockRule, declaration).toContain(declaration);
+    }
+    expect(dockRule).not.toContain('position: fixed');
+    expect(dockRule).not.toContain('bottom: 23px');
+
+    expect(friends).not.toMatch(/padding:\s*22px\s+20px\s+112px/);
+    expect(friends).not.toContain('padding: 32px 56px 132px');
+    expect(friends).toContain('autocorrect="off"');
+    expect(friends).toContain('enterkeyhint="send"');
+  });
+
+  it('login page scrolls inside the shell with safe-area padding and keyboard hints', async () => {
+    const index = await read('src/pages/index.astro');
+    const pageRule = index.match(/\n  \.page\s*\{([^}]+)\}/)?.[1] ?? '';
+    for (const declaration of [
+      'flex: 1 1 auto;',
+      'min-height: 0;',
+      'width: 100%;',
+      'max-width: var(--size-viewport-desktop);',
+      'margin: 0 auto;',
+      'padding: calc(22px + var(--safe-top)) var(--space-5) calc(50px + var(--safe-bottom));',
+      'overflow-y: auto;',
+      'overscroll-behavior: contain;',
+      '-webkit-overflow-scrolling: touch;',
+    ]) {
+      expect(pageRule, declaration).toContain(declaration);
+    }
+    expect(index).not.toMatch(/min-height:\s*100svh/);
+    expect(index).toContain('autocomplete="username"');
+    expect(index).toContain('autocapitalize="none"');
+    expect(index).toContain('autocorrect="off"');
+    expect(index).toContain('spellcheck="false"');
+    expect(index).toContain('enterkeyhint="go"');
+  });
+
+  it('error screen uses the shell lock with a flex inner-scrolling stage and safe padding', async () => {
+    const error = await read('src/components/ErrorScreen.astro');
+    const stageRule = error.match(/\n  \.error-stage\s*\{([^}]+)\}/)?.[1] ?? '';
+    for (const declaration of [
+      'display: flex;',
+      'flex: 1 1 auto;',
+      'min-height: 0;',
+      'padding: calc(var(--space-12) + var(--safe-top)) var(--space-5)',
+      'calc(var(--space-12) + var(--safe-bottom));',
+      'overflow-y: auto;',
+      'overscroll-behavior: contain;',
+      '-webkit-overflow-scrolling: touch;',
+    ]) {
+      expect(stageRule, declaration).toContain(declaration);
+    }
+    expect(error).not.toMatch(/min-height:\s*100(?:svh|dvh|vh)/);
+    expect(error).toContain('min-height: var(--size-hit-target);');
+    expect(error).toContain('width: min(var(--size-card-expanded-mobile-w), 100%);');
+    expect(error).toContain('margin: auto;');
+    expect(error).toContain('class="app-shell error-screen"');
+  });
+});

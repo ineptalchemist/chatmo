@@ -494,8 +494,12 @@ fonts, native form POST only (no script, no external request).
   Signed-out visitors get the sign-in card with `POST /login` and the single
   required text field `name="handle"` (`id="handle"`, placeholder
   `maya.bsky.social`; `autocomplete="username"`, `autocapitalize="none"`,
-  `spellcheck="false"`, `aria-describedby="handle-hint handle-note"`). The
-  submit continues to the member's PDS OAuth consent flow.
+  `autocorrect="off"`, `spellcheck="false"`, `enterkeyhint="go"`,
+  `aria-describedby="handle-hint handle-note"`). The submit continues to the
+  member's PDS OAuth consent flow. The page locks to the app shell (section
+  12) and scrolls inside `.page` with
+  `padding: calc(22px + var(--safe-top)) var(--space-5) calc(50px + var(--safe-bottom))`,
+  `overscroll-behavior: contain` and no document scroll.
 - **Copy (handoff README, kept verbatim; CSS uppercases eyebrows/labels):**
   `chatmo` wordmark + two-sparkle group (rose main + iris small); `24h stories` glass pill on the postcard;
   mobile caption `today from your circle` with M / T / I avatars; desktop
@@ -515,8 +519,9 @@ fonts, native form POST only (no script, no external request).
   never a text glyph. No meta description/og; the light/dark `theme-color`
   metas come from the shared Base shell (section 12), and `<title>` is
   `chatmo — sign in`.
-- **Mobile geometry (390×844, mobile-first):** page padding `22px 20px 50px`,
-  max-width `1440px`; top bar height `23px`; `.login` column `max-width 350px`
+- **Mobile geometry (390×844, mobile-first):** page padding `calc(22px +
+  var(--safe-top)) var(--space-5) calc(50px + var(--safe-bottom))` (22px/20px/50px
+  at zero insets), max-width `1440px`; top bar height `23px`; `.login` column `max-width 350px`
   with 20px gutters (`.page`), `margin-top 31px`, `gap 16px`; postcard
   `350×320` (`aspect-ratio: 350 / 320`) at `y=76`, radius 26
   (`radius.card`); sign-in card `350×336` at `y=412`
@@ -526,11 +531,14 @@ fonts, native form POST only (no script, no external request).
   and footer 11px. With the AA-safe type sizes below the measured card height
   is ~342px (vs 336 in the handoff; content-driven, not fixed: the 13px lede
   stays two lines at the full 300px content width and the 11px hint/note add
-  a few pixels, so the 390×844 frame scrolls ~7px).
+  a few pixels, so the 390×844 frame scrolls ~7px inside `.page` while the
+  document stays locked with no page-level bounce).
   The postcard is a `<picture>` with `source media="(min-width: 1100px)"`
   `/login/dusk-postcard-desktop.svg` and default `/login/dusk-postcard-mobile.svg`
   (`alt=""`, art wrapper `aria-hidden="true"`; decorative).
-- **Desktop (≥1100px):** page padding `32px 56px 48px`; top bar 26px; wordmark
+- **Desktop (≥1100px):** page padding `calc(var(--space-8) + var(--safe-top))
+  var(--size-gutter-desktop) calc(var(--space-12) + var(--safe-bottom))`
+  (32px/56px/48px at zero insets); top bar 26px; wordmark
   24px; `.login` is a 2-column grid `minmax(0, 640fr) minmax(340px, 448fr)` with
   `column-gap: clamp(48px, 8.333vw, 120px)`, `max-width 1208px`,
   `margin-top 54px`. At 1440×900 this puts the `640×700` postcard at
@@ -639,11 +647,14 @@ fonts, native form POST only (no script, no external request).
   text/control pair above (ink on `gradient.camera` both stops both themes,
   berry/muted/text/danger/boundary pairs, fixed light surface over
   `glass.scrim.card`/the dusk art composite, ink on the avatar pastels, and
-  the new display/elevation token values); `e2e/chatmo.spec.ts` asserts the
-  `come on in` heading, `Atmosphere handle` label, `continue` submit, the
-  full sign-in → `/stories` flow, and fixed error/signed-out marker alerts
-  (`/?error=signin`, `/?error=handle`, `/?error=handle-not-found`,
-  `/?signedout=1`, unknown query not reflected).
+  the new display/elevation token values); `src/layouts/shell.unit.test.ts`
+  guards the app-shell wrapper, safe-area padding and stored keyboard hints;
+  `e2e/chatmo.spec.ts` asserts the `come on in` heading, `Atmosphere handle`
+  label, `continue` submit, the full sign-in → `/stories` flow, fixed
+  error/signed-out marker alerts (`/?error=signin`, `/?error=handle`,
+  `/?error=handle-not-found`, `/?signedout=1`, unknown query not reflected),
+  and the shell lock/inner-scroll geometry at 390×844, 375×667, 360×640,
+  320×568, 844×390 and 1440×900.
 
 ## 9. Not-found / error
 
@@ -676,6 +687,19 @@ client script and no external request.
   with `Back to chatmo` linking `/` (signed-in visitors redirect from `/` to
   `/stories`, signed-out visitors land on sign-in). The 500 content is the same
   signed-in or signed-out.
+- **Shell lock and safe areas (section 12):** `ErrorScreen` is the app shell
+  (`.app-shell.error-screen`) with a flex `.error-stage` inner vertical
+  scroller (`flex: 1 1 auto; min-height: 0; overflow-y: auto;
+  overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
+  scroll-padding-top/bottom`) padded
+  `calc(var(--space-12) + var(--safe-top)) var(--space-5)
+  calc(var(--space-12) + var(--safe-bottom))` (desktop gutter `56px`). The
+  topbar overlays the stage with `calc(var(--space-6) + var(--safe-top))`
+  top padding (desktop `space-8`), and the card centers via `margin: auto` so
+  short viewports scroll from the top instead of clipping. The mobile card
+  keeps `width: min(var(--size-card-expanded-mobile-w), 100%)`, desktop
+  `min(32rem, 100%)`; the signed-in `Sign out` pill keeps
+  `min-height: var(--size-hit-target)` (44px).
 - **Production `/dev/*`** stays a plain-text `Not found` 404 from
   `src/middleware.ts`: the gate is a build-time dev-only check
   (`import.meta.env.DEV` is false in production), no UI links to it, and
@@ -685,7 +709,9 @@ client script and no external request.
   in, asserting HTTP 404, the visible `Lost in the circle` heading, the
   signed-out CTA targeting `/`, and the signed-in CTA targeting `/stories` with
   a POST `/logout` sign-out form; the placeholder copy is checked against
-  "private"/"confidential".
+  "private"/"confidential". It also covers the 500 route, the locked shell at
+  the mobile/desktop viewport matrix, the error stage's inner scroll and safe
+  padding, the centered card and the sign-out pill's 44px hit target.
 
 ## 10. Friends
 
@@ -693,8 +719,9 @@ client script and no external request.
 approved `09 Friends` handoff in `chatmo-design` commit
 [`fa76bbc`](https://github.com/ineptalchemist/chatmo-design/commit/fa76bbc)
 (`design/exports/html/friends/`, read-only). It is a bare `Base` shell (its own
-top bar, no `Nav`) with the existing `StoryDock active="friends"` fixed at the
-bottom — mobile-first for the 390×844 frame with desktop composed from the
+top bar, no `Nav`) wrapped in `.app-shell` with the existing `StoryDock
+active="friends"` in a shell footer row below the inner-scrolling `.page` —
+mobile-first for the 390×844 frame with desktop composed from the
 same CSS at ≥1100px, light/dark by `prefers-color-scheme`, self-hosted fonts,
 inline SVG sparkles/arrow and native form POSTs only (no script, no external
 request).
@@ -705,7 +732,8 @@ request).
   success):
   - **Invite:** `intent=invite` + required text input `name="handle"`
     (`id="invite-handle"`, placeholder `friend.bsky.social`,
-    `autocomplete="off"`, `autocapitalize="none"`, `spellcheck="false"`,
+    `autocomplete="off"`, `autocapitalize="none"`, `autocorrect="off"`,
+    `spellcheck="false"`, `enterkeyhint="send"`,
     `aria-describedby="invite-hint invite-note"`); sr-only label
     `Handle or DID`; icon-only gradient submit with `aria-label="Send invite"`.
   - **Accept / decline incoming invite:** `intent=accept` / `intent=decline` +
@@ -735,8 +763,12 @@ request).
     component.
   - Vocabulary: members-only / personal space / exclusive; never private or
     confidential. The wordmark is `chatmo` (D29).
-- **Mobile geometry (390×844, mobile-first):** page padding `22px 20px 112px`,
-  max-width `1440px`; top bar height `23px`; `.friends-layout` column
+- **Mobile geometry (390×844, mobile-first):** `.page` is the inner scroll row
+  (`flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior:
+  contain; -webkit-overflow-scrolling: touch; scroll-padding-bottom:
+  var(--space-6)`) with padding `calc(22px + var(--safe-top)) var(--space-5)
+  var(--space-6)` (22px/20px/24px at zero insets; no 112px dock clearance),
+  max-width `1440px`, margin auto; top bar height `23px`; `.friends-layout` column
   `max-width 350px` with 20px gutters, `margin-top 32px`; eyebrow row height
   12px; title `sizeDisplay` 28px (`lineHeightDisplay`); lede `sizeCaption`
   13px; invite card at `y=188` `350×120` (radius 26, padding `16px 16px 12px`,
@@ -750,9 +782,16 @@ request).
   hit extension to 44px. The AA type sizes below add ~1px to the lede/note
   line boxes, so measured positions are within a few px of the handoff
   coordinates (the 390×844 frame is content-driven, like section 8).
-  Dock: `StoryDock` wrapper fixed centered, dock bottom edge 44px above the
-  viewport bottom (dock top `y=736` at 390×844), page bottom padding 112px.
-- **Desktop (≥1100px):** page padding `32px 56px 132px`; top bar 26px;
+  Dock: `.friends-dock` is a `flex: none` shell footer row (`display: flex;
+  justify-content: center; padding: 0 var(--space-5) calc(23px +
+  var(--safe-bottom))`) below `.page`, so it is in flow (not fixed), clears
+  the home indicator and lifts with the keyboard. With zero insets the footer
+  row is ~108.2px tall, preserving the approved dock top `y=736` at 390×844;
+  long lists scroll inside `.page` above it.
+- **Desktop (≥1100px):** page padding `calc(var(--space-8) + var(--safe-top))
+  var(--size-gutter-desktop) calc(var(--space-12) + var(--safe-bottom))`
+  (32px/56px/48px at zero insets; the old 132px fixed-dock clearance is gone);
+  top bar 26px;
   wordmark 24px; `.friends-layout` is a two-column grid
   `minmax(0, 384fr) minmax(0, 760fr)` with
   `column-gap: clamp(40px, 5.56vw, 64px)`, `max-width 1208px`,
@@ -763,9 +802,8 @@ request).
   submit circle 48×48; accept 88×41/42, quiet buttons 44px tall; avatars 44px
   incoming/mutual and 36px pending; desktop dates (`invited`/`sent` + short
   month date, lower-case) become visible; `brand-note` footnote shown. Dock
-  centered at `x=577` (286px wide), `y=792` (fixed 44px above the bottom at
-  900px). Page bottom padding clears the fixed dock so long lists scroll above
-  it.
+  centered at `x=577` (286px wide), `y=792` (unchanged by the footer row at
+  900px; in flow below `.page`).
 - **Data mapping (no handle in `FriendsState`):** `FriendInfo` /
   `FriendInviteInfo` carry `did`, optional `displayName` and only friends an
   optional `avatar` blob — there is no handle string. The visible name is
@@ -864,8 +902,13 @@ request).
   values, muted/berry/boundary/danger/glass ratios, ink on the camera gradient
   both stops both themes, ink on all four avatar pastels (gold 10.77, foam
   10.37, rose 10.45, iris 8.43) and the friends page structure (no script, no
-  external request, tokens/forms/sign-out/dock); `e2e/chatmo.spec.ts` covers
-  the new copy/roles and the full invite → accept → mutuals → remove flow.
+  external request, tokens/forms/sign-out/dock); `src/layouts/shell.unit.test.ts`
+  guards the app-shell wrapper, inner-scroll/safe-area rules, footer dock and
+  keyboard hints; `e2e/chatmo.spec.ts` covers the copy/roles, the full invite →
+  accept → mutuals → remove flow, empty/incoming/pending/mutuals states and
+  long-list internal scroll, the footer dock geometry (y=736 mobile, y=792
+  desktop), the locked document across the mobile/desktop viewport matrix and
+  the desktop 1440×900 layout.
 
 ## 11. Follow-ups
 
@@ -882,7 +925,8 @@ request).
 ## 12. Mobile-native app shell (viewport, safe areas, overscroll)
 
 Added by #81 as slice 1 of the mobile-native shell pass (design decisions
-D16/D17 and `design/exports/html/mobile-native/README.md` §3.1, §3.6, §4).
+D16/D17 and `design/exports/html/mobile-native/README.md` §3.1, §3.6, §4);
+slice 4 (#84) completes the friends, login and error screens (README §3.4–§3.6).
 This supersedes the earlier "no `theme-color`" handoff notes in sections 7, 8
 and 10.
 
@@ -915,8 +959,8 @@ and 10.
   -webkit-overflow-scrolling: touch` (login and friends `.page`, the error
   stage, and on `/stories` the `.stories-empty-wrap`, `.compose-body` and
   short-height `.rail-body`). The `.stories-screen` shell itself is no longer a
-  scroller. Slice 3 refines the expanded-story `.expanded-inner` scroller; no
-  global `touchmove` blocking applies.
+  scroller; slice 3 refines the expanded-story `.expanded-inner` scroller and
+  slice 4 the friends/login/error rows; no global `touchmove` blocking applies.
 
 ### 12.1 Stories rail (slice 2, #82)
 
@@ -996,18 +1040,46 @@ container (`expanded-mobile`) so the desktop `@container expanded
 font and adds `enterkeyhint="send"`, `autocorrect="off"`,
 `autocapitalize="sentences"`.
 
+### 12.3 Friends, login and errors (slice 4, #84)
+
+- **Friends / login:** `.page` is the flex inner scroll row
+  (`flex: 1 1 auto; min-height: 0`) with safe-area padding: friends
+  `calc(22px + var(--safe-top)) var(--space-5) var(--space-6)` plus
+  `scroll-padding-bottom: var(--space-6)`; login `calc(22px + var(--safe-top))
+  var(--space-5) calc(50px + var(--safe-bottom))`. Desktop padding is the
+  same layout with safe-area terms (`32px/56px/48px` at zero insets).
+  Keyboard hints: login `autocorrect="off"` + `enterkeyhint="go"`; friends
+  invite `autocorrect="off"` + `enterkeyhint="send"` (existing
+  autocomplete/autocapitalize/spellcheck kept).
+- **Friends dock footer:** `.friends-dock` is out of `position: fixed` and
+  sits in the shell footer row (`flex: none; display: flex;
+  justify-content: center; padding: 0 var(--space-5) calc(23px +
+  var(--safe-bottom))`), preserving dock top `y=736` at 390×844 and `y=792`
+  at 1440×900 while lifting with the keyboard and clearing the home
+  indicator.
+- **Errors:** `ErrorScreen` keeps `.app-shell.error-screen` and makes
+  `.error-stage` the flex inner scroller (`flex: 1 1 auto; min-height: 0`)
+  with `calc(var(--space-12) + var(--safe-top)) var(--space-5)
+  calc(var(--space-12) + var(--safe-bottom))` padding (desktop gutter 56px)
+  and `scroll-padding-top/bottom`; the card centers via `margin: auto` so
+  short viewports scroll from the top, and the topbar gains safe-top padding.
+  Stories rail/expanded/composer scrollers remain slices 2/3; no global
+  `touchmove` blocking.
 - **Safe-area and layout status:** at zero insets (desktop and normal mobile
   browser tabs) the approved 390×844 geometry and the 1440×900 desktop layouts
   are unchanged. Slice 1 covers the shared foundation; slice 2 adds top-bar
   and dock safe-area padding and the rail's container sizing; slice 3 adds the
-  mobile expanded scrollport/sticky bar; the friends/login/error slice and the
-  remaining touch polish stay in slices 4–5 as mapped in the handoff README.
+  mobile expanded scrollport/sticky bar; slice 4 covers the friends/login/
+  error inner scrolls, footer dock and safe padding; the remaining touch
+  polish stays in slice 5 as mapped in the handoff README.
 - **Verification:** `src/layouts/shell.unit.test.ts` guards the viewport meta,
   both theme-color metas, the inline viewport sync script, the `global.css`
   root/shell contract and `.app-shell` usage on all route roots;
   `src/components/stories-rail.unit.test.ts` guards the slice 2 rail container,
   shared `--rail-card-w` formula, aspect ratio, scrollers and short-height
-  fallback. `e2e/chatmo.spec.ts` asserts the document is locked
+  fallback. The shell unit tests also guard the #84 friends/login/error
+  inner-scroll, dock-footer and keyboard-hint rules. `e2e/chatmo.spec.ts`
+  asserts the document is locked
   (`documentElement.scrollHeight === body.scrollHeight === innerHeight`),
   exact 390×844 card geometry and indicator alignment, continuous card
   scaling at 375×667, 360×640 and 320×568, the 153×240 landscape floor with an
@@ -1016,4 +1088,9 @@ font and adds `enterkeyhint="send"`, `autocorrect="off"`,
   add 390×844, 375×667, 360×640, 320×568, landscape 844×390 and a short
   keyboard-open viewport, with the sticky bar/own-story note pinned while
   `.expanded-inner` scrolls and zero/many comments and long captions covered;
-  desktop expanded geometry and screenshot geometry are unchanged.
+  desktop expanded geometry and screenshot geometry are unchanged. Remaining
+  viewport-matrix checks cover `/` (including alert/notice markers), 404
+  (signed in and out), 500, `/stories`, the composer and `/friends` at
+  390×844, 375×667, 360×640, 320×568, 844×390 and 1440×900, plus friends
+  states/long-list overflow, dock footer geometry (y=736 / y=792), inner-scroll
+  padding/overscroll and desktop 1440×900 login/friends geometry.

@@ -261,24 +261,29 @@ test('mobile app shell locks the document and tracks the viewport on every route
     ]);
   };
 
-  for (const viewport of [
+  const shellViewports = [
     { width: 390, height: 844 },
     { width: 375, height: 667 },
-  ]) {
+    { width: 360, height: 640 },
+    { width: 320, height: 568 },
+    { width: 844, height: 390 },
+    { width: 1440, height: 900 },
+  ];
+
+  for (const viewport of shellViewports) {
     await page.setViewportSize(viewport);
     await page.goto('/');
     await expectHead();
     await expectLocked(`sign-in ${viewport.width}x${viewport.height}`);
     await page.goto('/this-page-does-not-exist');
-    await expectLocked(`404 ${viewport.width}x${viewport.height}`);
+    await expectLocked(`404 signed out ${viewport.width}x${viewport.height}`);
+    await page.goto('/500');
+    await expectLocked(`500 ${viewport.width}x${viewport.height}`);
   }
 
   await page.setViewportSize({ width: 390, height: 844 });
   await signIn(page, 'alice');
-  for (const viewport of [
-    { width: 390, height: 844 },
-    { width: 375, height: 667 },
-  ]) {
+  for (const viewport of shellViewports) {
     await page.setViewportSize(viewport);
     await page.goto('/stories');
     await expectLocked(`stories ${viewport.width}x${viewport.height}`);
@@ -286,7 +291,291 @@ test('mobile app shell locks the document and tracks the viewport on every route
     await expectLocked(`composer ${viewport.width}x${viewport.height}`);
     await page.goto('/friends');
     await expectLocked(`friends ${viewport.width}x${viewport.height}`);
+    await page.goto('/this-page-does-not-exist');
+    await expectLocked(`404 signed in ${viewport.width}x${viewport.height}`);
+    await page.goto('/500');
+    await expectLocked(`500 signed in ${viewport.width}x${viewport.height}`);
   }
+});
+
+test('friends, login and error screens keep geometry, inner scroll and safe-area chrome', async ({
+  page,
+}) => {
+  test.setTimeout(240_000);
+  const px = (value: string) => Number.parseFloat(value);
+  const innerScroller = async (selector: string) =>
+    page.locator(selector).evaluate((el) => {
+      const cs = getComputedStyle(el);
+      return {
+        overflowY: cs.overflowY,
+        overscrollBehavior: cs.overscrollBehavior,
+        paddingTop: cs.paddingTop,
+        paddingRight: cs.paddingRight,
+        paddingBottom: cs.paddingBottom,
+        paddingLeft: cs.paddingLeft,
+        scrollPaddingBottom: cs.scrollPaddingBottom,
+        clientHeight: el.clientHeight,
+        scrollHeight: el.scrollHeight,
+      };
+    });
+  const chrome = async (selector: string) =>
+    page.locator(selector).evaluate((el) => {
+      const cs = getComputedStyle(el);
+      return {
+        position: cs.position,
+        display: cs.display,
+        justifyContent: cs.justifyContent,
+        flex: cs.flex,
+        paddingBottom: cs.paddingBottom,
+      };
+    });
+  const locked = () =>
+    page.evaluate(() => ({
+      doc: document.documentElement.scrollHeight,
+      body: document.body.scrollHeight,
+      inner: window.innerHeight,
+    }));
+
+  // Login: 390x844 approved geometry, internal scroll and safe padding.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  const loginPage = await innerScroller('.page');
+  expect(loginPage.overflowY).toBe('auto');
+  expect(loginPage.overscrollBehavior).toBe('contain');
+  expect(px(loginPage.paddingTop)).toBeCloseTo(22, 1);
+  expect(px(loginPage.paddingRight)).toBeCloseTo(20, 1);
+  expect(px(loginPage.paddingBottom)).toBeCloseTo(50, 1);
+  expect(px(loginPage.paddingLeft)).toBeCloseTo(20, 1);
+  let box = await page.locator('.postcard').boundingBox();
+  expect(box).not.toBeNull();
+  if (box) {
+    expect(Math.round(box.x)).toBe(20);
+    expect(Math.round(box.y)).toBe(76);
+    expect(Math.round(box.width)).toBe(350);
+    expect(Math.round(box.height)).toBe(320);
+  }
+  box = await page.locator('.sign-in').boundingBox();
+  expect(box).not.toBeNull();
+  if (box) {
+    expect(Math.round(box.x)).toBe(20);
+    expect(Math.round(box.y)).toBe(412);
+    expect(Math.round(box.width)).toBe(350);
+  }
+  // The 390x844 frame content exceeds the shell by a few pixels: it scrolls
+  // inside .page, not the document.
+  expect(loginPage.scrollHeight).toBeGreaterThan(loginPage.clientHeight);
+  expect(await page.locator('.page').evaluate((el) => (el.scrollTop = el.scrollHeight))).toBeGreaterThan(0);
+  expect(await locked()).toEqual({ doc: 844, body: 844, inner: 844 });
+  await expect(page.locator('#handle')).toHaveAttribute('autocomplete', 'username');
+  await expect(page.locator('#handle')).toHaveAttribute('autocapitalize', 'none');
+  await expect(page.locator('#handle')).toHaveAttribute('autocorrect', 'off');
+  await expect(page.locator('#handle')).toHaveAttribute('spellcheck', 'false');
+  await expect(page.locator('#handle')).toHaveAttribute('enterkeyhint', 'go');
+
+  // Login alerts/notices and short viewports stay inside the shell.
+  for (const path of ['/?error=signin', '/?signedout=1']) {
+    for (const viewport of [
+      { width: 390, height: 844 },
+      { width: 375, height: 667 },
+      { width: 360, height: 640 },
+      { width: 320, height: 568 },
+      { width: 844, height: 390 },
+    ]) {
+      await page.setViewportSize(viewport);
+      await page.goto(path);
+      await expect(page.locator('.sign-in__alert, .sign-in__notice')).toBeVisible();
+      const scroller = await innerScroller('.page');
+      expect(scroller.overflowY).toBe('auto');
+      expect(scroller.overscrollBehavior).toBe('contain');
+      expect(scroller.scrollHeight).toBeGreaterThan(scroller.clientHeight);
+      expect(await locked()).toEqual({
+        doc: viewport.height,
+        body: viewport.height,
+        inner: viewport.height,
+      });
+    }
+  }
+
+  // Desktop login 1440x900 geometry is unchanged.
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/');
+  const desktopLoginPage = await innerScroller('.page');
+  expect(px(desktopLoginPage.paddingTop)).toBeCloseTo(32, 1);
+  expect(px(desktopLoginPage.paddingLeft)).toBeCloseTo(56, 1);
+  expect(px(desktopLoginPage.paddingBottom)).toBeCloseTo(48, 1);
+  box = await page.locator('.postcard').boundingBox();
+  expect(box).not.toBeNull();
+  if (box) {
+    expect(Math.round(box.x)).toBe(56);
+    expect(Math.round(box.y)).toBe(112);
+    expect(Math.round(box.width)).toBe(640);
+    expect(Math.round(box.height)).toBe(700);
+  }
+  box = await page.locator('.sign-in').boundingBox();
+  expect(box).not.toBeNull();
+  if (box) {
+    expect(Math.round(box.x)).toBe(816);
+    expect(Math.round(box.y)).toBe(250);
+    expect(Math.round(box.width)).toBe(448);
+  }
+
+  // Error 404 signed out and 500: shell lock, flex stage, centered card.
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const path of ['/this-page-does-not-exist', '/500']) {
+    await page.goto(path);
+    const stage = await innerScroller('.error-stage');
+    expect(stage.overflowY).toBe('auto');
+    expect(stage.overscrollBehavior).toBe('contain');
+    expect(px(stage.paddingTop)).toBeCloseTo(48, 1);
+    expect(px(stage.paddingRight)).toBeCloseTo(20, 1);
+    expect(px(stage.paddingBottom)).toBeCloseTo(48, 1);
+    expect(await page.locator('.error-stage').evaluate((el) => getComputedStyle(el).flexGrow)).toBe('1');
+    box = await page.locator('.error-card').boundingBox();
+    expect(box).not.toBeNull();
+    if (box) {
+      expect(Math.round(box.x + box.width / 2)).toBe(195);
+      expect(Math.round(box.y + box.height / 2)).toBe(422);
+    }
+    expect(await locked()).toEqual({ doc: 844, body: 844, inner: 844 });
+  }
+  // Stage scrolls internally when a short viewport plus extra content overflows.
+  await page.setViewportSize({ width: 320, height: 420 });
+  await page.goto('/500');
+  await page.locator('.error-stage').evaluate((el) => {
+    const spacer = document.createElement('div');
+    spacer.style.cssText = 'flex: none; height: 400px;';
+    el.append(spacer);
+  });
+  const shortStage = await innerScroller('.error-stage');
+  expect(shortStage.scrollHeight).toBeGreaterThan(shortStage.clientHeight);
+  expect(
+    await page.locator('.error-stage').evaluate((el) => (el.scrollTop = el.scrollHeight)),
+  ).toBeGreaterThan(0);
+  expect(await locked()).toEqual({ doc: 420, body: 420, inner: 420 });
+
+  // Friends: dave starts empty, then has a pending invite.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signIn(page, 'dave');
+  await page.goto('/friends');
+  await expect(page.getByRole('heading', { name: 'no mutuals yet' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Mutuals', level: 2, exact: true })).toHaveCount(0);
+  let dock = await page.locator('.friends-dock .dock').boundingBox();
+  expect(dock).not.toBeNull();
+  if (dock) expect(Math.round(dock.y)).toBe(736);
+  let friendsPage = await innerScroller('.page');
+  expect(friendsPage.overflowY).toBe('auto');
+  expect(friendsPage.overscrollBehavior).toBe('contain');
+  expect(px(friendsPage.paddingTop)).toBeCloseTo(22, 1);
+  expect(px(friendsPage.paddingRight)).toBeCloseTo(20, 1);
+  expect(px(friendsPage.paddingBottom)).toBeCloseTo(24, 1);
+  expect(px(friendsPage.scrollPaddingBottom)).toBeCloseTo(24, 1);
+  const dockFooter = await chrome('.friends-dock');
+  expect(dockFooter.position).toBe('static');
+  expect(dockFooter.display).toBe('flex');
+  expect(dockFooter.justifyContent).toBe('center');
+  expect(px(dockFooter.paddingBottom)).toBeCloseTo(23, 1);
+  await expect(page.locator('#invite-handle')).toHaveAttribute('autocorrect', 'off');
+  await expect(page.locator('#invite-handle')).toHaveAttribute('enterkeyhint', 'send');
+
+  await page.locator('#invite-handle').fill('alice.test');
+  await page.getByRole('button', { name: 'Send invite' }).click();
+  await expect(page).toHaveURL(`${ORIGIN}/friends`);
+  await expect(page.getByRole('heading', { name: 'Pending invites', level: 2 })).toBeVisible();
+  await expect(page.locator('.person-row--pending')).toHaveCount(1);
+  // A long pending list overflows inside .page while the dock footer stays put.
+  await page.locator('.rows-card').evaluate((el) => {
+    const row = el.querySelector('li');
+    if (!row) return;
+    for (let i = 0; i < 20; i += 1) el.append(row.cloneNode(true));
+  });
+  friendsPage = await innerScroller('.page');
+  expect(friendsPage.scrollHeight).toBeGreaterThan(friendsPage.clientHeight);
+  expect(
+    await page.locator('.page').evaluate((el) => (el.scrollTop = el.scrollHeight)),
+  ).toBeGreaterThan(0);
+  expect(await locked()).toEqual({ doc: 844, body: 844, inner: 844 });
+  dock = await page.locator('.friends-dock .dock').boundingBox();
+  expect(dock).not.toBeNull();
+  if (dock) expect(Math.round(dock.y)).toBe(736);
+
+  // Sign out dave and return to the sign-in notice.
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await expect(page).toHaveURL(`${ORIGIN}/?signedout=1`);
+  await expect(page.getByRole('status')).toHaveText("you've been signed out.");
+
+  // Alice: incoming invite + mutuals, then decline to restore state.
+  await signIn(page, 'alice');
+  await page.goto('/friends');
+  await expect(page.getByRole('heading', { name: 'Invitations for you', level: 2 })).toBeVisible();
+  await expect(page.locator('.person-row--invite')).toHaveCount(1);
+  await expect(page.getByRole('heading', { name: 'Mutuals', level: 2, exact: true })).toBeVisible();
+  await expect(page.locator('.person-row--mutual')).toHaveCount(2);
+  const inviteRow = page.locator('.person-row--invite');
+  await inviteRow.getByRole('button', { name: 'decline' }).click();
+  await expect(page).toHaveURL(`${ORIGIN}/friends`);
+  await expect(page.getByRole('heading', { name: 'Invitations for you', level: 2 })).toHaveCount(0);
+  await expect(page.locator('.person-row--mutual')).toHaveCount(2);
+  let layoutBox = await page.locator('.friends-layout').boundingBox();
+  expect(layoutBox).not.toBeNull();
+  if (layoutBox) {
+    expect(Math.round(layoutBox.x)).toBe(20);
+    expect(Math.round(layoutBox.y)).toBe(77);
+    expect(Math.round(layoutBox.width)).toBe(350);
+  }
+
+  // A long mutuals list scrolls inside .page, not the document, above the dock.
+  await page.locator('.rows-card--mutuals').evaluate((el) => {
+    const row = el.querySelector('li');
+    if (!row) return;
+    for (let i = 0; i < 20; i += 1) el.append(row.cloneNode(true));
+  });
+  friendsPage = await innerScroller('.page');
+  expect(friendsPage.scrollHeight).toBeGreaterThan(friendsPage.clientHeight);
+  expect(
+    await page.locator('.page').evaluate((el) => (el.scrollTop = el.scrollHeight)),
+  ).toBeGreaterThan(0);
+  expect(await locked()).toEqual({ doc: 844, body: 844, inner: 844 });
+  dock = await page.locator('.friends-dock .dock').boundingBox();
+  expect(dock).not.toBeNull();
+  if (dock) expect(Math.round(dock.y)).toBe(736);
+
+  // Desktop friends 1440x900 geometry is unchanged (dock y=792, 2 columns).
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/friends');
+  dock = await page.locator('.friends-dock .dock').boundingBox();
+  expect(dock).not.toBeNull();
+  if (dock) {
+    expect(Math.round(dock.y)).toBe(792);
+    expect(Math.round(dock.x)).toBe(577);
+    expect(Math.round(dock.width)).toBe(286);
+  }
+  const desktopFriendsPage = await innerScroller('.page');
+  expect(px(desktopFriendsPage.paddingTop)).toBeCloseTo(32, 1);
+  expect(px(desktopFriendsPage.paddingLeft)).toBeCloseTo(56, 1);
+  expect(px(desktopFriendsPage.paddingBottom)).toBeCloseTo(48, 1);
+  layoutBox = await page.locator('.friends-layout').boundingBox();
+  expect(layoutBox).not.toBeNull();
+  if (layoutBox) {
+    expect(Math.round(layoutBox.x)).toBe(56);
+    expect(Math.round(layoutBox.y)).toBe(112);
+    expect(Math.round(layoutBox.width)).toBe(1208);
+  }
+  box = await page.locator('.circle-lists').boundingBox();
+  expect(box).not.toBeNull();
+  if (box) {
+    expect(Math.round(box.x)).toBe(504);
+    expect(Math.round(box.width)).toBe(760);
+  }
+
+  // Signed-in 404 keeps the top-right sign-out pill on a 44px hit target.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/this-page-does-not-exist');
+  const signOut = page.locator('.error-topbar .sign-out');
+  await expect(signOut).toBeVisible();
+  const signOutBox = await signOut.boundingBox();
+  expect(signOutBox).not.toBeNull();
+  if (signOutBox) expect(Math.round(signOutBox.height)).toBeGreaterThanOrEqual(44);
+  expect(await locked()).toEqual({ doc: 844, body: 844, inner: 844 });
 });
 
 test('a raw did cookie does not authenticate', async ({ page, context }) => {
