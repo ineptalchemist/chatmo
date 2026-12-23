@@ -154,10 +154,13 @@ reverses both sides the same way (`src/server/space.ts:1201`).
   requires a signed-in viewer, fetches the blob through the viewer's space
   credential from the author's personal space, serves images only, and sets
   ETag, `Cache-Control: private, no-cache`, `X-Content-Type-Options: nosniff`
-  and a restrictive CSP (`src/pages/media/[repo]/[cid].ts`). Middleware adds
-  the baseline security headers (including `frame-ancestors 'none'` and
-  `X-Frame-Options: DENY`) to every response; HTML is `private, no-store`
-  (`src/server/security-headers.ts`).
+  (`src/pages/media/[repo]/[cid].ts`). Missing/forbidden blobs answer 404; other
+  upstream blob failures are logged (no secrets) and answer a plain 500. The
+  legacy shared-space fallback is kept only for non-mutual reads of the
+  retained legacy shared-space server modules/tests (D21) and never masks a
+  personal-space error. Middleware adds the baseline security headers
+  (including `frame-ancestors 'none'` and `X-Frame-Options: DENY`) to every
+  response; HTML is `private, no-store` (`src/server/security-headers.ts`).
 
 ## App state and deployment
 

@@ -96,6 +96,8 @@ chatmo/
 │       │                invoke/accept/decline/cancel/unfriend); displayName/
 │       │                truncated-DID mapping, docs/design.md section 10
 │       ├── media/[repo]/[cid].ts   BFF blob proxy for signed-in image views
+│       │                (personal-space read; known unavailable -> 404, other
+│       │                errors -> logged + plain 500, media CSP/cache kept)
 │       ├── login.ts        POST handle -> OAuth redirect (sets the oauth_bind
 │       │                cookie bound to the state); missing/failed handle
 │       │                redirects to `/?error=handle` / `handle-not-found`

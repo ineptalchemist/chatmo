@@ -34,7 +34,14 @@ export const GET: APIRoute = async ({ params, cookies, request }) => {
   const session = await resolveViewer(cookies.get('sid')?.value);
   if (!session) return plain(401, 'sign in first');
 
-  const blob = await session.view.getBlob(session.did, repo, cid);
+  let blob: Awaited<ReturnType<typeof session.view.getBlob>>;
+  try {
+    blob = await session.view.getBlob(session.did, repo, cid);
+  } catch {
+    // Unexpected upstream/storage failures are logged by the space service
+    // (without secrets) and surface as a plain 500, not a misleading 404.
+    return plain(500, 'blob unavailable');
+  }
   if (!blob) return plain(404, 'not found');
 
   const mimeType = blob.mimeType.split(';')[0]?.trim().toLowerCase() ?? '';

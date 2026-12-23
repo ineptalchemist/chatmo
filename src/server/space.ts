@@ -116,6 +116,11 @@ export interface SpaceServiceDeps {
   devPlcUrl?: string;
   didResolver?: AtprotoDidResolver;
   friendStore?: FriendStore;
+  // Test seam: open the personal space that holds the requested blob.
+  openPersonalBlobSpace?: (
+    lexClient: Client,
+    ownerDid: string,
+  ) => Pick<SpaceClient<typeof communitySpace>, 'getBlob'>;
 }
 
 function parsePostUri(uri: string): { repo: Did; rkey: string } {
@@ -152,6 +157,24 @@ function isBlobUnavailableError(error: unknown): boolean {
     'PermissionDenied',
     'AccessDenied',
   ].includes(code);
+}
+
+// Structured, non-secret description of a blob error for server logs: no
+// message text (which may include upstream details or tokens) is included.
+function blobErrorTag(error: unknown): string {
+  if (!error || typeof error !== 'object') return 'unknown';
+  const candidate = error as { name?: unknown; status?: unknown; error?: unknown; code?: unknown };
+  const token = (value: unknown): string | null =>
+    typeof value === 'string' && /^[A-Za-z0-9_.:-]{1,64}$/.test(value) ? value : null;
+  const parts: string[] = [];
+  const name = token(candidate.name);
+  if (name) parts.push(name);
+  if (typeof candidate.status === 'number') parts.push(`status=${candidate.status}`);
+  const code = token(candidate.error);
+  if (code) parts.push(`error=${code}`);
+  const systemCode = token(candidate.code);
+  if (systemCode) parts.push(`code=${systemCode}`);
+  return parts.length > 0 ? parts.join(' ') : 'unknown';
 }
 
 export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
@@ -680,30 +703,11 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
     return roster;
   }
 
-  async function getBlob(did: string, repo: string, cid: string) {
-    // D17 personal spaces: blobs in a story/comment/profile authored by `repo`
-    // live in that account's own personal space. Open it directly as the
-    // signed-in viewer (members can read blobs in spaces they belong to).
-    const restored = await restoreSessionFor(did);
-    if (restored && (repo === did || friends.isMutual(did, repo))) {
-      try {
-        const personalSpace = spaceFromLexClient(restored.lexClient, repo);
-        const response = await personalSpace.getBlob({ repo: repo as Did, cid });
-        const body = response.body;
-        if (body) {
-          return {
-            data: body instanceof Uint8Array ? body : new Uint8Array(body),
-            mimeType: response.encoding ?? 'application/octet-stream',
-          };
-        }
-      } catch (error) {
-        if (!isBlobUnavailableError(error)) {
-          // Fall through to the legacy shared-space lookup below; if that
-          // also fails, the caller still gets a clean null/error instead of a
-          // misleading personal-space error for old records.
-        }
-      }
-    }
+  // Legacy shared-space read for the retained legacy server modules/tests
+  // (D21): the old shared-space model stored every member's records in the
+  // viewer's community space. Kept separate from the personal-space read so it
+  // can never mask a personal-space failure.
+  async function readLegacySharedSpaceBlob(did: string, repo: string, cid: string) {
     const opened = await openCommunitySpace(did);
     if (!opened) return null;
     const { space } = opened;
@@ -717,8 +721,39 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
       };
     } catch (error) {
       if (isBlobUnavailableError(error)) return null;
+      console.error(`chatmo: legacy shared-space blob read failed (${blobErrorTag(error)})`);
       throw error;
     }
+  }
+
+  // D17 personal spaces: blobs in a story/comment/profile authored by `repo`
+  // live in that account's own personal space. Open it directly as the
+  // signed-in viewer (members can read blobs in spaces they belong to). Only
+  // known missing/forbidden personal-space errors answer null; anything else is
+  // logged (without secrets) and surfaced instead of being hidden by the
+  // legacy shared-space fallback. The fallback remains only for non-mutual
+  // reads of the retained legacy shared-space modules/tests (D21).
+  const openBlobSpace = deps.openPersonalBlobSpace ?? spaceFromLexClient;
+  async function getBlob(did: string, repo: string, cid: string) {
+    if (repo === did || friends.isMutual(did, repo)) {
+      const restored = await restoreSessionFor(did);
+      if (!restored) return null;
+      const personalSpace = openBlobSpace(restored.lexClient, repo);
+      try {
+        const response = await personalSpace.getBlob({ repo: repo as Did, cid });
+        const body = response.body;
+        if (!body) return null;
+        return {
+          data: body instanceof Uint8Array ? body : new Uint8Array(body),
+          mimeType: response.encoding ?? 'application/octet-stream',
+        };
+      } catch (error) {
+        if (isBlobUnavailableError(error)) return null;
+        console.error(`chatmo: blob read failed (${blobErrorTag(error)})`);
+        throw error;
+      }
+    }
+    return readLegacySharedSpaceBlob(did, repo, cid);
   }
 
 

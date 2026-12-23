@@ -107,11 +107,14 @@ there.
   a display name.
 - **Blobs**: story images (and legacy media/profile blobs; comments are
   text-only) reach the browser through the app's `/media/{repo}/{cid}` proxy,
-  which reads the author's personal space first and falls back to the legacy
-  shared space; it fetches with the signed-in viewer's own space credential,
-  and the browser never sees blob URLs or any app credential. Until encryption
-  exists the app accepts image blobs only (the lexicons already list
-  `application/octet-stream` for future encrypted blobs).
+  which reads the author's personal space with the signed-in viewer's own space
+  credential, and the browser never sees blob URLs or any app credential. Known
+  missing/forbidden blobs answer 404, while other upstream/storage failures are
+  logged (structured fields only, no secrets) and surface as a 500. The legacy
+  shared-space fallback remains only for the retained legacy shared-space
+  server modules/tests (D21, non-mutual reads); it cannot mask a personal-space
+  failure. Until encryption exists the app accepts image blobs only (the
+  lexicons already list `application/octet-stream` for future encrypted blobs).
 - **Story expiry**: expired stories are hidden on read; the signed-in author's
   own expired story records are also deleted best-effort when their stories
   are listed (only the author's session can delete their records), using the
