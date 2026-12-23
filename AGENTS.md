@@ -1,4 +1,4 @@
-# yapchat - working on this repository
+# chatmo - working on this repository
 
 A local community app on atproto spaces: each account owns its own personal
 story space, shared with mutual followers' mutuals through members' own PDSes,
@@ -7,7 +7,7 @@ maps it), and `docs/decisions.md` records the settled choices.
 
 ## Where things are
 
-- `README.md` - the human view: what yapchat is, the space model, status.
+- `README.md` - the human view: what chatmo is, the space model, status.
 - `CONVENTIONS.md` - how this repository is organized and the rules for each file.
 - `docs/` - the reference layer. `concepts.md` is the data model, `architecture.md`
   the system shape, `ux.md` the user experience, `stories.md` the ephemeral
@@ -17,7 +17,7 @@ maps it), and `docs/decisions.md` records the settled choices.
 
 ## The project in one paragraph
 
-Yapchat is a web app where a visitor signs in with their AT Protocol account
+chatmo is a web app where a visitor signs in with their AT Protocol account
 (Bluesky, Blacksky, Northsky, anything). Their PDS mints a delegation token and
 the app exchanges it for a short-lived space credential. Stories, comments and
 friendships are records in each member's own repo, in their personal space,
@@ -38,9 +38,9 @@ Run everything from `nix develop` (Node 24 + pnpm; setup details in
 `docs/development.md`). The three commands that define the loop:
 
 - `nix develop -c pnpm dev:seeded` - seed the local PDS fixture (alice, bob,
-  carol, dave), serve the app at `https://yapchat.localtest.me`, and give you a
+  carol, dave), serve the app at `https://chatmo.localtest.me`, and give you a
   populated space to look at. `pnpm dev` serves without seeding;
-  `YAPCHAT_DATA=fake pnpm dev` renders from `fixtures/*.json` with no PDS.
+  `CHATMO_DATA=fake pnpm dev` renders from `fixtures/*.json` with no PDS.
 - `nix develop -c pnpm test` - unit (`test:unit`), in-process protocol
   (`test:protocol`) and node (`test:node`) suites.
 - `nix develop -c pnpm e2e` - the Playwright browser flow against the local PDS
