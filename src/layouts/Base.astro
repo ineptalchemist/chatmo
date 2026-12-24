@@ -2,6 +2,7 @@
 import '../styles/tokens.css';
 import '../styles/global.css';
 import Nav from '../components/Nav.astro';
+import { loadConfig } from '../server/config';
 
 interface Props {
   title: string;
@@ -12,6 +13,13 @@ interface Props {
 }
 
 const { title, did, activeNav, bare = false } = Astro.props;
+const { origin } = loadConfig();
+const canonicalUrl = new URL(Astro.url.pathname, origin).href;
+const socialImage = new URL('/og.png', origin).href;
+const socialTitle = 'chatmo — easy chat on the Atmosphere';
+const socialDescription =
+  '24-hour stories and comments for your circle. Members-only, no feed, no strangers — just your people.';
+const socialImageAlt = 'chatmo — easy chat, directly on the Atmosphere';
 ---
 
 <!doctype html>
@@ -25,6 +33,23 @@ const { title, did, activeNav, bare = false } = Astro.props;
     <meta name="theme-color" content="#FAF4ED" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#191724" media="(prefers-color-scheme: dark)" />
     <title>{title}</title>
+    <meta name="description" content={socialDescription} />
+    <link rel="canonical" href={canonicalUrl} />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="chatmo" />
+    <meta property="og:title" content={socialTitle} />
+    <meta property="og:description" content={socialDescription} />
+    <meta property="og:url" content={canonicalUrl} />
+    <meta property="og:image" content={socialImage} />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content={socialImageAlt} />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={socialTitle} />
+    <meta name="twitter:description" content={socialDescription} />
+    <meta name="twitter:image" content={socialImage} />
+    <meta name="twitter:image:alt" content={socialImageAlt} />
     <link rel="icon" href="/icons/favicon.svg" type="image/svg+xml" />
     <link rel="icon" href="/icons/favicon-32.png" type="image/png" sizes="32x32" />
     <link rel="icon" href="/icons/favicon-16.png" type="image/png" sizes="16x16" />

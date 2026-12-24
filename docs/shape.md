@@ -136,6 +136,7 @@ chatmo/
 │   │                    favicon.svg source mark, favicon-16/32.png,
 │   │                    apple-touch-icon.png (180, opaque), icon-512.png
 │   │                    (opaque); linked from src/layouts/Base.astro
+│   ├── og.png           1200×630 social link preview card (2026-12-24)
 │   └── dev/story-scenes/ fixture story-scene PNGs (306x480, dev/fake mode)
 ├── fixtures/            fake-mode JSON (space, profiles, stories, feed, media,
 │                        members, friends, comments)

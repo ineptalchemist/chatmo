@@ -470,10 +470,21 @@ scene gradients in dev mode) is theme-independent by design.
   `apple-touch-icon.png` (180) and `icon-512.png` are full-bleed opaque
   squares with the cluster inside the 80% safe zone. `src/layouts/Base.astro`
   links the SVG + 16/32 PNG + 180 apple-touch-icon in `<head>` for both bare
-  and non-bare pages; no manifest, description or share meta yet (owner,
-  2026-12-22; the light/dark `theme-color` metas were added with the
-  mobile-native shell in section 12). `src/layouts/icons.unit.test.ts` checks
-  the links, PNG sizes and palette values.
+  and non-bare pages; no manifest yet (owner, 2026-12-22; the light/dark
+  `theme-color` metas were added with the mobile-native shell in section 12).
+  `src/layouts/icons.unit.test.ts` checks the links, PNG sizes and palette
+  values.
+- **Link previews (2026-12-24):** `public/og.png` is a 1200×630 warm-cream
+  card with the app icon, `chatmo` wordmark, `Easy chat, directly on the
+  Atmosphere` headline, one-line description and the dusk postcard artwork.
+  `Base.astro` derives absolute canonical/OG/Twitter URLs from
+  `loadConfig().origin` (`/og.png`) and emits `description`, canonical,
+  `og:title/site_name/description/url/image/type/width/height/alt` and
+  `twitter:card=summary_large_image` tags for every page;
+  `src/layouts/social-meta.unit.test.ts` guards the tags and PNG dimensions.
+  Copy: `chatmo — easy chat on the Atmosphere` /
+  `24-hour stories and comments for your circle. Members-only, no feed, no
+  strangers — just your people.`
 - The old warm tokens (`--bg #faf7f2`, `--accent #a8431f`, …) are retired
   with this document; screenshot baselines are refreshed on Linux CI.
 - Marked token provenance: `ADJUSTED` (changed from the mockup for
@@ -516,9 +527,9 @@ fonts, native form POST only (no script, no external request).
   cluster (iris main + gold small) replaces the lone corner sparkle, and the
   eyebrow cluster (berry main + gold small) replaces the lone eyebrow sparkle.
   The submit arrow is an inline SVG (matching `StoriesTopBar`/`StoryDock`),
-  never a text glyph. No meta description/og; the light/dark `theme-color`
-  metas come from the shared Base shell (section 12), and `<title>` is
-  `chatmo — sign in`.
+  never a text glyph. The light/dark `theme-color` metas and shared link
+  preview/description metadata come from the Base shell (section 6 and
+  section 12), and `<title>` is `chatmo — sign in`.
 - **Mobile geometry (390×844, mobile-first):** page padding `calc(22px +
   var(--safe-top)) var(--space-5) calc(50px + var(--safe-bottom))` (22px/20px/50px
   at zero insets), max-width `1440px`; top bar height `23px`; `.login` column `max-width 350px`
