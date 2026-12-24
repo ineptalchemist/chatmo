@@ -33,8 +33,12 @@ chatmo/
 │   │   │                queued membership changes (pending_membership)
 │   │   ├── story-cleanup.ts   best-effort deletion of the author's own expired stories
 │   │   ├── story-cards.ts   pure story-card grouping, active mutual count,
-│   │   │                    time-left labels, slide flattening/anchors/
-│   │   │                    canonical expanded URL and stable anchor ids
+│   │   │                    compact time-left labels, slide flattening/anchors
+│   │   │                    (slide/photo/chat), canonical expanded URL,
+│   │   │                    chat-anchor comment-landing URL and stable ids
+│   │   ├── story-chat.ts    pure story-chat room helpers: deterministic sort,
+│   │   │                    10-min same-author grouping, counts/copy/handles,
+│   │   │                    relative times and display-name/DID fallback (D18)
 │   │   ├── space-view.ts   SpaceView interface + fake-data selector; image
 │   │   │                    content sniffing and story upload validation;
 │   │   │                    fake mode always serves the fixture viewer DID
@@ -61,18 +65,23 @@ chatmo/
 │   ├── components/      Astro components. Stories kit (J3/J5/J8/J11):
 │   │                    StoriesTopBar, StoryRail, StoryCard, StoryIndicator,
 │   │                    StoryDock, StoryComposer, CommentBar, StoriesComments,
-│   │                    StoriesEmptyState, StoryExpandedDesktop (responsive
-│   │                    v1.7 mobile + v1.8 desktop v2 expanded composition)
+│   │                    StoriesEmptyState, StoryExpandedDesktop (D18 mobile
+│   │                    photo detent + 72% story-chat sheet over hidden top
+│   │                    bar, floating close/pill/handle/bar; unchanged v1.8
+│   │                    desktop overlay echo)
 │   │                    and StoryExpandedCarousel (browser-native expanded
 │   │                    scroll-snap carousel, one slide per active story;
 │   │                    continuous desktop track with scroll-focus + clamped
-│   │                    carousel-level arrows + near-fullscreen expand via a
-│   │                    tiny progressive-enhancement script, J11/D27);
-│   │                    StoriesComments caps comments to the first four
-│   │                    visible with internal scroll (desktop bottom-right
-│   │                    panel / mobile list, D25); card shadows/scrims follow
-│   │                    D26 (J10), with D27 retiring the J10 neighbor peeks;
-│   │                    story card helpers in src/server/story-cards.ts.
+│   │                    carousel-level arrows + near-fullscreen expand;
+│   │                    D18 detent gestures/inert/focus/comment-landing and
+│   │                    no-JS :target anchors via a tiny inline script);
+│   │                    StoriesComments is the shared story-chat room (mobile
+│   │                    bottom sheet / desktop bottom-right panel, 10-min
+│   │                    same-author grouping bubbles, empty copy, errors,
+│   │                    AA transparent desktop bubbles, D18); card
+│   │                    shadows/scrims follow D26 (J10), with D27 retiring
+│   │                    the J10 neighbor peeks; story card/chat helpers in
+│   │                    src/server/story-cards.ts and story-chat.ts.
 │   │                    Shared: Alert, DidBadge, EmptyState (legacy primitive;
 │   │                    `/friends` now renders its own empty card),
 │   │                    ErrorScreen (shared 404/500 card and top bar, .app-shell locked),
@@ -137,12 +146,13 @@ chatmo/
 │                        development-only helpers: gallery is a manual shared-
 │                        component preview (tokens, Nav, DidBadge, Alert,
 │                        EmptyState); stories preview renders the deterministic
-│                        v1.7 mobile + v1.8 desktop v2 frames (centered rail
-│                        and 7-slide expanded carousels; maya has 5 comments
-│                        for the 4-visible cap/scroll) and is the source for
-│                        the stories screenshot suite (container-query driven
-│                        expanded stage; fixture scene PNGs in
-│                        public/dev/story-scenes/)
+│                        390/1440 D18 previews (centered rail and expanded
+│                        carousels: mobile photo detent, 72% chat sheet, empty
+│                        chat; desktop story-chat panel/empty; maya has 8
+│                        fixture comments with same-author continuation rows)
+│                        and is the source for the stories screenshot suite
+│                        (container-query driven expanded stage; fixture scene
+│                        PNGs in public/dev/story-scenes/)
 ├── public/              static assets served at the root
 │   ├── fonts/           self-hosted OFL fonts (Space Mono 700, DM Mono 400/500),
 │   │                    licences and the weight notes

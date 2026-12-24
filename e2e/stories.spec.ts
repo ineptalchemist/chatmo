@@ -49,6 +49,16 @@ test.describe('stories mobile screenshots', () => {
     await expect(page).toHaveScreenshot('stories-mobile-expanded-dark.png', SCREENSHOT_OPTIONS);
   });
 
+  test('stories mobile expanded chat sheet (light)', async ({ page }) => {
+    await openScreen(page, 'mobile-expanded-chat', 'light');
+    await expect(page).toHaveScreenshot('stories-mobile-expanded-chat-light.png', SCREENSHOT_OPTIONS);
+  });
+
+  test('stories mobile expanded chat sheet (dark)', async ({ page }) => {
+    await openScreen(page, 'mobile-expanded-chat', 'dark');
+    await expect(page).toHaveScreenshot('stories-mobile-expanded-chat-dark.png', SCREENSHOT_OPTIONS);
+  });
+
   test('stories mobile empty (light)', async ({ page }) => {
     await openScreen(page, 'empty', 'light');
     await expect(page).toHaveScreenshot('stories-mobile-empty-light.png', SCREENSHOT_OPTIONS);

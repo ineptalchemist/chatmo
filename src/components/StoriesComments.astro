@@ -1,26 +1,26 @@
 ---
 import Alert from './Alert.astro';
 import { avatarUrl, type ListError, type StoryCommentItem } from '../server/space-view';
+import type { TimeInput } from '../server/story-cards';
 import {
-  profileName,
-  profileSecondaryHandle,
-  shortDidTail,
-} from '../server/profile-display';
-import {
-  avatarToneFor,
-  storyInitial,
-  type TimeInput,
-} from '../server/story-cards';
+  STORY_CHAT_COPY,
+  storyChatCount,
+  storyChatRows,
+} from '../server/story-chat';
 
 interface Props {
   comments: StoryCommentItem[];
   errors?: ListError[];
   empty?: boolean;
   headingId?: string;
-  /** Desktop v2 presentation: right-hand overlay column inside StoryExpandedDesktop. */
+  /** Desktop v2 presentation: compact bottom-right chat panel inside StoryExpandedDesktop. */
   overlay?: boolean;
-  /** Enables relative timestamps (2m, 4m…) in the overlay presentation. */
+  /** Enables relative timestamps (now, 2m, 1h…) when provided. */
   now?: TimeInput;
+  /** Per-slide D18 chat anchor (`<prefix>story-chat-<slug>`) for :target/no-JS. */
+  chatAnchorId?: string;
+  /** Per-slide D18 collapse target (`<prefix>story-photo-<slug>`). */
+  photoAnchorId?: string;
 }
 
 const {
@@ -30,162 +30,193 @@ const {
   headingId = 'comments-heading',
   overlay = false,
   now,
+  chatAnchorId,
+  photoAnchorId,
 } = Astro.props;
 
 const isEmpty = empty || comments.length === 0;
-const overlayHeading = `${comments.length} ${comments.length === 1 ? 'COMMENT' : 'COMMENTS'}`;
-
-function displayName(comment: StoryCommentItem): string {
-  return profileName(comment.author, comment.repo, shortDidTail);
-}
-
-function timeLabel(stamp: string): string {
-  const date = new Date(stamp);
-  if (Number.isNaN(date.valueOf())) return stamp;
-  return new Intl.DateTimeFormat('en-US', {
-    month: 'short',
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-    timeZone: 'UTC',
-  }).format(date);
-}
-
-function toMs(value: TimeInput): number {
-  if (value instanceof Date) return value.valueOf();
-  if (typeof value === 'number') return value;
-  return Date.parse(value);
-}
-
-function relativeTimeLabel(stamp: string, nowValue: TimeInput | undefined): string {
-  if (nowValue === undefined) return timeLabel(stamp);
-  const created = Date.parse(stamp);
-  const nowMs = toMs(nowValue);
-  if (!Number.isFinite(created) || !Number.isFinite(nowMs)) return timeLabel(stamp);
-  const minutes = Math.floor(Math.max(0, nowMs - created) / 60_000);
-  if (minutes < 1) return 'now';
-  if (minutes < 60) return `${minutes}m`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours}h`;
-  return timeLabel(stamp);
-}
+const rows = isEmpty ? [] : storyChatRows(comments, now);
+const countLabel = storyChatCount(isEmpty ? 0 : rows.length);
+const collapseHref = photoAnchorId ? `#${photoAnchorId}` : '#';
 ---
 
 <section
   class:list={['stories-comments', { 'stories-comments--overlay': overlay }]}
+  id={chatAnchorId}
   aria-labelledby={headingId}
-  tabindex="0"
 >
-  <div class="comments-head">
-    <h2 id={headingId}>
-      <span class="comments-heading-card">Comments</span>
-      <span class="comments-heading-overlay">{overlayHeading}</span>
-    </h2>
-    {comments.length > 4 && <span class="comments-more">scroll for more</span>}
-  </div>
-  <hr class="comments-rule" aria-hidden="true" />
-  {errors.length > 0 && <Alert message="Some comments could not be loaded." />}
-  {isEmpty ? (
-    <p class="comments-empty">No comments yet.</p>
-  ) : (
-    <ul class="comments-list">
-      {comments.map((comment) => {
-        const name = displayName(comment);
-        const handle = profileSecondaryHandle(comment.author);
-        return (
-          <li class="comment-row">
-            {comment.author?.avatar ? (
-              <img
-                class:list={[
-                  'comment-avatar',
-                  `comment-avatar--${avatarToneFor(comment.repo)}`,
-                  'comment-avatar--img',
-                ]}
-                src={avatarUrl(comment.repo)}
-                alt=""
-                width="24"
-                height="24"
-              />
-            ) : (
-              <span
-                class:list={['comment-avatar', `comment-avatar--${avatarToneFor(comment.repo)}`]}
-                aria-hidden="true"
-              >
-                {storyInitial(name)}
-              </span>
-            )}
-            <div class="comment-body">
-              <div class="comment-meta">
-                <span class="comment-identity">
-                  <span class="comment-name">{name}</span>
-                  {handle && <span class="comment-handle">{handle}</span>}
+  <header class="sheet-head" data-sheet-drag>
+    <span class="sheet-grip" aria-hidden="true"></span>
+    <div class="sheet-head-row">
+      <h2 class="sheet-title" id={headingId}>
+        <span class="sheet-title-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path
+              d="M5 5.5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H11l-4.5 3v-3H5a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2Z"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linejoin="round"
+            />
+          </svg>
+        </span>
+        {STORY_CHAT_COPY.heading}
+      </h2>
+      <span class="sheet-count" id={`${headingId}-count`}>{countLabel}</span>
+      <a
+        class="sheet-collapse"
+        href={collapseHref}
+        aria-label="Collapse story chat"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path
+            d="M6 10l6 6 6-6"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </svg>
+      </a>
+    </div>
+  </header>
+
+  {errors.length > 0 && <Alert message={STORY_CHAT_COPY.loadError} />}
+
+  <div class="chat-scroll" tabindex="0" aria-label="Messages">
+    {isEmpty ? (
+      <div class="chat-empty">
+        <span class="chat-empty-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path
+              d="M5 5.5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H11l-4.5 3v-3H5a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2Z"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linejoin="round"
+            />
+          </svg>
+        </span>
+        <p class="chat-empty-title">{STORY_CHAT_COPY.emptyTitle}</p>
+        <p class="chat-empty-body">{STORY_CHAT_COPY.emptyBody}</p>
+      </div>
+    ) : (
+      <ul class="comments-list" role="log" aria-relevant="additions">
+        {rows.map((row) => (
+          <li
+            class:list={[
+              'comment-row',
+              'chat-message',
+              row.groupStart ? 'chat-message--group-start' : 'chat-message--cont',
+            ]}
+          >
+            {row.groupStart ? (
+              row.comment.author?.avatar ? (
+                <img
+                  class:list={[
+                    'comment-avatar',
+                    'comment-avatar--img',
+                    `comment-avatar--${row.tone}`,
+                  ]}
+                  src={avatarUrl(row.comment.repo)}
+                  alt=""
+                  aria-hidden="true"
+                  draggable="false"
+                />
+              ) : (
+                <span
+                  class:list={['comment-avatar', `comment-avatar--${row.tone}`]}
+                  aria-hidden="true"
+                >
+                  {row.initial}
                 </span>
-                <span class="comment-sep" aria-hidden="true">·</span>
-                <time class="comment-time" datetime={comment.createdAt}>
-                  <span class="time-card">{timeLabel(comment.createdAt)}</span>
-                  <span class="time-overlay">
-                    {relativeTimeLabel(comment.createdAt, now)}
+              )
+            ) : (
+              <span class="comment-avatar-spacer" aria-hidden="true"></span>
+            )}
+            <div class="chat-bubble">
+              {row.groupStart && (
+                <div class="comment-meta">
+                  <span class="comment-identity">
+                    <span class="comment-name">{row.name}</span>
+                    {row.handle && <span class="comment-handle">{row.handle}</span>}
                   </span>
-                </time>
-              </div>
-              <p class="comment-text">{comment.text}</p>
+                  <time
+                    class="comment-time"
+                    datetime={row.comment.createdAt}
+                  >
+                    {row.relativeTime}
+                  </time>
+                </div>
+              )}
+              <p class="comment-text">{row.comment.text}</p>
             </div>
           </li>
-        );
-      })}
-    </ul>
-  )}
+        ))}
+      </ul>
+    )}
+  </div>
 </section>
 
 <style>
   .stories-comments {
+    position: relative;
+    display: flex;
+    flex-direction: column;
     width: min(var(--size-card-expanded-mobile-w), 100%);
     max-width: 100%;
-    /* D25 mobile cap: header + first four comments show; the rest scroll
-       inside this panel rather than relying on page scroll only. */
     max-height: var(--size-comments-mobile-max-h);
-    -webkit-user-select: text;
-    user-select: text;
-    overflow-y: auto;
-    overflow-x: hidden;
-    overscroll-behavior: contain;
-    -webkit-overflow-scrolling: touch;
-    scroll-padding-block: var(--space-3);
-    scrollbar-width: thin;
-    scrollbar-color: var(--color-boundary) transparent;
-    padding: var(--space-3) var(--space-4);
+    overflow: hidden;
     border: var(--border-width) solid var(--color-hairline);
     border-radius: var(--radius-card);
     background: var(--color-surface);
+    color: var(--color-text);
     font-family: var(--typography-family-ui);
+    -webkit-user-select: text;
+    user-select: text;
   }
 
-  .stories-comments::-webkit-scrollbar {
-    width: 4px;
+  .sheet-head {
+    position: relative;
+    flex: none;
+    padding: 10px 16px 12px;
+    border-bottom: var(--border-width) solid var(--color-hairline);
+    background: var(--color-surface);
+    touch-action: none; /* vertical drag-to-collapse is handled by the carousel script */
+    cursor: grab;
+    -webkit-user-select: none;
+    user-select: none;
   }
 
-  .stories-comments::-webkit-scrollbar-thumb {
+  .sheet-head:active {
+    cursor: grabbing;
+  }
+
+  .sheet-grip {
+    display: block;
+    width: 36px;
+    height: 4px;
+    margin: 0 auto 10px;
     border-radius: var(--radius-pill);
     background: var(--color-boundary);
+    opacity: 0.65;
   }
 
-  .stories-comments:focus-visible {
-    outline: var(--border-width-strong) solid var(--color-focus);
-    outline-offset: var(--focus-offset);
-  }
-
-  .comments-head {
+  .sheet-head-row {
     display: flex;
-    align-items: baseline;
-    justify-content: space-between;
+    align-items: center;
     gap: var(--space-2);
-    margin: 0 0 var(--space-2);
+    min-height: 28px;
   }
 
-  .stories-comments h2 {
+  .sheet-title {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-width: 0;
     margin: 0;
-    color: var(--color-muted);
+    color: var(--color-text);
     font-size: var(--typography-size-meta);
     font-weight: var(--typography-weight-bold);
     line-height: var(--typography-line-height-tight);
@@ -193,61 +224,184 @@ function relativeTimeLabel(stamp: string, nowValue: TimeInput | undefined): stri
     text-transform: uppercase;
   }
 
-  .comments-more {
+  .sheet-title-icon {
+    display: inline-flex;
     flex: none;
+    color: var(--color-berry);
+  }
+
+  .sheet-title svg {
+    flex: none;
+    width: 15px;
+    height: 15px;
+  }
+
+  .sheet-count {
+    margin-left: auto;
     color: var(--color-muted);
-    font-family: var(--typography-family-ui);
-    font-size: var(--typography-size-eyebrow);
-    font-weight: var(--typography-weight-regular);
+    font-size: var(--typography-size-meta);
     line-height: var(--typography-line-height-tight);
-    letter-spacing: 0;
-    text-transform: none;
     white-space: nowrap;
   }
 
-  .comments-heading-overlay,
-  .comments-rule,
-  .comment-avatar,
-  .time-overlay {
-    display: none;
-  }
-
-  .comment-body {
-    min-width: 0;
-  }
-
-  .comments-empty {
-    margin: 0;
+  .sheet-collapse {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    width: var(--size-hit-target);
+    height: var(--size-hit-target);
+    margin: -8px -8px -8px 0;
+    border-radius: var(--radius-pill);
     color: var(--color-muted);
-    font-size: var(--typography-size-caption);
-    line-height: var(--typography-line-height-body);
+    text-decoration: none;
+    touch-action: manipulation;
+  }
+
+  .sheet-collapse::before {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 28px;
+    height: 28px;
+    border: var(--border-width) solid var(--color-hairline);
+    border-radius: var(--radius-pill);
+    background: var(--color-bg);
+    transform: translate(-50%, -50%);
+  }
+
+  .sheet-collapse svg {
+    position: relative;
+    z-index: 1;
+    width: 14px;
+    height: 14px;
+  }
+
+  .sheet-collapse:active::before {
+    filter: brightness(0.95);
+  }
+
+  .stories-comments > :global(.alert) {
+    flex: none;
+    margin: var(--space-3) var(--space-4) 0;
+  }
+
+  /* The message list is the only scrolling region inside the chat sheet. The
+     expanded mobile sheet overrides the bottom padding to clear the floating
+     comment bar (StoryExpandedDesktop). */
+  .chat-scroll {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+    touch-action: pan-y;
+    padding: 10px 16px;
+    scroll-padding-block: 10px;
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-boundary) transparent;
+  }
+
+  .chat-scroll::-webkit-scrollbar {
+    width: 4px;
+  }
+
+  .chat-scroll::-webkit-scrollbar-thumb {
+    border-radius: var(--radius-pill);
+    background: var(--color-boundary);
+  }
+
+  .chat-scroll:focus-visible {
+    outline: var(--border-width-strong) solid var(--color-focus);
+    outline-offset: calc(-1 * var(--focus-offset));
   }
 
   .comments-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
     margin: 0;
     padding: 0;
     list-style: none;
   }
 
+  /* Chat bubbles: grouped same-author messages within 10 minutes stack with
+     compact bubbles; a new author/time gap starts a bubble with avatar, name
+     and relative timestamp. */
   .comment-row {
-    padding: var(--space-2) 0;
-    border-top: var(--border-width) solid var(--color-hairline);
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-2);
+    min-width: 0;
   }
 
-  .comment-row:first-child {
-    border-top: 0;
-    padding-top: 0;
+  .chat-message--group-start:not(:first-child) {
+    margin-top: 10px;
   }
 
-  .comment-row:last-child {
-    padding-bottom: 0;
+  .comment-avatar {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    width: 28px;
+    height: 28px;
+    margin-top: 2px;
+    border-radius: var(--radius-pill);
+    color: var(--palette-light-ink);
+    font-size: var(--typography-size-hint);
+    font-weight: var(--typography-weight-bold);
+    line-height: 1;
+  }
+
+  .comment-avatar--rose {
+    background: var(--color-rose);
+  }
+
+  .comment-avatar--iris {
+    background: var(--color-iris);
+  }
+
+  .comment-avatar--foam {
+    background: var(--color-foam);
+  }
+
+  .comment-avatar--img {
+    display: block;
+    overflow: hidden;
+    object-fit: cover;
+    background: var(--color-hairline);
+  }
+
+  .comment-avatar-spacer {
+    flex: none;
+    width: 28px;
+    height: 1px;
+    margin-top: 2px;
+  }
+
+  .chat-bubble {
+    flex: 1 1 auto;
+    min-width: 0;
+    max-width: 100%;
+    padding: 8px 12px 9px;
+    border: var(--border-width) solid var(--color-hairline);
+    border-radius: 6px 16px 16px 16px;
+    background: var(--color-bg);
+    color: var(--color-text);
+  }
+
+  .chat-message--cont .chat-bubble {
+    border-radius: 16px;
   }
 
   .comment-meta {
     display: flex;
     align-items: baseline;
-    flex-wrap: wrap;
-    gap: var(--space-2);
+    gap: 6px;
     margin-bottom: 2px;
   }
 
@@ -261,7 +415,7 @@ function relativeTimeLabel(stamp: string, nowValue: TimeInput | undefined): stri
 
   .comment-name {
     color: var(--color-text);
-    font-size: var(--typography-size-body);
+    font-size: var(--typography-size-meta);
     font-weight: var(--typography-weight-bold);
     line-height: var(--typography-line-height-tight);
   }
@@ -275,11 +429,11 @@ function relativeTimeLabel(stamp: string, nowValue: TimeInput | undefined): stri
     white-space: nowrap;
   }
 
-  .comment-sep,
   .comment-time {
     color: var(--color-muted);
-    font-size: var(--typography-size-meta);
+    font-size: var(--typography-size-hint);
     line-height: var(--typography-line-height-tight);
+    white-space: nowrap;
   }
 
   .comment-text {
@@ -292,33 +446,66 @@ function relativeTimeLabel(stamp: string, nowValue: TimeInput | undefined): stri
     user-select: text;
   }
 
-  /* Non-overlay (mobile card) presentation at desktop width, kept for the
-     standalone preview state cards. */
-  @media (min-width: 1024px) {
-    .stories-comments:not(.stories-comments--overlay) {
-      width: var(--size-card-expanded-track-desktop-w);
-      max-height: var(--size-comments-mobile-max-h);
-      overflow-y: auto;
-    }
+  .chat-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--space-2);
+    padding: 36px 16px 24px;
+    text-align: center;
   }
 
+  .chat-empty-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 48px;
+    height: 48px;
+    border: var(--border-width) solid var(--color-hairline);
+    border-radius: var(--radius-pill);
+    background: var(--color-bg);
+    color: var(--color-berry);
+  }
+
+  .chat-empty-icon svg {
+    width: 22px;
+    height: 22px;
+  }
+
+  .chat-empty-title {
+    margin: 0;
+    color: var(--color-text);
+    font-size: var(--typography-size-body);
+    font-weight: var(--typography-weight-bold);
+    line-height: var(--typography-line-height-tight);
+  }
+
+  .chat-empty-body {
+    margin: 0;
+    color: var(--color-muted);
+    font-size: var(--typography-size-caption);
+    line-height: var(--typography-line-height-body);
+  }
+
+  /* Standalone preview state cards at desktop width keep the mobile card
+     scale; the expanded composer's desktop echo lives in the container query
+     below. */
   :global([data-frame='desktop']) .stories-comments:not(.stories-comments--overlay) {
     width: var(--size-card-expanded-track-desktop-w);
     max-height: var(--size-comments-mobile-max-h);
-    overflow-y: auto;
   }
 
   :global([data-frame='mobile']) .stories-comments {
     width: var(--size-card-expanded-mobile-w);
     max-height: var(--size-comments-mobile-max-h);
-    overflow-y: auto;
   }
 
-  /* Desktop v2 compact bottom-right comments panel (D25): 320px wide inside
-     the card at right 24 / bottom 20, rounded ink panel (glass.scrim.panel)
-     with fixed light surface text; header + first four comments show and the
-     rest scroll inside the panel. Driven by the StoryExpandedDesktop
-     container query so the 390px preview frame keeps the mobile card. */
+  /* Desktop v2 compact bottom-right chat panel (D25 geometry, D18 chat-room
+     echo): 320px wide inside the card at right 24 / bottom 20, rounded ink
+     panel (glass.scrim.panel) with fixed light surface text; header + chat
+     bubbles scroll inside the 220px cap. Bubble fill stays transparent with a
+     subtle hairline outline so fixed light text keeps 6.76:1 over the
+     worst-case pure-white photo (no lighter fill to dilute the panel). */
   @container expanded (min-width: 720px) {
     .stories-comments--overlay {
       position: absolute;
@@ -331,12 +518,7 @@ function relativeTimeLabel(stamp: string, nowValue: TimeInput | undefined): stri
       width: var(--size-comments-w);
       max-width: none;
       max-height: var(--size-comments-panel-max-h);
-      overflow-y: auto;
-      overflow-x: hidden;
-      overscroll-behavior: contain;
-      -webkit-overflow-scrolling: touch;
-      scrollbar-width: thin;
-      scrollbar-color: var(--glass-scrim-overlay-hairline) transparent;
+      overflow: hidden;
       padding: var(--space-4);
       border: var(--border-width) solid var(--glass-scrim-overlay-hairline);
       border-radius: var(--radius-panel);
@@ -345,54 +527,50 @@ function relativeTimeLabel(stamp: string, nowValue: TimeInput | undefined): stri
       color: var(--palette-light-surface);
     }
 
-    .stories-comments--overlay::-webkit-scrollbar {
-      width: 4px;
+    .stories-comments--overlay .sheet-head {
+      padding: 0 0 var(--space-2);
+      border-bottom: var(--border-width) solid var(--glass-scrim-overlay-hairline);
+      background: transparent;
+      cursor: default;
+      touch-action: auto;
     }
 
-    .stories-comments--overlay::-webkit-scrollbar-thumb {
-      border-radius: var(--radius-pill);
-      background: var(--glass-scrim-overlay-hairline);
-    }
-
-    .stories-comments--overlay .comments-head {
-      margin: 0;
-    }
-
-    .stories-comments--overlay h2 {
-      margin: 0;
-      color: var(--palette-light-surface);
-      font-size: var(--typography-size-eyebrow);
-      font-weight: var(--typography-weight-bold);
-      line-height: var(--typography-line-height-tight);
-      letter-spacing: var(--typography-letter-spacing-eyebrow);
-      text-transform: uppercase;
-    }
-
-    .stories-comments--overlay .comments-more {
-      color: var(--palette-light-surface);
-    }
-
-    .stories-comments--overlay .comments-heading-card {
+    .stories-comments--overlay .sheet-grip,
+    .stories-comments--overlay .sheet-collapse {
       display: none;
     }
 
-    .stories-comments--overlay .comments-heading-overlay {
-      display: block;
+    .stories-comments--overlay .sheet-head-row {
+      min-height: 0;
     }
 
-    .stories-comments--overlay .comments-rule {
-      display: block;
-      height: var(--border-width);
-      margin: var(--space-2) 0 0;
-      border: 0;
-      background: var(--glass-scrim-overlay-hairline);
+    .stories-comments--overlay .sheet-title {
+      color: var(--palette-light-surface);
+      font-size: var(--typography-size-eyebrow);
+      letter-spacing: var(--typography-letter-spacing-eyebrow);
+    }
+
+    .stories-comments--overlay .sheet-title-icon {
+      color: var(--palette-light-surface);
+    }
+
+    .stories-comments--overlay .sheet-title svg {
+      width: 12px;
+      height: 12px;
+    }
+
+    .stories-comments--overlay .sheet-count {
+      color: var(--palette-light-surface);
+      font-size: var(--typography-size-eyebrow);
+      letter-spacing: var(--typography-letter-spacing-eyebrow);
+    }
+
+    .stories-comments--overlay .chat-scroll {
+      padding: var(--space-3) 0 0;
     }
 
     .stories-comments--overlay .comments-list {
-      display: flex;
-      flex-direction: column;
-      gap: var(--space-3);
-      margin-top: var(--space-3);
+      gap: var(--space-2);
     }
 
     .stories-comments--overlay .comment-row {
@@ -400,47 +578,29 @@ function relativeTimeLabel(stamp: string, nowValue: TimeInput | undefined): stri
       grid-template-columns: var(--size-comment-avatar) minmax(0, 1fr);
       column-gap: var(--space-2);
       align-items: start;
-      padding: 0;
-      border: 0;
     }
 
     .stories-comments--overlay .comment-avatar {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
       width: var(--size-comment-avatar);
       height: var(--size-comment-avatar);
-      border-radius: var(--radius-pill);
-      color: var(--palette-light-ink);
-      font-family: var(--typography-family-ui);
-      font-size: var(--typography-size-hint);
-      font-weight: var(--typography-weight-bold);
-      line-height: 1;
     }
 
-    .stories-comments--overlay .comment-avatar--rose {
-      background: var(--color-rose);
+    .stories-comments--overlay .comment-avatar-spacer {
+      width: var(--size-comment-avatar);
     }
 
-    .stories-comments--overlay .comment-avatar--iris {
-      background: var(--color-iris);
-    }
-
-    .stories-comments--overlay .comment-avatar--foam {
-      background: var(--color-foam);
-    }
-
-    .stories-comments--overlay .comment-avatar--img {
-      display: block;
-      overflow: hidden;
-      object-fit: cover;
+    .stories-comments--overlay .chat-bubble {
+      padding: var(--space-2) var(--space-3);
+      border: var(--border-width) solid var(--glass-scrim-overlay-hairline);
+      background: transparent;
+      color: var(--palette-light-surface);
     }
 
     .stories-comments--overlay .comment-meta {
       justify-content: space-between;
       flex-wrap: nowrap;
       gap: var(--space-2);
-      margin: 0;
+      margin: 0 0 2px;
     }
 
     .stories-comments--overlay .comment-identity {
@@ -452,7 +612,6 @@ function relativeTimeLabel(stamp: string, nowValue: TimeInput | undefined): stri
     .stories-comments--overlay .comment-name {
       color: var(--palette-light-surface);
       font-size: var(--typography-size-comment);
-      font-weight: var(--typography-weight-bold);
       line-height: var(--typography-line-height-tight);
       white-space: nowrap;
     }
@@ -463,38 +622,56 @@ function relativeTimeLabel(stamp: string, nowValue: TimeInput | undefined): stri
       line-height: var(--typography-line-height-tight);
     }
 
-    .stories-comments--overlay .comment-sep {
-      display: none;
-    }
-
     .stories-comments--overlay .comment-time {
       flex: none;
       color: var(--palette-light-surface);
-      font-size: var(--typography-size-eyebrow);
+      font-size: var(--typography-size-hint);
       line-height: var(--typography-line-height-tight);
     }
 
-    .stories-comments--overlay .time-card {
-      display: none;
-    }
-
-    .stories-comments--overlay .time-overlay {
-      display: inline;
-    }
-
     .stories-comments--overlay .comment-text {
-      margin: 2px 0 0;
+      margin: 0;
       color: var(--palette-light-surface);
       font-size: var(--typography-size-comment);
       line-height: var(--typography-line-height-comment);
       overflow-wrap: anywhere;
     }
 
-    .stories-comments--overlay .comments-empty {
-      margin-top: var(--space-5);
+    .stories-comments--overlay .chat-empty {
+      padding: var(--space-5) var(--space-2) var(--space-2);
+    }
+
+    .stories-comments--overlay .chat-empty-icon {
+      width: 40px;
+      height: 40px;
+      border-color: var(--glass-scrim-overlay-hairline);
+      background: transparent;
+      color: var(--palette-light-surface);
+    }
+
+    .stories-comments--overlay .chat-empty-icon svg {
+      width: 18px;
+      height: 18px;
+    }
+
+    .stories-comments--overlay .chat-empty-title {
       color: var(--palette-light-surface);
       font-size: var(--typography-size-comment);
-      line-height: var(--typography-line-height-comment);
+    }
+
+    .stories-comments--overlay .chat-empty-body {
+      color: var(--palette-light-surface);
+      font-size: var(--typography-size-hint);
+    }
+
+    .stories-comments--overlay > :global(.alert) {
+      margin: var(--space-2) 0 0;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .chat-scroll {
+      scroll-behavior: auto;
     }
   }
 </style>

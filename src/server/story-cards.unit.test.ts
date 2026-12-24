@@ -13,6 +13,9 @@ import {
   storySlideAnchorId,
   storySlideSlug,
   storySlides,
+  storyChatAnchorId,
+  storyChatExpandedHref,
+  storyPhotoAnchorId,
   timeLeftLabel,
 } from './story-cards';
 import type { StoryItem } from './space-view';
@@ -233,53 +236,53 @@ describe('isStoryActive', () => {
 describe('timeLeftLabel', () => {
   it('formats whole hours rounded down', () => {
     expect(timeLeftLabel(at(3 * HOUR), NOW)).toEqual({
-      label: '3h left',
+      label: '3h',
       urgent: false,
       expired: false,
     });
     expect(timeLeftLabel(at(5 * HOUR), NOW)).toEqual({
-      label: '5h left',
+      label: '5h',
       urgent: false,
       expired: false,
     });
     expect(timeLeftLabel(at(3 * HOUR + 59 * 60 * 1000), NOW)).toEqual({
-      label: '3h left',
+      label: '3h',
       urgent: false,
       expired: false,
     });
     expect(timeLeftLabel(at(2 * HOUR + 59 * 60 * 1000), NOW)).toEqual({
-      label: '2h left',
+      label: '2h',
       urgent: false,
       expired: false,
     });
   });
 
-  it('treats exactly one hour as 1h left and not urgent', () => {
+  it('treats exactly one hour as 1h and not urgent', () => {
     expect(timeLeftLabel(at(HOUR), NOW)).toEqual({
-      label: '1h left',
+      label: '1h',
       urgent: false,
       expired: false,
     });
     expect(timeLeftLabel(at(HOUR + 1), NOW)).toEqual({
-      label: '1h left',
+      label: '1h',
       urgent: false,
       expired: false,
     });
   });
 
-  it('marks sub-hour active stories as urgent <1h left', () => {
+  it('marks sub-hour active stories as urgent <1h', () => {
     expect(timeLeftLabel(at(HOUR - 1), NOW)).toEqual({
-      label: '<1h left',
+      label: '<1h',
       urgent: true,
       expired: false,
     });
     expect(timeLeftLabel(at(59 * 60 * 1000), NOW)).toEqual({
-      label: '<1h left',
+      label: '<1h',
       urgent: true,
       expired: false,
     });
     expect(timeLeftLabel(at(1), NOW)).toEqual({
-      label: '<1h left',
+      label: '<1h',
       urgent: true,
       expired: false,
     });
@@ -310,8 +313,8 @@ describe('timeLeftLabel', () => {
   });
 
   it('accepts Date and numeric now values', () => {
-    expect(timeLeftLabel(at(3 * HOUR), new Date(NOW)).label).toBe('3h left');
-    expect(timeLeftLabel(at(3 * HOUR), Date.parse(NOW)).label).toBe('3h left');
+    expect(timeLeftLabel(at(3 * HOUR), new Date(NOW)).label).toBe('3h');
+    expect(timeLeftLabel(at(3 * HOUR), Date.parse(NOW)).label).toBe('3h');
   });
 });
 
@@ -403,6 +406,24 @@ describe('storySlideSlug, storySlideAnchorId and storyExpandedHref', () => {
     );
     expect(storyExpandedHref('did:plc:maya', 'maya-dusk', 'desktop-')).toContain(
       '#desktop-story-slide-did-plc-maya-maya-dusk',
+    );
+  });
+
+  it('builds per-slide D18 chat/photo anchors and the comment-landing URL', () => {
+    expect(storyChatAnchorId('did:plc:maya', 'maya-dusk')).toBe(
+      'story-chat-did-plc-maya-maya-dusk',
+    );
+    expect(storyPhotoAnchorId('did:plc:maya', 'maya-dusk')).toBe(
+      'story-photo-did-plc-maya-maya-dusk',
+    );
+    expect(storyChatAnchorId('did:plc:maya', 'maya-dusk', 'mobile-')).toBe(
+      'mobile-story-chat-did-plc-maya-maya-dusk',
+    );
+    expect(storyPhotoAnchorId('did:plc:maya', 'maya-dusk', 'mobile-')).toBe(
+      'mobile-story-photo-did-plc-maya-maya-dusk',
+    );
+    expect(storyChatExpandedHref('did:plc:maya', 'maya-dusk')).toBe(
+      `/stories?story=${encodeURIComponent('did:plc:maya/maya-dusk')}&carousel=1#story-chat-did-plc-maya-maya-dusk`,
     );
   });
 });

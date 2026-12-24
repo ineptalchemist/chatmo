@@ -3,6 +3,11 @@
 Working notes from design sessions, newest first. Unlike `docs/`, these carry
 the status of unfinished work and may go stale.
 
+- [`2026-12-24-expanded-story-redesign.md`](2026-12-24-expanded-story-redesign.md) -
+  issue #91 (D18): mobile expanded near-full-height photo detent, floating
+  close/pill/chat handle/bar, 72% story-chat sheet with grouping gestures and
+  no-JS fallback, desktop chat-panel echo/AA, verified geometry/tests and
+  remaining CI-baseline/real-device caveats.
 - [`2026-12-24-mobile-polish-verification.md`](2026-12-24-mobile-polish-verification.md) -
   mobile-native slice 5 (#85): touch/hover/selection polish, composer hints,
   responsive matrix verified across routes/sizes, breakpoint audit and

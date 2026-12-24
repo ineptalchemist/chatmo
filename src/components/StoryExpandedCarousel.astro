@@ -2,6 +2,8 @@
 import StoryExpandedDesktop from './StoryExpandedDesktop.astro';
 import type { ListError, StoryCommentItem, StoryItem } from '../server/space-view';
 import {
+  storyChatAnchorId,
+  storyPhotoAnchorId,
   storySlideAnchorId,
   storySlideSlug,
   type TimeInput,
@@ -23,6 +25,8 @@ interface Props {
   idPrefix?: string;
   commentInputId?: string;
   commentsHeadingId?: string;
+  closeHref?: string;
+  initialDetent?: 'photo' | 'comments';
 }
 
 const {
@@ -32,6 +36,8 @@ const {
   idPrefix = '',
   commentInputId = 'comment-text',
   commentsHeadingId = 'comments-heading',
+  closeHref = '/stories',
+  initialDetent = 'photo',
 } = Astro.props;
 
 const safeSelected =
@@ -96,6 +102,9 @@ const nextSlide = nextIndex === null ? undefined : slides[nextIndex];
         const label = slideLabel(slide);
         const inputId = selected ? commentInputId : `${commentInputId}-${slug}`;
         const headingId = selected ? commentsHeadingId : `${commentsHeadingId}-${slug}`;
+        const photoAnchorId = storyPhotoAnchorId(slide.story.repo, slide.story.rkey, idPrefix);
+        const chatAnchorId = storyChatAnchorId(slide.story.repo, slide.story.rkey, idPrefix);
+        const slideDetent = selected && initialDetent === 'comments' ? 'comments' : 'photo';
         const action = `/stories?story=${encodeURIComponent(`${slide.story.repo}/${slide.story.rkey}`)}`;
         return (
           <li
@@ -145,6 +154,10 @@ const nextSlide = nextIndex === null ? undefined : slides[nextIndex];
               imageAlt={slide.imageAlt}
               commentInputId={inputId}
               commentsHeadingId={headingId}
+              photoAnchorId={photoAnchorId}
+              chatAnchorId={chatAnchorId}
+              closeHref={closeHref}
+              initialDetent={slideDetent}
             />
           </li>
         );
@@ -194,6 +207,341 @@ const nextSlide = nextIndex === null ? undefined : slides[nextIndex];
   const CAROUSEL_SELECTOR = '.expanded-carousel';
   const INTERACTIVE_SELECTOR =
     'a, button, input, textarea, select, label, form, [contenteditable="true"], .stories-comments, .comment-bar';
+
+  // D18 mobile expanded story: photo detent ↔ comments sheet (72% / 28% peek).
+  // Progressive enhancement only: the no-JS `:target` anchor opens the sheet
+  // and the comment form stays a normal POST. Axis lock at 8px, 35% or
+  // 0.45px/ms flick commit, reduced motion snaps (CSS transition: none).
+  const AXIS_THRESHOLD = 8;
+  const SNAP_FRACTION = 0.35;
+  const FLICK_VELOCITY = 0.45;
+
+  function setupMobileStory(carousel: HTMLElement, slide: HTMLElement) {
+    const inner = slide.querySelector<HTMLElement>('.expanded-inner');
+    if (!inner || inner.dataset.sheetReady === 'true') return;
+    const sheet = inner.querySelector<HTMLElement>('.stories-comments');
+    const handle = inner.querySelector<HTMLAnchorElement>('.chat-handle');
+    const collapse = inner.querySelector<HTMLAnchorElement>('.sheet-collapse');
+    const sheetHead = inner.querySelector<HTMLElement>('.sheet-head');
+    const chatScroll = inner.querySelector<HTMLElement>('.chat-scroll');
+    const input = inner.querySelector<HTMLInputElement>('.comment-input');
+    if (!sheet || !sheetHead || !chatScroll) return;
+    inner.dataset.sheetReady = 'true';
+
+    const openChatHash = inner.dataset.openChatHash === 'true';
+    let detent: 'photo' | 'comments' =
+      inner.dataset.detent === 'comments' || openChatHash ? 'comments' : 'photo';
+    if (detent === 'comments') inner.dataset.detent = 'comments';
+
+    // The closed sheet is hidden with visibility:hidden in CSS; keep it inert
+    // as well so links and the scroll area are never in the tab order or AT
+    // tree. (No server-rendered inert, so the no-JS :target fallback stays
+    // focusable when JavaScript is unavailable.)
+    sheet.inert = detent !== 'comments';
+
+    let drag: {
+      id: number;
+      from: 'photo' | 'comments';
+      target: 'photo' | 'head' | 'list';
+      mode: 'pending' | 'sheet';
+      startX: number;
+      startY: number;
+      lastY: number;
+      lastT: number;
+      velocity: number;
+    } | null = null;
+    let touch: {
+      startX: number;
+      startY: number;
+      lastY: number;
+      lastT: number;
+      velocity: number;
+      mode: 'pending' | 'sheet';
+    } | null = null;
+    let suppressClick = false;
+
+    const sheetHeight = () => {
+      const h = sheet.getBoundingClientRect().height;
+      return h > 0 ? h : inner.getBoundingClientRect().height * 0.72;
+    };
+
+    const setProgress = (value: number) => {
+      inner.style.setProperty('--sheet-progress', String(Math.max(0, Math.min(1, value))));
+    };
+
+    const syncHandleA11y = () => {
+      if (!handle) return;
+      const open = detent === 'comments';
+      handle.setAttribute('aria-expanded', open ? 'true' : 'false');
+      if (open) {
+        handle.setAttribute('aria-hidden', 'true');
+        handle.setAttribute('tabindex', '-1');
+      } else {
+        handle.removeAttribute('aria-hidden');
+        handle.removeAttribute('tabindex');
+      }
+    };
+
+    const applyDetent = (
+      next: 'photo' | 'comments',
+      options: { focus?: 'collapse' | 'handle' | null } = {},
+    ) => {
+      detent = next;
+      inner.dataset.detent = next;
+      inner.removeAttribute('data-dragging');
+      // If a drag set an inline progress, release it while the transition is
+      // already active so the sheet animates from where the finger let go.
+      if (inner.style.getPropertyValue('--sheet-progress')) {
+        void sheet.offsetHeight;
+        inner.style.removeProperty('--sheet-progress');
+      }
+      if (next === 'comments') {
+        sheet.inert = false;
+        void sheet.offsetHeight; // materialize visibility:visible before focus
+        if (options.focus === 'collapse') collapse?.focus({ preventScroll: true });
+        syncHandleA11y();
+      } else {
+        syncHandleA11y();
+        if (options.focus === 'handle') handle?.focus({ preventScroll: true });
+        sheet.inert = true;
+      }
+    };
+
+    syncHandleA11y();
+    if (detent === 'comments' && openChatHash) {
+      window.requestAnimationFrame(() => {
+        chatScroll.scrollTop = chatScroll.scrollHeight;
+      });
+    }
+
+    const beginDrag = (
+      e: PointerEvent,
+      from: 'photo' | 'comments',
+      target: 'photo' | 'head' | 'list',
+    ) => {
+      drag = {
+        id: e.pointerId,
+        from,
+        target,
+        mode: 'pending',
+        startX: e.clientX,
+        startY: e.clientY,
+        lastY: e.clientY,
+        lastT: performance.now(),
+        velocity: 0,
+      };
+    };
+
+    const onPointerDown = (e: PointerEvent) => {
+      if (drag || (e.pointerType === 'mouse' && e.button !== 0)) return;
+      const target = e.target instanceof Element ? e.target : null;
+      if (!target) return;
+      if (
+        target.closest(
+          '.comment-bar, .photo-close, .sheet-collapse, a, button, input, textarea, select, label',
+        )
+      ) {
+        return;
+      }
+      if (detent === 'photo') {
+        if (!target.closest('.story-card--expanded')) return;
+        beginDrag(e, 'photo', 'photo');
+      } else if (detent === 'comments') {
+        if (target.closest('.sheet-head')) {
+          beginDrag(e, 'comments', 'head');
+        } else if (
+          target.closest('.chat-scroll') &&
+          e.pointerType === 'mouse' &&
+          chatScroll.scrollTop <= 0
+        ) {
+          beginDrag(e, 'comments', 'list');
+        }
+      }
+    };
+
+    const onPointerMove = (e: PointerEvent) => {
+      if (!drag || e.pointerId !== drag.id) return;
+      const dx = e.clientX - drag.startX;
+      const dy = e.clientY - drag.startY;
+      if (drag.mode === 'pending') {
+        if (Math.abs(dx) < AXIS_THRESHOLD && Math.abs(dy) < AXIS_THRESHOLD) return;
+        if (Math.abs(dx) >= Math.abs(dy)) {
+          // Horizontal axis: leave it to native scroll-snap at the photo
+          // detent; never raise the sheet.
+          drag = null;
+          return;
+        }
+        if (drag.from === 'photo' && dy >= 0) {
+          drag = null;
+          return;
+        }
+        if (drag.from === 'comments' && dy <= 0) {
+          drag = null;
+          return;
+        }
+        if (drag.target === 'list' && chatScroll.scrollTop > 0) {
+          drag = null;
+          return;
+        }
+        drag.mode = 'sheet';
+        inner.dataset.dragging = 'true';
+        try {
+          inner.setPointerCapture(e.pointerId);
+        } catch {
+          /* pointer capture is optional */
+        }
+        if (e.cancelable) e.preventDefault();
+      }
+      if (drag.mode !== 'sheet') return;
+      if (e.cancelable) e.preventDefault();
+      const now = performance.now();
+      const dt = Math.max(1, now - drag.lastT);
+      const instant = (e.clientY - drag.lastY) / dt;
+      drag.velocity = drag.velocity * 0.55 + instant * 0.45;
+      drag.lastY = e.clientY;
+      drag.lastT = now;
+      const h = sheetHeight();
+      const progress = drag.from === 'photo' ? -dy / h : 1 - dy / h;
+      setProgress(progress);
+    };
+
+    const settleDrag = (
+      startY: number,
+      finalY: number,
+      velocity: number,
+      from: 'photo' | 'comments',
+    ) => {
+      const h = sheetHeight();
+      const dy = finalY - startY;
+      const progress = from === 'photo' ? -dy / h : 1 - dy / h;
+      let next: 'photo' | 'comments';
+      if (from === 'photo') {
+        next = progress >= SNAP_FRACTION || -velocity >= FLICK_VELOCITY ? 'comments' : 'photo';
+      } else {
+        next = progress <= 1 - SNAP_FRACTION || velocity >= FLICK_VELOCITY ? 'photo' : 'comments';
+      }
+      applyDetent(next);
+    };
+
+    const onPointerUp = (e: PointerEvent) => {
+      if (!drag || e.pointerId !== drag.id) return;
+      const d = drag;
+      drag = null;
+      if (d.mode === 'sheet') {
+        suppressClick = true;
+        window.setTimeout(() => {
+          suppressClick = false;
+        }, 50);
+        settleDrag(d.startY, e.clientY, d.velocity, d.from);
+      }
+    };
+
+    const onPointerCancel = (e: PointerEvent) => {
+      if (!drag || e.pointerId !== drag.id) return;
+      const d = drag;
+      drag = null;
+      if (d.mode === 'sheet') applyDetent(d.from);
+    };
+
+    // Pull-down from the top of the message list (touch): native vertical
+    // scroll is touched only when the list is at scrollTop 0 and the finger
+    // moves downward past the axis lock.
+    const onTouchStart = (e: TouchEvent) => {
+      if (detent !== 'comments' || !e.touches[0] || chatScroll.scrollTop > 0) return;
+      const t = e.touches[0];
+      touch = {
+        startX: t.clientX,
+        startY: t.clientY,
+        lastY: t.clientY,
+        lastT: performance.now(),
+        velocity: 0,
+        mode: 'pending',
+      };
+    };
+
+    const onTouchMove = (e: TouchEvent) => {
+      if (!touch || !e.touches[0]) return;
+      const t = e.touches[0];
+      const dx = t.clientX - touch.startX;
+      const dy = t.clientY - touch.startY;
+      if (touch.mode === 'pending') {
+        if (Math.abs(dx) < AXIS_THRESHOLD && Math.abs(dy) < AXIS_THRESHOLD) return;
+        if (Math.abs(dx) >= Math.abs(dy) || dy <= 0 || chatScroll.scrollTop > 0) {
+          touch = null;
+          return;
+        }
+        touch.mode = 'sheet';
+        inner.dataset.dragging = 'true';
+      }
+      if (touch.mode !== 'sheet') return;
+      if (e.cancelable) e.preventDefault();
+      const now = performance.now();
+      const dt = Math.max(1, now - touch.lastT);
+      const instant = (t.clientY - touch.lastY) / dt;
+      touch.velocity = touch.velocity * 0.55 + instant * 0.45;
+      touch.lastY = t.clientY;
+      touch.lastT = now;
+      setProgress(1 - dy / sheetHeight());
+    };
+
+    const onTouchEnd = () => {
+      if (!touch) return;
+      const t = touch;
+      touch = null;
+      if (t.mode !== 'sheet') return;
+      settleDrag(t.startY, t.lastY, t.velocity, 'comments');
+    };
+
+    inner.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('pointermove', onPointerMove, { passive: false });
+    window.addEventListener('pointerup', onPointerUp);
+    window.addEventListener('pointercancel', onPointerCancel);
+
+    chatScroll.addEventListener('touchstart', onTouchStart, { passive: true });
+    chatScroll.addEventListener('touchmove', onTouchMove, { passive: false });
+    chatScroll.addEventListener('touchend', onTouchEnd);
+    chatScroll.addEventListener('touchcancel', onTouchEnd);
+
+    handle?.addEventListener('click', (e) => {
+      e.preventDefault();
+      applyDetent('comments', { focus: 'collapse' });
+    });
+
+    collapse?.addEventListener('click', (e) => {
+      e.preventDefault();
+      applyDetent('photo', { focus: 'handle' });
+    });
+
+    // Focusing the composer while the sheet is closed raises the chat so the
+    // keyboard and the messages are visible together. Do not move focus.
+    input?.addEventListener('focus', () => {
+      if (detent === 'photo') applyDetent('comments');
+    });
+
+    // Escape collapses the sheet (never the story) while the carousel/body has
+    // focus; slide-scoped so another slide/focus target is left alone.
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape' || detent !== 'comments' || e.defaultPrevented) return;
+      const active = document.activeElement;
+      if (active && active !== document.body && !carousel.contains(active)) return;
+      e.preventDefault();
+      applyDetent('photo', { focus: 'handle' });
+    });
+
+    // Suppress the synthetic click that can follow a drag that ended on a
+    // control, and keep taps on the photo peek from switching stories while
+    // the sheet is open (CSS also blocks horizontal touch-action).
+    inner.addEventListener(
+      'click',
+      (e) => {
+        if (!suppressClick) return;
+        suppressClick = false;
+        e.preventDefault();
+        e.stopPropagation();
+      },
+      true,
+    );
+  }
 
   function setupExpandedCarousel(carousel: HTMLElement) {
     if (carousel.dataset.enhanced === 'true') return;
@@ -476,6 +824,13 @@ const nextSlide = nextIndex === null ? undefined : slides[nextIndex];
       }
 
       if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+      // D18: no horizontal story paging while a mobile chat sheet is open.
+      if (
+        !isDesktop() &&
+        carousel.querySelector('.expanded-inner[data-detent="comments"]') !== null
+      ) {
+        return;
+      }
       const current = nearestIndex();
       const next = current + (event.key === 'ArrowRight' ? 1 : -1);
       if (next < 0 || next >= slides.length) return;
@@ -483,12 +838,28 @@ const nextSlide = nextIndex === null ? undefined : slides[nextIndex];
       moveToSlide(next, true);
     }
 
+    // Hash targets can be the slide id (`story-slide-<slug>`) or a slide's
+    // D18 chat/photo anchor (`story-chat-<slug>` / `story-photo-<slug>`); the
+    // latter select and center the owning slide, and the chat anchor lands
+    // with the sheet open (comment-post landing, §10.2/§10.6).
     const hash = window.location.hash.replace(/^#/, '');
     let initial = -1;
+    let opensChat = false;
     if (hash) {
       try {
         const decoded = decodeURIComponent(hash);
         initial = slides.findIndex((slide) => slide.id === decoded);
+        if (initial < 0) {
+          const target = document.getElementById(decoded);
+          const owner =
+            target instanceof Element ? target.closest<HTMLElement>('.expanded-slide') : null;
+          if (owner) {
+            initial = slides.indexOf(owner);
+            if (initial >= 0 && target instanceof Element && target.matches('.stories-comments')) {
+              opensChat = true;
+            }
+          }
+        }
       } catch {
         initial = -1;
       }
@@ -502,10 +873,23 @@ const nextSlide = nextIndex === null ? undefined : slides[nextIndex];
     }
     initial = Math.min(Math.max(initial, 0), slides.length - 1);
 
+    const initialSlide = slides[initial];
+    const initialInner = initialSlide?.querySelector<HTMLElement>('.expanded-inner');
+    if (initialInner && opensChat) {
+      initialInner.dataset.detent = 'comments';
+      initialInner.dataset.openChatHash = 'true';
+    }
+
     carousel.dataset.enhanced = 'true';
     setActive(initial, { force: true });
     centerSlide(initial, false);
     window.requestAnimationFrame(() => centerSlide(initial, false));
+
+    // D18 mobile expanded gesture/state layer: only when the carousel is in
+    // the compact layout (mobile frame / viewport <=1023px carousel width).
+    slides.forEach((slide) => {
+      if (carousel.clientWidth <= 1023) setupMobileStory(carousel, slide);
+    });
 
     track.addEventListener('scroll', onScroll, { passive: true });
     track.addEventListener('scrollend', onScrollEnd);
@@ -609,6 +993,14 @@ const nextSlide = nextIndex === null ? undefined : slides[nextIndex];
     .expanded-slide {
       height: 100%;
     }
+
+    /* D18: horizontal story swiping is available only at the photo detent;
+       with the chat sheet open the track allows vertical scrolling only and
+       the photo peek cannot switch stories. */
+    .expanded-carousel:has(:global(.expanded-inner[data-detent='comments']))
+      .expanded-track {
+      touch-action: pan-y;
+    }
   }
 
   /* Deterministic mobile preview frame (/dev/stories) pins the same shell row
@@ -629,6 +1021,12 @@ const nextSlide = nextIndex === null ? undefined : slides[nextIndex];
 
   :global([data-frame='mobile']) .expanded-slide {
     height: 100%;
+  }
+
+  :global([data-frame='mobile'])
+    .expanded-carousel:has(:global(.expanded-inner[data-detent='comments']))
+    .expanded-track {
+    touch-action: pan-y;
   }
 
   .expanded-arrow {

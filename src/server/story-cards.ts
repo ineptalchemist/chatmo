@@ -130,9 +130,10 @@ export interface TimeLeftInfo {
   expired: boolean;
 }
 
-// Deterministic time-left pill text:
-//   remaining >= 1h  -> whole hours rounded down: "3h left", "1h left"
-//   0 < remaining < 1h -> "<1h left" (urgent)
+// Deterministic time-left pill text (D18 compact copy shared by rail and
+// mobile/desktop expanded cards):
+//   remaining >= 1h  -> whole hours rounded down: "3h", "1h"
+//   0 < remaining < 1h -> "<1h" (urgent)
 //   remaining <= 0 or invalid timestamp -> "expired" (expired = true)
 // A negative/invalid `now` is also treated as expired rather than throwing.
 export function timeLeftLabel(expiresAt: string, now: TimeInput): TimeLeftInfo {
@@ -146,10 +147,10 @@ export function timeLeftLabel(expiresAt: string, now: TimeInput): TimeLeftInfo {
     return { label: 'expired', urgent: false, expired: true };
   }
   if (remainingMs < HOUR_MS) {
-    return { label: '<1h left', urgent: true, expired: false };
+    return { label: '<1h', urgent: true, expired: false };
   }
   const hours = Math.floor(remainingMs / HOUR_MS);
-  return { label: `${hours}h left`, urgent: false, expired: false };
+  return { label: `${hours}h`, urgent: false, expired: false };
 }
 
 // Flatten grouped rail cards into the expanded carousel's slide list. Each
@@ -203,6 +204,24 @@ export function storySlideAnchorId(
   return `${idPrefix}story-slide-${storySlideSlug(repo, rkey)}`;
 }
 
+// Per-slide D18 chat-sheet and photo anchors (unique within a carousel; the
+// preview uses its idPrefix convention so two frames never share ids).
+export function storyChatAnchorId(
+  repo: string,
+  rkey: string,
+  idPrefix = '',
+): string {
+  return `${idPrefix}story-chat-${storySlideSlug(repo, rkey)}`;
+}
+
+export function storyPhotoAnchorId(
+  repo: string,
+  rkey: string,
+  idPrefix = '',
+): string {
+  return `${idPrefix}story-photo-${storySlideSlug(repo, rkey)}`;
+}
+
 // Canonical expanded URL: `?story=` selects the story, `carousel=1` marks the
 // centered-carousel load (so a direct `?story=` request can redirect here
 // once without looping; fragments are never sent to the server) and the
@@ -217,6 +236,18 @@ export function storyExpandedHref(
 ): string {
   const key = `${repo}/${rkey}`;
   return `/stories?story=${encodeURIComponent(key)}&${STORY_CAROUSEL_PARAM}=${STORY_CAROUSEL_VALUE}#${storySlideAnchorId(repo, rkey, idPrefix)}`;
+}
+
+// Comment-POST landing URL (D18 §10.2): the same canonical story route, but
+// the fragment targets the slide's chat section so no-JS `:target` opens the
+// sheet and the progressive script lands with `data-detent="comments"`.
+export function storyChatExpandedHref(
+  repo: string,
+  rkey: string,
+  idPrefix = '',
+): string {
+  const key = `${repo}/${rkey}`;
+  return `/stories?story=${encodeURIComponent(key)}&${STORY_CAROUSEL_PARAM}=${STORY_CAROUSEL_VALUE}#${storyChatAnchorId(repo, rkey, idPrefix)}`;
 }
 
 export type StoryAvatarTone = 'rose' | 'iris' | 'foam';

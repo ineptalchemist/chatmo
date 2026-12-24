@@ -1036,32 +1036,111 @@ approved 390×844 geometry and desktop 1440×900 stay unchanged.
 | 320×568 | 184×288, centered | same continuous formula |
 | 844×390 | 153×240 minimum | rail body scrolls inside the locked 390 shell; dock visible |
 
-### 12.2 Expanded story (slice 3, #83)
+### 12.2 Expanded story (D18, #91; supersedes slice 3 #83)
 
-Implemented from handoff README §3.3 (D16/D17), keeping desktop expanded
-geometry untouched. At mobile/presentation widths
-(`@container expanded-viewport (max-width: 1023px)`) the expanded
-carousel/track/slides fill the shell row below the top bar.
-`.expanded-stage` is a size container (`container-type: size`) and
-`.expanded-inner` is the vertical scrollport: safe-area padding `16px
-var(--space-5) calc(30px + var(--safe-bottom))`, `scroll-padding-top:
-calc(16px + var(--safe-top))`, `scroll-padding-bottom: calc(114px +
-var(--safe-bottom))`, `overscroll-behavior: contain`, hidden scrollbar.
-The height-aware card uses `--expanded-card-w: min(calc(100cqw - 2 *
-var(--space-5)), max(240px, min(350px, calc((100cqh - 130px) * 350 / 624))))`
-with `aspect-ratio: 350 / 624; height: auto`; comments follow the same
-fluid width, keep the 254px max-height inner scroll and gain
-`scroll-padding-block: var(--space-3)`. The comment bar is a sticky footer
-(`position: sticky; bottom: 0; width: min(350px, 100%)`
-plus the 20px top margin), putting the 350×64 bar at y=750 on 390×844 while
-the card/comments scroll. Own stories render the same comment bar and own
-comments appear with friends' comments (D30). The mobile block renames the stage's query
-container (`expanded-mobile`) so the desktop `@container expanded
-(min-width: 720px)` overlay rules only match at 1024px+; the old mobile
-`scroll-margin-top: 100vh` workaround is removed and the expanded track has
-`overscroll-behavior-x: contain`. The comment input keeps its 16px touch
-font and adds `enterkeyhint="send"`, `autocorrect="off"`,
-`autocapitalize="sentences"`.
+Implemented from handoff README §10 (D18, 2026-12-24), replacing D17's mobile
+`.expanded-inner` vertical scrollport and sticky comment bar while keeping the
+desktop expanded geometry unchanged. At mobile/presentation widths
+(`@container expanded-viewport (max-width: 1023px)`) the top bar is hidden
+(`display: none`, not focusable) and the expanded stage becomes the D18
+photo/chat-sheet root: `.expanded-stage` is a size container
+(`container-type: size`, renamed `expanded-mobile` so the desktop `expanded`
+≥720px overlay rules only match at 1024px+). `.expanded-inner` (`display:
+block; overflow: hidden; isolation: isolate`) carries `data-detent="photo|comments"`,
+`--photo-inset: var(--space-2)` (8px), `--sheet-height: 72%`,
+`--comment-bar-h: 64px`, `--comment-bar-bottom: calc(30px + var(--safe-bottom))`,
+`--chat-handle-h: 44px` and `--sheet-progress: 0|1`.
+
+- **Photo detent:** `.story-card--expanded` is absolutely inset 8px + safe
+  insets (374×828 at (8,8) on 390×844), 26px radius, no shadow, photo
+  `object-fit: cover`, `touch-action: pan-x`. The floating `.photo-close`
+  44×44 hit sits top/right = inset + safe + 6px (332,14 at 390×844; visual
+  32px glass circle) with `href` to close the story. The compact time pill
+  (`3h`, `1h`, `<1h`, `expired`) moves to top-left inside the photo
+  (21,21 at 390×844, 36×24 for `3h`) opposite the close. The author row sits
+  bottom 154px inside the photo with its caption wrapping; it clears the
+  handle + floating bar stack.
+- **Chat handle:** 44px glass pill centered above the bar
+  (`bottom = bar bottom 30 + bar 64 + gap 12` → y=694 at 390×844), speech
+  bubble icon + `N messages` (`start the chat` when empty) + up chevron,
+  `href="#<prefix>story-chat-<slug>"`, `aria-controls`, `aria-expanded`;
+  hidden/inert (`opacity: 0`, `pointer-events: none`, `aria-hidden`,
+  `tabindex=-1`) at the comments detent.
+- **Floating comment bar:** `position: absolute; left: 50%; bottom:
+  var(--comment-bar-bottom); z-index: 6; width: min(350px, calc(100% - 2 *
+  var(--space-5))); height: 64px` (350×64 at (20,750) on 390×844), staying
+  over both photo and sheet; placeholder `write a message…`, label
+  `Write a message`, send aria `Send message`, form fields unchanged
+  (`intent=comment`, `name=text`, `storyUri`, `storyCid`, maxlength 300, 16px
+  touch input, `enterkeyhint="send"`, `autocorrect="off"`,
+  `autocapitalize="sentences"`).
+- **Chat sheet:** `.stories-comments` becomes a full-width bottom sheet at
+  `height: 72%` (390×608 at y=236 on 390×844; 375×480 @ y=187; 320×409 @
+  y=159; landscape 844×281 @ y=109), 26px top corners, surface fill, hairline
+  border, `elevation.sheet` upward shadow, translated 100% when closed and
+  `visibility: hidden` (closed sheet not tabbable/AT-exposed); JS also sets
+  `inert` while closed. `data-detent="comments"` or the no-JS
+  `:target` rule opens it (`visibility: visible`, transform 0), and
+  `data-dragging="true"` tracks a finger. `.sheet-head` (~65px: 36×4 grip,
+  icon + uppercase `story chat` heading, right `N messages`, 44px collapse
+  hit with 28px circle, hairline bottom) is the drag surface
+  (`touch-action: none`); `.chat-scroll` is the only scrolling region
+  (`overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y;
+  padding: 10px 16px calc(106px + var(--safe-bottom))`, client height 542 on
+  390×844) and is focusable (`tabindex="0"`, `aria-label="Messages"`),
+  containing the `role="log" aria-relevant="additions"` message list
+  (`overflow-wrap: anywhere`). The sheet is labelled by its `h2` heading;
+  times use `<time>`. Empty rooms show the chat-bubble icon, `no messages yet`
+  and `start the chat — say something nice.` (same for own stories); load
+  errors keep the Alert with `Some messages could not be loaded.`.
+- **States/gestures (one inline progressive script in
+  `StoryExpandedCarousel`):** pointer/touch axis lock at 8px; horizontal
+  story scrolling stays native at the photo detent and never raises the
+  sheet; vertical drag up from the photo, down from the sheet header, or
+  down from the message list at `scrollTop <= 0` moves the sheet with
+  clamped progress; commit at 35% of the sheet height or a ≥0.45px/ms flick,
+  otherwise snap back (no spring, no haptics); Swipe-down/collapse/Escape
+  return to the photo detent. While open the track/photo get
+  `touch-action: pan-y`, horizontal story paging is disabled (arrow keys
+  ignored too), and tapping the peek does not switch/collapse. Focusing the
+  composer while closed raises the sheet without moving focus; opening from
+  the handle focuses `.sheet-collapse`; collapsing via button/Escape focuses
+  `.chat-handle`; drags do not move focus. `prefers-reduced-motion: reduce`
+  sets `transition: none !important` (snap, still no haptics). No global
+  `touchmove` preventDefault and no global `touch-action: none` (only the
+  sheet header drag surface is `touch-action: none`); pinch zoom stays.
+- **Per-slide anchors and comment landing:** each slide gets unique
+  `<prefix>story-slide-<slug>` (slide), `<prefix>story-photo-<slug>` (card)
+  and `<prefix>story-chat-<slug>` (sheet) ids (live prefix `''`; preview
+  prefixes keep ids unique). The carousel hash resolution maps any of the
+  three to the owning slide; a `#story-chat-<slug>` landing opens the sheet
+  and scrolls `.chat-scroll` to the newest message. Comment POST redirects
+  to `storyChatExpandedHref` (`/stories?story=<story>&carousel=1#story-chat-<slug>`),
+  so JS lands with `data-detent="comments"` and the newest message visible
+  (the canonical hash is then updated to the slide anchor), while no-JS POST
+  still records the comment and `:target` opens the sheet. Own stories use
+  the same photo, handle, sheet, bubbles, empty copy and enabled composer
+  (#90); comments on own stories appear alongside friends' comments (D30).
+- **Desktop echo:** desktop expanded geometry is unchanged — 920×584 card at
+  (260,112), 920×64 bar at y=716, 320px bottom-right panel at right-24/bottom-20
+  capped at 220px, fullscreen/arrows/scroll-focus untouched; the floating
+  photo-close/handle and mobile sheet/gestures never render visibly on
+  desktop (`display: none`). The same shared `StoriesComments` chat room
+  fills the desktop panel: `story chat` + count header, 24px avatars
+  (proxied `/avatar/<did>` image when available, pastel initial chip
+  otherwise), 11.5px name + `@handle` when known + text, relative times,
+  10-minute same-author grouping into continuation bubbles, empty copy and inner scroll (`overflow-y: auto`
+  on `.chat-scroll`, panel `overflow: hidden`). Desktop bubbles keep a
+  transparent fill with a `glass.scrim.overlay.hairline` outline so fixed
+  light `#FFFAF3` text stays 6.76:1 over the 72% ink panel on the worst-case
+  pure-white photo (no lighter fill dilutes it; recorded in D31/plan).
+- **Fluid rules:** no per-viewport matrices — the photo fills the shell minus
+  8px + safe insets; the sheet is 72% of the visible shell; the bar is
+  `min(350px, 100% - 40px)` centered; the handle/bar stack is fixed
+  64/44/12px + safe and the author offset is the derived 154px constant.
+  Short/keyboard viewports shrink the shell and sheet together (e.g. 390×500:
+  sheet 390×360 at y=140, bar y=406..470). The [data-frame='mobile'] preview
+  pin keeps the exact 390×844 frame.
 
 ### 12.3 Friends, login and errors (slice 4, #84)
 
@@ -1122,8 +1201,12 @@ font and adds `enterkeyhint="send"`, `autocorrect="off"`,
 ### 12.4 Mobile polish and responsive verification (slice 5, #85)
 
 - **Touch controls:** `button, a, input, select, textarea` get
-  `touch-action: manipulation` (double-tap zoom dropped, pinch zoom kept; no
-  `touch-action: none` anywhere). `-webkit-tap-highlight-color: transparent`
+  `touch-action: manipulation` (double-tap zoom dropped, pinch zoom kept).
+  D18 adds exactly one scoped `touch-action: none` rule: the mobile chat
+  sheet header `.sheet-head` (vertical drag-to-collapse surface); never
+  html/body/the page or a scrolling list; D18 also sets `touch-action: pan-x`
+  on the mobile photo (peek) / `pan-y` at comments detent, `pan-y` on the
+  track while the sheet is open and on `.chat-scroll`. `-webkit-tap-highlight-color: transparent`
   is paired with unconditional `:active` pressed states:
   `button:not(:disabled):active, a:active, select:active { filter:
   brightness(0.95) }` plus component states (`.story-card:active` 0.97,
@@ -1138,10 +1221,11 @@ font and adds `enterkeyhint="send"`, `autocorrect="off"`,
   stay hovered on touch.
 - **Selection:** `user-select: none` only on chrome/cards (`.topbar`,
   `.error-topbar`, `.dock`, `.story-indicator`, `.stories-indicator`,
-  `.story-card`, `.story-rail`); comments (`.stories-comments`,
-  `.comment-text`), captions/alt text (`.story-card .caption`,
-  `.story-card .alt-text`), error copy (`.error-card`) and form inputs stay
-  explicitly `user-select: text`. `body` never disables selection.
+  `.story-card`, `.story-rail`, `.story-image`, `.sheet-head`,
+  `.chat-handle`); comments (`.stories-comments`, `.comment-text`), captions/
+  alt text (`.story-card .caption`, `.story-card .alt-text`), error copy
+  (`.error-card`) and form inputs stay explicitly `user-select: text`.
+  `body` never disables selection.
 - **Inputs and keyboard hints:** the 16px touch input floor is unchanged
   (`(max-width: 1023px), (hover: none)` and the 1099px/gallery equivalents).
   Hints: comment input `enterkeyhint="send"`, `autocorrect="off"`,
@@ -1153,12 +1237,16 @@ font and adds `enterkeyhint="send"`, `autocorrect="off"`,
   `.expanded-track` contain x-overscroll; all inner vertical scrollers carry
   `overscroll-behavior: contain` with matching `scroll-padding-bottom`
   (stories empty/composer, short-height rail body, friends/login `.page`,
-  error stage, expanded inner, comments). Existing reduced-motion rules are
-  unchanged.
+  error stage, expanded chat `.chat-scroll`). D18 replaces the D17
+  `.expanded-inner` scrollport with the chat sheet `.chat-scroll`; the
+  reduced-motion rule also snaps the sheet (`transition: none !important`)
+  with no haptics (`navigator.vibrate` never used).
 - **Fluid width fallbacks:** mobile card/composer/empty/comments widths use
   `min(350px, 100%)` (parent content width, safe-area aware) instead of
-  `100vw`; the live mobile rail/expanded layouts keep one container-query
-  formula each (`100cqw`/`100cqh`, aspect ratio 306:480 / 350:624).
+  `100vw`; the live mobile rail keeps its container-query formula (`100cqw`/
+  `100cqh`, aspect ratio 306:480) and D18's mobile expanded geometry derives
+  from the shell insets/height (`--photo-inset: 8px`, `--sheet-height: 72%`,
+  floating bar `min(350px, 100% - 40px)`) with no per-viewport shape table.
 - **Breakpoint audit:** every discrete query is a structural mode switch or a
   documented overflow/readability fallback; there are no per-device width or
   size tables:
@@ -1184,6 +1272,11 @@ font and adds `enterkeyhint="send"`, `autocorrect="off"`,
   and 1440×900 for document/body scroll lock, root/body/shell
   `overscroll-behavior: none`, fixed shell height/overflow, exact 390×844
   geometry, computed touch/selection styles, and continuous card/bar scaling
-  (aspect ratio + formula) including an unlisted 412×732 viewport. Verified
-  results and remaining real-device caveats are in
-  [plan/2026-12-24-mobile-polish-verification.md](../plan/2026-12-24-mobile-polish-verification.md).
+  (aspect ratio + formula) including an unlisted 412×732 viewport. D18 adds
+  the mobile expanded photo/sheet matrix (390×844, 375×667, 360×640, 320×568,
+  844×390 landscape, 412×732, 390×500 short), axis-lock/threshold/flick/touch
+  gestures, focus/inert/:target no-JS fallback, comment-post landing, empty
+  chat and desktop chat-panel AA. Verified results and remaining real-device
+  caveats are in
+  [plan/2026-12-24-expanded-story-redesign.md](../plan/2026-12-24-expanded-story-redesign.md)
+  and [plan/2026-12-24-mobile-polish-verification.md](../plan/2026-12-24-mobile-polish-verification.md).

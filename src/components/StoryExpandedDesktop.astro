@@ -4,6 +4,10 @@ import StoriesComments from './StoriesComments.astro';
 import CommentBar from './CommentBar.astro';
 import type { ListError, StoryCommentItem, StoryItem } from '../server/space-view';
 import type { TimeInput } from '../server/story-cards';
+import {
+  storyChatHandleAriaLabel,
+  storyChatHandleLabel,
+} from '../server/story-chat';
 
 interface Props {
   story: StoryItem;
@@ -18,6 +22,14 @@ interface Props {
   imageAlt?: string;
   commentInputId?: string;
   commentsHeadingId?: string;
+  /** Per-slide D18 photo anchor (`story-photo-<slug>`), story card id. */
+  photoAnchorId?: string;
+  /** Per-slide D18 chat anchor (`story-chat-<slug>`), sheet section id. */
+  chatAnchorId?: string;
+  /** Close story link (mobile floating photo close). */
+  closeHref?: string;
+  /** Initial mobile detent; the progressive script also maps #story-chat-<slug>. */
+  initialDetent?: 'photo' | 'comments';
 }
 
 const {
@@ -33,22 +45,38 @@ const {
   imageAlt,
   commentInputId = 'comment-text',
   commentsHeadingId = 'comments-heading',
+  photoAnchorId,
+  chatAnchorId,
+  closeHref = '/stories',
+  initialDetent = 'photo',
 } = Astro.props;
+
+const handleLabel = storyChatHandleLabel(comments.length);
+const handleAriaLabel = storyChatHandleAriaLabel(comments.length);
+const detent = initialDetent === 'comments' ? 'comments' : 'photo';
 ---
 
 <!--
-  Responsive expanded story composition: v1.7 mobile (card → comment bar →
-  comments panel) and desktop v2 overlay (card fills its continuous-track
-  slide: 920x584 at 1440 / 800x584 at 1024, no drop shadow, ALT TEXT
-  bottom-left, 320px compact comments panel at the card's bottom-right (D25),
-  matching-width 64px comment bar 20px below). One DOM; the `expanded`
-  container query (>=720px slide width) switches layout, so the 390px preview
-  frame stays mobile on any viewport.
-  DOM order is card (+ alt text) → comments → comment bar; the comment bar is
-  visually re-ordered above the mobile comments panel with CSS order.
+  Responsive expanded story composition (D18): mobile is the near-full-height
+  photo detent with a floating ×, compact time pill, chat handle, floating
+  comment bar and a 72% chat sheet (photo → sheet → floating bar; sheet closed
+  with visibility:hidden until opened by data-detent=comments, :target or the
+  progressive script). Desktop v2 overlay is unchanged structurally: card fills
+  its continuous-track slide (920×584 at 1440 / 800×584 at 1024, no drop
+  shadow, ALT TEXT bottom-left, 320px compact chat panel at the card's
+  bottom-right (D25/D18), matching-width 64px comment bar 20px below). One DOM;
+  the `expanded` container query (>=720px slide width) switches layout.
+  DOM order is card → chat sheet → comment bar; CSS positions the mobile sheet
+  and floating bar and keeps the desktop overlay order.
 -->
 <div class="expanded-stage">
-  <div class="expanded-inner">
+  <div
+    class="expanded-inner"
+    data-detent={detent}
+    data-photo-inset="8"
+    data-comment-bar-h="64"
+    data-chat-handle-h="44"
+  >
     <StoryCard
       story={story}
       variant="expanded"
@@ -56,14 +84,62 @@ const {
       now={now}
       imageSrc={imageSrc}
       imageAlt={imageAlt}
+      id={photoAnchorId}
     />
+
+    <a class="photo-close" href={closeHref} aria-label="Close story">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path
+          d="M5 5l14 14M19 5L5 19"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.4"
+          stroke-linecap="round"
+        />
+      </svg>
+    </a>
+
+    <a
+      class="chat-handle"
+      href={`#${chatAnchorId ?? ''}`}
+      aria-controls={chatAnchorId}
+      aria-expanded={detent === 'comments' ? 'true' : 'false'}
+      aria-label={handleAriaLabel}
+    >
+      <span class="chat-handle__icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path
+            d="M5 5.5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H11l-4.5 3v-3H5a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2Z"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linejoin="round"
+          />
+        </svg>
+      </span>
+      <span class="chat-handle__count">{handleLabel}</span>
+      <svg class="chat-handle__chevron" viewBox="0 0 24 24" aria-hidden="true">
+        <path
+          d="M6 14l6-6 6 6"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
+      </svg>
+    </a>
+
     <StoriesComments
       comments={comments}
       errors={commentErrors}
       headingId={commentsHeadingId}
       overlay
       now={now}
+      chatAnchorId={chatAnchorId}
+      photoAnchorId={photoAnchorId}
     />
+
     <CommentBar
       action={commentAction}
       storyUri={storyUri}
@@ -79,7 +155,7 @@ const {
     container-name: expanded;
     position: relative;
     width: 100%;
-    /* J11/D27: every card, comment bar and comments panel fills its
+    /* J11/D27: every card, comment bar and chat panel fills its
        continuous-track slide (920px at 1440, 800px at 1024, 350px on mobile)
        and grows with it in the near-fullscreen state. */
     --expanded-card-w: 100%;
@@ -107,9 +183,15 @@ const {
     margin-top: var(--space-12);
   }
 
+  /* D18 floating controls exist only in the mobile expanded layout. */
+  .photo-close,
+  .chat-handle {
+    display: none;
+  }
+
   /* Desktop v2 overlay: driven by the slide's `expanded` container
      (>=720px), so live desktop and the 1440px preview frame get the overlay
-     while the 390px mobile preview frame stays on the v1.7 mobile card. */
+     while the mobile layout stays on the photo/sheet composition. */
   @container expanded (min-width: 720px) {
     .expanded-inner {
       margin-top: 0;
@@ -134,11 +216,10 @@ const {
     }
   }
 
-  /* Mobile-native shell (D27 expanded slice, §3.3): at mobile/presentation
-     widths the stage is a size container, the inner column is the vertical
-     scrollport and the comment bar is a sticky footer.
-     Scoped to the mobile carousel width so the approved desktop overlay at
-     1024px+ keeps its `expanded` (>=720px) order rules above untouched. */
+  /* D18 mobile expanded (<=1023px carousel): near-full-height photo over the
+     hidden top bar, floating × and compact time pill, chat handle, floating
+     comment bar and the 72% chat sheet (28% photo peek). Fluid: geometry
+     derives from the shell height/width and safe-area insets only. */
   @container expanded-viewport (max-width: 1023px) {
     .expanded-stage {
       height: 100%;
@@ -151,54 +232,250 @@ const {
     }
 
     .expanded-inner {
-      --expanded-card-w: min(
-        calc(100cqw - 2 * var(--space-5)),
-        max(240px, min(350px, calc((100cqh - 130px) * 350 / 624)))
-      );
-      display: flex;
-      flex-direction: column;
-      align-items: center;
+      --photo-inset: var(--space-2); /* 8px */
+      --sheet-height: 72%; /* ~70-75% comments sheet, 28% photo peek */
+      --sheet-progress: 0;
+      --comment-bar-h: 64px;
+      --comment-bar-bottom: calc(30px + var(--safe-bottom));
+      --chat-handle-h: 44px;
+      position: relative;
+      display: block;
+      width: 100%;
       height: 100%;
       min-height: 0;
       margin: 0;
-      padding: 16px var(--space-5) calc(30px + var(--safe-bottom));
-      overflow-y: auto;
-      overflow-x: hidden;
-      overscroll-behavior: contain;
-      -webkit-overflow-scrolling: touch;
-      scrollbar-width: none;
-      scroll-padding-top: calc(16px + var(--safe-top));
-      scroll-padding-bottom: calc(114px + var(--safe-bottom));
+      padding: 0;
+      overflow: hidden;
+      isolation: isolate;
     }
 
-    .expanded-inner::-webkit-scrollbar {
-      display: none;
+    .expanded-inner[data-detent='comments'] {
+      --sheet-progress: 1;
     }
 
+    /* --- Near-full-height photo frame --- */
     .expanded-inner > :global(.story-card--expanded) {
-      order: 1;
-      flex: none;
-      width: var(--expanded-card-w, 350px);
+      position: absolute;
+      top: calc(var(--photo-inset) + var(--safe-top));
+      right: var(--photo-inset);
+      bottom: calc(var(--photo-inset) + var(--safe-bottom));
+      left: var(--photo-inset);
+      display: block;
+      width: auto;
       height: auto;
-      aspect-ratio: 350 / 624;
-      max-width: 100%;
+      max-width: none;
+      aspect-ratio: auto;
+      margin: 0;
+      border-radius: var(--radius-card);
+      box-shadow: none;
+      z-index: 1;
+      /* At the photo detent: native horizontal story panning stays available;
+         vertical drag is ours (axis lock in the carousel script). With the
+         sheet open the peek cannot switch stories (touch-action: pan-y). */
+      touch-action: pan-x;
     }
 
-    .expanded-inner > :global(.stories-comments) {
-      order: 2;
+    .expanded-inner[data-detent='comments'] > :global(.story-card--expanded) {
+      touch-action: pan-y;
+    }
+
+    .expanded-inner > :global(.story-card--expanded) :global(.scrim) {
+      height: 32%;
+    }
+
+    /* Time pill moves to the top-left; close floats top-right. They cannot
+       overlap at any width. Compact copy is `3h` / `1h` / `<1h` (D18). */
+    .expanded-inner > :global(.story-card--expanded) :global(.time-pill) {
+      top: var(--space-3);
+      left: var(--space-3);
+      right: auto;
+      padding: 4px 10px;
+    }
+
+    /* Author/caption sit above the chat handle + floating bar stack.
+       Screen stack: bar 64 + bottom 30 + gap 12 + handle 44 + gap 12 = 162px;
+       relative to the photo's bottom (8 + safe) that is a 154px offset. */
+    .expanded-inner > :global(.story-card--expanded) :global(.author-row) {
+      bottom: 154px;
+      padding: var(--space-3);
+    }
+
+    .expanded-inner > :global(.story-card--expanded) :global(.caption) {
+      display: block;
+      overflow: visible;
+      overflow-wrap: anywhere;
+      text-overflow: clip;
+      white-space: pre-wrap;
+    }
+
+    /* --- Floating close control over the image --- */
+    .photo-close {
+      position: absolute;
+      top: calc(var(--photo-inset) + var(--safe-top) + 6px);
+      right: calc(var(--photo-inset) + 6px);
+      z-index: 8;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: var(--size-hit-target);
+      height: var(--size-hit-target);
+      border-radius: var(--radius-pill);
+      color: var(--color-text);
+      text-decoration: none;
+      touch-action: manipulation;
+    }
+
+    .photo-close::before {
+      content: '';
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: var(--size-close-button-mobile);
+      height: var(--size-close-button-mobile);
+      border: var(--border-width) solid var(--glass-border);
+      border-radius: var(--radius-pill);
+      background: var(--glass-fill);
+      box-shadow: var(--elevation-dock);
+      backdrop-filter: blur(var(--glass-blur));
+      transform: translate(-50%, -50%);
+    }
+
+    .photo-close svg {
+      position: relative;
+      z-index: 1;
+      width: 13px;
+      height: 13px;
+    }
+
+    .photo-close:active::before {
+      filter: brightness(0.94);
+    }
+
+    /* --- Chat handle (discoverable sheet opener / no-JS anchor) --- */
+    .chat-handle {
+      position: absolute;
+      left: 50%;
+      bottom: calc(var(--comment-bar-bottom) + var(--comment-bar-h) + var(--space-3));
+      z-index: 3;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: var(--space-2);
+      height: var(--chat-handle-h);
+      max-width: calc(100% - 2 * var(--space-5));
+      padding: 0 14px;
+      border: var(--border-width) solid var(--glass-border);
+      border-radius: var(--radius-pill);
+      background: var(--glass-fill);
+      box-shadow: var(--elevation-dock);
+      backdrop-filter: blur(var(--glass-blur));
+      color: var(--color-text);
+      font-family: var(--typography-family-ui);
+      font-size: var(--typography-size-meta);
+      font-weight: var(--typography-weight-bold);
+      line-height: var(--typography-line-height-tight);
+      white-space: nowrap;
+      text-decoration: none;
+      transform: translateX(-50%);
+      -webkit-user-select: none;
+      user-select: none;
+      touch-action: manipulation;
+      transition:
+        opacity var(--motion-hover) ease,
+        transform var(--motion-hover) ease;
+    }
+
+    .chat-handle svg {
       flex: none;
-      width: var(--expanded-card-w, min(350px, 100%));
-      margin-top: 48px;
+      width: 15px;
+      height: 15px;
     }
 
+    .chat-handle__icon {
+      display: inline-flex;
+      color: var(--color-berry);
+    }
+
+    .chat-handle__chevron {
+      color: var(--color-muted);
+    }
+
+    .chat-handle:active {
+      filter: brightness(0.95);
+    }
+
+    .expanded-inner[data-detent='comments'] .chat-handle,
+    .expanded-inner:has(> :global(.stories-comments:target)) .chat-handle {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    /* --- Floating comment bar (D18: kept floating; docked bar is a future
+       consideration only because it may be obstructive) --- */
     .expanded-inner > :global(.comment-bar) {
-      order: 3;
-      flex: none;
-      align-self: center;
-      position: sticky;
-      bottom: 0; /* scrollport padding-bottom (30px + safe-bottom) supplies the gap */
-      margin-top: 20px;
-      width: min(350px, 100%);
+      position: absolute;
+      left: 50%;
+      bottom: var(--comment-bar-bottom);
+      z-index: 6;
+      width: min(350px, calc(100% - 2 * var(--space-5)));
+      height: var(--comment-bar-h);
+      margin: 0;
+      transform: translateX(-50%);
+    }
+
+    /* --- Chat sheet --- */
+    .expanded-inner > :global(.stories-comments) {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 4;
+      width: auto;
+      max-width: none;
+      height: var(--sheet-height);
+      max-height: none;
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+      border: var(--border-width) solid var(--color-hairline);
+      border-bottom: 0;
+      border-radius: var(--radius-card) var(--radius-card) 0 0;
+      background: var(--color-surface);
+      box-shadow: var(--elevation-sheet);
+      color: var(--color-text);
+      visibility: hidden; /* closed sheet is not tabbable or AT-exposed */
+      transform: translate3d(0, calc((1 - var(--sheet-progress, 0)) * 100%), 0);
+      transition:
+        transform 280ms cubic-bezier(0.22, 1, 0.36, 1),
+        visibility 0s linear 280ms;
+      will-change: transform;
+    }
+
+    .expanded-inner > :global(.stories-comments) :global(.chat-scroll) {
+      padding: 10px 16px
+        calc(var(--comment-bar-h) + var(--comment-bar-bottom) + var(--space-3));
+    }
+
+    /* Open by state or by no-JS :target anchor. */
+    .expanded-inner[data-detent='comments'] > :global(.stories-comments),
+    .expanded-inner > :global(.stories-comments):target {
+      visibility: visible;
+      transform: translate3d(0, 0, 0);
+      transition:
+        transform 280ms cubic-bezier(0.22, 1, 0.36, 1),
+        visibility 0s linear 0s;
+    }
+
+    .expanded-inner[data-dragging='true'] > :global(.stories-comments) {
+      visibility: visible;
+      transition: none;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .expanded-inner > :global(.stories-comments),
+      .chat-handle {
+        transition: none !important;
+      }
     }
   }
 </style>

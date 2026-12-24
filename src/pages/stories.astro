@@ -21,6 +21,7 @@ import {
   STORY_CAROUSEL_PARAM,
   STORY_CAROUSEL_VALUE,
   groupStoryCards,
+  storyChatExpandedHref,
   storyExpandedHref,
   storySlides,
 } from '../server/story-cards';
@@ -62,7 +63,10 @@ if (Astro.request.method === 'POST') {
       const parts = storyUri.split('/');
       const owner = parts[1] ?? '';
       const rkey = parts[parts.length - 1] ?? '';
-      return Astro.redirect(storyExpandedHref(owner, rkey));
+      // D18: land back on the story with the chat sheet open on the newest
+      // message (the slide's #story-chat-<slug> anchor; GET /stories then
+      // stays on the canonical carousel URL).
+      return Astro.redirect(storyChatExpandedHref(owner, rkey));
     } catch (e) {
       logServerError('could not add a comment', e);
       error = ERROR_COPY.commentFailed;
@@ -241,7 +245,12 @@ const expandedState = !composeOpen && requestedStory !== null && Boolean(selecte
       </div>
     ) : requestedStory !== null ? (
       feedError ? null : selected ? (
-        <StoryExpandedCarousel slides={expandedSlides} now={now} selectedIndex={selectedIndex} />
+        <StoryExpandedCarousel
+          slides={expandedSlides}
+          now={now}
+          selectedIndex={selectedIndex}
+          closeHref={closeHref}
+        />
       ) : (
         <div class="stories-empty-wrap">
           <StoriesEmptyState
@@ -394,6 +403,15 @@ const expandedState = !composeOpen && requestedStory !== null && Boolean(selecte
     font-size: var(--typography-size-body);
     font-weight: var(--typography-weight-bold);
     text-decoration: none;
+  }
+
+  /* D18: on mobile expanded the near-full-height photo expands over the top
+     bar (wordmark, ACTIVE NOW, from-circle chrome); the floating × closes it.
+     Desktop keeps the top bar visible above the expanded track. */
+  @media (max-width: 1023px) {
+    .stories-screen--expanded > :global(.topbar) {
+      display: none;
+    }
   }
 
   @media (hover: hover) and (pointer: fine) {

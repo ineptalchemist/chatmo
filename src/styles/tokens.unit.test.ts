@@ -72,12 +72,14 @@ const tokens = JSON.parse(await readFile(path.join(ROOT, 'design', 'tokens.json'
   elevation: {
     dock: Token;
     glow: Token;
+    sheet?: Token;
     friends?: Record<string, Token>;
     login?: Record<string, Token>;
     desktop?: Record<string, Token>;
     dark?: {
       dock: Token;
       glow: Token;
+      sheet?: Token;
       friends?: Record<string, Token>;
       login?: Record<string, Token>;
       desktop?: Record<string, Token>;
@@ -114,6 +116,8 @@ describe('design token source', () => {
     expect(tokens.radius.panel.$value).toBe('20px');
     expect(tokens.border.widthStrong.$value).toBe('2px');
     expect(tokens.elevation.dock.$type).toBe('shadow');
+    expect(tokens.elevation.sheet?.$value).toBe('0 -12px 32px rgba(87, 82, 121, 0.16)');
+    expect(tokens.elevation.dark?.sheet?.$value).toBe('0 -12px 32px rgba(7, 6, 12, 0.5)');
     expect(tokens.elevation.dark?.dock.$value).toBe('0 8px 24px rgba(0, 0, 0, 0.35)');
     expect(tokens.elevation.desktop?.card.$value).toBe('0 6px 16px rgba(87, 82, 121, 0.10)');
     expect(tokens.elevation.dark?.desktop?.card.$value).toBe('0 6px 16px rgba(7, 6, 12, 0.28)');
@@ -789,7 +793,7 @@ describe('D25 expanded overlay structure contract', () => {
     expect(card).toMatch(/mask-image:\s*linear-gradient\(\s*to right,/);
   });
 
-  it('renders desktop comments as a capped bottom-right panel and mobile as a capped list', async () => {
+  it('renders the shared D18 chat room as a capped bottom-right desktop panel and mobile sheet', async () => {
     const comments = await readFile(
       path.join(ROOT, 'src', 'components', 'StoriesComments.astro'),
       'utf8',
@@ -802,7 +806,49 @@ describe('D25 expanded overlay structure contract', () => {
     expect(comments).toContain('overscroll-behavior: contain');
     expect(comments).toContain('-webkit-overflow-scrolling: touch');
     expect(comments).toContain('tabindex="0"');
-    expect(comments).toContain('comments.length > 4');
+    expect(comments).toContain('role="log"');
+    expect(comments).toContain('aria-relevant="additions"');
+    expect(comments).toContain('storyChatRows');
+    expect(comments).toContain('storyChatCount');
+    expect(comments).toContain('STORY_CHAT_COPY');
+    expect(comments).toContain('sheet-head');
+    expect(comments).toContain('sheet-title');
+    expect(comments).toContain('sheet-count');
+    expect(comments).toContain('chat-scroll');
+    expect(comments).toContain('comment-avatar');
+    expect(comments).toContain('chat-bubble');
+    expect(comments).toContain('chat-message--cont');
+    expect(comments).toContain('chat-empty');
+    expect(comments).toContain('avatarUrl');
+    expect(comments).toContain('comment-handle');
+    // Old own-story / legacy presentation copy and hint are gone.
+    expect(comments).not.toContain('scroll for more');
+    expect(comments).not.toContain('No comments yet');
+    expect(comments).not.toContain('comments-heading-overlay');
+    expect(comments).not.toContain('comment-sep');
+    expect(comments).not.toMatch(/Comment on your story|comment-note/i);
+  });
+
+  it('keeps the D18 chat room bubble AA: transparent desktop bubbles over the 72% panel', async () => {
+    const comments = await readFile(
+      path.join(ROOT, 'src', 'components', 'StoriesComments.astro'),
+      'utf8',
+    );
+    // Desktop bubbles keep the panel fill underneath (no lighter fill dilutes
+    // the 6.76:1 fixed-light contrast over a white photo); they use a subtle
+    // hairline outline instead.
+    expect(comments).toMatch(
+      /\.stories-comments--overlay .chat-bubble\s*\{[^}]*background:\s*transparent;/s,
+    );
+    expect(comments).toMatch(
+      /\.stories-comments--overlay .chat-bubble\s*\{[^}]*border:\s*var\(--border-width\) solid var\(--glass-scrim-overlay-hairline\);/s,
+    );
+    expect(comments).toMatch(
+      /\.stories-comments--overlay .comment-text\s*\{[^}]*color:\s*var\(--palette-light-surface\);/s,
+    );
+    const panel = compositeOver(tokens.glass.scrim.panel.$value as string, '#ffffff');
+    expect(contrast(palette('light').surface, panel)).toBeGreaterThanOrEqual(4.5);
+    expect(Number(contrast(palette('light').surface, panel).toFixed(2))).toBe(6.76);
   });
 });
 
@@ -949,6 +995,7 @@ describe('generated tokens.css', () => {
       '--border-width: 1px;',
       '--border-width-strong: 2px;',
       '--elevation-dock: 0 8px 24px rgba(25, 23, 36, 0.12);',
+      '--elevation-sheet: 0 -12px 32px rgba(87, 82, 121, 0.16);',
       '--elevation-desktop-card: 0 6px 16px rgba(87, 82, 121, 0.10);',
       '--elevation-desktop-dock: 0 12px 32px rgba(87, 82, 121, 0.16);',
       '--elevation-desktop-arrow: 0 6px 18px rgba(87, 82, 121, 0.14);',
@@ -1026,6 +1073,7 @@ describe('generated tokens.css', () => {
     expect(darkBlock).toContain('--glass-fill: rgba(31, 29, 46, 0.82);');
     expect(darkBlock).toContain('--gradient-camera: var(--gradient-camera-dark);');
     expect(darkBlock).toContain('--elevation-dock: 0 8px 24px rgba(0, 0, 0, 0.35);');
+    expect(darkBlock).toContain('--elevation-sheet: 0 -12px 32px rgba(7, 6, 12, 0.5);');
     expect(darkBlock).toContain('--elevation-glow: 0 0 0 6px rgba(235, 188, 186, 0.25);');
     expect(darkBlock).toContain('--elevation-desktop-card: 0 6px 16px rgba(7, 6, 12, 0.28);');
     expect(darkBlock).toContain('--elevation-desktop-send: 0 5px 16px rgba(196, 167, 231, 0.3);');

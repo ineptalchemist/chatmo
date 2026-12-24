@@ -18,21 +18,21 @@ const {
   <input type="hidden" name="intent" value="comment" />
   <input type="hidden" name="storyUri" value={storyUri} />
   <input type="hidden" name="storyCid" value={storyCid} />
-  <label class="visually-hidden" for={inputId}>Add a comment</label>
+  <label class="visually-hidden" for={inputId}>Write a message</label>
   <input
     class="comment-input"
     id={inputId}
     name="text"
     type="text"
     maxlength="300"
-    placeholder="add a comment…"
+    placeholder="write a message…"
     autocomplete="off"
     autocorrect="off"
     autocapitalize="sentences"
     enterkeyhint="send"
     required
   />
-  <button class="comment-send" type="submit" aria-label="Send comment">
+  <button class="comment-send" type="submit" aria-label="Send message">
     <svg viewBox="0 0 24 24" aria-hidden="true">
       <path
         d="M12 19V5M5 12l7-7 7 7"

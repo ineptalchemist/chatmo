@@ -175,6 +175,7 @@
   /* Elevation */
   --elevation-dock: 0 8px 24px rgba(25, 23, 36, 0.12);
   --elevation-glow: 0 0 0 6px rgba(215, 130, 126, 0.25);
+  --elevation-sheet: 0 -12px 32px rgba(87, 82, 121, 0.16);
   --elevation-desktop-card: 0 6px 16px rgba(87, 82, 121, 0.10);
   --elevation-desktop-dock: 0 12px 32px rgba(87, 82, 121, 0.16);
   --elevation-desktop-arrow: 0 6px 18px rgba(87, 82, 121, 0.14);
@@ -328,6 +329,7 @@
     /* Themed elevation */
     --elevation-dock: 0 8px 24px rgba(0, 0, 0, 0.35);
     --elevation-glow: 0 0 0 6px rgba(235, 188, 186, 0.25);
+    --elevation-sheet: 0 -12px 32px rgba(7, 6, 12, 0.5);
     --elevation-desktop-card: 0 6px 16px rgba(7, 6, 12, 0.28);
     --elevation-desktop-dock: 0 12px 32px rgba(7, 6, 12, 0.5);
     --elevation-desktop-arrow: 0 6px 18px rgba(7, 6, 12, 0.4);

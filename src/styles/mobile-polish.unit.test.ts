@@ -108,7 +108,7 @@ async function productionSources(): Promise<Record<string, string>> {
 }
 
 describe('mobile polish contract (#85, docs/design.md section 12.4)', () => {
-  it('sets touch-action: manipulation on controls and never none on the page', async () => {
+  it('sets touch-action: manipulation on controls and confines the sheet drag surface to touch-action: none', async () => {
     const globalCss = await read('src/styles/global.css');
     const scanned = scan(globalCss);
     const touchRule = scanned.rules.find(
@@ -117,12 +117,19 @@ describe('mobile polish contract (#85, docs/design.md section 12.4)', () => {
     expect(touchRule, 'interactive touch-action group').toBeTruthy();
     expect(touchRule?.body).toContain('touch-action: manipulation;');
 
+    const noneRules: string[] = [];
     for (const [file, source] of Object.entries(await productionSources())) {
       const rules = scan(styleBlocks(source, file)).rules;
       for (const rule of rules) {
-        expect(rule.body, `${file}: no touch-action: none`).not.toMatch(/touch-action:\s*none/);
+        if (/touch-action:\s*none/.test(rule.body)) {
+          noneRules.push(`${file}: ${rule.prelude}`);
+          // D18: only the mobile chat sheet header (vertical drag-to-collapse)
+          // is touch-action: none; never html/body/the page or a scrolling list.
+          expect(rule.prelude, `${file}: only the chat sheet drag header`).toBe('.sheet-head');
+        }
       }
     }
+    expect(noneRules).toEqual(['src/components/StoriesComments.astro: .sheet-head']);
 
     const base = await read('src/layouts/Base.astro');
     expect(base).not.toMatch(/maximum-scale|user-scalable\s*=\s*no|user-scalable=no/i);
@@ -181,6 +188,9 @@ describe('mobile polish contract (#85, docs/design.md section 12.4)', () => {
       '.stories-indicator',
       '.story-card',
       '.story-rail',
+      '.story-image',
+      '.sheet-head',
+      '.chat-handle',
     ]);
     const noneSelectors = new Set<string>();
     const textSelectors = new Set<string>();
@@ -287,8 +297,7 @@ describe('mobile polish contract (#85, docs/design.md section 12.4)', () => {
       ['src/pages/friends.astro', '.page'],
       ['src/pages/index.astro', '.page'],
       ['src/components/ErrorScreen.astro', '.error-stage'],
-      ['src/components/StoryExpandedDesktop.astro', '.expanded-inner'],
-      ['src/components/StoriesComments.astro', '.stories-comments'],
+      ['src/components/StoriesComments.astro', '.chat-scroll'],
     ];
     for (const [file, selector] of scrollers) {
       const rules = scan(styleBlocks(await read(file), file)).rules.filter(
@@ -353,8 +362,78 @@ describe('mobile polish contract (#85, docs/design.md section 12.4)', () => {
     expect(card).toContain('aspect-ratio: 306 / 480;');
     expect(card).toContain('aspect-ratio: 350 / 624;');
     const expanded = await read('src/components/StoryExpandedDesktop.astro');
-    expect(expanded).toContain('--expanded-card-w: min(');
-    expect(expanded).toContain('calc((100cqh - 130px) * 350 / 624)');
-    expect(expanded).toContain('max(240px, min(350px,');
+    // D18 mobile expanded is a fluid photo detent + 72% chat sheet, not the
+    // D17 card-width formula: the photo fills the shell minus the 8px inset
+    // and safe areas, the sheet is 72% of the visible shell and the floating
+    // bar is min(350px, 100% - 40px).
+    expect(expanded).toContain('--photo-inset: var(--space-2);');
+    expect(expanded).toContain('--sheet-height: 72%;');
+    expect(expanded).toContain('--comment-bar-h: 64px;');
+    expect(expanded).toContain('--comment-bar-bottom: calc(30px + var(--safe-bottom));');
+    expect(expanded).toContain('--chat-handle-h: 44px;');
+    expect(expanded).toContain('top: calc(var(--photo-inset) + var(--safe-top));');
+    expect(expanded).toContain('bottom: calc(var(--photo-inset) + var(--safe-bottom));');
+    expect(expanded).toContain('height: var(--sheet-height);');
+    expect(expanded).toContain('bottom: 154px;');
+    expect(expanded).toContain('width: min(350px, calc(100% - 2 * var(--space-5)));');
+    expect(expanded).not.toContain('calc((100cqh - 130px) * 350 / 624)');
+  });
+
+  it('keeps the D18 chat-sheet CSS contract: closed sheet hidden, target fallback, axis locks, no haptics', async () => {
+    const expanded = await read('src/components/StoryExpandedDesktop.astro');
+    const comments = await read('src/components/StoriesComments.astro');
+    const carousel = await read('src/components/StoryExpandedCarousel.astro');
+    const card = await read('src/components/StoryCard.astro');
+    const bar = await read('src/components/CommentBar.astro');
+
+    // Closed sheet is visibility:hidden; data-detent and no-JS :target open it.
+    expect(expanded).toMatch(
+      /\.expanded-inner > :global\(\.stories-comments\)\s*\{[^}]*visibility:\s*hidden;/s,
+    );
+    expect(expanded).toMatch(
+      /\.expanded-inner\[data-detent='comments'\] > :global\(\.stories-comments\),[\s\S]*?visibility:\s*visible;/,
+    );
+    expect(expanded).toContain(":target");
+    expect(expanded).toContain("touch-action: pan-x;");
+    expect(expanded).toContain("touch-action: pan-y;");
+    expect(expanded).toContain("data-detent={detent}");
+    // JS sets inert on the closed sheet and restores visibility before focus;
+    // the attribute is never server-rendered (so no-JS :target stays usable).
+    expect(carousel).toContain('sheet.inert = detent !== \'comments\'');
+    expect(carousel).toContain('sheet.inert = false;');
+    expect(carousel).not.toMatch(/<section[^>]*\binert\b/);
+    expect(carousel).toContain('AXIS_THRESHOLD = 8');
+    expect(carousel).toContain('SNAP_FRACTION = 0.35');
+    expect(carousel).toContain('FLICK_VELOCITY = 0.45');
+    expect(carousel).toContain("handle.setAttribute('aria-hidden', 'true')");
+    expect(carousel).toContain("handle.setAttribute('tabindex', '-1')");
+    expect(carousel).toMatch(/focus\s*\(\s*\{\s*preventScroll:\s*true\s*\}\s*\)/);
+    // No haptics anywhere, no global touchmove blocking.
+    for (const [file, source] of Object.entries(await productionSources())) {
+      expect(source, `${file}: no haptics`).not.toMatch(/navigator\.vibrate|\bvibrate\s*\(/);
+      expect(source, `${file}: no global touchmove`).not.toMatch(
+        /(?:document|window|body)\.addEventListener\(\s*['"]touchmove['"]/,
+      );
+    }
+    expect(carousel).toContain("chatScroll.addEventListener('touchmove'");
+    // Image drag cannot cancel pointer gestures (mouse drag / touch).
+    expect(card).toContain('draggable="false"');
+    expect(card).toContain('-webkit-user-drag: none');
+    // Sheet is labelled by its heading; scroll region focusable; list role=log.
+    expect(comments).toContain('aria-labelledby={headingId}');
+    expect(comments).toContain('role="log"');
+    expect(comments).toContain('tabindex="0"');
+    expect(comments).toContain('aria-label="Messages"');
+    // Reduced motion disables the sheet slide transition.
+    expect(expanded).toMatch(
+      /@media \(prefers-reduced-motion: reduce\)\s*\{[\s\S]*?\.expanded-inner > :global\(\.stories-comments\),[\s\S]*?transition:\s*none\s*!important;/,
+    );
+    // Floating bar copy and message input keep the same form contract.
+    expect(bar).toContain('placeholder="write a message…"');
+    expect(bar).toContain('Write a message');
+    expect(bar).toContain('aria-label="Send message"');
+    expect(bar).toContain('name="intent" value="comment"');
+    expect(bar).toContain('name="text"');
+    expect(bar).toContain('maxlength="300"');
   });
 });

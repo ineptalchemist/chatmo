@@ -43,13 +43,23 @@ out." The visual contract, geometry, tokens and contrast ratios are in
   native swipe on mobile, clamped prev/next arrows on desktop), and a bottom
   dock with `gallery` (links to `/stories`), the camera button (opens the
   image-picker story form; JPEG/PNG/WebP only, no video) and `friends`. Each
-  expanded slide has its own comments and comment bar (your own story uses the
-  same bar, and your comments appear alongside friends'). On desktop the expanded card is shadow-less with a compact
-  bottom-right comments panel (first four comments visible, the rest scroll
-  inside the panel); mobile keeps comments below the card with the same cap
-  (D25). The screen follows the v1.7 mobile / v1.8 desktop v2 visual
-  design (`docs/design.md`, `docs/design-stories.md`); the old
-  story-ring/compose layout has been removed.
+  expanded slide has its own story-chat room and comment bar (your own story
+  uses the same room/bar and your comments appear alongside friends'). D18
+  (2026-12-24) presents every story as a temporary chat room: on mobile the
+  expanded view is a near-full-height photo detent over the hidden top bar
+  with a floating close, compact time pill (shared `3h`/`1h`/`<1h`/`expired`
+  copy), chat handle and floating comment bar; swiping the photo up (or
+  tapping the handle / focusing the composer) opens a 72% chat sheet with the
+  message list scrolling inside, grouped bubbles (same author within 10 min),
+  relative times, empty-room copy and a collapse/photo peek (28%) with no
+  horizontal story paging while open. A comment POST lands with the sheet open
+  at the newest message; without JS the `#story-chat-<slug>` anchor opens it
+  via `:target`. On desktop the expanded geometry is unchanged and the
+  compact bottom-right panel echoes the same story-chat room (first comments
+  visible, the rest scroll inside the panel). The screen follows the D18
+  mobile design and kept v1.8 desktop v2 composition (`docs/design.md`,
+  `docs/design-stories.md`, D31); the old story-ring/compose layout has been
+  removed.
 - Friends at `/friends`: the redesigned circle screen (bare shell with its own
   top bar, the shared dock with `friends` active). Shows the `your circle`
   heading, real mutual count, ledger copy and invite card (`handle or DID`

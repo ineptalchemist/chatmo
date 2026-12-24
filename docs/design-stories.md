@@ -49,10 +49,15 @@ to `/friends`, whose Nav carries `Sign out` (no sign-out control is added to
 the stories mockup).
 Browser-native by default — CSS scroll-snap, links and forms; no client
 framework. J11/D27 allows one tiny inline vanilla script in
-`StoryExpandedCarousel` for scroll focus, arrow/hash sync and near-fullscreen
-as progressive enhancement only: native scroll-snap, fragment-anchor arrows,
-forms and the CSS selected/`:target` styling all still work without JS
-(owner, 2026-12-22).
+`StoryExpandedCarousel` for scroll focus, arrow/hash sync, near-fullscreen
+and the D18 story-chat sheet gestures as progressive enhancement only:
+native scroll-snap, fragment-anchor arrows, forms and the CSS
+selected/`:target` styling all still work without JS (owner, 2026-12-22;
+D18 confirmations 2026-12-24). D18 (#91, 2026-12-24) replaces the mobile
+expanded scrollport/sticky bar with a near-full-height photo detent, floating
+close, compact time pill, chat handle and 72% story-chat sheet, and presents
+every story as a temporary chat room on mobile and in the desktop echo
+(D30/D31).
 
 ## 1. Route and state model
 
@@ -134,10 +139,13 @@ forms and the CSS selected/`:target` styling all still work without JS
   the right edge: x=360). Fully rounded 26px corners, full-bleed image
   (`object-fit: cover`), thin glass inner border.
 - Card overlays:
-  - Time-left pill, top-right: ink 68% pill (`--glass-pill-time`), fixed
-    `surface` `#FFFAF3` text — worst case over a pure white photo 5.86:1
-    (AA); urgent `<1h left` uses the 78% token (`--glass-pill-time-urgent`,
-    8.37:1 worst case). Label from `expiresAt` minus now.
+  - Time-left pill, top-right (D18: compact copy shared by rail and expanded
+    cards — `3h`, `1h`, `<1h`, `expired`, no ` left`): ink 68% pill
+    (`--glass-pill-time`), fixed `surface` `#FFFAF3` text — worst case over a
+    pure white photo 5.86:1 (AA); urgent `<1h` uses the 78% token
+    (`--glass-pill-time-urgent`, 8.37:1 worst case). Label from `expiresAt`
+    minus now via `timeLeftLabel`; mobile expanded moves the same pill
+    top-left inside the photo.
   - Author row, bottom: 36px avatar (proxied `/avatar/<did>` image when the
     member has one, otherwise the initial chip on `rose`/`iris`/`foam` tints),
     name (16px bold, fixed light `surface` on scrim; displayName → `@handle`
@@ -220,90 +228,151 @@ and the track itself is focusable/keyboard-scrollable (`tabindex="0"`).
 `?compose=1` still wins; an unknown/expired story still renders the expired
 state; per-slide comment load errors render the existing Alert in that slide.
 
-### Mobile (390×844)
+### Mobile (390×844) — D18
+
+D18 (owner-approved 2026-12-24; handoff README §10, design decision D18,
+recorded here as D31) replaces the earlier D17 scrollport/sticky-bar mobile
+expanded layout with a near-full-height photo detent and a 72% chat sheet.
+The top bar is hidden on mobile expanded (`display: none`, out of the tab
+order); the photo expands over it with a floating ×.
 
 ```text
 +--------------------------------------+
-| chatmo*          • ACTIVE NOW   (close) |  inline SVG close circle, links to /stories
-+--------------------------------------+
-| <---- swipe between active stories ----> |  expanded carousel: 1 full-width slide per story
 | +----------------------------------+ |
-| |        expanded story card       | |
-| |        350 x 624 at 20,106       | |
-| |   (time pill, author, caption)   | |
+| |        374 x 828 at (8, 8)       | |  near-full photo over hidden top bar
+| | [3h]                      (x)    | |  compact time pill top-left, × top-right
+| |                                  | |
+| |   author / caption (wraps)       | |  author row bottom 154px inside photo
+| |              [ 8 messages ^ ]    | |  chat handle 146x44 at y=694
 | +----------------------------------+ |
-|  ( add a comment…            (send) )   |  comment bar 350x64 at y=750
+|      ( write a message…       (send) )|  floating bar 350x64 at y=750
 +--------------------------------------+
+
+chat sheet open (data-detent="comments"): sheet 390x608 at y=236 (72%),
+28% photo peek on top with × and the top-left pill still visible/tappable;
+header STORY CHAT + 8 messages; grouped bubbles scroll inside .chat-scroll.
 ```
 
-- Expanded card: **350×624 at x=20, y=106** on the 390px frame (slide width
-  390, card centered). Same card treatment as mobile rail cards, larger: time
-  pill, 36px avatar, name, full caption (not truncated), full-bleed image at
-  26px radius. The card scales continuously from the expanded stage's size
-  container (mobile slice 3, §3.3 of the mobile-native handoff):
-  `--expanded-card-w: min(calc(100cqw - 2 * var(--space-5)), max(240px,
-  min(350px, calc((100cqh - 130px) * 350 / 624))))` with `width:
-  var(--expanded-card-w)`, `height: auto; aspect-ratio: 350 / 624`. The 130px
-  reserves the top padding (16) + gap (20) + comment bar (64) + bottom padding
-  (30); the 240px floor keeps the card readable on short/landscape screens
-  where it scrolls inside the stage. At 390×844 that resolves to 350×624 at
-  x=20, y=106; 375×667 gives 251×447 at x=62; 360×640 and 320×568 use the
-  240px floor (240×428); landscape 844×390 keeps 240×428 inside the scroll.
-  The mobile `[data-frame]` preview pin keeps exact preview geometry.
-  Expanded arrows are hidden on mobile (native swipe, like the rail).
-- Mobile inner scrollport (no DOM order change): `.expanded-stage` is a size
-  container (`.expanded-inner` sets the fluid card width), and
-  `.expanded-inner` is the vertical scrollport — `height: 100%; min-height:
-  0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain;
-  -webkit-overflow-scrolling: touch`, hidden scrollbar, safe-area padding
-  `16px var(--space-5) calc(30px + var(--safe-bottom))`, `scroll-padding-top:
-  calc(16px + var(--safe-top))` and `scroll-padding-bottom: calc(114px +
-  var(--safe-bottom))`. The existing DOM order (card → comments → comment bar)
-  stays; the mobile block re-orders card (1) → comments (2) → comment bar
-  (3), with the footer `position: sticky; bottom: 0; width:
-  min(350px, 100%); margin-top: 20px`. The scrollport's 30px bottom padding
-  puts the 350×64 bar at y=750 on 390×844 and keeps it pinned there while the
-  card and comments scroll. The mobile block is scoped to
-  `@container expanded-viewport (max-width: 1023px)` (and the mobile preview
-  frame) so the desktop v2 overlay `@container expanded (min-width: 720px)`
-  rules stay untouched. The old mobile `scroll-margin-top: 100vh` workaround
-  is removed — the document is locked, so fragment anchors only move the
-  horizontal track.
-- Comments below the card (D25 cap): the comments panel keeps its v1.7 place
-  under the comment bar (no corner space) but is capped at
-  `size.commentsMobileMaxH` 254px: the `Comments` header + first four comments
-  are visible and further comments scroll vertically inside the panel
-  (`overflow-y: auto`, `overscroll-behavior: contain`,
-  `-webkit-overflow-scrolling: touch`, `scroll-padding-block: var(--space-3)`,
-  thin scrollbar, focusable `section` with `tabindex="0"`). Its width follows
-  the fluid card width. When `comments.length > 4` a small `scroll for more`
-  hint sits beside the header. The header still reflects the total in desktop
-  overlay (`N COMMENTS`); mobile shows `Comments`. The comment bar stays
-  above comments; no arrows on mobile (J8 unchanged).
-- Close: visual 32px circle mobile / 36px desktop (`closeButtonMobile` /
-  `closeButton`) in a padded 44×44px hit box (`hitTarget`; negative margins
-  keep the visual geometry unchanged). It is an `<a>` to `/stories` with an
-  inline SVG cross (no font glyph), returns to the rail, and gets the visible
-  2px focus ring on the hit box. The expanded script also lets Escape exit the
-  desktop near-fullscreen state; the top-bar close link stays visible and
-  native (no Escape-to-close binding).
-- Comment bar: **350×64 at x=20, y=750** glass pill replacing the dock;
-  `add a comment…` input (16px on mobile/touch to prevent iOS zoom, desktop
-  14px; `enterkeyhint="send"`, `autocorrect="off"`,
-  `autocapitalize="sentences"`) + 44px gradient send button with an inline
-  SVG arrow in `ink`, native `<form method="post">` to the comment endpoint
-  for this story. Live width is `min(350px, 100%)` in the sticky footer (and
-  inside the expanded scrollport, so it is fluid at every width and stays
-  pinned at the bottom); on desktop it follows the card width. Every slide has
-  its own form
-  (own storyUri/storyCid/action); the selected slide keeps
-  `comment-text`/`comments-heading`, other slides use
-  `comment-text-<slug>`/`comments-heading-<slug>` with matching label `for`
-  and `aria-labelledby` so DOM ids stay unique. A comment POST for any slide
-  redirects to that story's canonical centered URL.
-- Icons are inline SVG throughout (arrows, send, close, camera); DM Mono has
-  no arrow glyphs (`←`/`↑`/`→`), so no text arrow glyph is used in components
-  or preview.
+- **Photo card:** `.story-card--expanded` is `position: absolute` inset 8px
+  plus safe insets (`--photo-inset: var(--space-2)`): **374×828 at (8,8)** on
+  390×844, 26px radius, no drop shadow, full-bleed image (`object-fit: cover`,
+  `-webkit-user-drag: none`, `draggable="false"`), 32% bottom scrim. The
+  author row sits `bottom: 154px` inside the photo (bottom edge y=681 for the
+  reference 4-line caption) with 12px padding; the caption wraps with
+  `overflow-wrap: anywhere`. Time pill is compact (`3h`, `1h`, `<1h`,
+  `expired` from the shared `timeLeftLabel`) and moves to top-left inside the
+  photo (`top/left: var(--space-3)` → 21,21, ~36×24 for `3h`) opposite × so
+  they never overlap at any width.
+- **Floating close `.photo-close`:** 44×44 hit at (332,14) on 390×844
+  (`top/right = inset + safe + 6px`), visual 32px glass circle centered in it
+  (338,20), inline 13px × SVG; `href` closes the story (top bar close
+  target); `z-index: 8` above the sheet so it remains usable on the photo
+  peek while the chat is open.
+- **Chat handle `.chat-handle`:** 44px glass pill centered above the bar
+  (`bottom = comment-bar-bottom 30 + bar 64 + gap 12 = 106px + safe` → y=694
+  at 390×844), speech-bubble icon + `N messages` (or `start the chat` when
+  0) + up chevron, ~146×44 for `8 messages`; `href="#<prefix>story-chat-<slug>"`,
+  `aria-controls` the sheet id, `aria-expanded`, `aria-label="Open story chat
+  (N messages)"` / `Open story chat`; at the comments detent it is `opacity:
+  0`, `pointer-events: none`, `aria-hidden="true"`, `tabindex="-1"` (restored
+  at the photo detent). No-JS anchor opens the sheet via `:target`.
+- **Floating comment bar:** kept floating (a docked bar is a future
+  consideration only): **350×64 at (20,750)** on 390×844, `position:
+  absolute; left: 50%; bottom: calc(30px + var(--safe-bottom)); z-index: 6;
+  width: min(350px, calc(100% - 2 * var(--space-5))); height: 64px`,
+  `transform: translateX(-50%)`. It stays over both photo and sheet; the
+  message list has 106px + safe bottom padding to clear it. Copy: label
+  `Write a message` (visually hidden), placeholder `write a message…`, send
+  button aria `Send message`; same hidden fields (`intent=comment`,
+  `storyUri`, `storyCid`), `name=text`, maxlength 300, 16px touch input,
+  `enterkeyhint="send"`, `autocorrect="off"`, `autocapitalize="sentences"`,
+  `autocomplete="off"`, native `<form method="post">` to the story endpoint
+  (every slide has its own form/ids: selected slide keeps
+  `comment-text`/`comments-heading`, others use `-<slug>`).
+- **Chat sheet `.stories-comments`:** full content width at the bottom,
+  `height: 72%` (`--sheet-height: 72%`, 28% photo peek): **390×608 at y=236**
+  on 390×844; 375×667 → 375×480 @ y=187; 320×568 → 320×409 @ y=159;
+  landscape 844×390 → 844×281 @ y=109; short 390×500 → 390×360 @ y=140.
+  Top corners 26px, surface fill, hairline border, `elevation.sheet` upward
+  shadow (light `0 -12px 32px rgba(87,82,121,0.16)` / dark
+  `rgba(7,6,12,0.5)`), closed `translate3d(0, 100%, 0)` and
+  `visibility: hidden` (not tabbable/AT-exposed), plus JS `inert` while
+  closed; `data-detent="comments"` or no-JS `:target` opens (`visibility:
+  visible`, transform 0, 280ms cubic-bezier(0.22, 1, 0.36, 1), visibility
+  delayed 280ms on close); `data-dragging="true"` tracks the finger with an
+  inline `--sheet-progress` transition disabled.
+- **Sheet header `.sheet-head`** (~65px): grip 36×4 centered, row with chat
+  icon + `story chat` (12px uppercase, berry icon), right `N messages` (12px
+  muted), 44px collapse hit with 28px circle (chevron down) inline before the
+  end; hairline bottom. It is the vertical drag surface (`touch-action:
+  none`, `cursor: grab`), no typing row is rendered (product has no presence
+  backend; the design reference's `typing…` is preview-only).
+- **Message viewport `.chat-scroll`:** client height **542** at 390×844
+  (sheet 608 minus header 65 + border); the only scrolling region
+  (`flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden;
+  overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
+  touch-action: pan-y; padding: 10px 16px calc(106px + var(--safe-bottom));
+  scroll-padding-block: 10px`, thin scrollbar), `tabindex="0"`,
+  `aria-label="Messages"`. At max scroll the last bubble clears the floating
+  bar by 12px (bar top 750). Contents: `ul.comments-list` with `role="log"`
+  and `aria-relevant="additions"`; each message is `.comment-row
+  .chat-message` either `--group-start` (28px avatar, name, relative `<time>`
+  and text) or `--cont` (spacer + compact bubble, no repeated avatar/name/
+  time). Bubbles use `var(--color-bg)` fill, hairline border, radius
+  `6px 16px 16px 16px` (continuations 16px), 14px text / 12px name / 11px
+  muted time, `overflow-wrap: anywhere`; times `now`, `2m`, `1h`, `2h`, then
+  a date fallback. Grouping rule (pure helper): consecutive messages by the
+  same author (repo) within **10 minutes** group; a new group starts on
+  author change or a gap > 10 min; deterministic order is createdAt, repo,
+  rkey. Empty room: centered chat-bubble icon + `no messages yet` +
+  `start the chat — say something nice.` (same for own and mutual stories);
+  load errors render the Alert `Some messages could not be loaded.`.
+- **Shared chat-room presentation** is the same `StoriesComments` used by
+  the desktop panel (below): own stories render the same room and enabled
+  composer (#90), own comments appear alongside friends' comments (D30).
+- **Gestures/state (one inline progressive script in
+  `StoryExpandedCarousel`):** axis lock at 8px; `|dx| >= |dy|` leaves native
+  horizontal track scroll-snap at the photo detent and never raises the
+  sheet; vertical drag opens the sheet from the photo (anywhere except
+  controls), collapses from the sheet header or the message list at
+  `scrollTop <= 0`; progress `clamp(-dy / sheetHeight, 0, 1)` (or `1 - dy/h`
+  from comments); commit at 35% of the sheet height or flick velocity ≥
+  0.45px/ms (recent-sample EMA), otherwise snap back (no spring library, no
+  haptics). Comment bar, inputs, close link, collapse link and chat handle
+  are excluded from drags (taps). While the sheet is open the track and
+  photo get `touch-action: pan-y`; horizontal story paging is disabled and
+  arrow keys are ignored; tapping the photo peek does not switch stories or
+  collapse. Focusing the composer while the sheet is closed raises it
+  without moving focus; opening from the handle focuses `.sheet-collapse`;
+  collapsing via the collapse button or Escape returns focus to
+  `.chat-handle`; drags do not move focus. Escape never closes the story.
+  `prefers-reduced-motion: reduce` sets `transition: none !important` on
+  the sheet and handle (instant snap). Never global `touchmove`
+  preventDefault, never global `touch-action: none` (only `.sheet-head`),
+  pinch zoom still works.
+- **No-JS fallback:** closed sheet is `visibility: hidden`; `:target` on
+  `.stories-comments` overrides it to `visibility: visible` (focusable sheet)
+  and hides the handle; the handle anchors to `#<prefix>story-chat-<slug>`
+  and `.sheet-collapse` back to `#<prefix>story-photo-<slug>`; the comment
+  form remains a normal POST. No `inert` attribute is server-rendered (JS
+  sets it for the closed sheet), so the no-JS path stays usable.
+- **Per-slide anchors and comment landing:** unique slide ids
+  `<prefix>story-slide-<slug>`, plus `<prefix>story-photo-<slug>` on the
+  card and `<prefix>story-chat-<slug>` on the sheet (live prefix `''`;
+  preview prefixes keep ids unique). Carousel hash resolution maps any of
+  the three to the owning slide; a `#story-chat-<slug>` landing selects the
+  slide, opens the sheet and scrolls `.chat-scroll` to the newest message.
+  The comment POST redirects to `storyChatExpandedHref`
+  (`/stories?story=<story>&carousel=1#story-chat-<slug>`): JS updates
+  `data-detent="comments"` and lands scrolled to newest while restoring the
+  canonical slide hash; no-JS POST still records the comment and `:target`
+  opens the sheet.
+- **Icons** are inline SVG throughout (arrows, send, close, camera, chat
+  bubble); DM Mono has no arrow glyphs, so no text arrow glyph is used.
+- Preview screens: `/dev/stories?screen=mobile-expanded` (photo detent),
+  `mobile-expanded-chat` (sheet open, 8 fixture messages with two
+  same-author continuation groups), `mobile-expanded-empty-chat` (second
+  slide, empty room) with the `[data-frame='mobile']` 390×844 pin.
 
 ### Desktop (1440×900)
 
@@ -450,34 +519,44 @@ state; per-slide comment load errors render the existing Alert in that slide.
     card, 406px box / 392px text, four wrapped lines inside the solid scrim;
     1440px viewport → 920px card, 526px box / 512px text); no overlap at
     1024–1440.
-  - **Bottom-right compact comments panel (D25):** anchored inside the card
-    at right 24px / bottom 20px (`size.commentsRight` / `size.commentsBottom`),
-    320px wide (`size.commentsW`), 20px corners (`radius.panel`), rounded
-    `glass.scrim.panel` fill (`rgba(25,23,36,0.72)` — the existing 0.72 ink
-    level) with fixed light `#FFFAF3` text throughout both themes (6.76:1
-    worst case over a pure white photo). The full-height right column and
-    `scrim--right` are retired. Header `N COMMENTS` (9px eyebrow, singular
-    `1 COMMENT`; total unchanged) with a subtle server-rendered `scroll for
-    more` hint when `comments.length > 4`, hairline, then a flat list
-    (chronological, oldest first; top four = first four) of comments with
-    24px avatars (`size.commentAvatar`; proxied profile image when available,
-    pastel initial chip otherwise), 11.5px name + `@handle` when known + small
-    relative timestamp (`2m`, `4m`, `9m` from `now`; `now` / `Nh` fallback),
-    and 11.5px text (wraps if needed). The panel is capped at
-    `size.commentsPanelMaxH` 220px so the header + first four comments are
-    visible; additional comments scroll vertically inside the panel
+  - **Bottom-right compact story-chat panel (D25 echo, D18 room):** anchored
+    inside the card at right 24px / bottom 20px (`size.commentsRight` /
+    `size.commentsBottom`), 320px wide (`size.commentsW`), 20px corners
+    (`radius.panel`), rounded `glass.scrim.panel` fill (`rgba(25,23,36,0.72)`
+    — the existing 0.72 ink level) with fixed light `#FFFAF3` text throughout
+    both themes (6.76:1 worst case over a pure white photo). The full-height
+    right column and `scrim--right` are retired. The panel is the shared
+    story-chat room (`StoriesComments`): header `story chat` (12px uppercase
+    eyebrow with chat-bubble icon) + right `N messages` (singular `1
+    message`), hairline, then a flat chronological list (oldest first) of
+    comments as bubbles grouped by same author within 10 minutes (first row
+    24px avatar (proxied profile image when available, pastel initial chip
+    otherwise) + 11.5px name + `@handle` when known + relative `<time>`;
+    continuations compact with
+    spacer, same transparent bubble/hairline outline), 11.5px text
+    (`overflow-wrap: anywhere`), relative times (`now`, `2m`, `4m`, `9m`,
+    `1h`, date fallback), transparent bubble fill +
+    `glass.scrim.overlay.hairline` outline so fixed light text stays AA
+    (6.76:1; no lighter fill or decorative fill dims the contrast). The
+    panel is capped at `size.commentsPanelMaxH` 220px so the header + first
+    comments are visible; the rest scrolls inside `.chat-scroll`
     (`overflow-y: auto`, `overscroll-behavior: contain`,
-    `-webkit-overflow-scrolling: touch`, thin scrollbar) and the section is
-    focusable via `tabindex="0"` (`aria-labelledby` landmark).
-    `No comments yet` shows when empty; own stories also render the same
-    slide-width comment bar, and the author's own comments appear alongside
-    friends' comments.
+    `-webkit-overflow-scrolling: touch`, thin scrollbar), focusable via
+    `tabindex="0"` with `aria-label="Messages"`; the panel itself has
+    `overflow: hidden`. `role="log"` + `aria-relevant="additions"` on the
+    list; empty rooms show the chat-bubble icon, `no messages yet` and
+    `start the chat — say something nice.` (same for own stories); load
+    errors keep the Alert. No typing/presence row is rendered (reference
+    preview only; no presence backend). Desktop geometry, fullscreen,
+    arrows/track/focus and the floating bar stay unchanged; mobile
+    sheet/handle/close are `display: none` on desktop.
   - **Comment bar:** **920×64 at x=260, y=716** at 1440 (card bottom 696 +
     20px `size.commentBarDesktopGap`; **800×64 at x=112, y=716** at 1024;
     width fills the slide), glass pill with `elevation.desktop.dock`,
     48px inline SVG gradient send button (`size.sendButtonDesktop`,
-    `elevation.desktop.send`), `add a comment…` input at 14px desktop (16px
-    stays mobile/touch), native POST as mobile. The whole bar shows the 2px
+    `elevation.desktop.send`), `write a message…` input at 14px desktop
+    (16px stays mobile/touch), label `Write a message`, send aria
+    `Send message`, native POST as mobile. The whole bar shows the 2px
     berry ring on `:focus-within`.
   - **Close (top bar) and collapse (fullscreen):** 36px visual close circle
     in a 44px padded hit box at the top bar's right end; desktop top bar uses
@@ -505,15 +584,18 @@ state; per-slide comment load errors render the existing Alert in that slide.
     `src/styles/tokens.unit.test.ts` and recorded in `docs/design.md`. The
     right-edge scrim and its tokens are removed (D25).
   - **Single responsive DOM per slide:** DOM order is story card (with the
-    desktop `ALT TEXT` section labelled "Alt text") → comments section → comment
-    bar (plus the hidden-until-fullscreen collapse button); on mobile CSS
-    `order` places the bar above the comments panel, and on desktop the same
-    comments section becomes the compact bottom-right panel. Each slide has
-    its own form/ids (only the selected slide keeps `#comment-text`; the
-    expanded carousel has one `#comment-text` and no duplicate ids). Desktop
-    overlay rules live in the `expanded` (720px) container query in
-    `StoryCard`/`StoriesComments`/`CommentBar`/`StoryExpandedDesktop`, so the
-    390px preview frame renders mobile v1.7 on a desktop viewport too.
+    desktop `ALT TEXT` section labelled "Alt text") → chat sheet/comments
+    section → comment bar (plus the hidden-until-fullscreen collapse button
+    and mobile floating close); on mobile the sheet is an absolutely
+    positioned detent and the bar floats above it, and on desktop the same
+    comments section becomes the compact bottom-right chat panel. Each slide
+    has its own form/ids (only the selected slide keeps `#comment-text`; the
+    expanded carousel has one `#comment-text` and no duplicate ids; per-slide
+    `#<prefix>story-photo-<slug>`/`#<prefix>story-chat-<slug>` anchors keep
+    previews unique). Desktop overlay rules live in the `expanded` (720px)
+    container query in `StoryCard`/`StoriesComments`/`CommentBar`/
+    `StoryExpandedDesktop`, so the 390px preview frame renders mobile D18 on
+    a desktop viewport too.
   - **Port constraints:** self-hosted fonts only (no Google Fonts link);
     `prefers-color-scheme` (no `?theme=` JS); inline SVG icons (the reference's
     `↑`/`×` text glyphs are not usable in DM Mono); real links/forms; keep
@@ -548,11 +630,13 @@ state; per-slide comment load errors render the existing Alert in that slide.
    delete/expired retry. No fetch, no client router. Click-to-expand
    near-fullscreen is additive: comments stay usable and the same links/forms
    work in both states.
-5. `:target` may style the anchored card/slide on desktop; do not rely on it
-   for state (server-rendered selected state and the URL fragment are
-   authoritative). Without JS the server-rendered selected slide and `:target`
-   get the active focus treatment via CSS; with JS `data-enhanced="true"`
-   switches the active state to the centered slide.
+5. `:target` may style the anchored card/slide on desktop and the mobile chat
+   sheet; do not rely on it for state (server-rendered selected state and the
+   URL fragment are authoritative). Without JS the server-rendered selected
+   slide and `:target` get the active focus treatment via CSS, and
+   `#story-chat-<slug>` opens the sheet / hides the handle via `:target`; with
+   JS `data-enhanced="true"` switches the active state to the centered slide
+   and `data-detent="comments"` + `inert` manage the sheet.
 6. Scroll-snap is progressive: with `prefers-reduced-motion`, snap positions
    still apply instantly and the script uses `auto` instead of smooth scrolling;
    without snap support (ancient browsers) both carousels degrade to plain
@@ -565,6 +649,22 @@ state; per-slide comment load errors render the existing Alert in that slide.
    centers the hash/selected slide immediately (no vertical page jump) and
    `history.replaceState`s the hash only on live `/stories`, never
    `/dev/stories`.
+8. Mobile expanded D18 gestures are progressive enhancement in the same
+   inline script: horizontal story paging stays native at the photo detent;
+   vertical drags (photo up, sheet header down, message list down at
+   `scrollTop <= 0`) move the sheet, committing at 35% height or a
+   ≥0.45px/ms flick, else snap back (no spring library, no haptics). While
+   the sheet is open horizontal story scrolling is disabled (track/photo
+   `touch-action: pan-y`, arrow keys ignored, peek tap inert) and the closed
+   sheet is `inert`/not tabbable; focus moves handle → sheet collapse on open
+   and back to the handle on collapse/Escape. No global `touchmove`
+   preventDefault or global `touch-action: none`; only `.sheet-head` uses
+   `touch-action: none`.
+9. Posting a comment redirects to the per-story chat anchor
+   (`/stories?story=<story>&carousel=1#story-chat-<slug>`): JS lands with the
+   sheet open scrolled to the newest message (and updates the canonical hash
+   to the slide anchor); without JS the POST still records the comment and
+   `:target` opens the sheet. The floating comment bar stays above the sheet.
 
 ## 5. Component map (J3 kit + J4 wiring + J5 desktop v2; J6 cleanup; J8 carousel)
 
@@ -581,20 +681,21 @@ each slide with `StoryExpandedDesktop` (J5).
 | Path | Props | Responsibility |
 |---|---|---|
 | `src/pages/stories.astro` (J4/J5/J8) | viewer did; `rail: StoryListItem[]`; `ownStory: StoryListItem \| null`; `expandedSlides`; `selectedIndex`; `alert?: string`; `compose?: boolean` | resolve state (section 1), fetch rail data and every slide's comments in the expanded state, redirect clean `?story=` GETs to the canonical centered URL, choose bodies; expanded state renders `StoryExpandedCarousel` and a desktop grid cell for the top bar + carousel |
-| `src/pages/dev/stories.astro` | `?screen=<key>`; fixed `NOW`, fixture cast/scenes (maya/theo/omar/jules/noor/ines/priya, 7 mutuals; own optional) | deterministic 390/1440 frames + state gallery; `mobile-expanded` and `desktop-expanded` render 7-slide `StoryExpandedCarousel`s (maya first with 5 comments — 4 visible + scroll, oldest first — and ALT text, prefixed unique ids) inside `StoryExpandedDesktop`; the container query switches v1.7/v1.8, solo mobile keeps its 390px pin; both themes via `colorScheme` |
+| `src/pages/dev/stories.astro` | `?screen=<key>`; fixed `NOW`, fixture cast/scenes (maya/theo/omar/jules/noor/ines/priya, 7 mutuals; own optional) | deterministic 390/1440 frames + state gallery; `mobile-expanded`, `mobile-expanded-chat`, `mobile-expanded-empty-chat`, `desktop-expanded` and `desktop-expanded-empty` render the shared `StoryExpandedCarousel` (maya first with 8 fixture comments including two same-author continuation groups, ALT text, prefixed unique ids) and the D18 photo detent / 72% chat sheet / desktop echo, solo mobile keeps its 390px pin; both themes via `colorScheme` |
 | `src/components/StoriesTopBar.astro` | `activeCount: number`, `closeHref?: string`, `wordmarkHref?: string` (default `/stories`) | wordmark + sparkle, `ACTIVE NOW` row, optional inline-SVG close link (visual 32/36px in a padded 44px hit box); desktop 56px horizontal gutter (`size.gutterDesktop`) and `elevation.desktop.close` |
 | `src/components/StoryRail.astro` | `items: StoryCardItem[]`, `now: TimeInput`, `hrefFor?: (item) => string`, `imageFor?: (item) => {src, alt?}`, `activeIndex?: number` (default 0), `idPrefix?: string` | centered scroll-snap track (symmetric `--rail-pad`, centered items/cards), card anchors, inline-SVG prev/next arrows at the 48px viewport edges (desktop shadow token); default card links use the canonical expanded URL; no `desktop` prop — CSS breakpoint only |
-| `src/components/StoryExpandedCarousel.astro` (J8/J11) | `slides: ExpandedCarouselSlide[]` (`story`, `own?`, `comments?`, `commentErrors?`, `imageSrc?`, `imageAlt?`), `now: TimeInput`, `selectedIndex?: number` (default 0), `idPrefix?: string`, `commentInputId?` (`comment-text`), `commentsHeadingId?` (`comments-heading`) | browser-native expanded carousel: labelled region (`Expanded stories`) + focusable `x mandatory` track; one slide per active story with `id="<prefix>story-slide-<slug>"`, `aria-roledescription="slide"` and `Story N of M: <author>` label; mobile slides are full-width, desktop slides are continuous `min(920px, 100% - 224px)` cards with 28px gap and symmetric padding; scroll auto-focus (`data-active`/`data-selected`, active chrome vs recessed neighbors), carousel-level clamped `a.expanded-arrow--prev/next` anchors (24px viewport edges, hidden/`aria-disabled` at ends), click inactive neighbor to center, click active card to near-fullscreen (`data-fullscreen`, matching-width comment bar visible, 44px `Exit fullscreen` collapse button, Escape/backdrop/collapse restore), plus one tiny inline progressive-enhancement script (no deps/network, live `/stories` hash only); composes `StoryExpandedDesktop` per slide with unique input/heading ids (selected keeps the base ids, others get `-<slug>`) and per-slide action/uri/cid; no `.expanded-peeks` |
+| `src/components/StoryExpandedCarousel.astro` (J8/J11/D18) | `slides: ExpandedCarouselSlide[]` (`story`, `own?`, `comments?`, `commentErrors?`, `imageSrc?`, `imageAlt?`), `now: TimeInput`, `selectedIndex?: number` (default 0), `idPrefix?: string`, `commentInputId?` (`comment-text`), `commentsHeadingId?` (`comments-heading`), `closeHref?` (`/stories`), `initialDetent?: 'photo' \| 'comments'` (default `photo`) | browser-native expanded carousel: labelled region (`Expanded stories`) + focusable `x mandatory` track; one slide per active story with `id="<prefix>story-slide-<slug>"`, per-slide photo/chat anchors, `aria-roledescription="slide"` and `Story N of M: <author>` label; mobile slides are full-width, desktop slides are continuous `min(920px, 100% - 224px)` cards with 28px gap and symmetric padding; scroll auto-focus (`data-active`/`data-selected`, active chrome vs recessed neighbors), carousel-level clamped `a.expanded-arrow--prev/next` anchors (24px viewport edges, hidden/`aria-disabled` at ends), click inactive neighbor to center, click active card to near-fullscreen (`data-fullscreen`, matching-width comment bar visible, 44px `Exit fullscreen` collapse button, Escape/backdrop/collapse restore), plus one tiny inline progressive-enhancement script (no deps/network, live `/stories` hash only) that resolves all three anchor kinds, manages the D18 sheet detent/inert/focus/gestures and posts-landing; composes `StoryExpandedDesktop` per slide with unique input/heading/photo/chat ids; no `.expanded-peeks` |
 | `src/components/StoryCard.astro` | `story: StoryItem`, `variant?: 'rail' \| 'expanded'`, `own?: boolean`, `now: TimeInput`, `href?: string`, `imageSrc?`, `imageAlt?`, `id?: string` | 306×480 / 350×624 rail-mobile, 360×560 rail-desktop cards and the desktop expanded card filling its track slide (920×584 at 1440, 800×584 at 1024 across `expanded` ≥720px container): image, time pill, author row, scrim, anchor `id`; desktop v2 cards use 30px radius, rail cards keep the lighter `elevation.desktop.card` (`0 6px 16px`, D26) while the expanded card is `box-shadow: none` (D25); the card scrim is 32% of the card height with 63% ink (`glass.scrim.card`, solid through its lower 60%, D26); the expanded variant carries the desktop v2 name plate, time pill, top/bottom scrims (112px solid 60% / 200px solid 30%, `rgba(25,23,36,0.63)`, horizontally masked behind the name plate / ALT TEXT at 45%→80% / 62%→86% with the right side clear, no right scrim, D25/D26) and `ALT TEXT` section whose max-width reserves the bottom-right comments panel (all inside the `expanded` container query; hidden on mobile), while mobile keeps the 36px author row + caption; composed by `StoryExpandedDesktop` |
-| `src/components/StoryExpandedDesktop.astro` (J5) | `story: StoryItem`, `comments: StoryCommentItem[]`, `commentErrors?: ListError[]`, `now: TimeInput`, `commentAction: string`, `storyUri?`, `storyCid?`, `ownStory?: boolean`, `imageSrc?`, `imageAlt?`, `commentInputId?` (`comment-text`), `commentsHeadingId?` (`comments-heading`) | responsive expanded composition with one DOM: `StoryCard variant="expanded"` → `StoriesComments overlay` → `CommentBar`, wrapped in `.expanded-stage` (`container-type: inline-size`, named `expanded`, `--expanded-card-w: 100%`); mobile = v1.7 card/bar/comments flow (CSS `order` puts the bar above comments; comments panel capped at 254px with internal scroll, D25); ≥720px slide container = desktop v2 overlay filling the slide (920×584 at 1440, 800×584 at 1024; 1320×780/976×780 in fullscreen) with no drop shadow, 112px top margin, ALT TEXT bottom-left reserving the panel gutter, compact 320px comments panel at card right-24/bottom-20 capped at 220px (D25), matching-width `CommentBar` 20px below (y=716 at 1440/~1024, y=816 in fullscreen), `padding-bottom` 120px flow at 1440×900 |
+| `src/components/StoryExpandedDesktop.astro` (J5/D18) | `story: StoryItem`, `comments: StoryCommentItem[]`, `commentErrors?: ListError[]`, `now: TimeInput`, `commentAction: string`, `storyUri?`, `storyCid?`, `ownStory?: boolean`, `imageSrc?`, `imageAlt?`, `commentInputId?` (`comment-text`), `commentsHeadingId?` (`comments-heading`), `photoAnchorId?`, `chatAnchorId?`, `closeHref?`, `initialDetent?: 'photo' \| 'comments'` | responsive expanded composition with one DOM: `StoryCard variant="expanded"` + floating close pill + `StoriesComments` + `CommentBar`, wrapped in `.expanded-stage` (size container `expanded-mobile`; D18 `.expanded-inner` with detent vars and `data-detent`/`data-dragging`); mobile D18 = 374×828 photo at (8,8) over hidden top bar, floating ×, top-left compact pill, author bottom 154px, chat handle, floating 350×64 bar, 72% chat sheet (390×608 at y=236; 28% peek) with `.chat-scroll` inner scroll; desktop `@container expanded (min-width: 720px)` = unchanged D25/D27 overlay (920×584/800×584, fullscreen 1320×780/976×780, ALT TEXT, compact 320×220 story-chat panel right-24/bottom-20, matching bar y=716) |
 | `src/components/StoryIndicator.astro` | `count: number`, `active: number` | rose pill + muted dots row (decorative, clamped `active`, `role="img"` label) |
 | `src/components/StoryDock.astro` | `active?: 'gallery' \| 'friends'` (default `gallery`) | glass pill (286×64), gallery/camera/friends, `tap/click to share` hint (`muted`); desktop v2 dock/camera shadows, mobile keeps dock/glow |
 | `src/components/StoryComposer.astro` | `action?: string`, `cancelHref?: string` (default `/stories`), `headingId?`, `imageId?`, `captionId?` | image-picker form (JPEG/PNG/WebP), optional caption, post/cancel; controls 16px mobile/touch |
-| `src/components/CommentBar.astro` | `action: string`, `storyUri?: string`, `storyCid?: string`, `inputId?: string` | 350 mobile / slide-width desktop (920×64 at 1440, 800×64 at 1024; 1320×64 fullscreen) glass bar, 16px mobile/touch input + 14px desktop, 44/48px inline-SVG send, desktop dock/send shadows, whole-bar `:focus-within` ring |
-| `src/components/StoriesComments.astro` | `comments: StoryCommentItem[]`, `errors?: ListError[]`, `empty?: boolean`, `headingId?: string`, `overlay?: boolean`, `now?: TimeInput` | mobile expanded comment card below the bar (`Comments`, absolute timestamps, card chrome) capped at 254px with internal scroll (D25); `overlay` variant becomes the desktop v2 compact bottom-right panel inside the `expanded` container query (320px wide, 20px corners, `glass.scrim.panel` ink fill, right-24/bottom-20, capped at 220px; `N COMMENTS` eyebrow + hairline + 24px avatar chips, relative timestamps from `now`, 11.5px name/text, fixed light surface over the AA panel); both show header + first four comments, scroll the rest natively (`overflow-y: auto`, `overscroll-behavior: contain`, focusable `tabindex="0"`), render `scroll for more` when `comments.length > 4`, `No comments yet` empty state, and `Alert` on load errors |
+| `src/components/CommentBar.astro` | `action: string`, `storyUri?: string`, `storyCid?: string`, `inputId?: string` | 350 mobile / slide-width desktop (920×64 at 1440, 800×64 at 1024; 1320×64 fullscreen) glass bar, 16px mobile/touch input + 14px desktop, 44/48px inline-SVG send, desktop dock/send shadows, whole-bar `:focus-within` ring; copy `Write a message` label, `write a message…` placeholder, `Send message` send aria, same fields/routes |
+| `src/components/StoriesComments.astro` | `comments: StoryCommentItem[]`, `errors?: ListError[]`, `empty?: boolean`, `headingId?: string`, `overlay?: boolean`, `now?: TimeInput`, `chatAnchorId?`, `photoAnchorId?` | shared story-chat room: mobile D18 bottom sheet (26px top corners, surface fill, `elevation.sheet`, translated 100%/visibility hidden when closed, `:target`/data-detent opens, `.sheet-head` drag header with grip + chat icon + uppercase `story chat` + `N messages` + 44px collapse anchor, `.chat-scroll` as the only scroll region with 106px bottom padding, focusable `tabindex="0"`/`aria-label="Messages"`); `overlay` variant is the desktop 320px bottom-right panel inside the `expanded` container query (20px corners, `glass.scrim.panel`, capped 220px, inner `.chat-scroll`, no mobile header controls); both render the `role="log" aria-relevant="additions"` list grouped by same author within 10 min into first-row bubbles (avatar image or pastel initial) + continuation bubbles, `<time>` relative labels, transparent desktop bubbles + hairline outline for AA, empty copy `no messages yet` / `start the chat — say something nice.`, and `Alert` on load errors |
+| `src/server/story-chat.ts` (D18 helper) | `STORY_CHAT_GROUP_WINDOW_MS`, `STORY_CHAT_COPY`, `sortStoryComments`, `storyChatRows(comments, now)`, `storyChatCount`, `storyChatHandleLabel`, `storyChatHandleAriaLabel`, `chatRelativeTime`, `chatDisplayName` | pure story-chat grouping/formatting: deterministic order, 10-minute same-author grouping (`groupStart`/`continuation`), message count/copy/handle labels, relative times and display-name/DID fallback shared by mobile sheet and desktop panel |
+| `src/server/story-cards.ts` (pure helper) | `groupStoryCards(feed, now, options?)`, `storySlides(cards)`, `adjacentStorySlide(index, count, delta)`, `storyExpandedHref(repo, rkey, prefix?)`, `storyChatExpandedHref(repo, rkey, prefix?)`, `storySlideSlug`, `storySlideAnchorId(repo, rkey, prefix?)`, `storyPhotoAnchorId`, `storyChatAnchorId`, `timeLeftLabel(expiresAt, now)`, `isStoryActive`, `storyCardAnchorId`, `avatarToneFor(repo)`, `storyInitial(source)`, `STORY_URGENT_THRESHOLD_MS`, `STORY_CAROUSEL_PARAM/VALUE` | `StoryCardItem[]` (own first, mutuals newest active first), `activeMutualCount`, flattening to one slide per active story in rail order, clamped adjacent-slide helper, unique HTML-safe slide/photo/chat slugs/anchors, canonical expanded URL and D18 comment-landing chat-anchor URL, compact `TimeLeftInfo {label, urgent, expired}` (`3h`/`1h`/`<1h`/`expired`) shared everywhere; deterministic pastel avatar tone/initial helpers shared by card and chat |
 | `src/components/StoriesEmptyState.astro` | `title: string`, `body: string`, `ctaLabel?: string`, `ctaHref?: string`, `variant?: 'empty' \| 'no-mutuals' \| 'expired'`, `headingId?: string` | empty / no-mutuals / expired bodies with optional CTA |
 | `src/components/Alert.astro` | `message: string` | `role="alert"` banner, danger tokens |
-| `src/server/story-cards.ts` (pure helper) | `groupStoryCards(feed, now, options?)`, `storySlides(cards)`, `adjacentStorySlide(index, count, delta)`, `storyExpandedHref(repo, rkey, prefix?)`, `storySlideSlug`, `storySlideAnchorId(repo, rkey, prefix?)`, `timeLeftLabel(expiresAt, now)`, `isStoryActive`, `storyCardAnchorId`, `avatarToneFor(repo)`, `storyInitial(source)`, `STORY_URGENT_THRESHOLD_MS`, `STORY_CAROUSEL_PARAM/VALUE` | `StoryCardItem[]` (own first, mutuals newest active first), `activeMutualCount`, flattening to one slide per active story in rail order, clamped adjacent-slide helper, unique HTML-safe slide slugs/anchors and canonical expanded URL, `TimeLeftInfo {label, urgent, expired}` pill text shared by rail and expanded variants; deterministic pastel avatar tone/initial helpers shared by card and comments |
 
 Desktop/mobile layout is CSS (one breakpoint at 1024px; the expanded
 composition uses a slide-width `expanded` container query ≥720px so preview
@@ -609,9 +710,16 @@ real neighboring slides at the edges, active vs inactive focus/computed opacity
 and scale, faded neighbor chrome, carousel-level clamped arrows, neighbor
 click + native scroll + keyboard focus, live URL hash sync, near-fullscreen
 geometry with visible comment bar, Escape and collapse-button restore, no
-overflow, no duplicate ids) and the lighter rail shadow; mobile 390×844 keeps
-350×624 at x=20. Screenshot baselines live in `e2e/__screenshots__/` and are
-regenerated only by the Linux CI screenshots job when geometry changes.
+overflow, no duplicate ids) and the lighter rail shadow. D18 adds the mobile
+photo-detent matrix (390×844, 375×667, 360×640, 320×568, 844×390, 412×732,
+390×500 short), 72% sheet geometry/chat-scroll heights, axis-lock/threshold/
+flick/touch gestures with no haptics, closed-sheet inert/tab skip, focus and
+Escape flow, no-JS `:target` open/collapse/POST fallback, comment-post landing
+at the newest message, empty rooms, own-story chat, and the desktop echo
+panel + AA (6.76:1) checks. Screenshot baselines live in
+`e2e/__screenshots__/` and are regenerated only by the Linux CI screenshots
+job when geometry changes (`mobile-expanded`, `mobile-expanded-chat` light/
+dark, desktop and empty variants).
 
 ## 6. States, in detail
 
@@ -630,33 +738,38 @@ regenerated only by the Linux CI screenshots job when geometry changes.
   write or a total rail failure renders the danger `role="alert"` banner with
   a retry link. A friend without space-enabled PDS surfaces their accept-time
   error only in `/friends` (D18), never here.
-- **Own story:** first rail card as `your story`; its expanded slide shows
-  its comments and uses the same comment bar as every other slide (350×64
-  mobile / slide-width ×64 desktop, e.g. 920×64 at 1440). The author can
-  comment on their own story: the comment record lives in the author's repo
-  in their own space and expires with the story, and it appears to the author
-  and mutuals alongside friends' comments (D30). Own story expiry timing is
-  identical to any story (24h).
+- **Own story:** first rail card as `your story`; its expanded slide uses the
+  same D18 photo/chat room, handle, sheet, bubbles, empty copy and enabled
+  comment bar as every other slide (floating 350×64 on mobile / slide-width
+  ×64 desktop, e.g. 920×64 at 1440). The author can comment on their own
+  story: the comment record lives in the author's repo in their own space and
+  expires with the story, and it appears to the author and mutuals alongside
+  friends' comments (D30). No own-story note/disabled copy is rendered. Own
+  story expiry timing is identical to any story (24h).
 - **Composer open:** dock swaps to the composer form card: file picker
   (accept `image/jpeg,image/png,image/webp`, 10 MiB per D14), optional caption
   (200 graphemes/2000 bytes), `Post story` primary + `Cancel` link back.
   Image-only; video capture is out (owner, 2026-12-21).
-- **Comments list:** every slide loads its comments server-side; a per-slide
-  load failure shows the existing `Alert` inside that slide. Mobile renders
-  comments under the expanded card below the fold (native page scroll) as a
-  surface card with `Comments` and absolute UTC timestamps, capped at 254px
-  with the first four visible and the rest scrolling inside the panel (D25).
-  Desktop v2 renders the same comments in the compact 320px bottom-right ink
-  panel (right 24 / bottom 20 inside the card, 20px corners, `glass.scrim.panel`,
-  no right-edge scrim), with an `N COMMENTS` header (total) + hairline +
-  optional `scroll for more` hint, 24px pastel avatar chips, name + relative
-  timestamp (`2m`, `4m`…) and text, all in fixed light `#FFFAF3` (6.76:1 over
-  white). The panel is capped at 220px so the header + first four comments
-  are visible; further comments scroll inside the panel natively
-  (`overflow-y: auto`, focusable via `tabindex="0"`). Flat list, chronological
-  oldest first (`name · time` + text on mobile; `name`/`time` on one row +
-  text on desktop; payload-decoded, 300 graphemes max); `No comments yet`
-  shows when empty. The expanded card itself has no drop shadow (D25).
+- **Comments list (D18 story chat):** every slide loads its comments
+  server-side; a per-slide load failure shows the existing `Alert` inside the
+  shared chat room (`Some messages could not be loaded.`). The same
+  `StoriesComments` chat room renders as the mobile 72% bottom sheet and the
+  desktop compact bottom-right panel: `story chat` header + `N messages`
+  (`1 message` singular), 10-minute same-author grouping into first-row
+  bubbles (28px mobile / 24px desktop avatar chip or proxied `/avatar/<did>`
+  image, name from profile displayName, `@handle`, or shortened DID with a
+  secondary `@handle` when a display name is shown, relative `<time>`) and
+  compact continuation bubbles, text wrapping (`overflow-wrap: anywhere`), flat
+  chronological order sorted by createdAt/repo/rkey (oldest first), payload
+  decoded 300 graphemes max. Mobile bubbles are surface-tinted hairline
+  bubbles in the scrollable `.chat-scroll` (client 542 at 390×844, 106px
+  bottom padding clearing the floating bar); desktop bubbles stay transparent
+  with a hairline outline so fixed light `#FFFAF3` text keeps 6.76:1 over the
+  72% ink panel on worst-case white; the panel is capped at 220px with inner
+  scroll (focusable `tabindex="0"`, `aria-label="Messages"`). Empty rooms show
+  the chat-bubble icon, `no messages yet` and `start the chat — say something
+  nice.` on both shells; no typing/presence row is rendered. The expanded card
+  itself has no drop shadow (D25).
 - **Focus/active states:** 2px berry focus ring on every control; pressed
   dock labels darken 150ms; expanded close and arrows match the glass hover
   treatment (the close focus ring draws around its padded 44×44px hit box).

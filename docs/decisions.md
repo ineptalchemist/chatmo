@@ -1216,3 +1216,101 @@ the chat-room presentation lands.
 
 Revisit when: #91 lands the chat-room presentation and mobile expanded
 photo/sheet redesign, or notifications/mentions change how comments surface.
+
+## D31 - Expanded story redesign: mobile photo view + story chat sheet (D18) (2026-12-24)
+
+Decision (2026-12-24, owner-approved; design handoff D18 in
+`/srv/buddy/codebuddy/repositories/yapchat-design/design/exports/html/mobile-native/README.md`
+§10 and `docs/decisions.md` D18, read-only reference): the mobile expanded
+story becomes a near-full-height photo detent over the hidden top bar with a
+floating close and compact time pill, a floating comment bar, and a 72% chat
+sheet (28% photo peek) opened by swiping the photo up or tapping the chat
+handle. Every story is presented as a temporary chat room on mobile and in
+the desktop echo. Lexicons, record shapes and routes stay unchanged (D30
+carries the own-story permission and `.comment-note` removal).
+
+- **Mobile photo detent (≤1023px carousel):** the top bar is hidden and not
+  focusable; the photo card fills the shell minus 8px + safe insets
+  (374×828 at (8,8) on 390×844), 26px radius, no drop shadow; the floating
+  × is a 44px hit at (332,14) with a 32px glass circle; the author row sits
+  bottom 154px inside the photo. The time pill is top-left inside the photo
+  (21,21) opposite × so they never overlap.
+- **Compact time pill everywhere:** `timeLeftLabel` emits `3h`, `1h`, `<1h`
+  (urgent) and `expired` (no ` left`), shared by rail and mobile/desktop
+  expanded cards.
+- **Floating comment bar kept:** 350×64 at (20,750) on 390×844,
+  `min(350px, 100% - 40px)`, above both photo and sheet (z-index 6); a docked
+  bar remains a future consideration only. Copy: `write a message…`,
+  label `Write a message`, send aria `Send message`; same POST fields/routes.
+- **Chat handle:** 146×44 class glass pill centered above the bar
+  (`bottom = 30 + 64 + 12`), bubble icon + `N messages`/`start the chat` +
+  up chevron; per-slide `href="#<prefix>story-chat-<slug>"` with
+  `aria-controls`/`aria-expanded`; hidden/inert at the comments detent.
+- **Chat sheet:** full content width, 72% of the visible shell at the bottom
+  (390×608 at y=236; landscape 844×281 at y=109; short 390×500 → 360 at
+  y=140), 26px top corners, surface fill/hairline, derived `elevation.sheet`
+  upward shadow, translated 100% when closed with `visibility: hidden` and
+  JS `inert` (no server-rendered `inert`, so the no-JS `:target` fallback is
+  focusable). Header `story chat` + count + collapse; `.chat-scroll` is the
+  only scrolling region, bottom padding 106px + safe to clear the bar.
+  Opening from the handle focuses `.sheet-collapse`; collapsing via
+  button/Escape focuses `.chat-handle`; focusing the composer raises the
+  sheet without moving focus; closed sheet is skipped in tab order.
+- **Gestures (progressive enhancement in the existing carousel script):**
+  axis lock at 8px; horizontal native scroll-snap only at the photo detent;
+  vertical drag from photo/header/message-list-at-top moves the sheet with
+  clamped progress; commit at 35% or ≥0.45px/ms flick, otherwise snap back
+  (no spring library); no haptics (`navigator.vibrate` never used); no
+  global `touchmove` preventDefault and no global `touch-action: none` (only
+  `.sheet-head` is `touch-action: none`; photo/track/chat-scroll use pan-x/
+  pan-y); `prefers-reduced-motion` snaps with `transition: none !important`.
+  While the sheet is open the track/card use `pan-y`, keyboard paging is
+  ignored and tapping the photo peek does not switch or collapse.
+- **Shared story chat room:** `StoriesComments` renders a story-chat header
+  (`story chat`, icon, `N messages`, singular `1 message`), 10-minute
+  same-author grouping into first-row bubbles (28px mobile / 24px desktop
+  avatar, displayName → `@handle` → shortened repo DID with secondary `@handle`
+  when a display name is shown — never an invented handle; proxied
+  `/avatar/<did>` image when the profile carries one, #76) and compact
+  continuation bubbles, relative times (`now`, `2m`, `1h`, `2h`, date
+  fallback) in `<time>`, `role="log"` + `aria-relevant="additions"`, empty copy
+  `no messages yet` / `start the chat — say something nice.` (same for own
+  stories) and load errors `Some messages could not be loaded.`. Mobile
+  bubbles use `var(--color-bg)` fill + hairline, radius 6/16/16/16. No fake
+  typing/presence row is rendered in product code (no presence backend).
+- **Desktop echo (geometry unchanged):** 920×584 card at (260,112), 920×64
+  bar at y=716, 320px bottom-right panel at right-24/bottom-20 capped at
+  220px, continuous track/arrows/scroll-focus/fullscreen untouched; mobile
+  sheet/handle/close are `display: none`. The same chat room fills the panel
+  at 11.5px name/text with inner `.chat-scroll`. Desktop bubbles use a
+  transparent fill + `glass.scrim.overlay.hairline` outline instead of a
+  lighter fill so fixed light `#FFFAF3` text keeps 6.76:1 over the 72% ink
+  panel on the worst-case pure-white photo (asserted in tokens/e2e).
+- **Per-slide anchors and comment landing:** slide ids remain
+  `<prefix>story-slide-<slug>`; new `<prefix>story-photo-<slug>` (card) and
+  `<prefix>story-chat-<slug>` (sheet) ids (live prefix `''`; preview prefixes
+  keep previews unique). Carousel hash resolution maps all three to the owning
+  slide; a comment POST redirects to `storyChatExpandedHref`
+  (`/stories?story=<story>&carousel=1#story-chat-<slug>`) so JS lands with the
+  sheet open and scrolled to the newest message (then updates the canonical
+  hash to the slide anchor), while no-JS POST still records the comment and
+  `:target` opens the sheet. Own stories use the same chat room and enabled
+  composer (D30); comments appear alongside friends'.
+- **Tokens:** adds `elevation.sheet` light `0 -12px 32px rgba(87,82,121,0.16)`
+  / dark `0 -12px 32px rgba(7,6,12,0.5)` to `design/tokens.json` and the
+  generated `src/styles/tokens.css`; no other required palette/typography
+  tokens.
+- **Preview/tests/docs:** `/dev/stories` gains `mobile-expanded-chat`,
+  `mobile-expanded-empty-chat` and `desktop-expanded-empty` deterministic
+  screens (8-comment fixture with same-author grouping) and updated notes;
+  tests cover the geometry matrix, gestures, focus/inert/no-JS fallback,
+  comment landing, empty rooms, desktop panel and AA; docs updated here,
+  `docs/design.md` §12.2/§12.4, `docs/design-stories.md`, `docs/ux.md`,
+  `docs/testing.md`, `docs/shape.md` and the D18 plan note.
+
+Because: the owner approved the D18 redesign (2026-12-24) to make each story
+a temporary chat room around a full-height photo on mobile while preserving
+the approved desktop composition and all protocol/record contracts.
+
+Revisit when: real presence/typing lands, the floating comment bar is
+reconsidered as docked, or the desktop chat panel's compact geometry changes.

@@ -190,6 +190,16 @@ const comments: StoryCommentItem[] = [
     author: { displayName: 'noor', handle: 'noor.bsky.social' },
   },
   {
+    repo: NOOR_REPO,
+    rkey: 'comment-noor-2',
+    storyUri: mayaStoryUri,
+    text: 'the ridge turned violet right at the end',
+    createdAt: '2026-12-21T17:46:00.000Z', // 14m before NOW (groups with noor)
+    expiresAt: '2026-12-22T17:46:00.000Z',
+    cid: BLOB.cid,
+    author: { displayName: 'noor' },
+  },
+  {
     repo: JULES_REPO,
     rkey: 'comment-jules',
     storyUri: mayaStoryUri,
@@ -200,10 +210,30 @@ const comments: StoryCommentItem[] = [
     author: { displayName: 'jules', handle: 'jules.bsky.social' },
   },
   {
+    repo: MAYA_REPO,
+    rkey: 'comment-maya',
+    storyUri: mayaStoryUri,
+    text: 'thank you all — it really lasted a moment',
+    createdAt: '2026-12-21T17:52:00.000Z', // 8m before NOW
+    expiresAt: '2026-12-22T17:52:00.000Z',
+    cid: BLOB.cid,
+    author: { displayName: 'maya' },
+  },
+  {
+    repo: MAYA_REPO,
+    rkey: 'comment-maya-2',
+    storyUri: mayaStoryUri,
+    text: 'so glad you caught it too',
+    createdAt: '2026-12-21T17:53:00.000Z', // 7m before NOW (groups with maya)
+    expiresAt: '2026-12-22T17:53:00.000Z',
+    cid: BLOB.cid,
+    author: { displayName: 'maya' },
+  },
+  {
     repo: INES_REPO,
     rkey: 'comment-ines',
     storyUri: mayaStoryUri,
-    text: 'makes me want a walk',
+    text: 'the way the hills went dark first and then violet — perfect timing with the walk home.',
     createdAt: '2026-12-21T17:56:00.000Z', // 4m before NOW
     expiresAt: '2026-12-22T17:56:00.000Z',
     cid: BLOB.cid,
@@ -256,10 +286,13 @@ const desktopExpandedSlides = previewExpandedSlides(true);
 type ScreenKey =
   | 'mobile-rail'
   | 'mobile-expanded'
+  | 'mobile-expanded-chat'
+  | 'mobile-expanded-empty-chat'
   | 'empty'
   | 'own-story'
   | 'desktop-carousel'
-  | 'desktop-expanded';
+  | 'desktop-expanded'
+  | 'desktop-expanded-empty';
 
 interface ScreenDef {
   key: ScreenKey;
@@ -273,13 +306,25 @@ const SCREENS: ScreenDef[] = [
     key: 'mobile-rail',
     frame: 'mobile',
     title: 'Mobile · rail',
-    note: '390×844 · 7 from your circle · first card centered · native swipe · dock tap to share',
+    note: '390×844 · 7 from your circle · compact time pills (3h) · first card centered · native swipe · dock tap to share',
   },
   {
     key: 'mobile-expanded',
     frame: 'mobile',
-    title: 'Mobile · expanded carousel + comments',
-    note: '390×844 · 7 slides, maya first centered · 350×624 card · 350×64 bar · swipe · 5 comments capped to 4 visible, rest scroll inside the panel (v1.7)',
+    title: 'Mobile · expanded photo detent (D18)',
+    note: '390×844 · near-full-height photo 374×828 at (8,8) over hidden top bar · floating × top-right · compact 3h pill top-left · author/caption above the bar stack · chat handle (8 messages) above 350×64 floating bar at y=750 · swipe up for the 72% chat sheet',
+  },
+  {
+    key: 'mobile-expanded-chat',
+    frame: 'mobile',
+    title: 'Mobile · expanded chat sheet open (D18)',
+    note: '390×844 · 72% chat sheet 390×608 at y=236 (28% photo peek with × and 3h pill) · story chat header + 8 messages · 10-min same-author grouping (noor ×2, maya ×2 continuations) · 106px bottom padding clears the floating bar · sheet scrolls inside · photo peek cannot swipe stories',
+  },
+  {
+    key: 'mobile-expanded-empty-chat',
+    frame: 'mobile',
+    title: 'Mobile · expanded empty chat (D18)',
+    note: '390×844 · second slide (theo, 0 messages) chat sheet open · handle copy “start the chat” · no messages yet / start the chat — say something nice. · composer stays active',
   },
   {
     key: 'empty',
@@ -297,13 +342,19 @@ const SCREENS: ScreenDef[] = [
     key: 'desktop-carousel',
     frame: 'desktop',
     title: 'Desktop · carousel',
-    note: '1440×900 · 360×560 cards, 30px corners, gap 32 · first card centered, following cards right · 7 cards · arrows · click to share',
+    note: '1440×900 · 360×560 cards, 30px corners, gap 32 · compact time pills (3h) · first card centered, following cards right · 7 cards · arrows · click to share',
   },
   {
     key: 'desktop-expanded',
     frame: 'desktop',
-    title: 'Desktop · expanded carousel (continuous track)',
-    note: '1440×900 · 7 slides, maya first centered on one continuous scroll-snap track · 920×584 card at x=260/y=112, gap 28, real neighbor slides visible at both edges · scroll/swipe/arrows focus the centered slide · click the card for near-fullscreen (bar stays below, Esc restores) · ALT TEXT bottom-left · 320px comments panel bottom-right (5 comments, 4 visible + scroll) · 920×64 bar at 260,716 · no card shadow',
+    title: 'Desktop · expanded carousel (continuous track + chat panel)',
+    note: '1440×900 · 7 slides, maya first centered on one continuous scroll-snap track · 920×584 card at x=260/y=112, gap 28, real neighbor slides visible at both edges · scroll/swipe/arrows focus the centered slide · click the card for near-fullscreen (bar stays below, Esc restores) · ALT TEXT bottom-left · 320px chat panel bottom-right (story chat + 8 messages, bubbles/grouping, 220px cap + inner scroll) · 920×64 bar at 260,716 · no card shadow',
+  },
+  {
+    key: 'desktop-expanded-empty',
+    frame: 'desktop',
+    title: 'Desktop · expanded chat panel empty',
+    note: '1440×900 · second slide (theo, 0 messages) · same 320px bottom-right chat panel with no messages yet / start the chat — say something nice. · composer active',
   },
 ];
 
@@ -404,6 +455,39 @@ const hrefForDesktop = () => '#screen-desktop-expanded';
                   idPrefix="mobile-"
                   commentInputId="comment-mobile"
                   commentsHeadingId="comments-mobile"
+                  closeHref="/dev/stories"
+                />
+              </div>
+            )}
+
+            {screen.key === 'mobile-expanded-chat' && (
+              <div class="screen screen--expanded">
+                <StoriesTopBar activeCount={activeMutuals} closeHref="/dev/stories" />
+                <StoryExpandedCarousel
+                  slides={mobileExpandedSlides}
+                  now={NOW}
+                  selectedIndex={0}
+                  idPrefix="mobile-chat-"
+                  commentInputId="comment-mobile-chat"
+                  commentsHeadingId="comments-mobile-chat"
+                  closeHref="/dev/stories"
+                  initialDetent="comments"
+                />
+              </div>
+            )}
+
+            {screen.key === 'mobile-expanded-empty-chat' && (
+              <div class="screen screen--expanded">
+                <StoriesTopBar activeCount={activeMutuals} closeHref="/dev/stories" />
+                <StoryExpandedCarousel
+                  slides={mobileExpandedSlides}
+                  now={NOW}
+                  selectedIndex={1}
+                  idPrefix="mobile-empty-chat-"
+                  commentInputId="comment-mobile-empty-chat"
+                  commentsHeadingId="comments-mobile-empty-chat"
+                  closeHref="/dev/stories"
+                  initialDetent="comments"
                 />
               </div>
             )}
@@ -479,6 +563,22 @@ const hrefForDesktop = () => '#screen-desktop-expanded';
                   idPrefix="desktop-"
                   commentInputId="comment-desktop"
                   commentsHeadingId="comments-desktop"
+                  closeHref="/dev/stories"
+                />
+              </div>
+            )}
+
+            {screen.key === 'desktop-expanded-empty' && (
+              <div class="screen screen--expanded">
+                <StoriesTopBar activeCount={activeMutuals} closeHref="/dev/stories" />
+                <StoryExpandedCarousel
+                  slides={desktopExpandedSlides}
+                  now={NOW}
+                  selectedIndex={1}
+                  idPrefix="desktop-empty-"
+                  commentInputId="comment-desktop-empty"
+                  commentsHeadingId="comments-desktop-empty"
+                  closeHref="/dev/stories"
                 />
               </div>
             )}
@@ -770,7 +870,7 @@ const hrefForDesktop = () => '#screen-desktop-expanded';
   }
 
   .frame--mobile .screen--expanded > :global(.topbar) {
-    flex: none;
+    display: none;
   }
 
   /* Desktop v2 expanded frame: the top bar and expanded stage share one grid
