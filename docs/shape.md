@@ -43,10 +43,20 @@ chatmo/
 │   │   ├── security-headers.ts  response headers: frame-ancestors/XFO,
 │   │   │                nosniff, referrer policy, no-store HTML; preserves media CSP/cache
 │   │   ├── space.ts     space operations: stories, comments, friends' spaces,
-│   │   │                media, profiles, members, blob reads (personal-space
-│   │   │                path separated from the non-mutual legacy fallback)
+│   │   │                media, profiles, members, blob reads, avatar source
+│   │   │                (personal-space path separated from the non-mutual
+│   │   │                legacy fallback)
+│   │   ├── public-profiles.ts  public handle (DID document alsoKnownAs) and
+│   │   │                Bluesky profile/avatar lookup with a bounded TTL cache
+│   │   │                (no OAuth scopes; failures fall back)
+│   │   ├── profile-display.ts  displayName > @handle > short DID formatting
+│   │   ├── avatar-handler.ts  `/avatar/[did]` BFF proxy handler: auth, DID-only
+│   │   │                scope, magic-byte/size validation, ETag/304, no-cache
+│   │   ├── image-type.ts  accepted image MIME list + magic-byte sniffing shared
+│   │   │                by upload validation, `/media` and `/avatar`
 │   │   ├── fake-blobs.ts   deterministic fixture PNGs with real CIDv1 CIDs (dev only)
-│   │   └── fake-space.ts   in-memory SpaceView backed by fixtures/ (dev only)
+│   │   └── fake-space.ts   in-memory SpaceView backed by fixtures/ incl. fixture
+│   │                    handles/avatars and getAvatar (dev only)
 │   ├── lexicons/        generated schemas from lexicons/ (pnpm lex:build; do not edit)
 │   ├── components/      Astro components. Stories kit (J3/J5/J8/J11):
 │   │                    StoriesTopBar, StoryRail, StoryCard, StoryIndicator,
@@ -103,11 +113,15 @@ chatmo/
 │       │                Invitations for you / Pending invites / Mutuals
 │       │                groups, empty card, error alert, fixed
 │       │                StoryDock active="friends"; native POST intents
-│       │                invoke/accept/decline/cancel/unfriend); displayName/
-│       │                truncated-DID mapping, docs/design.md section 10
+│       │                invoke/accept/decline/cancel/unfriend); displayName/@handle/
+│       │                truncated-DID mapping and proxied avatars,
+│       │                docs/design.md section 10
 │       ├── media/[repo]/[cid].ts   BFF blob proxy for signed-in image views
 │       │                (personal-space read; known unavailable -> 404, other
 │       │                errors -> logged + plain 500, media CSP/cache kept)
+│       ├── avatar/[did].ts   BFF avatar proxy for signed-in views: DID-scoped
+│       │                Bluesky (or space profile) avatar bytes with image
+│       │                validation, ETag/304 and private, no-cache headers
 │       ├── login.ts        POST handle -> OAuth redirect (sets the oauth_bind
 │       │                cookie bound to the state); missing/failed handle
 │       │                redirects to `/?error=handle` / `handle-not-found`
@@ -138,8 +152,8 @@ chatmo/
 │   │                    (opaque); linked from src/layouts/Base.astro
 │   ├── og.png           1200×630 social link preview card (2026-12-24)
 │   └── dev/story-scenes/ fixture story-scene PNGs (306x480, dev/fake mode)
-├── fixtures/            fake-mode JSON (space, profiles, stories, feed, media,
-│                        members, friends, comments)
+├── fixtures/            fake-mode JSON (space, profiles incl. handles/avatars,
+│                        stories, feed, media, members, friends, comments)
 │   └── login/           dusk-postcard SVGs for `/` (mobile 350×320, desktop
 │                        640×700; copied from the chatmo-design login handoff)
 ├── lexicons/            Lexicon JSON: space.chatmo.* (incl. storyComment),
@@ -212,7 +226,10 @@ Friends (`/friends`): inviting by handle (resolved through
 changes the other side's session must still apply. Accepting an invite adds
 both sides: the acting session does its own space write immediately and queues
 the counterpart's if that session is unavailable or revoked; queued changes
-are retried on the next `/friends` or `/stories` load.
+are retried on the next `/friends` or `/stories` load. Friend rows, invite
+cards, story author rows and comments enrich their display from the public
+profile lookup (handle + Bluesky display name/avatar, space profile fallback)
+and render avatars only through `/avatar/{did}`.
 
 A space action (stories, comments, friends):
 

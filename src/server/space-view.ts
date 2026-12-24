@@ -6,7 +6,8 @@ import { createSpaceService } from './space';
 import { encodeStoryPayload } from './payload';
 import { oauthClient } from './oauth';
 import { sessionHasCurrentScope } from './config';
-import { MAX_MEDIA_BLOB_BYTES } from './media-limits';
+import { MAX_AVATAR_BYTES, MAX_MEDIA_BLOB_BYTES } from './media-limits';
+import { ACCEPTED_MEDIA_MIME_TYPES, detectImageMimeType } from './image-type';
 import { destroyAppSession, resolveAppSession } from './session';
 import { sessionStore } from './stores';
 
@@ -63,12 +64,26 @@ export interface PublicProfile {
   displayName?: string;
   bio?: string;
   avatar?: BlobRefView;
+  handle?: string;
 }
 
 // The BFF blob proxy route. DIDs contain `:` which is valid in a path segment
 // and reaches the route handler as `params.repo` unchanged.
 export function blobUrl(repo: string, cid: string): string {
   return `/media/${repo}/${cid}`;
+}
+
+// The BFF avatar proxy route: resolves the member's Bluesky avatar (or their
+// space profile avatar) server-side and serves the bytes; no third-party URL
+// reaches the browser.
+export function avatarUrl(did: string): string {
+  return `/avatar/${did}`;
+}
+
+export interface AvatarResult {
+  data: Uint8Array;
+  mimeType: string;
+  version: string;
 }
 
 export interface StoryItem {
@@ -110,12 +125,15 @@ export interface FriendInfo {
   did: string;
   displayName?: string;
   avatar?: BlobRefView;
+  handle?: string;
 }
 
 export interface FriendInviteInfo {
   did: string;
   createdAt: string;
   displayName?: string;
+  avatar?: BlobRefView;
+  handle?: string;
 }
 
 export interface FriendsState {
@@ -209,6 +227,7 @@ export interface SpaceView {
     repo: string,
     cid: string,
   ): Promise<{ data: Uint8Array; mimeType: string } | null>;
+  getAvatar(viewerDid: string, subjectDid: string): Promise<AvatarResult | null>;
   // D17/D18 personal story spaces, mutual invitations and story comments.
   getStoryFeed(did: string): Promise<StoryFeedResult>;
   createOwnStory(
@@ -227,17 +246,9 @@ export interface SpaceView {
   unfriend(did: string, friendDid: string): Promise<void>;
 }
 
-// D14: lexicons accept application/octet-stream for future encrypted blobs,
-// but until encryption exists the app accepts image types only.
-export const ACCEPTED_MEDIA_MIME_TYPES = [
-  'image/jpeg',
-  'image/png',
-  'image/webp',
-] as const;
-
-export { MAX_MEDIA_BLOB_BYTES } from './media-limits';
+export { MAX_MEDIA_BLOB_BYTES, MAX_AVATAR_BYTES } from './media-limits';
+export { ACCEPTED_MEDIA_MIME_TYPES, detectImageMimeType } from './image-type';
 export const MAX_MEDIA_BLOBS = 4;
-export const MAX_AVATAR_BYTES = 2 * 1024 * 1024;
 
 const acceptedMimeTypes = new Set<string>(ACCEPTED_MEDIA_MIME_TYPES);
 
@@ -253,25 +264,8 @@ export class StoryUploadError extends Error {
   }
 }
 
-// Detect the accepted image formats from their bytes; a browser-supplied MIME
-// type (or an empty one) is never trusted to decide the upload type.
-export function detectImageMimeType(
-  image: Uint8Array,
-): (typeof ACCEPTED_MEDIA_MIME_TYPES)[number] | null {
-  const startsWith = (offset: number, signature: readonly number[]): boolean => {
-    if (image.length < offset + signature.length) return false;
-    for (let i = 0; i < signature.length; i += 1) {
-      if (image[offset + i] !== signature[i]) return false;
-    }
-    return true;
-  };
-  if (startsWith(0, [0xff, 0xd8, 0xff])) return 'image/jpeg';
-  if (startsWith(0, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) return 'image/png';
-  if (startsWith(0, [0x52, 0x49, 0x46, 0x46]) && startsWith(8, [0x57, 0x45, 0x42, 0x50])) {
-    return 'image/webp';
-  }
-  return null;
-}
+// Detect the accepted image formats from their bytes (implemented in
+// image-type.ts and re-exported above).
 
 function assertAcceptedMime(label: string, mime: string): void {
   if (!acceptedMimeTypes.has(mime)) {

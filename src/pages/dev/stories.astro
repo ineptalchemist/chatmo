@@ -44,6 +44,7 @@ interface FixtureStoryInput {
   createdAt: string;
   expiresAt: string;
   authorName: string;
+  handle?: string;
 }
 
 function makeStory(input: FixtureStoryInput): StoryItem {
@@ -56,7 +57,10 @@ function makeStory(input: FixtureStoryInput): StoryItem {
     expiresAt: input.expiresAt,
     cid: BLOB.cid,
     uri: storyRecordUri(input.repo, input.rkey),
-    author: { displayName: input.authorName },
+    author: {
+      displayName: input.authorName,
+      handle: input.handle ?? `${input.authorName}.bsky.social`,
+    },
   };
 }
 
@@ -183,7 +187,7 @@ const comments: StoryCommentItem[] = [
     createdAt: '2026-12-21T17:44:00.000Z', // 16m before NOW
     expiresAt: '2026-12-22T17:44:00.000Z',
     cid: BLOB.cid,
-    author: { displayName: 'noor' },
+    author: { displayName: 'noor', handle: 'noor.bsky.social' },
   },
   {
     repo: JULES_REPO,
@@ -193,7 +197,7 @@ const comments: StoryCommentItem[] = [
     createdAt: '2026-12-21T17:51:00.000Z', // 9m before NOW
     expiresAt: '2026-12-22T17:51:00.000Z',
     cid: BLOB.cid,
-    author: { displayName: 'jules' },
+    author: { displayName: 'jules', handle: 'jules.bsky.social' },
   },
   {
     repo: INES_REPO,
@@ -203,7 +207,7 @@ const comments: StoryCommentItem[] = [
     createdAt: '2026-12-21T17:56:00.000Z', // 4m before NOW
     expiresAt: '2026-12-22T17:56:00.000Z',
     cid: BLOB.cid,
-    author: { displayName: 'ines' },
+    author: { displayName: 'ines', handle: 'ines.bsky.social' },
   },
   {
     repo: THEO_REPO,
@@ -213,7 +217,7 @@ const comments: StoryCommentItem[] = [
     createdAt: '2026-12-21T17:58:00.000Z', // 2m before NOW
     expiresAt: '2026-12-22T17:58:00.000Z',
     cid: BLOB.cid,
-    author: { displayName: 'theo' },
+    author: { displayName: 'theo', handle: 'theo.bsky.social' },
   },
   {
     repo: OMAR_REPO,
@@ -223,7 +227,7 @@ const comments: StoryCommentItem[] = [
     createdAt: '2026-12-21T17:59:00.000Z', // 1m before NOW
     expiresAt: '2026-12-22T17:59:00.000Z',
     cid: BLOB.cid,
-    author: { displayName: 'omar' },
+    author: { displayName: 'omar', handle: 'omar.bsky.social' },
   },
 ];
 

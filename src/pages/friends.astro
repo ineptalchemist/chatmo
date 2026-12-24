@@ -2,7 +2,7 @@
 import Base from '../layouts/Base.astro';
 import StoryDock from '../components/StoryDock.astro';
 import {
-  blobUrl,
+  avatarUrl,
   resolveViewer,
   type FriendsState,
 } from '../server/space-view';
@@ -56,20 +56,35 @@ try {
 const sparkPath =
   'M12 0c.4 6.6 5.4 11.6 12 12-6.6.4-11.6 5.4-12 12-.4-6.6-5.4-11.6-12-12C6.6 11.6 11.6 6.6 12 0Z';
 
-// FriendsState carries no handle string: show the display name (falling back
-// to the shortened DID) and use the truncated DID as the meta line.
+// Friend rows carry the member's handle plus displayName/avatar (Bluesky
+// profile first, space profile fallback). The visible name is the display
+// name, then @handle, then the shortened DID; the meta line prefers @handle
+// and keeps the full DID in the title/tooltip.
 function shortDid(value: string): string {
   return value.length > 16 ? `${value.slice(0, 12)}…${value.slice(-4)}` : value;
 }
 
-function personName(displayName: string | undefined, value: string): string {
+function personName(
+  displayName: string | undefined,
+  value: string,
+  handle?: string,
+): string {
   const trimmed = displayName?.trim();
-  return trimmed ? trimmed : shortDid(value);
+  if (trimmed) return trimmed;
+  const handleValue = handle?.trim();
+  if (handleValue) return `@${handleValue}`;
+  return shortDid(value);
+}
+
+function personMeta(handle: string | undefined, value: string): string {
+  const handleValue = handle?.trim();
+  return handleValue ? `@${handleValue}` : shortDid(value);
 }
 
 function initialOf(name: string, value: string): string {
   const source = name.trim() || value.trim();
-  return (source.slice(0, 1) || '?').toUpperCase();
+  const letter = source.replace(/^@/, '').replace(/[^A-Za-z0-9]/g, '').charAt(0);
+  return (letter || '?').toUpperCase();
 }
 
 type AvatarTint = 'gold' | 'foam' | 'rose' | 'iris';
@@ -211,20 +226,30 @@ const showEmpty = !loadError && !hasCircle;
             </div>
             <ul class="rows-card">
               {state.incoming.map((invite) => {
-                const name = personName(invite.displayName, invite.did);
+                const name = personName(invite.displayName, invite.did, invite.handle);
                 return (
                   <li class="person-row person-row--invite">
-                    <span
-                      class:list={['avatar', 'avatar--lg', `avatar--${avatarTint(invite.did)}`]}
-                      aria-hidden="true"
-                    >
-                      {initialOf(name, invite.did)}
-                    </span>
+                    {invite.avatar ? (
+                      <img
+                        class="avatar avatar--lg avatar--img"
+                        src={avatarUrl(invite.did)}
+                        alt=""
+                        width="40"
+                        height="40"
+                      />
+                    ) : (
+                      <span
+                        class:list={['avatar', 'avatar--lg', `avatar--${avatarTint(invite.did)}`]}
+                        aria-hidden="true"
+                      >
+                        {initialOf(name, invite.did)}
+                      </span>
+                    )}
                     <div class="person">
                       <p class="person__name">{name}</p>
                       <p class="person__meta">
                         <span class="person__handle" title={invite.did}>
-                          {shortDid(invite.did)}
+                          {personMeta(invite.handle, invite.did)}
                         </span>
                         <span class="person__date"> · invited {dateLabel(invite.createdAt)}</span>
                       </p>
@@ -260,20 +285,30 @@ const showEmpty = !loadError && !hasCircle;
             </div>
             <ul class="rows-card">
               {state.outgoing.map((invite) => {
-                const name = personName(invite.displayName, invite.did);
+                const name = personName(invite.displayName, invite.did, invite.handle);
                 return (
                   <li class="person-row person-row--pending">
-                    <span
-                      class:list={['avatar', 'avatar--sm', `avatar--${avatarTint(invite.did)}`]}
-                      aria-hidden="true"
-                    >
-                      {initialOf(name, invite.did)}
-                    </span>
+                    {invite.avatar ? (
+                      <img
+                        class="avatar avatar--sm avatar--img"
+                        src={avatarUrl(invite.did)}
+                        alt=""
+                        width="32"
+                        height="32"
+                      />
+                    ) : (
+                      <span
+                        class:list={['avatar', 'avatar--sm', `avatar--${avatarTint(invite.did)}`]}
+                        aria-hidden="true"
+                      >
+                        {initialOf(name, invite.did)}
+                      </span>
+                    )}
                     <div class="person person--inline">
                       <p class="person__name">{name}</p>
                       <p class="person__handle">
                         <span class="person__did" title={invite.did}>
-                          {shortDid(invite.did)}
+                          {personMeta(invite.handle, invite.did)}
                         </span>
                         <span class="person__date"> · sent {dateLabel(invite.createdAt)}</span>
                       </p>
@@ -302,13 +337,13 @@ const showEmpty = !loadError && !hasCircle;
             </div>
             <ul class="rows-card rows-card--mutuals">
               {state.friends.map((friend) => {
-                const name = personName(friend.displayName, friend.did);
+                const name = personName(friend.displayName, friend.did, friend.handle);
                 return (
                   <li class="person-row person-row--mutual">
                     {friend.avatar ? (
                       <img
                         class="avatar avatar--lg avatar--img"
-                        src={blobUrl(friend.did, friend.avatar.cid)}
+                        src={avatarUrl(friend.did)}
                         alt=""
                         width="40"
                         height="40"
@@ -325,7 +360,7 @@ const showEmpty = !loadError && !hasCircle;
                       <p class="person__name">{name}</p>
                       <p class="person__meta">
                         <span class="person__handle" title={friend.did}>
-                          {shortDid(friend.did)}
+                          {personMeta(friend.handle, friend.did)}
                         </span>
                       </p>
                     </div>

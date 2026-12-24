@@ -1,6 +1,11 @@
 ---
 import Alert from './Alert.astro';
-import type { ListError, StoryCommentItem } from '../server/space-view';
+import { avatarUrl, type ListError, type StoryCommentItem } from '../server/space-view';
+import {
+  profileName,
+  profileSecondaryHandle,
+  shortDidTail,
+} from '../server/profile-display';
 import {
   avatarToneFor,
   storyInitial,
@@ -31,9 +36,7 @@ const isEmpty = empty || comments.length === 0;
 const overlayHeading = `${comments.length} ${comments.length === 1 ? 'COMMENT' : 'COMMENTS'}`;
 
 function displayName(comment: StoryCommentItem): string {
-  if (comment.author?.displayName?.trim()) return comment.author.displayName.trim();
-  const tail = comment.repo.replace(/^did:(plc|web):/, '') || comment.repo;
-  return tail.length > 16 ? `${tail.slice(0, 12)}…${tail.slice(-4)}` : tail;
+  return profileName(comment.author, comment.repo, shortDidTail);
 }
 
 function timeLabel(stamp: string): string {
@@ -89,17 +92,35 @@ function relativeTimeLabel(stamp: string, nowValue: TimeInput | undefined): stri
     <ul class="comments-list">
       {comments.map((comment) => {
         const name = displayName(comment);
+        const handle = profileSecondaryHandle(comment.author);
         return (
           <li class="comment-row">
-            <span
-              class:list={['comment-avatar', `comment-avatar--${avatarToneFor(comment.repo)}`]}
-              aria-hidden="true"
-            >
-              {storyInitial(name)}
-            </span>
+            {comment.author?.avatar ? (
+              <img
+                class:list={[
+                  'comment-avatar',
+                  `comment-avatar--${avatarToneFor(comment.repo)}`,
+                  'comment-avatar--img',
+                ]}
+                src={avatarUrl(comment.repo)}
+                alt=""
+                width="24"
+                height="24"
+              />
+            ) : (
+              <span
+                class:list={['comment-avatar', `comment-avatar--${avatarToneFor(comment.repo)}`]}
+                aria-hidden="true"
+              >
+                {storyInitial(name)}
+              </span>
+            )}
             <div class="comment-body">
               <div class="comment-meta">
-                <span class="comment-name">{name}</span>
+                <span class="comment-identity">
+                  <span class="comment-name">{name}</span>
+                  {handle && <span class="comment-handle">{handle}</span>}
+                </span>
                 <span class="comment-sep" aria-hidden="true">·</span>
                 <time class="comment-time" datetime={comment.createdAt}>
                   <span class="time-card">{timeLabel(comment.createdAt)}</span>
@@ -230,11 +251,28 @@ function relativeTimeLabel(stamp: string, nowValue: TimeInput | undefined): stri
     margin-bottom: 2px;
   }
 
+  .comment-identity {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 6px;
+    min-width: 0;
+    flex-wrap: wrap;
+  }
+
   .comment-name {
     color: var(--color-text);
     font-size: var(--typography-size-body);
     font-weight: var(--typography-weight-bold);
     line-height: var(--typography-line-height-tight);
+  }
+
+  .comment-handle {
+    overflow: hidden;
+    color: var(--color-muted);
+    font-size: var(--typography-size-meta);
+    line-height: var(--typography-line-height-tight);
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .comment-sep,
@@ -392,6 +430,12 @@ function relativeTimeLabel(stamp: string, nowValue: TimeInput | undefined): stri
       background: var(--color-foam);
     }
 
+    .stories-comments--overlay .comment-avatar--img {
+      display: block;
+      overflow: hidden;
+      object-fit: cover;
+    }
+
     .stories-comments--overlay .comment-meta {
       justify-content: space-between;
       flex-wrap: nowrap;
@@ -399,10 +443,23 @@ function relativeTimeLabel(stamp: string, nowValue: TimeInput | undefined): stri
       margin: 0;
     }
 
+    .stories-comments--overlay .comment-identity {
+      flex: 1 1 auto;
+      flex-wrap: nowrap;
+      overflow: hidden;
+    }
+
     .stories-comments--overlay .comment-name {
       color: var(--palette-light-surface);
       font-size: var(--typography-size-comment);
       font-weight: var(--typography-weight-bold);
+      line-height: var(--typography-line-height-tight);
+      white-space: nowrap;
+    }
+
+    .stories-comments--overlay .comment-handle {
+      color: var(--palette-light-surface);
+      font-size: var(--typography-size-hint);
       line-height: var(--typography-line-height-tight);
     }
 

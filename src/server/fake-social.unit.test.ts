@@ -19,7 +19,11 @@ describe('fake personal story space methods (D17/D18)', () => {
       repo: bob,
       rkey: '3lbc8a1s2d3f',
       text: 'Morning fog over the community garden',
-      author: { displayName: 'Bob' },
+      author: {
+        displayName: 'Bob',
+        handle: 'bob.test',
+        avatar: { cid: 'bafkreice2bokqon6tx72jqknkfoixrkmolucmx5o5wv2rnay7qxjq43wyi', mimeType: 'image/png', size: 74 },
+      },
     });
     expect(feed.own[0]?.uri).toBe(storyRecordUri(bob, '3lbc8a1s2d3f'));
     expect(feed.own[0]?.cid).toEqual(expect.any(String));
@@ -38,7 +42,7 @@ describe('fake personal story space methods (D17/D18)', () => {
       repo: gia,
       rkey: '3lbc8f4g5h6j',
       text: 'Coffee window opened early today',
-      author: { displayName: 'Gia' },
+      author: { displayName: 'Gia', handle: 'gia.test' },
     });
     expect(feed.mutuals.find((story) => story.repo === hugo)).toMatchObject({
       repo: hugo,
@@ -71,6 +75,13 @@ describe('fake personal story space methods (D17/D18)', () => {
       'Erin',
       'Fin',
       'Gia',
+    ]);
+    expect(comments.items.map((c) => c.author?.handle)).toEqual([
+      'carol.test',
+      'alice.test',
+      'erin.test',
+      'fin.test',
+      'gia.test',
     ]);
 
     // Switching to another story's expanded view yields its own comment list.
@@ -129,7 +140,20 @@ describe('fake personal story space methods (D17/D18)', () => {
       'Alice',
       'Carol',
     ]);
+    expect(state.friends.map((f) => f.handle)).toEqual([
+      'erin.test',
+      'fin.test',
+      'gia.test',
+      'hugo.test',
+      'alice.test',
+      'carol.test',
+    ]);
+    expect(state.friends.find((f) => f.did === alice)?.avatar?.cid).toBe(
+      'bafkreif7yeehlme6jmawebx7h5oannf2zor45auq2chewt64ugwcu5piya',
+    );
     expect(state.incoming.map((i) => i.did)).toEqual([dave]);
+    expect(state.incoming[0]).toMatchObject({ displayName: 'Dave', handle: 'dave.test' });
+    expect(state.incoming[0]?.avatar).toBeUndefined();
     expect(state.outgoing).toEqual([]);
     await fakeSpaceView.declineInvite(bob, dave);
     const invited = await fakeSpaceView.inviteFriend(bob, 'dave.test');

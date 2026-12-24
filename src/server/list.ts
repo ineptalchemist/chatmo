@@ -161,15 +161,17 @@ export function toListResult<T extends SortableListEntry>(
   };
 }
 
+export function profileToPublicProfile(profile: ProfileItem): PublicProfile {
+  return {
+    ...(profile.displayName !== undefined ? { displayName: profile.displayName } : {}),
+    ...(profile.bio !== undefined ? { bio: profile.bio } : {}),
+    ...(profile.avatar !== undefined ? { avatar: { ...profile.avatar } } : {}),
+  };
+}
+
 export function buildProfileMap(profiles: readonly ProfileItem[]): Map<string, PublicProfile> {
   const map = new Map<string, PublicProfile>();
-  for (const profile of profiles) {
-    map.set(profile.did, {
-      ...(profile.displayName !== undefined ? { displayName: profile.displayName } : {}),
-      ...(profile.bio !== undefined ? { bio: profile.bio } : {}),
-      ...(profile.avatar !== undefined ? { avatar: { ...profile.avatar } } : {}),
-    });
-  }
+  for (const profile of profiles) map.set(profile.did, profileToPublicProfile(profile));
   return map;
 }
 

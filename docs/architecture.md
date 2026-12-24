@@ -168,6 +168,49 @@ same way (`unfriend`).
   (including `frame-ancestors 'none'` and `X-Frame-Options: DENY`) to every
   response; HTML is `private, no-store` (`src/server/security-headers.ts`).
 
+## Profiles, handles and avatars
+
+Member handles and public Bluesky profiles are read on demand from public
+atproto endpoints; this needs no new OAuth scopes and writes nothing to
+members' repos (`src/server/public-profiles.ts`, issue #76).
+
+- **Handle:** the DID document's `alsoKnownAs` entries (`at://<handle>`) are
+  resolved through the PLC/DID resolver (default `plc.directory` in
+  production; the local fixture PLC in development), normalized and validated
+  (https://atproto.com/specs/did, checked 2026-12-24). The handle is used for
+  `@handle` display even when the member has no chatmo profile copy.
+- **Bluesky display name/avatar:** the DID document's `#atproto_pds` service
+  endpoint yields the member's PDS. The public
+  `com.atproto.repo.getRecord?repo=<did>&collection=app.bsky.actor.profile&rkey=self`
+  record supplies `displayName` and the optional avatar blob ref; avatar bytes
+  come from the PDS's public `com.atproto.sync.getBlob?did=<did>&cid=<cid>`
+  endpoint. A PDS with no such record (non-Bluesky or no profile) simply
+  yields no Bluesky fields.
+- **Fallback and merge:** for each field, the public Bluesky profile wins over
+  the member's `space.chatmo.profile` copy: displayName = Bluesky displayName →
+  space displayName → `@handle` → shortened DID (rendered in the UI), avatar
+  = Bluesky avatar → space profile avatar → initial chip; bio stays from the
+  space profile. Identity failures never fail a page render.
+- **Cache and bounds:** resolved identities live in a process-local bounded
+  TTL cache (512 DIDs; 10 minutes positive, 5 minutes resolved-but-no-profile,
+  60 seconds for resolver/fetch failures; in-flight lookups deduplicated,
+  `lookupMany` capped at 6 concurrent lookups). Avatar bytes are cached in
+  memory separately (32 entries, 8 MiB total, 5 minutes). Nothing is persisted
+  to the app database or written to a PDS.
+- **Avatar proxy:** the browser only requests `/avatar/{did}`
+  (`src/pages/avatar/[did].ts`, `src/server/avatar-handler.ts`). The route
+  requires a signed-in viewer, accepts only a DID path parameter (any query
+  string is ignored; no client-supplied URL), resolves the Bluesky avatar
+  first and otherwise the member's space profile avatar only when the viewer
+  is that member or their mutual. Bytes are capped at 2 MiB, validated by
+  magic number (JPEG/PNG/WebP) with a 2.5 s outbound timeout, served with the
+  detected `Content-Type`, an ETag derived from the blob CID,
+  `Cache-Control: private, no-cache`, `X-Content-Type-Options: nosniff` and
+  `Content-Security-Policy: default-src 'none'`. Malformed DIDs answer 400,
+  missing sessions 401, missing/invalid avatars 404; no third-party avatar URL
+  ever reaches HTML. The story/media pipeline at `/media/{repo}/{cid}` is
+  unchanged.
+
 ## App state and deployment
 
 - `data/chatmo.sqlite` (`node:sqlite`, WAL, mode 0600) holds `app_session`,

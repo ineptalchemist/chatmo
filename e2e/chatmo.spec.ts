@@ -644,6 +644,15 @@ test('friends, login and error screens keep geometry, inner scroll and safe-area
   await expect(page).toHaveURL(`${ORIGIN}/friends`);
   await expect(page.getByRole('heading', { name: 'Pending invites', level: 2 })).toBeVisible();
   await expect(page.locator('.person-row--pending')).toHaveCount(1);
+  // Pending invite rows show @handle with the full DID in the title; no
+  // public avatar exists for Alice (Dave is not mutual yet), so the initial
+  // chip fallback remains.
+  const pendingRow = page.locator('.person-row--pending');
+  const pendingAlice = fixtureMembers().alice;
+  await expect(pendingRow.locator('.person__did')).toHaveText('@alice.test');
+  await expect(pendingRow.locator('.person__did')).toHaveAttribute('title', pendingAlice.did);
+  await expect(pendingRow.locator('img.avatar')).toHaveCount(0);
+  await expect(pendingRow.locator('.avatar')).toHaveText('A');
   // A long pending list overflows inside .page while the dock footer stays put.
   await page.locator('.rows-card').evaluate((el) => {
     const row = el.querySelector('li');
@@ -673,6 +682,27 @@ test('friends, login and error screens keep geometry, inner scroll and safe-area
   await expect(page.getByRole('heading', { name: 'Mutuals', level: 2, exact: true })).toBeVisible();
   await expect(page.locator('.person-row--mutual')).toHaveCount(2);
   const inviteRow = page.locator('.person-row--invite');
+  const members = fixtureMembers();
+  // Incoming invite from Dave: handle from identity, no avatar -> chip with D.
+  await expect(inviteRow.locator('.person__handle')).toHaveText('@dave.test');
+  await expect(inviteRow.locator('.person__handle')).toHaveAttribute('title', members.dave.did);
+  await expect(inviteRow.locator('img.avatar')).toHaveCount(0);
+  await expect(inviteRow.locator('.avatar')).toHaveText('D');
+  // Mutuals show @handle plus proxied avatar images from the seeded profiles.
+  const bobRow = page
+    .locator('.person-row--mutual')
+    .filter({ has: page.locator(`.person__handle[title="${members.bob.did}"]`) });
+  const bobAvatar = bobRow.locator('img.avatar');
+  await expect(bobRow.locator('.person__handle')).toHaveText('@bob.test');
+  await expect(bobAvatar).toHaveAttribute('src', `/avatar/${members.bob.did}`);
+  await expect
+    .poll(() => bobAvatar.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0))
+    .toBe(true);
+  const carolRow = page
+    .locator('.person-row--mutual')
+    .filter({ has: page.locator(`.person__handle[title="${members.carol.did}"]`) });
+  await expect(carolRow.locator('.person__handle')).toHaveText('@carol.test');
+  await expect(carolRow.locator('img.avatar')).toHaveAttribute('src', `/avatar/${members.carol.did}`);
   await inviteRow.getByRole('button', { name: 'decline' }).click();
   await expect(page).toHaveURL(`${ORIGIN}/friends`);
   await expect(page.getByRole('heading', { name: 'Invitations for you', level: 2 })).toHaveCount(0);
@@ -1118,7 +1148,41 @@ test('blob route refuses missing sessions, malformed requests and non-mutual rep
   expect(anonymous.headers()['content-type']).toBe('text/plain; charset=utf-8');
   expect(await anonymous.text()).toBe('sign in first');
 
+  const anonymousAvatar = await page.request.get(`/avatar/${members.bob.did}`);
+  expect(anonymousAvatar.status()).toBe(401);
+  expect(anonymousAvatar.headers()['content-type']).toBe('text/plain; charset=utf-8');
+  expect(await anonymousAvatar.text()).toBe('sign in first');
+
   await signIn(page, 'alice');
+  // Avatar proxy: DID-scoped only (query strings are ignored), validated
+  // bytes, image content-type and media-route cache/revalidation semantics.
+  expect((await page.request.get('/avatar/not-a-did')).status()).toBe(400);
+  const bobAvatar = await page.request.get(
+    `/avatar/${members.bob.did}?url=${encodeURIComponent('https://evil.example/x.png')}`,
+  );
+  expect(bobAvatar.status()).toBe(200);
+  expect(bobAvatar.headers()['content-type']).toBe('image/png');
+  expect(bobAvatar.headers()['cache-control']).toBe('private, no-cache');
+  expect(bobAvatar.headers()['x-content-type-options']).toBe('nosniff');
+  expect(bobAvatar.headers()['x-frame-options']).toBe('DENY');
+  expect(bobAvatar.headers()['content-security-policy']).toBe(
+    "default-src 'none'; frame-ancestors 'none'",
+  );
+  const avatarEtag = bobAvatar.headers()['etag'];
+  expect(avatarEtag).toBeTruthy();
+  expect((await bobAvatar.body()).byteLength).toBeGreaterThan(0);
+  const avatarNotModified = await page.request.get(`/avatar/${members.bob.did}`, {
+    headers: { 'if-none-match': avatarEtag ?? '' },
+  });
+  expect(avatarNotModified.status()).toBe(304);
+  expect(avatarNotModified.headers()['cache-control']).toBe('private, no-cache');
+  expect(avatarNotModified.headers()['content-security-policy']).toBe(
+    "default-src 'none'; frame-ancestors 'none'",
+  );
+  // Alice is not a mutual of Dave, and Dave has no public Bluesky avatar.
+  const missingAvatar = await page.request.get(`/avatar/${members.dave.did}`);
+  expect(missingAvatar.status()).toBe(404);
+  expect(await missingAvatar.text()).toBe('not found');
   // Alice and Bob are seeded mutuals: Bob's story blob loads through the
   // personal-space path.
   await page.goto(`/stories?story=${encodeURIComponent(`${members.bob.did}/3n4tvsdxz2222`)}`);
@@ -1256,7 +1320,26 @@ test('sign-in shows mutuals stories with images and comments', async ({ page }) 
   await expect(comments).toBeVisible();
   await expect(comments.getByText('That fog looks magical!')).toBeVisible();
   await expect(comments.getByText('Wish I had seen it before work.')).toBeVisible();
-  await expect(comments.getByText('Carol')).toBeVisible();
+  await expect(comments.locator('.comment-name').filter({ hasText: 'Carol' })).toBeVisible();
+  // Story author rows and comments show the member's @handle and proxied
+  // avatar image fetched from their profile (no third-party URLs in HTML).
+  await expect(card.locator('.author-name')).toHaveText('Bob');
+  await expect(card.locator('.author-handle')).toHaveText('@bob.test');
+  const cardAvatar = card.locator('img.avatar');
+  await expect(cardAvatar).toHaveAttribute('src', `/avatar/${members.bob.did}`);
+  await expect
+    .poll(() => cardAvatar.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0))
+    .toBe(true);
+  const carolComment = comments
+    .locator('.comment-row')
+    .filter({ hasText: 'That fog looks magical!' });
+  await expect(carolComment.locator('.comment-name')).toHaveText('Carol');
+  await expect(carolComment.locator('.comment-handle')).toHaveText('@carol.test');
+  const commentAvatar = carolComment.locator('img.comment-avatar');
+  await expect(commentAvatar).toHaveAttribute('src', `/avatar/${members.carol.did}`);
+  await expect
+    .poll(() => commentAvatar.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0))
+    .toBe(true);
   await expect(page.locator('#comment-text')).toHaveCount(1);
   // D25: the expanded card has no drop shadow, the right-edge scrim is gone,
   // and comments sit in a native-scroll panel inside the card's bottom-right.

@@ -45,15 +45,23 @@ import {
   type ExpirableStoryEntry,
 } from './story-cleanup';
 import {
-  buildProfileMap,
   collectPerRepo,
   decodeCursor,
   mergeTimeline,
+  profileToPublicProfile,
   sortEntries,
   timeValue,
   toListResult,
   withAuthor,
 } from './list';
+import {
+  BoundedTtlCache,
+  createPublicProfileService,
+  mergePublicProfile,
+  type PublicProfileService,
+} from './public-profiles';
+import { detectImageMimeType } from './image-type';
+import { MAX_AVATAR_BYTES } from './media-limits';
 import {
   decodeMediaPayload,
   decodePostPayload,
@@ -72,6 +80,7 @@ import {
   validateAvatarUpload,
   validateMediaUploads,
   validateStoryUpload,
+  type AvatarResult,
   type BlobRefView,
   type Did,
   type FeedItem,
@@ -115,6 +124,7 @@ export interface SpaceServiceDeps {
   getOAuthClient?: () => Promise<Pick<NodeOAuthClient, 'restore'>>;
   devPlcUrl?: string;
   didResolver?: AtprotoDidResolver;
+  publicProfiles?: PublicProfileService;
   friendStore?: FriendStore;
   // Test seam: open the legacy shared community space for a non-mutual blob.
   openLegacyBlobSpace?: (
@@ -193,6 +203,25 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
     didResolver ??= createDidResolver({ plcDirectoryUrl: devPlcUrl, allowHttp: true });
     return didResolver;
   }
+
+  // Public handle + Bluesky profile lookup (issue #76). Bounded TTL cache in
+  // public-profiles.ts; derived from the DID document + public PDS record, no
+  // OAuth scopes or space access. Failures degrade to the space profile/short
+  // DID and never fail a page render.
+  let publicProfiles: PublicProfileService | undefined;
+  function getPublicProfiles(): PublicProfileService {
+    if (deps.publicProfiles) return deps.publicProfiles;
+    if (publicProfiles) return publicProfiles;
+    const devPlcUrl = deps.devPlcUrl ?? loadConfig().devPlcUrl;
+    const resolver = getDidResolver() ?? (didResolver = createDidResolver());
+    publicProfiles = createPublicProfileService({
+      resolveDid: (subjectDid, options) => resolver.resolve(subjectDid as never, options),
+      allowHttp: Boolean(devPlcUrl),
+    });
+    return publicProfiles;
+  }
+
+  const avatarResultCache = new BoundedTtlCache<AvatarResult>(32, () => Date.now());
 
   async function openCommunitySpace(did: string) {
     const client = await getOAuthClient();
@@ -399,18 +428,26 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
   }
 
   // Join author profiles once per list call using the same per-repo profile
-  // reading as listProfiles.
+  // reading as listProfiles, enriched with public handles + Bluesky profiles.
   async function loadProfileMap(
     space: SpaceClient<typeof communitySpace>,
     writers: readonly Did[],
     errors: ListError[] = [],
   ): Promise<Map<string, PublicProfile>> {
-    const profiles: ProfileItem[] = [];
+    const spaceProfiles = new Map<string, PublicProfile>();
     for (const repo of writers) {
       const item = await readProfile(space, repo, errors);
-      if (item) profiles.push(item);
+      if (item) spaceProfiles.set(repo, profileToPublicProfile(item));
     }
-    return buildProfileMap(profiles);
+    const identities = await getPublicProfiles()
+      .lookupMany(writers)
+      .catch(() => new Map());
+    const profiles = new Map<string, PublicProfile>();
+    for (const repo of writers) {
+      const merged = mergePublicProfile(spaceProfiles.get(repo), identities.get(repo));
+      if (merged) profiles.set(repo, merged);
+    }
+    return profiles;
   }
 
   async function listFeed(
@@ -740,6 +777,58 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
     }
   }
 
+  // Avatar proxy source (issue #76): prefer the member's public Bluesky avatar
+  // (fetched by the public profile service), then fall back to their space
+  // profile avatar when the viewer is allowed to read that space (self or
+  // mutual). Never bypasses membership for space blobs; returns null on any
+  // failure so the avatar route answers 404 and the UI shows the initial chip.
+  async function getAvatar(viewerDid: string, subjectDid: string): Promise<AvatarResult | null> {
+    if (!/^did:[a-z0-9]+:[A-Za-z0-9._:%-]+$/.test(subjectDid)) return null;
+    const cacheKey = `${viewerDid}\0${subjectDid}`;
+    const cached = avatarResultCache.get(cacheKey);
+    if (cached) return { ...cached, data: cached.data };
+
+    let result: AvatarResult | null = null;
+    try {
+      const pub = await getPublicProfiles().getAvatar(subjectDid);
+      if (pub) result = { data: pub.data, mimeType: pub.mimeType, version: pub.version };
+    } catch {
+      result = null;
+    }
+
+    if (!result && (subjectDid === viewerDid || friends.isMutual(viewerDid, subjectDid))) {
+      try {
+        const restored = await restoreSessionFor(viewerDid);
+        if (restored) {
+          const space = spaceFromLexClient(restored.lexClient, subjectDid);
+          const p = await readProfile(space, subjectDid as Did);
+          if (p?.avatar) {
+            const response = await space.getBlob({
+              repo: subjectDid as Did,
+              cid: p.avatar.cid,
+            });
+            const body = response.body;
+            const data = body
+              ? body instanceof Uint8Array
+                ? body
+                : new Uint8Array(body)
+              : null;
+            const mimeType = data ? detectImageMimeType(data) : null;
+            if (data && data.byteLength > 0 && data.byteLength <= MAX_AVATAR_BYTES && mimeType) {
+              result = { data, mimeType, version: p.avatar.cid };
+            }
+          }
+        }
+      } catch {
+        result = null;
+      }
+    }
+
+    if (!result) return null;
+    avatarResultCache.set(cacheKey, result, 5 * 60_000);
+    return { ...result, data: result.data };
+  }
+
   // D17 personal spaces: blobs in a story/comment/profile authored by `repo`
   // live in that account's own personal space. Open it directly as the
   // signed-in viewer (members can read blobs in spaces they belong to). Only
@@ -953,7 +1042,16 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
     errors?: ListError[],
   ): Promise<Map<string, PublicProfile>> {
     const profileItem = await readProfile(space, repo as Did, errors);
-    return profileItem ? buildProfileMap([profileItem]) : new Map<string, PublicProfile>();
+    const identities = await getPublicProfiles()
+      .lookupMany([repo])
+      .catch(() => new Map());
+    const merged = mergePublicProfile(
+      profileItem ? profileToPublicProfile(profileItem) : undefined,
+      identities.get(repo),
+    );
+    const map = new Map<string, PublicProfile>();
+    if (merged) map.set(repo, merged);
+    return map;
   }
 
   async function collectOwnerStories(
@@ -1027,7 +1125,13 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
         .filter((change) => change.action === 'add')
         .map((change) => change.friendDid),
     );
-    for (const mutualDid of friends.listAcceptedMutuals(did)) {
+    const mutualDids = friends.listAcceptedMutuals(did);
+    // Resolve public identities in parallel before the per-mutual space reads
+    // so a cold cache does not serialize remote lookups.
+    await getPublicProfiles()
+      .lookupMany([did, ...mutualDids])
+      .catch(() => {});
+    for (const mutualDid of mutualDids) {
       if (mutualDid === did || pendingAdds.has(mutualDid)) continue;
       try {
         const space = spaceFromLexClient(restored.lexClient, mutualDid);
@@ -1171,7 +1275,11 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
       });
     }
     const allAuthors = new Map<string, PublicProfile>();
-    for (const commenter of new Set(items.map((item) => item.repo))) {
+    const commentersWithItems = new Set(items.map((item) => item.repo));
+    await getPublicProfiles()
+      .lookupMany([...commentersWithItems])
+      .catch(() => {});
+    for (const commenter of commentersWithItems) {
       const authors = await authorsForRepository(space, commenter);
       for (const [key, value] of authors) allAuthors.set(key, value);
     }
@@ -1423,31 +1531,52 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
     });
     const rows = friends.listState(did);
     const restored = await restoreSessionFor(did);
-    async function profileFor(otherDid: string): Promise<Partial<FriendInfo>> {
-      if (!restored) return {};
-      try {
-        const space = spaceFromLexClient(restored.lexClient, otherDid);
-        const p = await readProfile(space, otherDid as Did);
-        if (!p) return {};
-        return {
-          ...(p.displayName !== undefined ? { displayName: p.displayName } : {}),
-          ...(p.avatar !== undefined ? { avatar: p.avatar } : {}),
-        };
-      } catch {
-        return {};
+    const allDids = [
+      ...new Set([
+        ...rows.friends.map((edge) => edge.did),
+        ...rows.incoming.map((edge) => edge.did),
+        ...rows.outgoing.map((edge) => edge.did),
+      ]),
+    ];
+    const identities = await getPublicProfiles()
+      .lookupMany(allDids)
+      .catch(() => new Map());
+    async function profileFor(otherDid: string): Promise<PublicProfile | undefined> {
+      let spaceProfile: PublicProfile | undefined;
+      if (restored) {
+        try {
+          const space = spaceFromLexClient(restored.lexClient, otherDid);
+          const p = await readProfile(space, otherDid as Did);
+          if (p) spaceProfile = profileToPublicProfile(p);
+        } catch {
+          /* fall through to the public identity */
+        }
       }
+      return mergePublicProfile(spaceProfile, identities.get(otherDid));
+    }
+    function friendFields(merged: PublicProfile | undefined): Partial<FriendInfo> {
+      if (!merged) return {};
+      return {
+        ...(merged.displayName !== undefined ? { displayName: merged.displayName } : {}),
+        ...(merged.avatar !== undefined ? { avatar: { ...merged.avatar } } : {}),
+        ...(merged.handle !== undefined ? { handle: merged.handle } : {}),
+      };
     }
     const friendList: FriendInfo[] = [];
     for (const edge of rows.friends) {
-      friendList.push({ did: edge.did, ...(await profileFor(edge.did)) });
+      friendList.push({ did: edge.did, ...friendFields(await profileFor(edge.did)) });
     }
+    const inviteFields = (otherDid: string): Partial<FriendInviteInfo> =>
+      friendFields(mergePublicProfile(undefined, identities.get(otherDid)));
     const incoming: FriendInviteInfo[] = rows.incoming.map((edge) => ({
       did: edge.did,
       createdAt: new Date(edge.createdAt).toISOString(),
+      ...inviteFields(edge.did),
     }));
     const outgoing: FriendInviteInfo[] = rows.outgoing.map((edge) => ({
       did: edge.did,
       createdAt: new Date(edge.createdAt).toISOString(),
+      ...inviteFields(edge.did),
     }));
     return { friends: friendList, incoming, outgoing };
   }
@@ -1525,6 +1654,7 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
     createCommunitySpace,
     listMembers,
     getBlob,
+    getAvatar,
     getStoryFeed,
     createOwnStory,
     listStoryComments,
@@ -1611,6 +1741,9 @@ export function listMembers(did: string) {
 
 export function getBlob(did: string, repo: string, cid: string) {
   return service().getBlob(did, repo, cid);
+}
+export function getAvatar(viewerDid: string, subjectDid: string) {
+  return service().getAvatar(viewerDid, subjectDid);
 }
 export function getStoryFeed(did: string) {
   return service().getStoryFeed(did);

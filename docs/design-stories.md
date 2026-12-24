@@ -138,15 +138,18 @@ forms and the CSS selected/`:target` styling all still work without JS
     `surface` `#FFFAF3` text — worst case over a pure white photo 5.86:1
     (AA); urgent `<1h left` uses the 78% token (`--glass-pill-time-urgent`,
     8.37:1 worst case). Label from `expiresAt` minus now.
-  - Author row, bottom: 36px avatar (initial chip on `rose`/`iris`/`foam`
-    tints until profiles add avatars), name (16px bold, fixed light `surface`
-    on scrim), caption excerpt (13px, truncated to one line).
+  - Author row, bottom: 36px avatar (proxied `/avatar/<did>` image when the
+    member has one, otherwise the initial chip on `rose`/`iris`/`foam` tints),
+    name (16px bold, fixed light `surface` on scrim; displayName → `@handle`
+    → short DID) with a secondary `@handle` line when a display name is shown,
+    caption excerpt (13px, truncated to one line).
   - Caption scrim: ink 63% alpha (`--glass-scrim-card`, the AA floor), 32% of
     the card height (~153px on the 480 mobile card / ~179px on the 560
     desktop card) with full alpha through its lower 60% (bottom ~19% of the
     card: ~93px mobile / ~108px desktop, clearing the author row top —
-    56px for the avatar/name row, ~66px mobile / ~82px desktop with a
-    caption) then fading to transparent over its upper 40%. Worst case 4.92:1
+    56px for the avatar/name row, ~78px mobile / ~94px desktop with the
+    secondary `@handle` and a caption) then fading to transparent over its
+    upper 40%. Worst case 4.92:1
     over white; ≥ 13.53:1 over the fixture art hills.
   - Unread marker: single 8px dot (`unreadDot`) at the card's top-left inset
     (30,30), per v1.4. **Deferred to a later milestone** — see section 7; the
@@ -409,8 +412,10 @@ state; per-slide comment load errors render the existing Alert in that slide.
   actions and smoothly centers it, and toggles near-fullscreen. Everything
   works without it: native scroll-snap, fragment-anchor arrows, forms and CSS
   selected/`:target` highlighting.
-  - **Top-left name plate:** 44px pastel avatar chip (`size.nameplateAvatar`)
-    + 20px name (`sizeNameplate`) at inset 26px/22px (`size.nameplateInsetX/Y`)
+  - **Top-left name plate:** 44px avatar (`size.nameplateAvatar`; proxied
+    profile image when available, otherwise the pastel initial chip)
+    + 20px name (`sizeNameplate`) with small `@handle` when known at inset
+    26px/22px (`size.nameplateInsetX/Y`)
     over the top gradient (`size.scrimTopH` 112px, `glass.scrim.top`
     `rgba(25,23,36,0.63)` solid to `size.scrimTopSolid` 60% = 67.2px, just
     past the 22+44 = 66px name plate), horizontally masked (`mask-image` +
@@ -455,7 +460,8 @@ state; per-slide comment load errors render the existing Alert in that slide.
     `1 COMMENT`; total unchanged) with a subtle server-rendered `scroll for
     more` hint when `comments.length > 4`, hairline, then a flat list
     (chronological, oldest first; top four = first four) of comments with
-    24px pastel avatar chips (`size.commentAvatar`), 11.5px name + small
+    24px avatars (`size.commentAvatar`; proxied profile image when available,
+    pastel initial chip otherwise), 11.5px name + `@handle` when known + small
     relative timestamp (`2m`, `4m`, `9m` from `now`; `now` / `Nh` fallback),
     and 11.5px text (wraps if needed). The panel is capped at
     `size.commentsPanelMaxH` 220px so the header + first four comments are

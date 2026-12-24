@@ -46,7 +46,11 @@ function shortRepo(repo: string): string {
 
 function slideLabel(slide: ExpandedCarouselSlide): string {
   if (slide.own) return 'your story';
-  return slide.story.author?.displayName?.trim() || shortRepo(slide.story.repo);
+  const displayName = slide.story.author?.displayName?.trim();
+  if (displayName) return displayName;
+  const handle = slide.story.author?.handle?.trim();
+  if (handle) return `@${handle}`;
+  return shortRepo(slide.story.repo);
 }
 
 const anchors = slides.map((slide) =>

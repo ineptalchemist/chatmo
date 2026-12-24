@@ -66,6 +66,15 @@ const PROFILES = {
   dave: { displayName: 'Dave' },
 };
 
+// Space profile avatars (issue #76): upload the deterministic fixture PNGs so
+// e2e exercises the /avatar proxy + image path (Dave keeps the initials
+// fallback on his invite/row).
+const PROFILE_AVATARS = {
+  alice: 'coral',
+  bob: 'teal',
+  carol: 'sky',
+};
+
 // Accepted mutual pairs in the fixture (dave has no mutuals and no stories).
 const MUTUAL_PAIRS = [
   ['alice', 'bob'],
@@ -118,12 +127,22 @@ try {
     spaces[name] = created;
   }
 
-  // 2. Each account writes its profile/self in its own personal space.
+  // 2. Each account writes its profile/self in its own personal space
+  //    (with an uploaded avatar where the fixture defines one).
+  const profileAvatars = {};
+  for (const [name, pngName] of Object.entries(PROFILE_AVATARS)) {
+    const image = Buffer.from(FIXTURE_PNGS[pngName], 'base64');
+    const upload = await members[name].lexClient.uploadBlob(new Uint8Array(image), {
+      encoding: 'image/png',
+    });
+    profileAvatars[name] = upload.body.blob;
+  }
   for (const name of ['alice', 'bob', 'carol', 'dave']) {
     await spaces[name].create(
       profile.build({
         updatedAt: PROFILE_TIME,
         payload: encodeProfilePayload(PROFILES[name]),
+        ...(profileAvatars[name] ? { avatar: profileAvatars[name] } : {}),
       }),
       { rkey: 'self' },
     );
@@ -163,6 +182,7 @@ try {
         profile.build({
           updatedAt: PROFILE_TIME,
           payload: encodeProfilePayload(PROFILES[writerName]),
+          ...(profileAvatars[writerName] ? { avatar: profileAvatars[writerName] } : {}),
         }),
         { rkey: 'self' },
       );

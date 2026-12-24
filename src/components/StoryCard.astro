@@ -1,5 +1,6 @@
 ---
-import { blobUrl, type StoryItem } from '../server/space-view';
+import { avatarUrl, blobUrl, type StoryItem } from '../server/space-view';
+import { profileSecondaryHandle } from '../server/profile-display';
 import {
   avatarToneFor,
   storyInitial,
@@ -41,11 +42,20 @@ function shortRepo(repo: string): string {
 }
 
 function authorLabel(story: StoryItem): string {
-  return story.author?.displayName?.trim() || shortRepo(story.repo);
+  const displayName = story.author?.displayName?.trim();
+  if (displayName) return displayName;
+  const handle = story.author?.handle?.trim();
+  if (handle) return `@${handle}`;
+  return shortRepo(story.repo);
 }
 
 const authorName = own ? 'your story' : authorLabel(story);
-const initial = storyInitial(story.author?.displayName?.trim() || shortRepo(story.repo));
+const authorHandle = own ? undefined : profileSecondaryHandle(story.author);
+const initial = storyInitial(
+  story.author?.displayName?.trim() ||
+    story.author?.handle?.trim() ||
+    shortRepo(story.repo),
+);
 const tone = avatarToneFor(story.repo);
 const rootClass = [
   'story-card',
@@ -71,9 +81,20 @@ const Tag = href ? 'a' : 'article';
     </>
   )}
   <div class="author-row">
-    <span class:list={['avatar', `avatar--${tone}`]} aria-hidden="true">{initial}</span>
+    {story.author?.avatar ? (
+      <img
+        class:list={['avatar', `avatar--${tone}`, 'avatar--img']}
+        src={avatarUrl(story.repo)}
+        alt=""
+        width="36"
+        height="36"
+      />
+    ) : (
+      <span class:list={['avatar', `avatar--${tone}`]} aria-hidden="true">{initial}</span>
+    )}
     <div class="author-text">
       <span class="author-name">{authorName}</span>
+      {authorHandle && <span class="author-handle">{authorHandle}</span>}
       {caption && <span class="caption">{caption}</span>}
     </div>
   </div>
@@ -244,6 +265,12 @@ const Tag = href ? 'a' : 'article';
     background: var(--color-foam);
   }
 
+  .avatar--img {
+    display: block;
+    overflow: hidden;
+    object-fit: cover;
+  }
+
   .author-text {
     display: flex;
     flex-direction: column;
@@ -258,6 +285,16 @@ const Tag = href ? 'a' : 'article';
     font-family: var(--typography-family-ui);
     font-size: var(--typography-size-author);
     font-weight: var(--typography-weight-bold);
+    line-height: var(--typography-line-height-tight);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .author-handle {
+    overflow: hidden;
+    color: var(--palette-light-surface);
+    font-family: var(--typography-family-ui);
+    font-size: var(--typography-size-hint);
     line-height: var(--typography-line-height-tight);
     text-overflow: ellipsis;
     white-space: nowrap;

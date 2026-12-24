@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { cidForRawBytes } from '@atproto/lex';
 import { fakeSpaceView, fakeViewerDid } from './fake-space';
 import { fakeBlobStore, fixturePngs } from './fake-blobs';
-import { blobUrl } from './space-view';
+import { avatarUrl, blobUrl } from './space-view';
 
 const alice = 'did:plc:k72mqx4v5tz2b3n7w6r4yf2a';
 const bob = 'did:plc:p4n7w3x2q6z5v4b3m2k7r6yf';
@@ -13,6 +13,10 @@ describe('blob URL helper', () => {
     expect(blobUrl(bob, fixturePngs.coral.cid)).toBe(
       `/media/${bob}/${fixturePngs.coral.cid}`,
     );
+  });
+
+  it('builds the DID-scoped avatar proxy path', () => {
+    expect(avatarUrl(bob)).toBe(`/avatar/${bob}`);
   });
 });
 
@@ -49,6 +53,14 @@ describe('fake SpaceView blobs', () => {
     expect(profile?.avatar).toEqual(fixturePngs.plum);
     const avatarBlob = await fakeSpaceView.getBlob(bob, bob, fixturePngs.plum.cid);
     expect(avatarBlob?.mimeType).toBe('image/png');
+
+    // Fake avatar proxy source returns the fixture profile avatar bytes.
+    const fakeAvatar = await fakeSpaceView.getAvatar(alice, bob);
+    expect(fakeAvatar?.mimeType).toBe('image/png');
+    expect(fakeAvatar?.version).toBe(fixturePngs.plum.cid);
+    expect(Array.from(fakeAvatar?.data ?? [])).toEqual(Array.from(fixturePngs.plum ? fakeBlobStore.get(fixturePngs.plum.cid)!.bytes : []));
+    // Dave has a profile but no avatar (initials fallback path).
+    expect(await fakeSpaceView.getAvatar(alice, 'did:plc:y8z2a4b6c8d2e4f6g8h2j4k6')).toBeNull();
 
     const unknownCid = 'bafkreihdwdcefgh4dqkjv67uzcmw7ojee6xedzdetojuzjevtenxquvyku';
     expect(await fakeSpaceView.getBlob(fakeViewerDid, bob, unknownCid)).toBeNull();

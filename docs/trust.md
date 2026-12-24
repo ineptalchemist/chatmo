@@ -21,6 +21,14 @@ choices D9, D10 and D16 in [decisions.md](decisions.md).
 - **Members-only is access control, not confidentiality.** v1 has no
   encryption (D16). Your PDS host, the space host and the chatmo operator can
   read the content chatmo serves. Do not use chatmo for secrets.
+- **Public profile data is read for display.** To show `@handle` and your
+  Bluesky display name/avatar without a profile editor, chatmo's server reads
+  your public DID document (handle + PDS endpoint), your public
+  `app.bsky.actor.profile/self` record from your PDS, and that record's
+  public avatar blob; avatar bytes are proxied through `/avatar/{did}`.
+  This uses only public endpoints and needs no extra OAuth scope. Results are
+  cached briefly in server memory, not written to the app database or your
+  repo (`docs/architecture.md`).
 - **You can revoke chatmo's access at your PDS** in the account's connected
   apps / OAuth authorization settings. Signing out of chatmo removes that
   browser's session and revokes the grant only when no other chatmo session
@@ -33,7 +41,7 @@ There is no separate chatmo password. Your identity is your AT Protocol DID.
 | Party | What they can do / see | What they cannot do |
 |---|---|---|
 | **You (your PDS)** | Hold your repo, blobs and personal space; approve or revoke OAuth grants; delete your records/space data | — |
-| **chatmo app server / operator** | Hold your OAuth session while granted; read and write chatmo space content in the approved scopes; upload image blobs; drive the UI and friend handshake; read the app database | See your AT Protocol password; post to your Bluesky feed or read feed/DMs; change your handle or password; read non-chatmo data through chatmo |
+| **chatmo app server / operator** | Hold your OAuth session while granted; read and write chatmo space content in the approved scopes; upload image blobs; drive the UI and friend handshake; read the app database; read public profile data (DID document handle/PDS, public `app.bsky.actor.profile/self` record and avatar blob) through public endpoints | See your AT Protocol password; post to your Bluesky feed or read feed/DMs; change your handle or password; read non-chatmo data through chatmo |
 | **Other members** | Read content shared in spaces they are members of (mutuals); see your rows in their friend lists | Read spaces they are not a member of through the app |
 | **PDS / space host** | Store and read your plaintext records and blobs; issue space credentials | — |
 | **Hosting providers** | Linode runs the VPS (disk encryption at rest) and Cloudflare terminates TLS and proxies chatmo.space; either can observe what the app server handles | — |
@@ -54,6 +62,8 @@ There is no separate chatmo password. Your identity is your AT Protocol DID.
 No story, comment, profile copy or media blob is stored in the app database;
 those are on members' PDSes, though every page view fetches them through the
 chatmo server (`docs/architecture.md`, `src/server/db.ts`, `src/server/stores.ts`).
+Resolved public handles/profiles and avatar bytes are held only in the
+server's bounded in-memory TTL cache, never persisted in `data/chatmo.sqlite`.
 The browser receives an opaque `sid` cookie; OAuth tokens, delegation tokens
 and space credentials never go to the browser (`docs/architecture.md`).
 
@@ -79,7 +89,8 @@ chatmo asks for (`src/server/config.ts`):
 There is no grant for general Bluesky posting, feeds, direct messages, or
 account/password administration. The PDS enforces the scope list. Whatever is
 in the list can be attempted by anything holding the tokens — not just the
-code paths the UI exposes.
+code paths the UI exposes. Public profile handle/display-name/avatar reads use
+public endpoints and no grant (issue #76).
 
 ## What v1 does not protect
 

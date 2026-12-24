@@ -815,17 +815,24 @@ request).
   month date, lower-case) become visible; `brand-note` footnote shown. Dock
   centered at `x=577` (286px wide), `y=792` (unchanged by the footer row at
   900px; in flow below `.page`).
-- **Data mapping (no handle in `FriendsState`):** `FriendInfo` /
-  `FriendInviteInfo` carry `did`, optional `displayName` and only friends an
-  optional `avatar` blob — there is no handle string. The visible name is
-  `displayName`, falling back to the shortened DID. The meta line is the
-  truncated DID (`did:plc:xxxx…last4`, same truncation as `DidBadge`, with
-  `title` = full DID) instead of a fixture handle; incoming/outgoing rows add
-  ` · invited <date>` / ` · sent <date>` from `createdAt` (short month + day in
-  UTC, lower-case, desktop only). No handles or fixture dates are invented.
-  A friend `avatar` blob renders through `/media/<did>/<cid>` (`blobUrl`) when
-  present; otherwise (and for invites) the row shows the initial chip on a
-  deterministic rose/iris/foam/gold fixed pastel fill with ink initials.
+- **Data mapping (handles + profiles, issue #76):** `FriendInfo` and
+  `FriendInviteInfo` carry `did`, optional `handle`, `displayName` and
+  `avatar` blob metadata. The server resolves `handle` from the DID document
+  (`alsoKnownAs`) and `displayName`/`avatar` from the member's public
+  `app.bsky.actor.profile/self` record (avatar bytes via the PDS blob
+  endpoint), merging per field with the member's `space.chatmo.profile` copy:
+  Bluesky display name/avatar win when present, the space profile is the
+  fallback and supplies `bio`; unresolved/non-Bluesky accounts degrade to
+  `@handle`, then the shortened DID. The visible name is `displayName`, then
+  `@handle`, then the shortened DID; the meta line is `@handle` when known
+  (full DID in `title`), otherwise the truncated DID (`did:plc:xxxx…last4`,
+  same truncation as `DidBadge`, with `title` = full DID).
+  Incoming/outgoing rows add ` · invited <date>` / ` · sent <date>` from
+  `createdAt` (short month + day in UTC, lower-case, desktop only). When an
+  `avatar` is present the row renders `<img src="/avatar/<did>">` (the
+  privacy-preserving proxy; invites use the same public lookup when
+  available); otherwise the row shows the initial chip on a deterministic
+  rose/iris/foam/gold fixed pastel fill with ink initials.
 - **Theme, tokens and type scale (no new colour tokens):** background
   `color.bg`; cards `color.surface` with decorative `color.hairline` edge;
   primary text `color.text`; secondary text/placeholder/hint/lede/note/meta/
@@ -882,8 +889,10 @@ request).
     same recipe as the 404 screen) sits in the top-right corner beside the
     sparkle cluster (cluster left, pill rightmost). The reference only had the
     cluster there.
-  - **Missing handle data:** displayName/short-DID name, truncated-DID meta,
-    desktop dates and avatar-blob/initial-chip fallback as described above.
+  - **Profile/handle fallback:** displayName → `@handle` → short-DID name,
+    `@handle` or truncated-DID meta, desktop dates and avatar-image/initial-chip
+    fallback as described above (no profile editor; public Bluesky profile data
+    only).
 - **States not in the mockup** (README "Known scope"):
   - Empty (no mutuals and no invites): the `Invitations for you`, `Pending
     invites` and `Mutuals` groups are hidden entirely and a single calm card

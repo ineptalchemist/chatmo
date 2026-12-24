@@ -55,13 +55,24 @@ out." The visual contract, geometry, tokens and contrast ratios are in
   heading, real mutual count, ledger copy and invite card (`handle or DID`
   field, `Send invite`), then `Invitations for you`, `Pending invites` and
   `Mutuals` cards — each group hidden when empty — with `accept`/`decline`,
-  `cancel` and `remove` actions. Invite by handle or DID, accept/decline
-  incoming invites, cancel outgoing ones, and unfriend (which immediately
-  hides that person's stories and comments). When there are no mutuals and no
-  invites, a calm `no mutuals yet` card links back to the handle field.
-  Signed-out visits redirect to `/`. `Sign out` (POST `/logout`) sits in the
-  top-right corner beside the sparkle cluster (D28); the visual contract,
-  geometry, tokens and contrast ratios are in `docs/design.md` section 10.
+  `cancel` and `remove` actions. Each row shows the member's display name
+  (falling back to `@handle`, then a shortened DID) and an `@handle` meta line
+  when known (full DID in the tooltip otherwise); avatars come from the
+  member's Bluesky profile (or space profile fallback) through the chatmo
+  `/avatar/{did}` proxy, with the initials chip when no image is available.
+  Invite by handle or DID, accept/decline incoming invites, cancel outgoing
+  ones, and unfriend (which immediately hides that person's stories and
+  comments). When there are no mutuals and no invites, a calm `no mutuals
+  yet` card links back to the handle field. Signed-out visits redirect to
+  `/`. `Sign out` (POST `/logout`) sits in the top-right corner beside the
+  sparkle cluster (D28); the visual contract, geometry, tokens and contrast
+  ratios are in `docs/design.md` section 10.
+- Story cards (rail and expanded mobile/desktop author rows) and comments
+  show the author's display name with a secondary `@handle` when known (the
+  handle itself when no display name, short DID otherwise) and their avatar
+  when one is available, proxied through `/avatar/{did}`; the pastel initial
+  chip remains the fallback. Display names/avatars come from the member's
+  Bluesky profile or existing space profile without a profile editor.
 - The legacy shared-space surfaces (feed, posting, media, the members roster)
   are removed: `/feed`, `/post` and `/members` no longer exist, and the
   stories MVP lists only stories and comments.

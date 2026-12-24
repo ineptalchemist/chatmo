@@ -37,7 +37,7 @@ import {
   encodeProfilePayload,
   encodeStoryCommentPayload,
 } from './payload';
-import { buildProfileMap, mergeTimeline, toListResult, withAuthor } from './list';
+import { mergeTimeline, toListResult, withAuthor } from './list';
 import { assertAllowlisted } from './members';
 import { filterActiveStories } from './feed';
 import { deleteExpiredStories } from './story-cleanup';
@@ -93,7 +93,10 @@ const feedFixture = readFixture<{ posts: FeedItem[] }>('feed.json');
 const storyFixture = readFixture<{ stories: FixtureStory[] }>('stories.json');
 const memberFixture = readFixture<{ members: SpaceMember[] }>('members.json');
 const mediaFixture = readFixture<{ media: MediaItem[] }>('media.json');
-const profileFixture = readFixture<{ profiles: ProfileItem[] }>('profiles.json');
+const profileFixture = readFixture<{ profiles: FixtureProfile[] }>('profiles.json');
+interface FixtureProfile extends ProfileItem {
+  handle?: string;
+}
 interface FriendsFixture {
   friends: string[];
   incoming: { did: string; createdAt: string }[];
@@ -136,7 +139,7 @@ const media: MediaItem[] = mediaFixture.media.map((m) => ({
   kind: 'media',
   ...(m.cid !== undefined ? {} : { cid: fakeCidFor(mediaUri(m)) }),
 }));
-const profiles: ProfileItem[] = profileFixture.profiles.map((p) => ({ ...p }));
+const profiles: FixtureProfile[] = profileFixture.profiles.map((p) => ({ ...p }));
 
 // Fixture blob refs point at the deterministic fake blob store; register each
 // fixture repo as an owner so getBlob(repo, cid) resolves its own blobs only.
@@ -219,6 +222,11 @@ function fakeIsMutual(a: string, b: string): boolean {
 
 const fakeHandles = new Map<string, string>();
 for (const profile of profiles) {
+  const handle = profile.handle?.trim().toLowerCase();
+  if (handle) {
+    fakeHandles.set(handle, profile.did);
+    continue;
+  }
   const base = profile.displayName?.toLowerCase().replace(/[^a-z0-9]/g, '');
   if (base) fakeHandles.set(`${base}.test`, profile.did);
 }
@@ -277,7 +285,7 @@ function cloneStory(item: StoryItem): StoryItem {
   return { ...item, image: cloneBlob(item.image) };
 }
 
-function cloneProfile(profile: ProfileItem): ProfileItem {
+function cloneProfile(profile: FixtureProfile): FixtureProfile {
   return profile.avatar ? { ...profile, avatar: cloneBlob(profile.avatar) } : { ...profile };
 }
 
@@ -289,8 +297,34 @@ function cloneMedia(item: MediaItem): MediaItem {
   };
 }
 
+function publicProfileFor(profile: FixtureProfile | undefined): PublicProfile | undefined {
+  if (!profile) return undefined;
+  const out: PublicProfile = {
+    ...(profile.displayName !== undefined ? { displayName: profile.displayName } : {}),
+    ...(profile.bio !== undefined ? { bio: profile.bio } : {}),
+    ...(profile.avatar !== undefined ? { avatar: { ...profile.avatar } } : {}),
+    ...(profile.handle !== undefined ? { handle: profile.handle } : {}),
+  };
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
 function authorMap(): Map<string, PublicProfile> {
-  return buildProfileMap(profiles);
+  const map = new Map<string, PublicProfile>();
+  for (const profile of profiles) {
+    const publicProfile = publicProfileFor(profile);
+    if (publicProfile) map.set(profile.did, publicProfile);
+  }
+  return map;
+}
+
+function friendFieldsFor(did: string): Partial<FriendInfo> {
+  const profile = publicProfileFor(profiles.find((p) => p.did === did));
+  if (!profile) return {};
+  return {
+    ...(profile.displayName !== undefined ? { displayName: profile.displayName } : {}),
+    ...(profile.avatar !== undefined ? { avatar: { ...profile.avatar } } : {}),
+    ...(profile.handle !== undefined ? { handle: profile.handle } : {}),
+  };
 }
 
 function resolveReplyTarget(target: ReplyTarget): { parent: StrongRef; root: StrongRef } {
@@ -473,10 +507,12 @@ export const fakeSpaceView: SpaceView = {
     const decoded = decodeProfilePayload(payload);
     assertAllowlisted(members, did, fakeAuthorityDid);
     const avatarRef = avatar ? await storeFakeBlob(did, avatar.data, avatar.mime) : undefined;
-    const profile: ProfileItem = {
+    const existing = profiles.find((p) => p.did === did && p.rkey === 'self');
+    const profile: FixtureProfile = {
       did,
       rkey: 'self',
       displayName: decoded.displayName,
+      ...(existing?.handle !== undefined ? { handle: existing.handle } : {}),
       ...(decoded.bio !== undefined ? { bio: decoded.bio } : {}),
       ...(avatarRef ? { avatar: avatarRef } : {}),
       updatedAt: new Date().toISOString(),
@@ -625,22 +661,20 @@ export const fakeSpaceView: SpaceView = {
   },
 
   async getFriendsState(did) {
-    const friends: FriendInfo[] = fakeAcceptedMutuals(did).map((friendDid) => {
-      const p = profiles.find((x) => x.did === friendDid);
-      return {
-        did: friendDid,
-        ...(p?.displayName !== undefined ? { displayName: p.displayName } : {}),
-        ...(p?.avatar !== undefined ? { avatar: { ...p.avatar } } : {}),
-      };
-    });
+    const friends: FriendInfo[] = fakeAcceptedMutuals(did).map((friendDid) => ({
+      did: friendDid,
+      ...friendFieldsFor(friendDid),
+    }));
+    const pendingFields = (otherDid: string): Partial<FriendInviteInfo> =>
+      friendFieldsFor(otherDid);
     const incoming: FriendInviteInfo[] = fakePendingInvites
       .filter((i) => i.inviteeDid === did)
       .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.inviterDid.localeCompare(b.inviterDid))
-      .map((i) => ({ did: i.inviterDid, createdAt: i.createdAt }));
+      .map((i) => ({ did: i.inviterDid, createdAt: i.createdAt, ...pendingFields(i.inviterDid) }));
     const outgoing: FriendInviteInfo[] = fakePendingInvites
       .filter((i) => i.inviterDid === did)
       .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.inviteeDid.localeCompare(b.inviteeDid))
-      .map((i) => ({ did: i.inviteeDid, createdAt: i.createdAt }));
+      .map((i) => ({ did: i.inviteeDid, createdAt: i.createdAt, ...pendingFields(i.inviteeDid) }));
     return { friends, incoming, outgoing };
   },
 
@@ -699,5 +733,17 @@ export const fakeSpaceView: SpaceView = {
     const entry = fakeBlobStore.get(cid);
     if (!entry || !entry.repos.has(repo)) return null;
     return { data: entry.bytes, mimeType: entry.mimeType };
+  },
+
+  async getAvatar(_viewerDid, subjectDid) {
+    const profile = profiles.find((p) => p.did === subjectDid);
+    if (!profile?.avatar) return null;
+    const entry = fakeBlobStore.get(profile.avatar.cid);
+    if (!entry || !entry.repos.has(subjectDid)) return null;
+    return {
+      data: entry.bytes,
+      mimeType: entry.mimeType,
+      version: profile.avatar.cid,
+    };
   },
 };
