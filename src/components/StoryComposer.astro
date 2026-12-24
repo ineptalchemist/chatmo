@@ -43,6 +43,9 @@ const {
         type="text"
         maxlength="200"
         placeholder="Caption (optional)"
+        enterkeyhint="done"
+        autocapitalize="sentences"
+        autocomplete="off"
       />
     </div>
     <div class="composer-actions">
@@ -57,7 +60,7 @@ const {
 
 <style>
   .story-composer {
-    width: min(var(--size-card-expanded-mobile-w), calc(100vw - 2 * var(--space-5)));
+    width: min(var(--size-card-expanded-mobile-w), 100%);
     max-width: 100%;
     padding: var(--space-4);
     border: var(--border-width) solid var(--color-hairline);
@@ -149,8 +152,10 @@ const {
     text-decoration: none;
   }
 
-  .composer-cancel:hover {
-    text-decoration: underline;
+  @media (hover: hover) and (pointer: fine) {
+    .composer-cancel:hover {
+      text-decoration: underline;
+    }
   }
 
   .composer-note {

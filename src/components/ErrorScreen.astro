@@ -165,9 +165,15 @@ const brandHref = wordmarkHref ?? (signedIn ? '/stories' : '/');
       border-color var(--motion-hover) var(--motion-ease-out);
   }
 
-  .sign-out:hover {
-    border-color: var(--color-boundary);
-    filter: none;
+  @media (hover: hover) and (pointer: fine) {
+    .sign-out:hover {
+      border-color: var(--color-boundary);
+      filter: none;
+    }
+  }
+
+  .sign-out:active {
+    filter: brightness(0.95);
   }
 
   .error-stage {
@@ -266,8 +272,14 @@ const brandHref = wordmarkHref ?? (signedIn ? '/stories' : '/');
     transition: filter var(--motion-hover) var(--motion-ease-out);
   }
 
-  .error-cta:hover {
-    filter: brightness(1.06);
+  @media (hover: hover) and (pointer: fine) {
+    .error-cta:hover {
+      filter: brightness(1.06);
+    }
+  }
+
+  .error-cta:active {
+    filter: brightness(0.95);
   }
 
   @media (min-width: 1024px) {

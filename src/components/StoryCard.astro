@@ -118,14 +118,28 @@ const Tag = href ? 'a' : 'article';
   }
 
   .story-card--expanded {
-    width: min(var(--size-card-expanded-mobile-w), calc(100vw - 2 * var(--space-5)));
+    width: min(var(--size-card-expanded-mobile-w), 100%);
     height: auto;
     aspect-ratio: 350 / 624;
     max-width: 100%;
   }
 
-  .story-card--link:hover {
-    border-color: var(--color-boundary);
+  @media (hover: hover) and (pointer: fine) {
+    .story-card--link:hover {
+      border-color: var(--color-boundary);
+    }
+  }
+
+  .story-card:active {
+    filter: brightness(0.97);
+  }
+
+  /* Card chrome is not selectable, but the caption/alt copy stays readable
+     and selectable (docs/design.md section 12.4). */
+  .story-card .caption,
+  .story-card .alt-text {
+    -webkit-user-select: text;
+    user-select: text;
   }
 
   .story-card--link:focus-visible {

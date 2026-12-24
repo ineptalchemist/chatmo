@@ -170,9 +170,15 @@ function storyHref(item: StoryCardItem): string {
       color var(--motion-hover) var(--motion-ease-out);
   }
 
-  .rail-arrow:hover {
-    border-color: var(--color-boundary);
-    color: var(--color-text);
+  @media (hover: hover) and (pointer: fine) {
+    .rail-arrow:hover {
+      border-color: var(--color-boundary);
+      color: var(--color-text);
+    }
+  }
+
+  .rail-arrow:active {
+    filter: brightness(0.95);
   }
 
   .rail-arrow svg {

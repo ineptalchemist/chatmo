@@ -653,9 +653,15 @@ const nextSlide = nextIndex === null ? undefined : slides[nextIndex];
       color var(--motion-hover) var(--motion-ease-out);
   }
 
-  .expanded-arrow:hover {
-    border-color: var(--color-boundary);
-    color: var(--color-text);
+  @media (hover: hover) and (pointer: fine) {
+    .expanded-arrow:hover {
+      border-color: var(--color-boundary);
+      color: var(--color-text);
+    }
+  }
+
+  .expanded-arrow:active {
+    filter: brightness(0.95);
   }
 
   .expanded-arrow svg {
@@ -695,8 +701,14 @@ const nextSlide = nextIndex === null ? undefined : slides[nextIndex];
       color var(--motion-hover) var(--motion-ease-out);
   }
 
-  .expanded-collapse:hover {
-    border-color: var(--color-boundary);
+  @media (hover: hover) and (pointer: fine) {
+    .expanded-collapse:hover {
+      border-color: var(--color-boundary);
+    }
+  }
+
+  .expanded-collapse:active {
+    filter: brightness(0.95);
   }
 
   .expanded-collapse svg {
@@ -738,11 +750,6 @@ const nextSlide = nextIndex === null ? undefined : slides[nextIndex];
         opacity var(--motion-focus-fade) ease,
         transform var(--motion-focus-move) var(--motion-ease-out),
         filter var(--motion-focus-move) var(--motion-ease-out);
-    }
-
-    .expanded-slide:hover {
-      opacity: var(--size-inactive-slide-hover-opacity);
-      transform: scale(var(--size-inactive-slide-hover-scale));
     }
 
     /* Initial no-JS state uses the server-rendered data-selected slide; with
@@ -787,6 +794,17 @@ const nextSlide = nextIndex === null ? undefined : slides[nextIndex];
 
     .expanded-arrow[hidden] {
       display: none;
+    }
+  }
+
+  /* Hover preview of a neighbor slide only on fine-pointer devices; a tap
+     selects the slide instead of leaving it stuck in a hover state. */
+  @media (hover: hover) and (pointer: fine) {
+    @container expanded-viewport (min-width: 1024px) {
+      .expanded-slide:hover {
+        opacity: var(--size-inactive-slide-hover-opacity);
+        transform: scale(var(--size-inactive-slide-hover-scale));
+      }
     }
   }
 

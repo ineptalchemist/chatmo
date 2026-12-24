@@ -15,10 +15,10 @@ outside it, prefix `nix develop -c` (the shell provides Node 24 and pnpm).
 
 | Layer | Files | Command | What it checks |
 |---|---|---|---|
-| Unit | `src/**/*.unit.test.ts` (Vitest) | `pnpm test:unit` | Pure logic: payload encode/decode and limits, feed merge/sort, story expiry, story-card grouping/slide anchors, scope config, helpers, AA token/contrast guards (including the D26 scrim/shadow values) and the D25/D26 expanded-overlay geometry budget |
+| Unit | `src/**/*.unit.test.ts` (Vitest) | `pnpm test:unit` | Pure logic: payload encode/decode and limits, feed merge/sort, story expiry, story-card grouping/slide anchors, scope config, helpers, AA token/contrast guards (including the D26 scrim/shadow values), the D25/D26 expanded-overlay geometry budget, mobile shell/safe-area contracts, and the touch/hover/selection/reduced-motion plus fluid-formula/breakpoint CSS guards in `src/styles/mobile-polish.unit.test.ts` |
 | Protocol | `test/protocol/*.test.ts` | `pnpm test:protocol` | Real space service and PDS behaviour against the in-process `@atproto/dev-env` TestNetwork: records, scopes, membership, blob uploads, list contracts |
 | Node | `src/server/lexicons.test.ts`, `src/server/payload.test.ts` | `pnpm test:node` | Lexicon schemas validate and payload limits match `docs/decisions.md` |
-| End-to-end | `e2e/chatmo.spec.ts` (Playwright) | `pnpm e2e` | Browser flows against the seeded local PDS fixture inside the private netns: sign-in, post, story, comment, invite/accept/remove, the queued handshake and both-sided unfriend, centered rail first card, expanded carousel selected slide and clamped next/prev, the desktop expanded overlay comments panel (inside the shadow-less card at bottom-right with native scroll), the desktop expanded carousel's decorative neighbor peeks and lighter rail card shadow, the mobile expanded inner scrollport + sticky comment bar at 390×844, 375×667, 360×640, 320×568, landscape and a keyboard-short viewport (own-story note, long caption, zero/many comments, no document scroll), and the locked app shell/inner scrolls across the 390×844–1440×900 viewport matrix (login/errors/friends, friends states and long-list overflow, friends footer dock geometry and desktop geometry); plus HTTP checks for redirects/auth origin, headers, body caps and media |
+| End-to-end | `e2e/chatmo.spec.ts` (Playwright) | `pnpm e2e` | Browser flows against the seeded local PDS fixture inside the private netns: sign-in, post, story, comment, invite/accept/remove, the queued handshake and both-sided unfriend, centered rail first card, expanded carousel selected slide and clamped next/prev, the desktop expanded overlay comments panel (inside the shadow-less card at bottom-right with native scroll) and carousel scroll-focus/fullscreen behaviour, the mobile expanded inner scrollport + sticky comment bar at 390×844, 375×667, 360×640, 320×568, landscape, a keyboard-short viewport and an unlisted 412×732 (own-story note, long caption, zero/many comments, no document scroll), the locked app shell/inner scrolls on `/`, `/stories` (rail, empty/no-mutuals, expired, composer, expanded), `/friends`, 404 and 500 at 390×844, 375×667, 360×640, 320×568, 844×390 and 1440×900 (document/body scrollHeight, root/body/shell overscroll none, shell height, approved 390×844 geometry, continuous formula/aspect scaling), the computed touch/selection/reduced-motion contract, friends states/long-list overflow, friends footer dock geometry and desktop geometry; plus HTTP checks for redirects/auth origin, headers, body caps and media |
 | Screenshots | `e2e/stories.spec.ts` | CI only | 10 stories states from `/dev/stories` (mobile rail, expanded carousel and empty at 390×844; desktop carousel and expanded carousel at 1440×900; light + dark) against the committed baselines in `e2e/__screenshots__/` |
 | Live | `scripts/live-check.mjs` | `pnpm live:check` (on demand, never CI) | A chosen live origin or local production build: public metadata/JWKS/headers/redirects/404/413 checks, then read-only signed-in pages with saved `storageState` files and, with `--mutating`, the two-account story/media/mutual/comment/unfriend flow; see [development.md](development.md#test-harness-fixture-tier-and-live-tier) |
 
@@ -31,6 +31,15 @@ never generated or updated locally. When a stories screenshot changes, the
 intended `e2e/__screenshots__/*.png` files; the next run compares against
 them. CI does the mkcert certificate and user-namespace setup for `pnpm e2e`
 that [development.md](development.md) describes for the local machine.
+
+The mobile-native responsive matrix is covered in the fixture tier:
+`src/styles/mobile-polish.unit.test.ts` guards the touch/hover/selection/
+pressed/reduced-motion CSS contract, keyboard hints, fluid formulas and the
+media/container allowlist, while `e2e/chatmo.spec.ts` checks every route at
+390×844, 375×667, 360×640, 320×568, 844×390 landscape and 1440×900 desktop.
+Real-device iPhone/Android checks (pull-to-refresh, keyboard layering,
+`visualViewport` panning) remain a manual follow-up; see
+[plan/2026-12-24-mobile-polish-verification.md](../plan/2026-12-24-mobile-polish-verification.md).
 
 ## Where CI runs them
 

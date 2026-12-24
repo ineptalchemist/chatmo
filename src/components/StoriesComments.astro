@@ -123,11 +123,13 @@ function relativeTimeLabel(stamp: string, nowValue: TimeInput | undefined): stri
 
 <style>
   .stories-comments {
-    width: min(var(--size-card-expanded-mobile-w), calc(100vw - 2 * var(--space-5)));
+    width: min(var(--size-card-expanded-mobile-w), 100%);
     max-width: 100%;
     /* D25 mobile cap: header + first four comments show; the rest scroll
        inside this panel rather than relying on page scroll only. */
     max-height: var(--size-comments-mobile-max-h);
+    -webkit-user-select: text;
+    user-select: text;
     overflow-y: auto;
     overflow-x: hidden;
     overscroll-behavior: contain;
@@ -252,6 +254,8 @@ function relativeTimeLabel(stamp: string, nowValue: TimeInput | undefined): stri
     font-size: var(--typography-size-body);
     line-height: var(--typography-line-height-body);
     overflow-wrap: anywhere;
+    -webkit-user-select: text;
+    user-select: text;
   }
 
   /* Non-overlay (mobile card) presentation at desktop width, kept for the

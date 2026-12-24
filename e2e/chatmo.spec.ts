@@ -76,32 +76,55 @@ async function duplicateDomIds(page: Page): Promise<string[]> {
 async function expectDocumentLocked(page: Page, label: string): Promise<void> {
   const state = await page.evaluate(() => {
     const shell = document.querySelector<HTMLElement>('.app-shell');
-    const scroller = document.querySelector<HTMLElement>(
-      '.compose-body, .stories-empty-wrap',
+    const shellStyle = shell ? getComputedStyle(shell) : null;
+    const scrollers = Array.from(
+      document.querySelectorAll<HTMLElement>('.compose-body, .stories-empty-wrap'),
     );
     return {
       docScroll: document.documentElement.scrollHeight,
       bodyScroll: document.body.scrollHeight,
       innerHeight: window.innerHeight,
       scrollY: window.scrollY,
+      rootOverscroll: getComputedStyle(document.documentElement).overscrollBehavior,
+      bodyOverscroll: getComputedStyle(document.body).overscrollBehavior,
+      bodyOverflow: getComputedStyle(document.body).overflow,
+      shellCount: document.querySelectorAll('.app-shell').length,
       shellHeight: shell?.getBoundingClientRect().height,
-      shellOverflowY: shell ? getComputedStyle(shell).overflowY : null,
-      innerOverflowY: scroller ? getComputedStyle(scroller).overflowY : null,
-      innerOverscroll: scroller ? getComputedStyle(scroller).overscrollBehavior : null,
+      shellPosition: shellStyle?.position,
+      shellOverflowY: shellStyle?.overflowY,
+      shellOverscroll: shellStyle?.overscrollBehavior,
+      scrollers: scrollers.map((el) => {
+        const cs = getComputedStyle(el);
+        return {
+          overflowY: cs.overflowY,
+          overscrollBehavior: cs.overscrollBehavior,
+          scrollPaddingBottom: cs.scrollPaddingBottom,
+        };
+      }),
     };
   });
   expect(state.docScroll, `${label}: document scrollHeight`).toBe(state.innerHeight);
   expect(state.bodyScroll, `${label}: body scrollHeight`).toBe(state.innerHeight);
   expect(state.scrollY, `${label}: document scrollY`).toBe(0);
+  expect(state.rootOverscroll, `${label}: root overscroll`).toBe('none');
+  expect(state.bodyOverscroll, `${label}: body overscroll`).toBe('none');
+  expect(state.bodyOverflow, `${label}: body overflow`).toBe('hidden');
+  expect(state.shellCount, `${label}: shell count`).toBe(1);
+  expect(state.shellPosition, `${label}: shell position`).toBe('fixed');
+  expect(state.shellOverflowY, `${label}: shell overflow`).toBe('hidden');
+  expect(state.shellOverscroll, `${label}: shell overscroll`).toBe('none');
   expect(state.shellHeight, `${label}: shell height`).toBeGreaterThan(0);
   expect(
     Math.abs((state.shellHeight ?? 0) - state.innerHeight),
     `${label}: shell height matches viewport`,
   ).toBeLessThanOrEqual(1);
-  expect(state.shellOverflowY, `${label}: shell overflow`).toBe('hidden');
-  if (state.innerOverflowY !== null) {
-    expect(state.innerOverflowY, `${label}: inner scroller overflow`).toBe('auto');
-    expect(state.innerOverscroll, `${label}: inner scroller overscroll`).toBe('contain');
+  for (const scroller of state.scrollers) {
+    expect(scroller.overflowY, `${label}: inner scroller overflow`).toBe('auto');
+    expect(scroller.overscrollBehavior, `${label}: inner scroller overscroll`).toBe('contain');
+    expect(
+      Number.parseFloat(scroller.scrollPaddingBottom),
+      `${label}: inner scroller scroll-padding-bottom`,
+    ).toBeGreaterThan(0);
   }
 }
 
@@ -215,6 +238,7 @@ test('signed-out visit redirects to /', async ({ page }) => {
 test('mobile app shell locks the document and tracks the viewport on every route', async ({
   page,
 }) => {
+  test.setTimeout(240_000);
   const expectLocked = async (label: string) => {
     const state = await page.evaluate(() => {
       const shell = document.querySelector<HTMLElement>('.app-shell');
@@ -224,9 +248,12 @@ test('mobile app shell locks the document and tracks the viewport on every route
         bodyScroll: document.body.scrollHeight,
         innerHeight: window.innerHeight,
         rootOverscroll: getComputedStyle(document.documentElement).overscrollBehavior,
+        bodyOverscroll: getComputedStyle(document.body).overscrollBehavior,
         bodyOverflow: getComputedStyle(document.body).overflow,
         shells: document.querySelectorAll('.app-shell').length,
         shellPosition: shellStyle?.position,
+        shellOverflowY: shellStyle?.overflowY,
+        shellOverscroll: shellStyle?.overscrollBehavior,
         shellHeight: shell?.getBoundingClientRect().height,
         appHeight: document.documentElement.style.getPropertyValue('--app-height'),
       };
@@ -234,9 +261,12 @@ test('mobile app shell locks the document and tracks the viewport on every route
     expect(state.docScroll, `${label}: document scrollHeight`).toBe(state.innerHeight);
     expect(state.bodyScroll, `${label}: body scrollHeight`).toBe(state.innerHeight);
     expect(state.rootOverscroll, `${label}: root overscroll`).toBe('none');
+    expect(state.bodyOverscroll, `${label}: body overscroll`).toBe('none');
     expect(state.bodyOverflow, `${label}: body overflow`).toBe('hidden');
     expect(state.shells, `${label}: shell count`).toBe(1);
     expect(state.shellPosition, `${label}: shell position`).toBe('fixed');
+    expect(state.shellOverflowY, `${label}: shell overflow`).toBe('hidden');
+    expect(state.shellOverscroll, `${label}: shell overscroll`).toBe('none');
     expect(state.shellHeight, `${label}: shell height`).toBeGreaterThan(0);
     expect(Math.abs((state.shellHeight ?? 0) - state.innerHeight), `${label}: shell height`).toBeLessThanOrEqual(1);
     expect(state.appHeight, `${label}: --app-height`).toBe(`${state.innerHeight}px`);
@@ -283,10 +313,16 @@ test('mobile app shell locks the document and tracks the viewport on every route
 
   await page.setViewportSize({ width: 390, height: 844 });
   await signIn(page, 'alice');
+  const members = fixtureMembers();
+  const bobKey = `${members.bob.did}/3n4tvsdxz2222`;
   for (const viewport of shellViewports) {
     await page.setViewportSize(viewport);
     await page.goto('/stories');
     await expectLocked(`stories ${viewport.width}x${viewport.height}`);
+    await page.goto(`/stories?story=${encodeURIComponent(bobKey)}`);
+    await expect(page).toHaveURL(/\/stories\?story=.*&carousel=1#story-slide-/);
+    await expect(page.locator('.expanded-slide--selected')).toBeVisible();
+    await expectLocked(`expanded ${viewport.width}x${viewport.height}`);
     await page.goto('/stories?compose=1');
     await expectLocked(`composer ${viewport.width}x${viewport.height}`);
     await page.goto('/friends');
@@ -296,6 +332,132 @@ test('mobile app shell locks the document and tracks the viewport on every route
     await page.goto('/500');
     await expectLocked(`500 signed in ${viewport.width}x${viewport.height}`);
   }
+});
+
+test('mobile touch polish exposes manipulation, selection and reduced-motion contract', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+
+  // Signed-out login: touch-action on controls, selection rules, inner scroller.
+  await page.goto('/');
+  const loginStyles = await page.evaluate(() => {
+    const style = (selector: string) => {
+      const el = document.querySelector<HTMLElement>(selector);
+      return el ? getComputedStyle(el) : null;
+    };
+    return {
+      rootTouchAction: getComputedStyle(document.documentElement).touchAction,
+      bodyTouchAction: getComputedStyle(document.body).touchAction,
+      handle: style('#handle')
+        ? {
+            touchAction: style('#handle')?.touchAction,
+            userSelect: style('#handle')?.userSelect,
+            fontSize: style('#handle')?.fontSize,
+          }
+        : null,
+      submitTouchAction: style('.sign-in__submit')?.touchAction,
+      brandTouchAction: style('.brand')?.touchAction,
+      topbarUserSelect: style('.topbar')?.userSelect,
+      page: style('.page')
+        ? {
+            overflowY: style('.page')?.overflowY,
+            overscrollBehavior: style('.page')?.overscrollBehavior,
+            scrollPaddingBottom: style('.page')?.scrollPaddingBottom,
+          }
+        : null,
+    };
+  });
+  expect(loginStyles.rootTouchAction).not.toBe('none');
+  expect(loginStyles.bodyTouchAction).not.toBe('none');
+  expect(loginStyles.handle?.touchAction).toBe('manipulation');
+  expect(loginStyles.handle?.userSelect).toBe('text');
+  expect(loginStyles.handle?.fontSize).toBe('16px');
+  expect(loginStyles.submitTouchAction).toBe('manipulation');
+  expect(loginStyles.brandTouchAction).toBe('manipulation');
+  expect(loginStyles.topbarUserSelect).toBe('none');
+  expect(loginStyles.page?.overflowY).toBe('auto');
+  expect(loginStyles.page?.overscrollBehavior).toBe('contain');
+  expect(Number.parseFloat(loginStyles.page?.scrollPaddingBottom ?? '0')).toBeGreaterThan(0);
+
+  // Error screen: chrome opt-out, error copy selectable, pressed state and
+  // focus ring preserved while the CTA is held down.
+  await page.goto('/500');
+  const errorStyles = await page.evaluate(() => {
+    const style = (selector: string) => {
+      const el = document.querySelector<HTMLElement>(selector);
+      return el ? getComputedStyle(el) : null;
+    };
+    return {
+      topbarUserSelect: style('.error-topbar')?.userSelect,
+      copyUserSelect: style('.error-copy')?.userSelect,
+      ctaTouchAction: style('.error-cta')?.touchAction,
+      stageOverscroll: style('.error-stage')?.overscrollBehavior,
+      stageScrollPaddingBottom: style('.error-stage')?.scrollPaddingBottom,
+    };
+  });
+  expect(errorStyles.topbarUserSelect).toBe('none');
+  expect(errorStyles.copyUserSelect).toBe('text');
+  expect(errorStyles.ctaTouchAction).toBe('manipulation');
+  expect(errorStyles.stageOverscroll).toBe('contain');
+  expect(Number.parseFloat(errorStyles.stageScrollPaddingBottom ?? '0')).toBeGreaterThan(0);
+
+  const ctaBox = await page.locator('.error-cta').boundingBox();
+  expect(ctaBox).not.toBeNull();
+  if (ctaBox) {
+    await page.mouse.move(ctaBox.x + ctaBox.width / 2, ctaBox.y + ctaBox.height / 2);
+    await page.mouse.down();
+    await expect
+      .poll(
+        async () => {
+          const filter = await page
+            .locator('.error-cta')
+            .evaluate((el) => getComputedStyle(el).filter);
+          const match = filter.match(/brightness\(([\d.]+)\)/);
+          return match ? Number.parseFloat(match[1] ?? '1') : 1;
+        },
+        { timeout: 2000 },
+      )
+      .toBeLessThan(0.96);
+    await page.mouse.move(1, 1);
+    await page.mouse.up();
+  }
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Tab');
+  const focusedOutline = await page.evaluate(() => {
+    const active = document.activeElement;
+    if (!active) return null;
+    const cs = getComputedStyle(active);
+    return { outlineStyle: cs.outlineStyle, outlineWidth: cs.outlineWidth };
+  });
+  expect(focusedOutline?.outlineStyle).not.toBe('none');
+  expect(Number.parseFloat(focusedOutline?.outlineWidth ?? '0')).toBeGreaterThan(0);
+
+  // Reduced motion keeps the global instant-transition rule.
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/');
+  const reduced = await page.evaluate(() => {
+    const raw = getComputedStyle(document.querySelector('.sign-in__submit') as HTMLElement)
+      .transitionDuration.split(',')
+      .map((value) => value.trim());
+    const durationsMs = raw.map((value) => {
+      if (value.endsWith('ms')) return Number.parseFloat(value);
+      if (value.endsWith('s')) return Number.parseFloat(value) * 1000;
+      return Number.POSITIVE_INFINITY;
+    });
+    return {
+      raw,
+      durationsMs,
+      scrollBehavior: getComputedStyle(document.documentElement).scrollBehavior,
+    };
+  });
+  expect(reduced.raw.length).toBeGreaterThan(0);
+  expect(
+    reduced.durationsMs.every((value) => value <= 0.02),
+    `reduced durations: ${reduced.raw.join(', ')}`,
+  ).toBe(true);
+  expect(reduced.scrollBehavior).toBe('auto');
+  await page.emulateMedia({ reducedMotion: null });
 });
 
 test('friends, login and error screens keep geometry, inner scroll and safe-area chrome', async ({
@@ -998,6 +1160,7 @@ test('stories no-mutuals state stays inside the locked shell at target sizes', a
     { width: 360, height: 640 },
     { width: 320, height: 568 },
     { width: 844, height: 390 },
+    { width: 1440, height: 900 },
   ]) {
     const label = `${size.width}x${size.height}`;
     await page.setViewportSize(size);
@@ -1124,6 +1287,10 @@ test('posting a story shows it in your story and viewers', async ({ page }) => {
   await page.getByRole('link', { name: 'Share a story' }).click();
   await expect(page).toHaveURL(/\/stories\?compose=1$/);
   await expect(page.getByRole('heading', { name: 'Share a story' })).toBeVisible();
+  const captionInput = page.locator('#story-caption');
+  await expect(captionInput).toHaveAttribute('enterkeyhint', 'done');
+  await expect(captionInput).toHaveAttribute('autocapitalize', 'sentences');
+  await expect(captionInput).toHaveAttribute('autocomplete', 'off');
   const caption = `e2e story ${Date.now()}`;
   await page.locator('#story-image').setInputFiles({
     name: 'story.png',
@@ -1320,16 +1487,61 @@ test('mobile expanded scrolls inside its stage and pins the comment bar', async 
     await expect(page).toHaveURL(/\/stories\?story=.*&carousel=1#story-slide-/);
     const slide = page.locator('.expanded-slide--selected');
     await expect(slide.locator('.story-card--expanded')).toBeVisible();
-    const lock = await page.evaluate(() => ({
-      doc: document.documentElement.scrollHeight,
-      body: document.body.scrollHeight,
-      innerHeight: window.innerHeight,
-      docWidth: document.documentElement.scrollWidth,
-      innerWidth: window.innerWidth,
-    }));
+    const lock = await page.evaluate(() => {
+      const shell = document.querySelector<HTMLElement>('.app-shell');
+      const shellStyle = shell ? getComputedStyle(shell) : null;
+      const track = document.querySelector<HTMLElement>('.expanded-track');
+      return {
+        doc: document.documentElement.scrollHeight,
+        body: document.body.scrollHeight,
+        innerHeight: window.innerHeight,
+        docWidth: document.documentElement.scrollWidth,
+        innerWidth: window.innerWidth,
+        rootOverscroll: getComputedStyle(document.documentElement).overscrollBehavior,
+        bodyOverscroll: getComputedStyle(document.body).overscrollBehavior,
+        bodyOverflow: getComputedStyle(document.body).overflow,
+        shellCount: document.querySelectorAll('.app-shell').length,
+        shellHeight: shell?.getBoundingClientRect().height,
+        shellOverflowY: shellStyle?.overflowY,
+        shellOverscroll: shellStyle?.overscrollBehavior,
+        trackOverscrollX: track ? getComputedStyle(track).overscrollBehaviorX : null,
+      };
+    });
     expect(lock.doc, `${label}: document scrollHeight`).toBe(lock.innerHeight);
     expect(lock.body, `${label}: body scrollHeight`).toBe(lock.innerHeight);
     expect(lock.docWidth, `${label}: document scrollWidth`).toBeLessThanOrEqual(lock.innerWidth);
+    expect(lock.rootOverscroll, `${label}: root overscroll`).toBe('none');
+    expect(lock.bodyOverscroll, `${label}: body overscroll`).toBe('none');
+    expect(lock.bodyOverflow, `${label}: body overflow`).toBe('hidden');
+    expect(lock.shellCount, `${label}: shell count`).toBe(1);
+    expect(lock.shellHeight, `${label}: shell height`).toBeGreaterThan(0);
+    expect(
+      Math.abs((lock.shellHeight ?? 0) - lock.innerHeight),
+      `${label}: shell height matches viewport`,
+    ).toBeLessThanOrEqual(1);
+    expect(lock.shellOverflowY, `${label}: shell overflow`).toBe('hidden');
+    expect(lock.shellOverscroll, `${label}: shell overscroll`).toBe('none');
+    expect(lock.trackOverscrollX, `${label}: expanded track overscroll-x`).toBe('contain');
+    const touch = await slide.evaluate((el) => {
+      const style = (selector: string) => {
+        const node = el.querySelector<HTMLElement>(selector);
+        return node ? getComputedStyle(node) : null;
+      };
+      return {
+        commentsSelect: style('.stories-comments')?.userSelect,
+        commentTextSelect: style('.comment-text')?.userSelect,
+        captionSelect: style('.story-card--expanded .caption')?.userSelect,
+        inputTouch: style('input.comment-input')?.touchAction,
+        inputSelect: style('input.comment-input')?.userSelect,
+        sendTouch: style('.comment-send')?.touchAction,
+      };
+    });
+    expect(touch.commentsSelect, `${label}: comments selectable`).toBe('text');
+    expect(touch.commentTextSelect, `${label}: comment text selectable`).toBe('text');
+    expect(touch.captionSelect, `${label}: caption selectable`).toBe('text');
+    expect(touch.inputTouch, `${label}: comment input touch-action`).toBe('manipulation');
+    expect(touch.inputSelect, `${label}: comment input selectable`).toBe('text');
+    expect(touch.sendTouch, `${label}: comment send touch-action`).toBe('manipulation');
 
     const inner = slide.locator('.expanded-inner');
     const innerState = await inner.evaluate((el) => ({
@@ -1350,9 +1562,24 @@ test('mobile expanded scrolls inside its stage and pins the comment bar', async 
     const commentsBox = await slide.locator('.stories-comments').boundingBox();
     const bar = slide.locator('.comment-bar');
     const barBox = await bar.boundingBox();
+    const stageBox = await slide.locator('.expanded-stage').boundingBox();
     expect(cardBox, `${label}: card box`).not.toBeNull();
     expect(commentsBox, `${label}: comments box`).not.toBeNull();
     expect(barBox, `${label}: bar box`).not.toBeNull();
+    expect(stageBox, `${label}: stage box`).not.toBeNull();
+    // The same continuous formula drives every size; the reference table
+    // below only checks the approved design measurements, not per-size shapes.
+    if (cardBox && stageBox) {
+      const fluidCardW = Math.min(
+        stageBox.width - 40,
+        Math.max(240, Math.min(350, ((stageBox.height - 130) * 350) / 624)),
+      );
+      near(cardBox.width, fluidCardW, `${label} fluid formula card width`, 1.5);
+      expect(
+        Math.abs(cardBox.height / cardBox.width - 624 / 350),
+        `${label}: 350:624 aspect ratio`,
+      ).toBeLessThan(0.01);
+    }
     if (cardBox && commentsBox && barBox) {
       near(cardBox.x, expected.card.x, `${label} card x`);
       near(cardBox.y, expected.card.y, `${label} card y`);
@@ -1366,6 +1593,14 @@ test('mobile expanded scrolls inside its stage and pins the comment bar', async 
       expect(barBox.y + barBox.height, `${label}: bar within viewport`).toBeLessThanOrEqual(
         expected.height + 1,
       );
+      if (stageBox) {
+        near(
+          barBox.width,
+          Math.min(350, stageBox.width - 40),
+          `${label} fluid bar width`,
+          1.5,
+        );
+      }
     }
     expect(await bar.evaluate((el) => getComputedStyle(el).position), `${label}: bar position`).toBe(
       'sticky',
@@ -1393,6 +1628,73 @@ test('mobile expanded scrolls inside its stage and pins the comment bar', async 
       expect(afterCardBox.y, `${label}: card scrolled`).toBeLessThan(beforeCardY - 10);
       near(afterBarBox.y, beforeBarY, `${label} sticky bar y`);
     }
+  }
+
+  // Unlisted intermediate viewport (412x732): continuous formula, same
+  // aspect ratio, centered sticky bar and locked document (no per-viewport
+  // shape table involved).
+  await page.setViewportSize({ width: 412, height: 732 });
+  await page.goto(`/stories?story=${encodeURIComponent(bobKey)}`);
+  await expect(page).toHaveURL(/\/stories\?story=.*&carousel=1#story-slide-/);
+  const intermediateSlide = page.locator('.expanded-slide--selected');
+  await expect(intermediateSlide.locator('.story-card--expanded')).toBeVisible();
+  const intermediateState = await page.evaluate(() => {
+    const shell = document.querySelector<HTMLElement>('.app-shell');
+    return {
+      doc: document.documentElement.scrollHeight,
+      body: document.body.scrollHeight,
+      innerHeight: window.innerHeight,
+      innerWidth: window.innerWidth,
+      docWidth: document.documentElement.scrollWidth,
+      rootOverscroll: getComputedStyle(document.documentElement).overscrollBehavior,
+      bodyOverflow: getComputedStyle(document.body).overflow,
+      shellHeight: shell?.getBoundingClientRect().height,
+    };
+  });
+  expect(intermediateState.doc, 'expanded intermediate: document scrollHeight').toBe(
+    intermediateState.innerHeight,
+  );
+  expect(intermediateState.body, 'expanded intermediate: body scrollHeight').toBe(
+    intermediateState.innerHeight,
+  );
+  expect(intermediateState.docWidth, 'expanded intermediate: no horizontal overflow').toBeLessThanOrEqual(
+    intermediateState.innerWidth,
+  );
+  expect(intermediateState.rootOverscroll, 'expanded intermediate: root overscroll').toBe('none');
+  expect(intermediateState.bodyOverflow, 'expanded intermediate: body overflow').toBe('hidden');
+  expect(Math.abs((intermediateState.shellHeight ?? 0) - 732), 'expanded intermediate: shell height').toBeLessThanOrEqual(1);
+  const intermediateCard = await intermediateSlide
+    .locator('.story-card--expanded')
+    .boundingBox();
+  const intermediateBar = await intermediateSlide.locator('.comment-bar').boundingBox();
+  const intermediateStage = await intermediateSlide.locator('.expanded-stage').boundingBox();
+  expect(intermediateCard, 'expanded intermediate: card').not.toBeNull();
+  expect(intermediateBar, 'expanded intermediate: bar').not.toBeNull();
+  expect(intermediateStage, 'expanded intermediate: stage').not.toBeNull();
+  if (intermediateCard && intermediateBar && intermediateStage) {
+    const fluidCardW = Math.min(
+      intermediateStage.width - 40,
+      Math.max(240, Math.min(350, ((intermediateStage.height - 130) * 350) / 624)),
+    );
+    near(intermediateCard.width, fluidCardW, 'expanded intermediate: fluid card width', 1.5);
+    expect(
+      Math.abs(intermediateCard.height / intermediateCard.width - 624 / 350),
+      'expanded intermediate: 350:624 aspect ratio',
+    ).toBeLessThan(0.01);
+    near(
+      intermediateCard.x + intermediateCard.width / 2,
+      412 / 2,
+      'expanded intermediate: card centered',
+      1.5,
+    );
+    near(
+      intermediateBar.width,
+      Math.min(350, intermediateStage.width - 40),
+      'expanded intermediate: fluid bar width',
+      1.5,
+    );
+    near(intermediateBar.x + intermediateBar.width / 2, 412 / 2, 'expanded intermediate: bar centered', 1.5);
+    near(intermediateBar.y, 732 - 94, 'expanded intermediate: bar y');
   }
 
   // Keyboard-open approximation: a shorter visible viewport shrinks the shell,
@@ -1674,12 +1976,28 @@ test('stories rail scales continuously with the viewport without scrolling the d
       );
       const dock = document.querySelector<HTMLElement>('.stories-dock');
       const shell = document.querySelector<HTMLElement>('.stories-screen');
+      const track = document.querySelector<HTMLElement>('.rail-track');
+      const style = (selector: string) => {
+        const el = document.querySelector<HTMLElement>(selector);
+        return el ? getComputedStyle(el) : null;
+      };
       return {
         docScroll: document.documentElement.scrollHeight,
         bodyScroll: document.body.scrollHeight,
         innerHeight: window.innerHeight,
         scrollY: window.scrollY,
+        rootOverscroll: getComputedStyle(document.documentElement).overscrollBehavior,
+        bodyOverscroll: getComputedStyle(document.body).overscrollBehavior,
+        bodyOverflow: getComputedStyle(document.body).overflow,
+        shellCount: document.querySelectorAll('.app-shell').length,
+        shellHeight: shell?.getBoundingClientRect().height,
         shellOverflowY: shell ? getComputedStyle(shell).overflowY : null,
+        trackOverscrollX: track ? getComputedStyle(track).overscrollBehaviorX : null,
+        topbarUserSelect: style('.topbar')?.userSelect,
+        dockUserSelect: style('.dock')?.userSelect,
+        indicatorUserSelect: style('.story-indicator')?.userSelect,
+        cardUserSelect: railCards[0] ? getComputedStyle(railCards[0]).userSelect : null,
+        cardTouchAction: railCards[0] ? getComputedStyle(railCards[0]).touchAction : null,
         railBody: box(railBody),
         first: box(railCards[0] ?? null),
         second: box(railCards[1] ?? null),
@@ -1691,7 +2009,22 @@ test('stories rail scales continuously with the viewport without scrolling the d
     expect(geometry.docScroll, `${label}: document scrollHeight`).toBe(geometry.innerHeight);
     expect(geometry.bodyScroll, `${label}: body scrollHeight`).toBe(geometry.innerHeight);
     expect(geometry.scrollY, `${label}: document scrollY`).toBe(0);
+    expect(geometry.rootOverscroll, `${label}: root overscroll`).toBe('none');
+    expect(geometry.bodyOverscroll, `${label}: body overscroll`).toBe('none');
+    expect(geometry.bodyOverflow, `${label}: body overflow`).toBe('hidden');
+    expect(geometry.shellCount, `${label}: shell count`).toBe(1);
+    expect(geometry.shellHeight, `${label}: shell height`).toBeGreaterThan(0);
+    expect(
+      Math.abs((geometry.shellHeight ?? 0) - geometry.innerHeight),
+      `${label}: shell height matches viewport`,
+    ).toBeLessThanOrEqual(1);
     expect(geometry.shellOverflowY, `${label}: shell overflow`).toBe('hidden');
+    expect(geometry.trackOverscrollX, `${label}: rail track overscroll-x`).toBe('contain');
+    expect(geometry.topbarUserSelect, `${label}: topbar selection off`).toBe('none');
+    expect(geometry.dockUserSelect, `${label}: dock selection off`).toBe('none');
+    expect(geometry.indicatorUserSelect, `${label}: indicator selection off`).toBe('none');
+    expect(geometry.cardUserSelect, `${label}: card selection off`).toBe('none');
+    expect(geometry.cardTouchAction, `${label}: card touch-action`).toBe('manipulation');
     expect(geometry.railBody, `${label}: rail body`).not.toBeNull();
     expect(geometry.first, `${label}: first card`).not.toBeNull();
     if (!geometry.railBody || !geometry.first) continue;
@@ -1747,6 +2080,67 @@ test('stories rail scales continuously with the viewport without scrolling the d
         size.height - 2,
       );
     }
+  }
+
+  // Unlisted intermediate viewport (412x732): the same container formula
+  // drives the card, proving continuous scaling with no per-viewport shape
+  // table (412x732 is not one of the documented design sizes).
+  await page.setViewportSize({ width: 412, height: 732 });
+  await page.goto('/stories');
+  await expect(page.getByRole('region', { name: 'Active stories' })).toBeVisible();
+  const intermediate = await page.evaluate(() => {
+    const box = (el: Element | null) => {
+      if (!el) return null;
+      const rect = el.getBoundingClientRect();
+      return { x: rect.x, y: rect.y, width: rect.width, height: rect.height, bottom: rect.bottom };
+    };
+    const railBody = document.querySelector<HTMLElement>('.rail-body');
+    const card = document.querySelector<HTMLElement>('.story-rail a.story-card');
+    const dock = document.querySelector<HTMLElement>('.stories-dock');
+    const shell = document.querySelector<HTMLElement>('.app-shell');
+    return {
+      docScroll: document.documentElement.scrollHeight,
+      bodyScroll: document.body.scrollHeight,
+      innerHeight: window.innerHeight,
+      rootOverscroll: getComputedStyle(document.documentElement).overscrollBehavior,
+      bodyOverflow: getComputedStyle(document.body).overflow,
+      shellHeight: shell?.getBoundingClientRect().height,
+      railBody: box(railBody),
+      card: box(card),
+      dock: box(dock),
+    };
+  });
+  expect(intermediate.docScroll, 'intermediate: document scrollHeight').toBe(
+    intermediate.innerHeight,
+  );
+  expect(intermediate.bodyScroll, 'intermediate: body scrollHeight').toBe(intermediate.innerHeight);
+  expect(intermediate.rootOverscroll, 'intermediate: root overscroll').toBe('none');
+  expect(intermediate.bodyOverflow, 'intermediate: body overflow').toBe('hidden');
+  expect(Math.abs((intermediate.shellHeight ?? 0) - 732), 'intermediate: shell height').toBeLessThanOrEqual(1);
+  expect(intermediate.railBody, 'intermediate: rail body').not.toBeNull();
+  expect(intermediate.card, 'intermediate: card').not.toBeNull();
+  if (intermediate.railBody && intermediate.card) {
+    const expectedWidth = Math.min(
+      306,
+      412 - 40,
+      ((intermediate.railBody.height - 32) * 306) / 480,
+    );
+    expect(
+      Math.abs(intermediate.card.width - expectedWidth),
+      'intermediate: fluid card width from the same formula',
+    ).toBeLessThan(0.6);
+    expect(
+      Math.abs(intermediate.card.height / intermediate.card.width - 480 / 306),
+      'intermediate: 306:480 aspect ratio',
+    ).toBeLessThan(0.01);
+    expect(
+      Math.abs(intermediate.card.x + intermediate.card.width / 2 - 412 / 2),
+      'intermediate: card centered',
+    ).toBeLessThan(1.5);
+  }
+  expect(intermediate.dock, 'intermediate: dock').not.toBeNull();
+  if (intermediate.dock) {
+    expect(Math.round(intermediate.dock.bottom), 'intermediate: dock bottom').toBe(732);
   }
 
   // Landscape / short-height fallback: the shell stays locked and the rail
@@ -1831,6 +2225,7 @@ test('stories empty, expired and composer states stay inside the locked shell', 
     { width: 360, height: 640 },
     { width: 320, height: 568 },
     { width: 844, height: 390 },
+    { width: 1440, height: 900 },
   ];
 
   for (const size of sizes) {

@@ -152,8 +152,14 @@ const safeCount =
     height: 13px;
   }
 
-  .close-link:hover::before {
-    border-color: var(--color-boundary);
+  @media (hover: hover) and (pointer: fine) {
+    .close-link:hover::before {
+      border-color: var(--color-boundary);
+    }
+  }
+
+  .close-link:active::before {
+    filter: brightness(0.94);
   }
 
   .active-row {

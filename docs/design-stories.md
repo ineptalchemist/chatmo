@@ -686,8 +686,9 @@ regenerated only by the Linux CI screenshots job when geometry changes.
 
 Slice 1 (#81, design D16/D17) puts `/stories` inside the shared fixed
 `.app-shell` (see `docs/design.md` section 12); slice 2 (#82) adds the fluid
-rail, safe-area dock and inner scrollers, and slice 3 (#83) adds the expanded
-story scrollport and sticky bar.
+rail, safe-area dock and inner scrollers, slice 3 (#83) adds the expanded
+story scrollport and sticky bar, and slice 5 (#85) completes the touch,
+keyboard and selection polish (section 12.4).
 
 - `src/layouts/Base.astro` serves the edge-to-edge viewport meta
   (`viewport-fit=cover, interactive-widget=resizes-content`; zoom enabled),
@@ -743,4 +744,18 @@ story scrollport and sticky bar.
   as the flex inner scroll row with safe-area padding, and `ErrorScreen`
   makes `.error-stage` the inner scroller (see `docs/design.md` section 12);
   the friends dock is a shell footer row with safe-area bottom padding and
-  input keyboard hints are added. Mobile touch polish remains slice 5.
+  input keyboard hints are added.
+- **Touch, keyboard and selection polish (slice 5, #85):**
+  `touch-action: manipulation` on controls (never `none` on the page) with
+  unconditional pressed states and the visible `:focus-visible` ring kept;
+  hover-only visuals sit behind `@media (hover: hover) and (pointer: fine)`;
+  `user-select: none` only on chrome/cards while comments, captions/alt text,
+  error copy and inputs stay selectable; 16px touch inputs and reduced-motion
+  rules are unchanged; horizontal tracks contain x-overscroll and inner
+  scrollers keep `overscroll-behavior: contain` plus `scroll-padding`;
+  composer caption hints are `enterkeyhint="done"`, `autocapitalize="sentences"`,
+  `autocomplete="off"`; mobile width fallbacks use `100%` instead of `100vw`.
+  Breakpoints remain structural (1024/1100) plus the documented 559px
+  short-height fallback — no per-viewport shape tables. Verification matrix,
+  breakpoint audit and real-device caveats are in
+  [plan/2026-12-24-mobile-polish-verification.md](../plan/2026-12-24-mobile-polish-verification.md).

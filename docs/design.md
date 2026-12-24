@@ -926,7 +926,9 @@ request).
 
 Added by #81 as slice 1 of the mobile-native shell pass (design decisions
 D16/D17 and `design/exports/html/mobile-native/README.md` §3.1, §3.6, §4);
-slice 4 (#84) completes the friends, login and error screens (README §3.4–§3.6).
+slice 4 (#84) completes the friends, login and error screens (README §3.4–§3.6);
+slice 5 (#85) finishes touch, keyboard and native-feel polish and the
+responsive matrix (README §3.7, §5–§7, section 12.4).
 This supersedes the earlier "no `theme-color`" handoff notes in sections 7, 8
 and 10.
 
@@ -1070,8 +1072,9 @@ font and adds `enterkeyhint="send"`, `autocorrect="off"`,
   are unchanged. Slice 1 covers the shared foundation; slice 2 adds top-bar
   and dock safe-area padding and the rail's container sizing; slice 3 adds the
   mobile expanded scrollport/sticky bar; slice 4 covers the friends/login/
-  error inner scrolls, footer dock and safe padding; the remaining touch
-  polish stays in slice 5 as mapped in the handoff README.
+  error inner scrolls, footer dock and safe padding; slice 5 (#85) adds the
+  touch, keyboard and native-feel polish and responsive verification in
+  section 12.4.
 - **Verification:** `src/layouts/shell.unit.test.ts` guards the viewport meta,
   both theme-color metas, the inline viewport sync script, the `global.css`
   root/shell contract and `.app-shell` usage on all route roots;
@@ -1094,3 +1097,72 @@ font and adds `enterkeyhint="send"`, `autocorrect="off"`,
   390×844, 375×667, 360×640, 320×568, 844×390 and 1440×900, plus friends
   states/long-list overflow, dock footer geometry (y=736 / y=792), inner-scroll
   padding/overscroll and desktop 1440×900 login/friends geometry.
+
+### 12.4 Mobile polish and responsive verification (slice 5, #85)
+
+- **Touch controls:** `button, a, input, select, textarea` get
+  `touch-action: manipulation` (double-tap zoom dropped, pinch zoom kept; no
+  `touch-action: none` anywhere). `-webkit-tap-highlight-color: transparent`
+  is paired with unconditional `:active` pressed states:
+  `button:not(:disabled):active, a:active, select:active { filter:
+  brightness(0.95) }` plus component states (`.story-card:active` 0.97,
+  `.close-link:active::before` 0.94, camera/send/rail/expanded/error CTAs
+  0.95, `.dock-label:active` text colour). The visible `:focus-visible` ring
+  stays unconditional.
+- **Hover gating:** every hover-only visual rule — global `a:hover` /
+  `button:hover` and the scoped hover states on dock labels, close link,
+  rail/expanded arrows, story cards, composer cancel/back, friends controls,
+  login/empty/error CTAs and the desktop neighbor-slide preview — sits inside
+  `@media (hover: hover) and (pointer: fine)` so a tapped control does not
+  stay hovered on touch.
+- **Selection:** `user-select: none` only on chrome/cards (`.topbar`,
+  `.error-topbar`, `.dock`, `.story-indicator`, `.stories-indicator`,
+  `.story-card`, `.story-rail`); comments (`.stories-comments`,
+  `.comment-text`), comment notes, captions/alt text (`.story-card .caption`,
+  `.story-card .alt-text`), error copy (`.error-card`) and form inputs stay
+  explicitly `user-select: text`. `body` never disables selection.
+- **Inputs and keyboard hints:** the 16px touch input floor is unchanged
+  (`(max-width: 1023px), (hover: none)` and the 1099px/gallery equivalents).
+  Hints: comment input `enterkeyhint="send"`, `autocorrect="off"`,
+  `autocapitalize="sentences"`, `autocomplete="off"`; friends invite
+  `autocorrect="off"`, `enterkeyhint="send"`; login handle
+  `autocorrect="off"`, `enterkeyhint="go"`; composer caption
+  `enterkeyhint="done"`, `autocapitalize="sentences"`, `autocomplete="off"`.
+- **Overscroll and focus padding:** horizontal tracks `.rail-track` and
+  `.expanded-track` contain x-overscroll; all inner vertical scrollers carry
+  `overscroll-behavior: contain` with matching `scroll-padding-bottom`
+  (stories empty/composer, short-height rail body, friends/login `.page`,
+  error stage, expanded inner, comments). Existing reduced-motion rules are
+  unchanged.
+- **Fluid width fallbacks:** mobile card/composer/empty/comments widths use
+  `min(350px, 100%)` (parent content width, safe-area aware) instead of
+  `100vw`; the live mobile rail/expanded layouts keep one container-query
+  formula each (`100cqw`/`100cqh`, aspect ratio 306:480 / 350:624).
+- **Breakpoint audit:** every discrete query is a structural mode switch or a
+  documented overflow/readability fallback; there are no per-device width or
+  size tables:
+  - `min-width: 1024px` / `max-width: 1023px` and the matching
+    `@container expanded-viewport` / `@container expanded (min-width: 720px)`
+    queries are the desktop vs mobile structural switch for stories chrome,
+    the 1440×900 desktop layout and the desktop expanded overlay.
+  - `min-width: 1100px` is the existing friends/login two-column desktop mode
+    (and `max-width: 1099px` the touch input floor).
+  - `max-height: 559px` is the landscape/small-window overflow fallback only
+    (the rail body scrolls inside the locked shell at the 153×240 floor).
+  - `(hover: none)`, `(hover: hover) and (pointer: fine)`,
+    `prefers-reduced-motion` and `prefers-color-scheme` are interaction/theme
+    modes, not dimensions.
+- **Verification:** `src/styles/mobile-polish.unit.test.ts` guards the
+  touch/hover/pressed/selection/reduced-motion contract, keyboard hints,
+  scroller overscroll/scroll-padding, fluid formulas, the media/container
+  allowlist and the absence of `100vw` clamps. `src/layouts/shell.unit.test.ts`
+  and `src/components/stories-rail.unit.test.ts` keep the shell and rail
+  contracts. `e2e/chatmo.spec.ts` checks `/`, 404 and 500 (signed in/out),
+  `/stories` (rail, empty/no-mutuals, expired, composer and expanded
+  `?story=`) and `/friends` at 390×844, 375×667, 360×640, 320×568, 844×390
+  and 1440×900 for document/body scroll lock, root/body/shell
+  `overscroll-behavior: none`, fixed shell height/overflow, exact 390×844
+  geometry, computed touch/selection styles, and continuous card/bar scaling
+  (aspect ratio + formula) including an unlisted 412×732 viewport. Verified
+  results and remaining real-device caveats are in
+  [plan/2026-12-24-mobile-polish-verification.md](../plan/2026-12-24-mobile-polish-verification.md).

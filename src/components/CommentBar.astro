@@ -132,8 +132,14 @@ const {
     transition: filter var(--motion-hover) var(--motion-ease-out);
   }
 
-  .comment-send:hover {
-    filter: brightness(1.04);
+  @media (hover: hover) and (pointer: fine) {
+    .comment-send:hover {
+      filter: brightness(1.04);
+    }
+  }
+
+  .comment-send:active {
+    filter: brightness(0.95);
   }
 
   .comment-send svg {

@@ -1,0 +1,361 @@
+import { readdir, readFile } from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it } from 'vitest';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const read = (relative: string) => readFile(path.join(ROOT, relative), 'utf8');
+
+interface Rule {
+  prelude: string;
+  body: string;
+  insideHoverMedia: boolean;
+}
+
+interface Scanned {
+  rules: Rule[];
+  preludes: string[];
+  all: string;
+}
+
+const HOVER_MEDIA = /^@media\s*\(hover:\s*hover\)\s*and\s*\(pointer:\s*fine\)$/;
+
+function norm(value: string): string {
+  return value
+    .replace(/\s+/g, ' ')
+    .replace(/\(\s+/g, '(')
+    .replace(/\s+\)/g, ')')
+    .trim();
+}
+
+function clean(css: string): string {
+  return css.replace(/\/\*[\s\S]*?\*\//g, '');
+}
+
+function styleBlocks(source: string, file: string): string {
+  if (file.endsWith('.css')) return source;
+  return [...source.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)]
+    .map((match) => match[1] ?? '')
+    .join('\n');
+}
+
+// Minimal block scanner: enough for the repo's plain CSS/astro style blocks.
+// Tracks leaf rules, their bodies and whether :hover sits inside the
+// fine-pointer media guard; also returns every at-rule prelude in order.
+function scan(css: string): Scanned {
+  const source = clean(css);
+  const rules: Rule[] = [];
+  const preludes: string[] = [];
+  const stack: {
+    prelude: string;
+    start: number;
+    nested: boolean;
+    insideHoverMedia: boolean;
+  }[] = [];
+  let tokenStart = 0;
+
+  for (let index = 0; index < source.length; index += 1) {
+    const char = source[index];
+    if (char === '{') {
+      const prelude = norm(source.slice(tokenStart, index));
+      const parentHover = stack[stack.length - 1]?.insideHoverMedia ?? false;
+      preludes.push(prelude);
+      stack.push({
+        prelude,
+        start: index + 1,
+        nested: false,
+        insideHoverMedia: parentHover || HOVER_MEDIA.test(prelude),
+      });
+      tokenStart = index + 1;
+    } else if (char === '}') {
+      const frame = stack.pop();
+      if (frame) {
+        if (!frame.nested) {
+          rules.push({
+            prelude: frame.prelude,
+            body: source.slice(frame.start, index).trim(),
+            insideHoverMedia: frame.insideHoverMedia,
+          });
+        }
+        const parent = stack[stack.length - 1];
+        if (parent) parent.nested = true;
+      }
+      tokenStart = index + 1;
+    } else if (char === ';') {
+      tokenStart = index + 1;
+    }
+  }
+  return { rules, preludes, all: source };
+}
+
+async function sourceFiles(dir = 'src', out: string[] = []): Promise<string[]> {
+  for (const entry of await readdir(path.join(ROOT, dir), { withFileTypes: true })) {
+    const relative = path.join(dir, entry.name);
+    if (entry.isDirectory()) await sourceFiles(relative, out);
+    else if (entry.name.endsWith('.astro') || entry.name.endsWith('.css')) out.push(relative);
+  }
+  return out;
+}
+
+async function productionSources(): Promise<Record<string, string>> {
+  const files = await sourceFiles();
+  const out: Record<string, string> = {};
+  for (const file of files) {
+    if (file.startsWith('src/styles/tokens.css')) continue;
+    out[file] = await read(file);
+  }
+  return out;
+}
+
+describe('mobile polish contract (#85, docs/design.md section 12.4)', () => {
+  it('sets touch-action: manipulation on controls and never none on the page', async () => {
+    const globalCss = await read('src/styles/global.css');
+    const scanned = scan(globalCss);
+    const touchRule = scanned.rules.find(
+      (rule) => rule.prelude === 'button, a, input, select, textarea',
+    );
+    expect(touchRule, 'interactive touch-action group').toBeTruthy();
+    expect(touchRule?.body).toContain('touch-action: manipulation;');
+
+    for (const [file, source] of Object.entries(await productionSources())) {
+      const rules = scan(styleBlocks(source, file)).rules;
+      for (const rule of rules) {
+        expect(rule.body, `${file}: no touch-action: none`).not.toMatch(/touch-action:\s*none/);
+      }
+    }
+
+    const base = await read('src/layouts/Base.astro');
+    expect(base).not.toMatch(/maximum-scale|user-scalable\s*=\s*no|user-scalable=no/i);
+  });
+
+  it('gates every hover-only visual rule behind (hover: hover) and (pointer: fine)', async () => {
+    const offenders: string[] = [];
+    for (const [file, source] of Object.entries(await productionSources())) {
+      const scanned = scan(styleBlocks(source, file));
+      for (const rule of scanned.rules) {
+        if (rule.prelude.includes(':hover') && !rule.insideHoverMedia) {
+          offenders.push(`${file}: ${rule.prelude}`);
+        }
+      }
+    }
+    expect(offenders).toEqual([]);
+  });
+
+  it('keeps pressed states unconditional and preserves focus-visible', async () => {
+    const scanned = scan(await read('src/styles/global.css'));
+    const pressed = scanned.rules.find(
+      (rule) => rule.prelude === 'button:not(:disabled):active, a:active, select:active',
+    );
+    expect(pressed, 'global pressed state').toBeTruthy();
+    expect(pressed?.body).toContain('filter: brightness(0.95);');
+
+    const focus = scanned.rules.find((rule) => rule.prelude === ':focus-visible');
+    expect(focus, ':focus-visible stays unconditional').toBeTruthy();
+    expect(focus?.body).toContain('outline: var(--border-width-strong) solid var(--color-focus);');
+
+    const componentActive: [string, string, string][] = [
+      ['src/components/StoryCard.astro', '.story-card:active', 'brightness(0.97)'],
+      ['src/components/StoryDock.astro', '.camera-button:active', 'brightness(0.95)'],
+      ['src/components/StoryDock.astro', '.dock-label:active', 'var(--color-text)'],
+      ['src/components/StoriesTopBar.astro', '.close-link:active::before', 'brightness(0.94)'],
+      ['src/components/CommentBar.astro', '.comment-send:active', 'brightness(0.95)'],
+      ['src/components/StoryRail.astro', '.rail-arrow:active', 'brightness(0.95)'],
+      ['src/components/StoryExpandedCarousel.astro', '.expanded-arrow:active', 'brightness(0.95)'],
+      ['src/components/ErrorScreen.astro', '.error-cta:active', 'brightness(0.95)'],
+      ['src/pages/friends.astro', '.invite-form__submit:active', 'brightness(0.95)'],
+    ];
+    for (const [file, selector, value] of componentActive) {
+      const rules = scan(styleBlocks(await read(file), file)).rules;
+      const rule = rules.find((entry) => entry.prelude === selector);
+      expect(rule, `${file} ${selector}`).toBeTruthy();
+      expect(rule?.body, `${file} ${selector}`).toContain(value);
+    }
+  });
+
+  it('disables text selection only on chrome/cards and keeps readable content selectable', async () => {
+    const allowedNone = new Set([
+      '.topbar',
+      '.error-topbar',
+      '.dock',
+      '.story-indicator',
+      '.stories-indicator',
+      '.story-card',
+      '.story-rail',
+    ]);
+    const noneSelectors = new Set<string>();
+    const textSelectors = new Set<string>();
+    for (const [file, source] of Object.entries(await productionSources())) {
+      const scanned = scan(styleBlocks(source, file));
+      for (const rule of scanned.rules) {
+        if (/(?:^|[;\s])(?:-webkit-)?user-select:\s*none\b/.test(rule.body)) {
+          for (const selector of rule.prelude.split(',')) {
+            const single = norm(selector);
+            noneSelectors.add(single);
+            expect(allowedNone.has(single), `${file}: user-select none on ${single}`).toBe(true);
+          }
+        }
+        if (/(?:^|[;\s])(?:-webkit-)?user-select:\s*text\b/.test(rule.body)) {
+          for (const selector of rule.prelude.split(',')) textSelectors.add(norm(selector));
+        }
+      }
+    }
+    for (const selector of allowedNone) {
+      expect(noneSelectors.has(selector), `${selector} opts out of selection`).toBe(true);
+    }
+    for (const selector of [
+      'input',
+      'select',
+      'textarea',
+      '.stories-comments',
+      '.comment-text',
+      '.comment-note',
+      '.error-card',
+      '.story-card .caption',
+      '.story-card .alt-text',
+    ]) {
+      expect(textSelectors.has(selector), `${selector} stays selectable`).toBe(true);
+    }
+
+    const globalCss = clean(await read('src/styles/global.css'));
+    const bodyRule = globalCss.match(/(?:^|\n)body\s*\{([^}]*)\}/)?.[1] ?? '';
+    expect(bodyRule).not.toContain('user-select');
+  });
+
+  it('keeps 16px touch inputs and the reduced-motion rule unchanged', async () => {
+    const tokens = await read('src/styles/tokens.css');
+    expect(tokens).toContain('--typography-size-input: 16px;');
+
+    const globalCss = await read('src/styles/global.css');
+    expect(globalCss).toMatch(
+      /@media \(max-width: 1023px\), \(hover: none\) \{\s*button,\s*input,\s*select,\s*textarea \{\s*font-size: var\(--typography-size-input\);/,
+    );
+    expect(globalCss).toContain('@media (prefers-reduced-motion: reduce)');
+    expect(globalCss).toContain('animation-duration: 0.01ms !important;');
+    expect(globalCss).toContain('transition-duration: 0.01ms !important;');
+
+    for (const file of [
+      'src/components/StoryComposer.astro',
+      'src/components/CommentBar.astro',
+      'src/pages/friends.astro',
+      'src/pages/index.astro',
+    ]) {
+      const source = await read(file);
+      expect(source, `${file}: 16px input floor`).toContain('var(--typography-size-input)');
+    }
+  });
+
+  it('sets keyboard hints on every text input', async () => {
+    const composer = await read('src/components/StoryComposer.astro');
+    const caption = composer.slice(composer.indexOf('id={captionId}'), composer.indexOf('/>', composer.indexOf('id={captionId}')));
+    expect(caption).toContain('enterkeyhint="done"');
+    expect(caption).toContain('autocapitalize="sentences"');
+    expect(caption).toContain('autocomplete="off"');
+
+    const comment = await read('src/components/CommentBar.astro');
+    const commentInput = comment.slice(comment.indexOf('class="comment-input"'), comment.indexOf('/>', comment.indexOf('class="comment-input"')));
+    expect(commentInput).toContain('enterkeyhint="send"');
+    expect(commentInput).toContain('autocorrect="off"');
+    expect(commentInput).toContain('autocapitalize="sentences"');
+    expect(commentInput).toContain('autocomplete="off"');
+
+    const friends = await read('src/pages/friends.astro');
+    const invite = friends.slice(friends.indexOf('id="invite-handle"'), friends.indexOf('/>', friends.indexOf('id="invite-handle"')));
+    expect(invite).toContain('autocorrect="off"');
+    expect(invite).toContain('enterkeyhint="send"');
+
+    const index = await read('src/pages/index.astro');
+    const handle = index.slice(index.indexOf('id="handle"'), index.indexOf('/>', index.indexOf('id="handle"')));
+    expect(handle).toContain('autocorrect="off"');
+    expect(handle).toContain('enterkeyhint="go"');
+  });
+
+  it('contains horizontal tracks and gives every inner scroller overscroll/scroll-padding', async () => {
+    const rail = scan(styleBlocks(await read('src/components/StoryRail.astro'), 'StoryRail.astro'));
+    expect(rail.rules.find((rule) => rule.prelude === '.rail-track')?.body).toContain(
+      'overscroll-behavior-x: contain;',
+    );
+
+    const carousel = scan(
+      styleBlocks(await read('src/components/StoryExpandedCarousel.astro'), 'StoryExpandedCarousel.astro'),
+    );
+    expect(carousel.rules.find((rule) => rule.prelude === '.expanded-track')?.body).toContain(
+      'overscroll-behavior-x: contain;',
+    );
+
+    const scrollers: [string, string][] = [
+      ['src/pages/stories.astro', '.stories-empty-wrap'],
+      ['src/pages/stories.astro', '.compose-body'],
+      ['src/pages/friends.astro', '.page'],
+      ['src/pages/index.astro', '.page'],
+      ['src/components/ErrorScreen.astro', '.error-stage'],
+      ['src/components/StoryExpandedDesktop.astro', '.expanded-inner'],
+      ['src/components/StoriesComments.astro', '.stories-comments'],
+    ];
+    for (const [file, selector] of scrollers) {
+      const rules = scan(styleBlocks(await read(file), file)).rules.filter(
+        (entry) => entry.prelude === selector,
+      );
+      expect(rules.length, `${file} ${selector}`).toBeGreaterThan(0);
+      const scrollerRule = rules.find(
+        (entry) =>
+          entry.body.includes('overscroll-behavior: contain;') &&
+          /scroll-padding-(?:block|bottom|top)/.test(entry.body),
+      );
+      expect(scrollerRule, `${file} ${selector}: overscroll + scroll-padding`).toBeTruthy();
+    }
+  });
+
+  it('uses one fluid formula per component and no per-device breakpoint or 100vw matrix', async () => {
+    const allowedMedia = new Set([
+      '@media (min-width: 1024px)',
+      '@media (max-width: 1023px)',
+      '@media (max-width: 1023px), (hover: none)',
+      '@media (min-width: 1100px)',
+      '@media (max-width: 1099px), (hover: none)',
+      '@media (max-height: 559px)',
+      '@media (hover: hover) and (pointer: fine)',
+      '@media (prefers-reduced-motion: reduce)',
+      '@media (prefers-reduced-motion: no-preference)',
+      '@media (prefers-color-scheme: dark)',
+    ]);
+    const allowedContainer = new Set([
+      '@container expanded (min-width: 720px)',
+      '@container expanded-viewport (min-width: 1024px)',
+      '@container expanded-viewport (max-width: 1023px)',
+    ]);
+
+    for (const [file, source] of Object.entries(await productionSources())) {
+      const css = styleBlocks(source, file);
+      const scanned = scan(css);
+      for (const prelude of scanned.preludes) {
+        if (prelude.startsWith('@media')) {
+          expect(allowedMedia.has(prelude), `${file}: unexpected media query ${prelude}`).toBe(true);
+        }
+        if (prelude.startsWith('@container')) {
+          expect(allowedContainer.has(prelude), `${file}: unexpected container query ${prelude}`).toBe(
+            true,
+          );
+        }
+      }
+      if (!file.startsWith('src/pages/dev/')) {
+        expect(css, `${file}: no 100vw clamp (shell content width/cqw instead)`).not.toMatch(
+          /100d?vw\b/,
+        );
+      }
+    }
+
+    const rail = await read('src/components/StoryRail.astro');
+    expect(rail).toContain('--rail-card-w: min(');
+    expect(rail).toContain('calc(100cqw - 2 * var(--space-5))');
+    expect(rail).toContain('calc((100cqh - 32px) * 306 / 480)');
+    const stories = await read('src/pages/stories.astro');
+    expect(stories).toContain('calc((100cqh - 32px) * 306 / 480)');
+    const card = await read('src/components/StoryCard.astro');
+    expect(card).toContain('aspect-ratio: 306 / 480;');
+    expect(card).toContain('aspect-ratio: 350 / 624;');
+    const expanded = await read('src/components/StoryExpandedDesktop.astro');
+    expect(expanded).toContain('--expanded-card-w: min(');
+    expect(expanded).toContain('calc((100cqh - 130px) * 350 / 624)');
+    expect(expanded).toContain('max(240px, min(350px,');
+  });
+});

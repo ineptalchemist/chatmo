@@ -93,7 +93,11 @@ fixture). The two-account flows live there: invite/accept with the queued
 story owner's space, unfriend from both sides, declined/cancelled invite
 status transitions, non-mutual media denial, and the HTTP surface checks
 (security headers, anonymous redirects/401, body cap 413, styled 404,
-origin-based auth redirects, production `/dev/*` gate).
+origin-based auth redirects, production `/dev/*` gate). The mobile-native
+responsive/touch matrix is in the same tier (`e2e/chatmo.spec.ts`,
+`src/styles/mobile-polish.unit.test.ts`); its verified sizes, breakpoint
+audit and remaining real-device checks are recorded in
+[plan/2026-12-24-mobile-polish-verification.md](../plan/2026-12-24-mobile-polish-verification.md).
 
 The **live tier** runs on demand against a real origin or a local production
 build, never in CI:

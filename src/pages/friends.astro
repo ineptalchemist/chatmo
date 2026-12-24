@@ -500,9 +500,15 @@ const showEmpty = !loadError && !hasCircle;
     backdrop-filter: blur(var(--glass-blur));
   }
 
-  .sign-out:hover {
-    border-color: var(--color-boundary);
-    filter: none;
+  @media (hover: hover) and (pointer: fine) {
+    .sign-out:hover {
+      border-color: var(--color-boundary);
+      filter: none;
+    }
+  }
+
+  .sign-out:active {
+    filter: brightness(0.95);
   }
 
   /* Alerts in the new look (role="alert" stays for assistive tech) */
@@ -679,8 +685,14 @@ const showEmpty = !loadError && !hasCircle;
     height: 15px;
   }
 
-  .invite-form__submit:hover {
-    filter: brightness(1.03);
+  @media (hover: hover) and (pointer: fine) {
+    .invite-form__submit:hover {
+      filter: brightness(1.03);
+    }
+  }
+
+  .invite-form__submit:active {
+    filter: brightness(0.95);
   }
 
   .invite-card__note {
@@ -952,9 +964,16 @@ const showEmpty = !loadError && !hasCircle;
     cursor: pointer;
   }
 
-  .text-button:hover {
+  @media (hover: hover) and (pointer: fine) {
+    .text-button:hover {
+      color: var(--color-text);
+      filter: none;
+    }
+  }
+
+  .text-button:active {
     color: var(--color-text);
-    filter: none;
+    filter: brightness(0.95);
   }
 
   .text-button--decline {
@@ -975,8 +994,14 @@ const showEmpty = !loadError && !hasCircle;
     min-height: 40px;
   }
 
-  .button--gradient:hover {
-    filter: brightness(1.03);
+  @media (hover: hover) and (pointer: fine) {
+    .button--gradient:hover {
+      filter: brightness(1.03);
+    }
+  }
+
+  .button--gradient:active {
+    filter: brightness(0.95);
   }
 
   /* Empty state */
@@ -1056,8 +1081,14 @@ const showEmpty = !loadError && !hasCircle;
     transition: filter var(--motion-hover) var(--motion-ease-out);
   }
 
-  .empty-cta:hover {
-    filter: brightness(1.06);
+  @media (hover: hover) and (pointer: fine) {
+    .empty-cta:hover {
+      filter: brightness(1.06);
+    }
+  }
+
+  .empty-cta:active {
+    filter: brightness(0.95);
   }
 
   /* Footer row: the shell owns the viewport lock, so the dock sits in flow

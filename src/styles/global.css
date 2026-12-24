@@ -140,10 +140,6 @@ a {
   text-underline-offset: 2px;
 }
 
-a:hover {
-  text-decoration-thickness: var(--border-width-strong);
-}
-
 code,
 kbd,
 samp,
@@ -159,6 +155,45 @@ textarea {
   font-family: inherit;
   font-size: var(--typography-size-body);
   color: var(--color-text);
+}
+
+/* Touch polish (D16/D17, docs/design.md section 12.4): drop double-tap zoom
+   on controls while keeping pinch zoom; never touch-action: none on the page. */
+button,
+a,
+input,
+select,
+textarea {
+  touch-action: manipulation;
+}
+
+/* Hover-only visuals do not stick after a tap on touch screens. */
+@media (hover: hover) and (pointer: fine) {
+  a:hover {
+    text-decoration-thickness: var(--border-width-strong);
+  }
+}
+
+/* Chrome and cards opt out of text selection; readable content stays
+   selectable (comments, captions, alt text, errors, form inputs). */
+.topbar,
+.error-topbar,
+.dock,
+.story-indicator,
+.stories-indicator {
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+input,
+select,
+textarea,
+.stories-comments,
+.comment-text,
+.comment-note,
+.error-card {
+  -webkit-user-select: text;
+  user-select: text;
 }
 
 /* iOS Safari auto-zooms focused fields under 16px; use 16px on mobile/touch. */
@@ -230,8 +265,19 @@ textarea {
     filter var(--motion-hover) var(--motion-ease-out);
 }
 
-button:hover {
-  filter: brightness(1.06);
+@media (hover: hover) and (pointer: fine) {
+  button:hover {
+    filter: brightness(1.06);
+  }
+}
+
+/* Pressed state replaces the default tap highlight; focus-visible stays
+   unconditional below. Component-specific :active rules add their own
+   values (story cards, dock labels, camera/send buttons, close link). */
+button:not(:disabled):active,
+a:active,
+select:active {
+  filter: brightness(0.95);
 }
 
 button:disabled {

@@ -137,6 +137,7 @@ const signedOut = isSignedOutMarker(Astro.url.searchParams.get('signedout'));
     overflow-y: auto;
     overscroll-behavior: contain;
     -webkit-overflow-scrolling: touch;
+    scroll-padding-bottom: calc(50px + var(--safe-bottom));
     font-family: var(--typography-family-ui);
   }
 
@@ -462,8 +463,10 @@ const signedOut = isSignedOutMarker(Astro.url.searchParams.get('signedout'));
     height: 1em;
   }
 
-  .sign-in__submit:hover {
-    filter: brightness(1.03);
+  @media (hover: hover) and (pointer: fine) {
+    .sign-in__submit:hover {
+      filter: brightness(1.03);
+    }
   }
 
   @media (prefers-reduced-motion: no-preference) {

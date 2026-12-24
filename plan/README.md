@@ -3,6 +3,10 @@
 Working notes from design sessions, newest first. Unlike `docs/`, these carry
 the status of unfinished work and may go stale.
 
+- [`2026-12-24-mobile-polish-verification.md`](2026-12-24-mobile-polish-verification.md) -
+  mobile-native slice 5 (#85): touch/hover/selection polish, composer hints,
+  responsive matrix verified across routes/sizes, breakpoint audit and
+  remaining real-device iPhone/Android caveats.
 - [`2026-12-23-test-harness.md`](2026-12-23-test-harness.md) - fixture tier
   (protocol + e2e two-account flows) and on-demand `pnpm live:check` with saved
   account states; what was verified and what remains.

@@ -85,7 +85,13 @@ const { active = 'gallery' } = Astro.props;
     color: var(--color-berry);
   }
 
-  .dock-label:not(.dock-label--active):hover {
+  @media (hover: hover) and (pointer: fine) {
+    .dock-label:not(.dock-label--active):hover {
+      color: var(--color-text);
+    }
+  }
+
+  .dock-label:active {
     color: var(--color-text);
   }
 
@@ -126,8 +132,14 @@ const { active = 'gallery' } = Astro.props;
     transition: filter var(--motion-hover) var(--motion-ease-out);
   }
 
-  .camera-button:hover {
-    filter: brightness(1.04);
+  @media (hover: hover) and (pointer: fine) {
+    .camera-button:hover {
+      filter: brightness(1.04);
+    }
+  }
+
+  .camera-button:active {
+    filter: brightness(0.95);
   }
 
   .camera-button svg {

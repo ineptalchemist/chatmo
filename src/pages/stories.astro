@@ -368,6 +368,7 @@ const expandedState = !composeOpen && requestedStory !== null && Boolean(selecte
     overflow-y: auto;
     overscroll-behavior: contain;
     -webkit-overflow-scrolling: touch;
+    scroll-padding-bottom: calc(var(--space-8) + var(--safe-bottom));
   }
 
   .compose-body {
@@ -383,6 +384,7 @@ const expandedState = !composeOpen && requestedStory !== null && Boolean(selecte
     overflow-y: auto;
     overscroll-behavior: contain;
     -webkit-overflow-scrolling: touch;
+    scroll-padding-bottom: calc(var(--space-8) + var(--safe-bottom));
   }
 
   .compose-back {
@@ -395,8 +397,10 @@ const expandedState = !composeOpen && requestedStory !== null && Boolean(selecte
     text-decoration: none;
   }
 
-  .compose-back:hover {
-    text-decoration: underline;
+  @media (hover: hover) and (pointer: fine) {
+    .compose-back:hover {
+      text-decoration: underline;
+    }
   }
 
   /* Short viewports (phones in landscape or small windows): keep the shell
@@ -409,6 +413,7 @@ const expandedState = !composeOpen && requestedStory !== null && Boolean(selecte
       overflow-y: auto;
       overscroll-behavior: contain;
       -webkit-overflow-scrolling: touch;
+      scroll-padding-bottom: calc(var(--space-8) + var(--safe-bottom));
     }
 
     .stories-indicator {
