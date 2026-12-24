@@ -136,7 +136,6 @@ const nextSlide = nextIndex === null ? undefined : slides[nextIndex];
               commentAction={action}
               storyUri={slide.story.uri ?? ''}
               storyCid={slide.story.cid ?? ''}
-              canComment={!own}
               ownStory={own}
               imageSrc={slide.imageSrc}
               imageAlt={slide.imageAlt}
@@ -190,7 +189,7 @@ const nextSlide = nextIndex === null ? undefined : slides[nextIndex];
   const MOTION_REDUCE = window.matchMedia('(prefers-reduced-motion: reduce)');
   const CAROUSEL_SELECTOR = '.expanded-carousel';
   const INTERACTIVE_SELECTOR =
-    'a, button, input, textarea, select, label, form, [contenteditable="true"], .stories-comments, .comment-bar, .comment-note';
+    'a, button, input, textarea, select, label, form, [contenteditable="true"], .stories-comments, .comment-bar';
 
   function setupExpandedCarousel(carousel: HTMLElement) {
     if (carousel.dataset.enhanced === 'true') return;
@@ -772,8 +771,7 @@ const nextSlide = nextIndex === null ? undefined : slides[nextIndex];
        and comment bar fade away; the centered slide's chrome fades back in. */
     .expanded-slide :global(.stories-comments),
     .expanded-slide :global(.alt-block),
-    .expanded-slide :global(.comment-bar),
-    .expanded-slide :global(.comment-note) {
+    .expanded-slide :global(.comment-bar) {
       opacity: var(--expanded-chrome-opacity);
       pointer-events: var(--expanded-chrome-events);
       transition: opacity var(--motion-focus-fade) ease;

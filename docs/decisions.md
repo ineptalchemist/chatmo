@@ -1180,3 +1180,39 @@ before real records) mechanical.
 Revisit when: the brand redesign changes the wordmark, chatmo.com is acquired
 and a `com.chatmo.*` alias becomes relevant, or lexicon evolution forces a
 different namespace approach.
+
+## D30 - Own-story comments and the temporary chat-room direction (2026-12-24)
+
+Decision (2026-12-24, owner-approved): each story is a temporary chat room.
+This slice lands the functional own-story comment behavior and removes the
+own-story disabled note; the chat-room presentation and mobile expanded
+redesign follow in #91.
+
+- **Own-story comments allowed.** `createStoryComment` allows the story owner
+  (`did === owner`) and keeps the mutual restriction for everyone else
+  ("only mutuals can comment on this story"). An own comment is still a
+  `space.chatmo.storyComment` record in the commenter's repo in the story
+  owner's space — for an own story that is the author's repo in their own
+  space — and expires with the story.
+- **Own comments visible to owner and mutuals.** `listStoryComments` includes
+  the owner's own repo in the commenter set alongside accepted mutuals, so own
+  comments appear to the author and mutuals; non-mutual reads still fail with
+  "not a mutual" and the owner's expired-comment cleanup still runs
+  opportunistically. The fake space service mirrors the same behavior.
+- **Own-story note removed.** `CommentBar` has no disabled/reason path or
+  `.comment-note` markup/styles; own story slides render the same comment bar
+  form as other slides. `StoryExpandedDesktop` drops `canComment`,
+  `StoriesComments` drops `ownStory` and its own-specific empty copy (shared
+  "No comments yet."), and the `.comment-note` selectors are removed from
+  carousel chrome fading, global selection rules and unit-test expectations.
+- **No schema or route changes.** Lexicons, record shapes and routes stay
+  unchanged. Own comments live in the author's repo in their own space, expire
+  with the story and are added to the commenter's space membership normally.
+  This supersedes the own-story disabled note described in D24/D25/D27.
+
+Because: the owner wants every story to become a temporary conversation space
+around the photo, starting with the functional own-story comment path before
+the chat-room presentation lands.
+
+Revisit when: #91 lands the chat-room presentation and mobile expanded
+photo/sheet redesign, or notifications/mentions change how comments surface.

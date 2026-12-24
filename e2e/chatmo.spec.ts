@@ -1310,11 +1310,16 @@ test('posting a story shows it in your story and viewers', async ({ page }) => {
     .toBe(true);
   await expect(card).toContainText('your story');
   await expect(card).toContainText(caption);
-  await expect(
-    page.getByText('Comments on your story appear as friends leave them'),
-  ).toBeVisible();
-  await expect(page.locator('#comment-text')).toHaveCount(0);
-  await expectSlideCentered(page, slide);
+  const ownCommentText = `e2e own comment ${Date.now()}`;
+  await expect(slide.locator('#comment-text')).toBeVisible();
+  await expect(slide.locator('.comment-note')).toHaveCount(0);
+  await slide.locator('#comment-text').fill(ownCommentText);
+  await slide.locator('.comment-send').click();
+  await expect(page).toHaveURL(/\/stories\?story=.*&carousel=1#story-slide-/);
+  await expect(page.locator('.expanded-slide--selected .stories-comments')).toContainText(
+    ownCommentText,
+  );
+  await expectSlideCentered(page, page.locator('.expanded-slide--selected'));
 
   // Back in the rail the own story is the first "your story" card.
   await page.getByRole('link', { name: 'Close story' }).click();
@@ -1381,8 +1386,8 @@ test('mobile expanded scrolls inside its stage and pins the comment bar', async 
     near(secondCommentsBox.width, secondCard.width, 'zero-comment panel width');
   }
 
-  // Own story with a long caption: the note replaces the bar in the same
-  // sticky footer slot, and the caption wraps inside the fluid card. Use dave
+  // Own story with a long caption: the same comment bar sits in the sticky
+  // footer slot, and the caption wraps inside the fluid card. Use dave
   // (no seeded mutuals) so posting this story does not add another own-story
   // slide to alice's shared carousel, and sign him out again afterwards.
   await signIn(page, 'dave');
@@ -1399,9 +1404,10 @@ test('mobile expanded scrolls inside its stage and pins the comment bar', async 
   await expect(page).toHaveURL(/\/stories\?story=.*&carousel=1#story-slide-/);
   const ownSlide = page.locator('.expanded-slide--selected');
   const ownInner = ownSlide.locator('.expanded-inner');
-  const ownNote = ownSlide.locator('.comment-note');
-  await expect(ownNote).toBeVisible();
-  await expect(ownSlide.locator('.comment-bar')).toHaveCount(0);
+  const ownBar = ownSlide.locator('.comment-bar');
+  await expect(ownBar).toBeVisible();
+  await expect(ownSlide.locator('.comment-note')).toHaveCount(0);
+  await expect(ownSlide.locator('#comment-text')).toBeVisible();
   const ownCaption = ownSlide.locator('.story-card--expanded .caption');
   await expect(ownCaption).toContainText(caption);
   const ownCaptionState = await ownCaption.evaluate((el) => ({
@@ -1413,20 +1419,20 @@ test('mobile expanded scrolls inside its stage and pins the comment bar', async 
   expect(ownCaptionState.scrollWidth).toBeLessThanOrEqual(ownCaptionState.clientWidth + 1);
   expect(ownCaptionState.height).toBeGreaterThan(ownCaptionState.lineHeight * 1.5);
   const ownCardBox = await ownSlide.locator('.story-card--expanded').boundingBox();
-  const ownNoteBox = await ownNote.boundingBox();
+  const ownBarBox = await ownBar.boundingBox();
   expect(ownCardBox).not.toBeNull();
-  expect(ownNoteBox).not.toBeNull();
-  if (ownCardBox && ownNoteBox) {
+  expect(ownBarBox).not.toBeNull();
+  if (ownCardBox && ownBarBox) {
     near(ownCardBox.x, 20.11, 'own card x');
     near(ownCardBox.width, 349.77, 'own card width');
     near(ownCardBox.height, 623.58, 'own card height');
-    near(ownNoteBox.x, 20, 'own note x');
-    near(ownNoteBox.y, 750, 'own note y');
-    near(ownNoteBox.width, 350, 'own note width');
-    near(ownNoteBox.height, 64, 'own note height');
+    near(ownBarBox.x, 20, 'own bar x');
+    near(ownBarBox.y, 750, 'own bar y');
+    near(ownBarBox.width, 350, 'own bar width');
+    near(ownBarBox.height, 64, 'own bar height');
   }
   expect(
-    await ownNote.evaluate((el) => getComputedStyle(el).position),
+    await ownBar.evaluate((el) => getComputedStyle(el).position),
   ).toBe('sticky');
   const ownInnerState = await ownInner.evaluate((el) => ({
     scrollHeight: el.scrollHeight,
@@ -2421,7 +2427,7 @@ test('desktop expanded carousel is a continuous scroll-focus track with near-ful
   expect(inactiveComments.opacity).toBe(0);
   expect(inactiveComments.pointerEvents).toBe('none');
   expect((await styleOf(middleSlide.locator('.alt-block'))).opacity).toBe(0);
-  expect((await styleOf(middleSlide.locator('.comment-bar, .comment-note'))).opacity).toBe(0);
+  expect((await styleOf(middleSlide.locator('.comment-bar'))).opacity).toBe(0);
   const activeComments = await styleOf(firstSlide.locator('.stories-comments'));
   expect(activeComments.opacity).toBe(1);
   expect(activeComments.pointerEvents).toBe('auto');

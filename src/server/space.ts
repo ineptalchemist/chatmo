@@ -1124,7 +1124,9 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
     const errors: ListError[] = [];
     const items: StoryCommentItem[] = [];
     const ownExpired: ExpirableStoryEntry[] = [];
-    const commenters = friends.listAcceptedMutuals(owner).filter((d) => d !== owner);
+    const commenters = Array.from(
+      new Set([owner, ...friends.listAcceptedMutuals(owner)]),
+    );
     const nowIso = new Date(nowMs).toISOString();
     for (const commenter of commenters) {
       try {
@@ -1191,8 +1193,9 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
   ): Promise<Awaited<ReturnType<SpaceView['createStoryComment']>>> {
     const payload = encodeStoryCommentPayload({ text });
     const { owner, rkey } = parseStoryRecordUri(storyRef.uri);
-    if (did === owner) throw new Error('cannot comment on your own story');
-    if (!friends.isMutual(did, owner)) throw new Error('only mutuals can comment on this story');
+    if (did !== owner && !friends.isMutual(did, owner)) {
+      throw new Error('only mutuals can comment on this story');
+    }
     const restored = await restoreSessionFor(did);
     if (!restored) throw new Error('sign-in session unavailable');
     const space = spaceFromLexClient(restored.lexClient, owner);

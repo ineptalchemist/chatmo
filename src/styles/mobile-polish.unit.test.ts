@@ -208,7 +208,6 @@ describe('mobile polish contract (#85, docs/design.md section 12.4)', () => {
       'textarea',
       '.stories-comments',
       '.comment-text',
-      '.comment-note',
       '.error-card',
       '.story-card .caption',
       '.story-card .alt-text',

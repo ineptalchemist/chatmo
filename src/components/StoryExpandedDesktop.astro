@@ -13,7 +13,6 @@ interface Props {
   commentAction: string;
   storyUri?: string;
   storyCid?: string;
-  canComment?: boolean;
   ownStory?: boolean;
   imageSrc?: string;
   imageAlt?: string;
@@ -29,7 +28,6 @@ const {
   commentAction,
   storyUri,
   storyCid,
-  canComment = true,
   ownStory = false,
   imageSrc,
   imageAlt,
@@ -62,7 +60,6 @@ const {
     <StoriesComments
       comments={comments}
       errors={commentErrors}
-      ownStory={ownStory}
       headingId={commentsHeadingId}
       overlay
       now={now}
@@ -71,7 +68,6 @@ const {
       action={commentAction}
       storyUri={storyUri}
       storyCid={storyCid}
-      disabled={!canComment}
       inputId={commentInputId}
     />
   </div>
@@ -101,8 +97,7 @@ const {
     order: 1;
   }
 
-  .expanded-inner > :global(.comment-bar),
-  .expanded-inner > :global(.comment-note) {
+  .expanded-inner > :global(.comment-bar) {
     order: 2;
     margin-top: var(--space-5);
   }
@@ -128,8 +123,7 @@ const {
       margin-top: var(--size-card-expanded-desktop-y);
     }
 
-    .expanded-inner > :global(.comment-bar),
-    .expanded-inner > :global(.comment-note) {
+    .expanded-inner > :global(.comment-bar) {
       order: 2;
       margin-top: var(--size-comment-bar-desktop-gap);
     }
@@ -142,7 +136,7 @@ const {
 
   /* Mobile-native shell (D27 expanded slice, §3.3): at mobile/presentation
      widths the stage is a size container, the inner column is the vertical
-     scrollport and the comment bar (or own-story note) is a sticky footer.
+     scrollport and the comment bar is a sticky footer.
      Scoped to the mobile carousel width so the approved desktop overlay at
      1024px+ keeps its `expanded` (>=720px) order rules above untouched. */
   @container expanded-viewport (max-width: 1023px) {
@@ -197,8 +191,7 @@ const {
       margin-top: 48px;
     }
 
-    .expanded-inner > :global(.comment-bar),
-    .expanded-inner > :global(.comment-note) {
+    .expanded-inner > :global(.comment-bar) {
       order: 3;
       flex: none;
       align-self: center;

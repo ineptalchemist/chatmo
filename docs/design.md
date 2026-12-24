@@ -1042,10 +1042,11 @@ The height-aware card uses `--expanded-card-w: min(calc(100cqw - 2 *
 var(--space-5)), max(240px, min(350px, calc((100cqh - 130px) * 350 / 624))))`
 with `aspect-ratio: 350 / 624; height: auto`; comments follow the same
 fluid width, keep the 254px max-height inner scroll and gain
-`scroll-padding-block: var(--space-3)`. The comment bar (or own-story note)
-is a sticky footer (`position: sticky; bottom: 0; width: min(350px, 100%)`
+`scroll-padding-block: var(--space-3)`. The comment bar is a sticky footer
+(`position: sticky; bottom: 0; width: min(350px, 100%)`
 plus the 20px top margin), putting the 350×64 bar at y=750 on 390×844 while
-the card/comments scroll. The mobile block renames the stage's query
+the card/comments scroll. Own stories render the same comment bar and own
+comments appear with friends' comments (D30). The mobile block renames the stage's query
 container (`expanded-mobile`) so the desktop `@container expanded
 (min-width: 720px)` overlay rules only match at 1024px+; the old mobile
 `scroll-margin-top: 100vh` workaround is removed and the expanded track has
@@ -1100,7 +1101,7 @@ font and adds `enterkeyhint="send"`, `autocorrect="off"`,
   inner-scrolling rail body, unchanged 1440×900 card geometry, and locked
   composer/expired/no-mutuals states at those sizes. Expanded-story checks
   add 390×844, 375×667, 360×640, 320×568, landscape 844×390 and a short
-  keyboard-open viewport, with the sticky bar/own-story note pinned while
+  keyboard-open viewport, with the sticky comment bar pinned while
   `.expanded-inner` scrolls and zero/many comments and long captions covered;
   desktop expanded geometry and screenshot geometry are unchanged. Remaining
   viewport-matrix checks cover `/` (including alert/notice markers), 404
@@ -1129,7 +1130,7 @@ font and adds `enterkeyhint="send"`, `autocorrect="off"`,
 - **Selection:** `user-select: none` only on chrome/cards (`.topbar`,
   `.error-topbar`, `.dock`, `.story-indicator`, `.stories-indicator`,
   `.story-card`, `.story-rail`); comments (`.stories-comments`,
-  `.comment-text`), comment notes, captions/alt text (`.story-card .caption`,
+  `.comment-text`), captions/alt text (`.story-card .caption`,
   `.story-card .alt-text`), error copy (`.error-card`) and form inputs stay
   explicitly `user-select: text`. `body` never disables selection.
 - **Inputs and keyboard hints:** the 16px touch input floor is unchanged

@@ -783,9 +783,18 @@ describe('real space service against the dev-env PDS', () => {
     await expect(service.createStoryComment(carol.did, ref, 'not a mutual')).rejects.toThrow(
       'only mutuals can comment',
     );
-    await expect(service.createStoryComment(alice.did, ref, 'own story')).rejects.toThrow(
-      'cannot comment on your own story',
-    );
+    const ownComment = await service.createStoryComment(alice.did, ref, 'own story');
+    expect(ownComment.uri).toContain(`/self/${alice.did}/${storyComment.$type}/`);
+    expect(ownComment.uri).toContain(`at:space/${alice.did}/`);
+    const aliceOwnComments = await service.listStoryComments(alice.did, ref);
+    expect(aliceOwnComments.items.find((c) => c.text === 'own story')).toMatchObject({
+      repo: alice.did,
+      text: 'own story',
+      storyUri: ref.uri,
+      author: { displayName: 'Alice' },
+    });
+    const bobSeesOwnComment = await service.listStoryComments(bob.did, ref);
+    expect(bobSeesOwnComment.items.map((c) => c.text)).toContain('own story');
     await expect(service.listStoryComments(carol.did, ref)).rejects.toThrow('not a mutual');
     expect((await service.listMembers(alice.did)).map((m) => m.did)).toEqual([bob.did]);
   });

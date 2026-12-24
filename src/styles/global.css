@@ -190,7 +190,6 @@ select,
 textarea,
 .stories-comments,
 .comment-text,
-.comment-note,
 .error-card {
   -webkit-user-select: text;
   user-select: text;

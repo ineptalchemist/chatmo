@@ -161,9 +161,8 @@ interface ExpandedSlide {
   commentErrors: ListError[];
 }
 
-// Every slide loads its own comments server-side (own stories keep the
-// disabled comment note and still show friends' comments); one failing story
-// only surfaces its own Alert.
+// Every slide loads its own comments server-side (including the viewer's own
+// story and own comments); one failing story only surfaces its own Alert.
 let expandedSlides: ExpandedSlide[] = [];
 if (selected) {
   expandedSlides = await Promise.all(

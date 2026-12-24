@@ -104,12 +104,20 @@ describe('fake personal story space methods (D17/D18)', () => {
     expect(created.uri).toContain(`${alice}/space.chatmo.storyComment/`);
     const after = await fakeSpaceView.listStoryComments(bob, ref);
     expect(after.items.map((c) => c.text)).toContain('Lovely light');
-    await expect(fakeSpaceView.createStoryComment(bob, ref, 'own')).rejects.toThrow(
-      'cannot comment on your own story',
-    );
+    const own = await fakeSpaceView.createStoryComment(bob, ref, 'My own note');
+    expect(own.uri).toContain(`${bob}/space.chatmo.storyComment/`);
+    const ownView = await fakeSpaceView.listStoryComments(bob, ref);
+    expect(ownView.items.find((c) => c.text === 'My own note')).toMatchObject({
+      repo: bob,
+      text: 'My own note',
+      author: { displayName: 'Bob' },
+    });
+    const mutualView = await fakeSpaceView.listStoryComments(alice, ref);
+    expect(mutualView.items.map((c) => c.text)).toContain('My own note');
     await expect(fakeSpaceView.createStoryComment(dave, ref, 'outsider')).rejects.toThrow(
       'only mutuals can comment',
     );
+    await expect(fakeSpaceView.listStoryComments(dave, ref)).rejects.toThrow('not a mutual');
 
     const state = await fakeSpaceView.getFriendsState(bob);
     expect(state.friends).toHaveLength(6);

@@ -11,7 +11,6 @@ interface Props {
   comments: StoryCommentItem[];
   errors?: ListError[];
   empty?: boolean;
-  ownStory?: boolean;
   headingId?: string;
   /** Desktop v2 presentation: right-hand overlay column inside StoryExpandedDesktop. */
   overlay?: boolean;
@@ -23,7 +22,6 @@ const {
   comments,
   errors = [],
   empty = false,
-  ownStory = false,
   headingId = 'comments-heading',
   overlay = false,
   now,
@@ -86,9 +84,7 @@ function relativeTimeLabel(stamp: string, nowValue: TimeInput | undefined): stri
   <hr class="comments-rule" aria-hidden="true" />
   {errors.length > 0 && <Alert message="Some comments could not be loaded." />}
   {isEmpty ? (
-    <p class="comments-empty">
-      {ownStory ? 'No comments on your story yet.' : 'No comments yet.'}
-    </p>
+    <p class="comments-empty">No comments yet.</p>
   ) : (
     <ul class="comments-list">
       {comments.map((comment) => {

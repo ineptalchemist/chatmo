@@ -532,7 +532,7 @@ export const fakeSpaceView: SpaceView = {
     const authors = authorMap();
     const items = storyCommentItems
       .filter((c) => c.storyUri === storyRef.uri && c.ownerDid === story.repo)
-      .filter((c) => fakeIsMutual(story.repo, c.repo))
+      .filter((c) => c.repo === story.repo || fakeIsMutual(story.repo, c.repo))
       .filter((c) => Date.parse(c.expiresAt) > now)
       .slice()
       .sort(
@@ -550,8 +550,9 @@ export const fakeSpaceView: SpaceView = {
     const cleaned = decodeStoryCommentPayload(payload);
     const story = fakeFindStory(storyRef.uri);
     if (!story) throw new Error('story not found');
-    if (story.repo === did) throw new Error('cannot comment on your own story');
-    if (!fakeIsMutual(did, story.repo)) throw new Error('only mutuals can comment on this story');
+    if (story.repo !== did && !fakeIsMutual(did, story.repo)) {
+      throw new Error('only mutuals can comment on this story');
+    }
     if (storyRef.cid !== story.cid) throw new Error('story reference mismatch');
     if (!(Date.parse(story.expiresAt) > Date.now())) throw new Error('story has expired');
     const rkey = `fakecomment${++commentSeq}`;

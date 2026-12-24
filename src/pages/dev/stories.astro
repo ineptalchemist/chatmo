@@ -509,22 +509,21 @@ const hrefForDesktop = () => '#screen-desktop-expanded';
           </article>
 
           <article class="state-card">
-            <h3>CommentBar · own-story note</h3>
+            <h3>CommentBar</h3>
             <div class="state-frame" data-frame="mobile">
               <CommentBar
                 action="/stories"
                 storyUri={mayaStoryUri}
                 storyCid={mayaStory.cid ?? ''}
-                disabled
-                inputId="comment-own-note"
+                inputId="comment-state"
               />
             </div>
           </article>
 
           <article class="state-card">
-            <h3>StoriesComments · empty (own story)</h3>
+            <h3>StoriesComments · empty</h3>
             <div class="state-frame" data-frame="mobile">
-              <StoriesComments comments={[]} ownStory headingId="comments-state-empty" />
+              <StoriesComments comments={[]} headingId="comments-state-empty" />
             </div>
           </article>
 

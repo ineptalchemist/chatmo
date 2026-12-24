@@ -3,8 +3,6 @@ interface Props {
   action: string;
   storyUri?: string;
   storyCid?: string;
-  disabled?: boolean;
-  reason?: string;
   inputId?: string;
 }
 
@@ -12,53 +10,48 @@ const {
   action,
   storyUri = '',
   storyCid = '',
-  disabled = false,
-  reason = 'Comments on your story appear as friends leave them',
   inputId = 'comment-text',
 } = Astro.props;
 ---
 
-{disabled ? (
-  <p class="comment-note" role="note">{reason}</p>
-) : (
-  <form class="comment-bar" method="POST" action={action}>
-    <input type="hidden" name="intent" value="comment" />
-    <input type="hidden" name="storyUri" value={storyUri} />
-    <input type="hidden" name="storyCid" value={storyCid} />
-    <label class="visually-hidden" for={inputId}>Add a comment</label>
-    <input
-      class="comment-input"
-      id={inputId}
-      name="text"
-      type="text"
-      maxlength="300"
-      placeholder="add a comment…"
-      autocomplete="off"
-      autocorrect="off"
-      autocapitalize="sentences"
-      enterkeyhint="send"
-      required
-    />
-    <button class="comment-send" type="submit" aria-label="Send comment">
-      <svg viewBox="0 0 24 24" aria-hidden="true">
-        <path
-          d="M12 19V5M5 12l7-7 7 7"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2.2"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-        />
-      </svg>
-    </button>
-  </form>
-)}
+<form class="comment-bar" method="POST" action={action}>
+  <input type="hidden" name="intent" value="comment" />
+  <input type="hidden" name="storyUri" value={storyUri} />
+  <input type="hidden" name="storyCid" value={storyCid} />
+  <label class="visually-hidden" for={inputId}>Add a comment</label>
+  <input
+    class="comment-input"
+    id={inputId}
+    name="text"
+    type="text"
+    maxlength="300"
+    placeholder="add a comment…"
+    autocomplete="off"
+    autocorrect="off"
+    autocapitalize="sentences"
+    enterkeyhint="send"
+    required
+  />
+  <button class="comment-send" type="submit" aria-label="Send comment">
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path
+        d="M12 19V5M5 12l7-7 7 7"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2.2"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      />
+    </svg>
+  </button>
+</form>
 
 <style>
-  .comment-bar,
-  .comment-note {
+  .comment-bar {
     display: flex;
     align-items: center;
+    gap: var(--space-2);
+    padding: 0 var(--space-2) 0 var(--space-6);
     width: min(var(--size-card-expanded-mobile-w), 100%);
     max-width: 100%;
     height: var(--size-comment-bar-mobile-h);
@@ -68,11 +61,6 @@ const {
     box-shadow: var(--elevation-dock);
     backdrop-filter: blur(var(--glass-blur));
     font-family: var(--typography-family-ui);
-  }
-
-  .comment-bar {
-    gap: var(--space-2);
-    padding: 0 var(--space-2) 0 var(--space-6);
     touch-action: manipulation;
   }
 
@@ -81,14 +69,6 @@ const {
   .comment-bar:focus-within {
     outline: var(--border-width-strong) solid var(--color-focus);
     outline-offset: var(--focus-offset);
-  }
-
-  .comment-note {
-    margin: 0;
-    padding: 0 var(--space-6);
-    color: var(--color-muted);
-    font-size: var(--typography-size-body);
-    line-height: var(--typography-line-height-body);
   }
 
   .comment-input {
@@ -148,8 +128,7 @@ const {
   }
 
   @media (min-width: 1024px) {
-    .comment-bar,
-    .comment-note {
+    .comment-bar {
       width: var(
         --expanded-card-w,
         min(
@@ -180,8 +159,7 @@ const {
     }
   }
 
-  :global([data-frame='desktop']) .comment-bar,
-  :global([data-frame='desktop']) .comment-note {
+  :global([data-frame='desktop']) .comment-bar {
     width: var(
       --expanded-card-w,
       min(
@@ -204,8 +182,7 @@ const {
     height: 20px;
   }
 
-  :global([data-frame='mobile']) .comment-bar,
-  :global([data-frame='mobile']) .comment-note {
+  :global([data-frame='mobile']) .comment-bar {
     width: var(--size-card-expanded-mobile-w);
     height: var(--size-comment-bar-mobile-h);
     box-shadow: var(--elevation-dock);

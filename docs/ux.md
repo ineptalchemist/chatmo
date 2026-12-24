@@ -43,8 +43,8 @@ out." The visual contract, geometry, tokens and contrast ratios are in
   native swipe on mobile, clamped prev/next arrows on desktop), and a bottom
   dock with `gallery` (links to `/stories`), the camera button (opens the
   image-picker story form; JPEG/PNG/WebP only, no video) and `friends`. Each
-  expanded slide has its own comments and comment bar (own story shows the
-  disabled note). On desktop the expanded card is shadow-less with a compact
+  expanded slide has its own comments and comment bar (your own story uses the
+  same bar, and your comments appear alongside friends'). On desktop the expanded card is shadow-less with a compact
   bottom-right comments panel (first four comments visible, the rest scroll
   inside the panel); mobile keeps comments below the card with the same cap
   (D25). The screen follows the v1.7 mobile / v1.8 desktop v2 visual
