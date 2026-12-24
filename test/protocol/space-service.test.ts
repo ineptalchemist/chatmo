@@ -37,6 +37,7 @@ import {
   encodeStoryPayload,
 } from '../../src/server/payload';
 import { createSpaceService } from '../../src/server/space';
+import { isStorySubmissionId, newStorySubmissionId } from '../../src/server/story-submission';
 import type { SpaceView } from '../../src/server/space-view';
 
 const PASSWORD = 'hunter2hunter2';
@@ -886,6 +887,53 @@ describe('real space service against the dev-env PDS', () => {
       if (r.valid) bobAfter.push(r.value.subject);
     }
     expect(bobAfter).toEqual([carol.did]);
+  });
+
+  it('D18 idempotent own-story submissions return one record on replay and concurrent duplicate posts', async () => {
+    const { service, people, spaceUris } = await setupPersonal(['alice']);
+    const { alice } = people;
+    const submissionId = newStorySubmissionId();
+    expect(isStorySubmissionId(submissionId)).toBe(true);
+
+    const first = await service.createOwnStory(
+      alice.did,
+      PNG_BYTES,
+      'image/png',
+      'first caption',
+      submissionId,
+    );
+    expect(rkeyFromUri(first.uri)).toBe(submissionId);
+    const replay = await service.createOwnStory(
+      alice.did,
+      PNG_BYTES,
+      'image/png',
+      'retry caption',
+      submissionId,
+    );
+    expect(replay.uri).toBe(first.uri);
+    expect(replay.cid).toBe(first.cid);
+
+    const concurrentId = newStorySubmissionId();
+    const concurrent = await Promise.all([
+      service.createOwnStory(alice.did, PNG_BYTES, 'image/png', 'concurrent caption', concurrentId),
+      service.createOwnStory(alice.did, PNG_BYTES, 'image/png', 'concurrent retry', concurrentId),
+    ]);
+    expect(concurrent[0]?.uri).toBe(concurrent[1]?.uri);
+    expect(concurrent[0]?.cid).toBe(concurrent[1]?.cid);
+    expect(rkeyFromUri(concurrent[0]!.uri)).toBe(concurrentId);
+
+    const feed = await service.getStoryFeed(alice.did);
+    expect(feed.errors).toEqual([]);
+    expect(feed.own.map((s) => s.uri).sort()).toEqual([first.uri, concurrent[0]!.uri].sort());
+    expect(feed.own.find((s) => s.uri === first.uri)?.text).toBe('first caption');
+    expect(feed.own.find((s) => s.uri === concurrent[0]!.uri)?.text).toBe('concurrent caption');
+
+    const raw = openRawSpace(alice, spaceUris.get(alice.did)!);
+    const stored: string[] = [];
+    for await (const r of raw.listAll(story.$type, { repo: alice.did })) {
+      stored.push(r.rkey);
+    }
+    expect(stored.sort()).toEqual([submissionId, concurrentId].sort());
   });
 
   it('D18 queues the inviter half when their stored session is unavailable and retries on next visit', async () => {

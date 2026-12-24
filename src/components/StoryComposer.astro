@@ -5,6 +5,7 @@ interface Props {
   headingId?: string;
   imageId?: string;
   captionId?: string;
+  submissionId?: string;
 }
 
 const {
@@ -13,6 +14,7 @@ const {
   headingId = 'story-compose-heading',
   imageId = 'story-image',
   captionId = 'story-caption',
+  submissionId,
 } = Astro.props;
 ---
 
@@ -25,6 +27,7 @@ const {
     class="composer-form"
   >
     <input type="hidden" name="intent" value="story" />
+    {submissionId && <input type="hidden" name="submissionId" value={submissionId} />}
     <div class="composer-field">
       <label for={imageId}>Choose image (JPEG, PNG, WebP)</label>
       <input
@@ -57,6 +60,37 @@ const {
     </p>
   </form>
 </section>
+
+<script>
+  const composerForms = document.querySelectorAll<HTMLFormElement>('.composer-form');
+  for (const form of composerForms) {
+    const button = form.querySelector<HTMLButtonElement>('button[type="submit"]');
+    form.addEventListener('submit', (event) => {
+      if (form.dataset.submitting === 'true') {
+        event.preventDefault();
+        return;
+      }
+      form.dataset.submitting = 'true';
+      form.setAttribute('aria-busy', 'true');
+      if (button) {
+        button.disabled = true;
+        button.setAttribute('aria-disabled', 'true');
+      }
+    });
+  }
+  window.addEventListener('pageshow', (event) => {
+    if (!event.persisted) return;
+    for (const form of document.querySelectorAll<HTMLFormElement>('.composer-form')) {
+      delete form.dataset.submitting;
+      form.removeAttribute('aria-busy');
+      const button = form.querySelector<HTMLButtonElement>('button[type="submit"]');
+      if (button) {
+        button.disabled = false;
+        button.removeAttribute('aria-disabled');
+      }
+    }
+  });
+</script>
 
 <style>
   .story-composer {
@@ -140,6 +174,11 @@ const {
     border-color: var(--color-berry);
     border-radius: var(--radius-pill);
     padding: 0 var(--space-5);
+  }
+
+  .composer-form[data-submitting='true'] button[type='submit'] {
+    opacity: 0.6;
+    cursor: progress;
   }
 
   .composer-cancel {

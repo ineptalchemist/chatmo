@@ -39,6 +39,9 @@ chatmo/
 │   │   ├── story-chat.ts    pure story-chat room helpers: deterministic sort,
 │   │   │                    10-min same-author grouping, counts/copy/handles,
 │   │   │                    relative times and display-name/DID fallback (D18)
+│   │   ├── story-submission.ts  D32 idempotent story posting helper: TID-shaped
+│   │   │                    per-composer submission ids + validation, shared by
+│   │   │                    space.ts, fake-space.ts and /stories
 │   │   ├── space-view.ts   SpaceView interface + fake-data selector; image
 │   │   │                    content sniffing and story upload validation;
 │   │   │                    fake mode always serves the fixture viewer DID
@@ -60,11 +63,12 @@ chatmo/
 │   │   │                by upload validation, `/media` and `/avatar`
 │   │   ├── fake-blobs.ts   deterministic fixture PNGs with real CIDv1 CIDs (dev only)
 │   │   └── fake-space.ts   in-memory SpaceView backed by fixtures/ incl. fixture
-│   │                    handles/avatars and getAvatar (dev only)
+│   │                    handles/avatars, getAvatar and D32 submission replay (dev only)
 │   ├── lexicons/        generated schemas from lexicons/ (pnpm lex:build; do not edit)
 │   ├── components/      Astro components. Stories kit (J3/J5/J8/J11):
 │   │                    StoriesTopBar, StoryRail, StoryCard, StoryIndicator,
-│   │                    StoryDock, StoryComposer, CommentBar, StoriesComments,
+│   │                    StoryDock, StoryComposer (D32 submission id + submit lock),
+│   │                    CommentBar, StoriesComments,
 │   │                    StoriesEmptyState, StoryExpandedDesktop (D18 mobile
 │   │                    photo detent + 72% story-chat sheet over hidden top
 │   │                    bar, floating close/pill/handle/bar; unchanged v1.8

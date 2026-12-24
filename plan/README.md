@@ -3,6 +3,10 @@
 Working notes from design sessions, newest first. Unlike `docs/`, these carry
 the status of unfinished work and may go stale.
 
+- [`2026-12-24-story-submission-idempotency.md`](2026-12-24-story-submission-idempotency.md) -
+  D32 duplicate story-post fix: per-composer submission id used as record rkey
+  with replay/race idempotency, composer submit lock, docs/tests and #92
+  deletion follow-up.
 - [`2026-12-24-expanded-story-redesign.md`](2026-12-24-expanded-story-redesign.md) -
   issue #91 (D18): mobile expanded near-full-height photo detent, floating
   close/pill/chat handle/bar, 72% story-chat sheet with grouping gestures and

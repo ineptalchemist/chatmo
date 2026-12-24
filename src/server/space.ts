@@ -62,6 +62,7 @@ import {
 } from './public-profiles';
 import { detectImageMimeType } from './image-type';
 import { MAX_AVATAR_BYTES } from './media-limits';
+import { isStorySubmissionId } from './story-submission';
 import {
   decodeMediaPayload,
   decodePostPayload,
@@ -157,6 +158,22 @@ function toBlobRefView(blob: BlobRef): BlobRefView {
 // Missing/forbidden blobs surface as XRPC response errors (e.g. BlobNotFound,
 // RepoNotFound, Forbidden, or a 401/403/404 status). Everything else, such as
 // a CID verification failure, is an upstream fault and is not hidden.
+function isRecordAlreadyExistsError(error: unknown): boolean {
+  return (
+    !!error &&
+    typeof error === 'object' &&
+    (error as { error?: unknown }).error === 'RecordAlreadyExists'
+  );
+}
+
+function isRecordNotFoundError(error: unknown): boolean {
+  return (
+    !!error &&
+    typeof error === 'object' &&
+    (error as { error?: unknown }).error === 'RecordNotFound'
+  );
+}
+
 function isBlobUnavailableError(error: unknown): boolean {
   if (!error || typeof error !== 'object') return false;
   const candidate = error as { status?: unknown; error?: unknown };
@@ -1154,25 +1171,46 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
     image: Uint8Array,
     mime: string,
     caption?: string,
+    submissionId?: string,
   ): Promise<Awaited<ReturnType<SpaceView['createOwnStory']>>> {
     const payload = validateStoryUpload(image, mime, caption);
     const restored = await restoreSessionFor(did);
     if (!restored) throw new Error('sign-in session unavailable');
     const opened = await ensureOwnSpaceWith(did, restored.lexClient);
     await opened.space.authorize();
+    const submissionKey = isStorySubmissionId(submissionId) ? submissionId : undefined;
+    const existingStoryWrite = async () => {
+      const existing = await opened.space.get(story.$type, {
+        repo: did as Did,
+        rkey: submissionKey as never,
+      });
+      return { uri: existing.uri, cid: existing.cid };
+    };
+    if (submissionKey) {
+      try {
+        return await existingStoryWrite();
+      } catch (error) {
+        if (!isRecordNotFoundError(error)) throw error;
+      }
+    }
     const blob = await restored.lexClient.uploadBlob(image, {
       encoding: mime as `${string}/${string}`,
     });
     const now = new Date();
     const expires = new Date(now.getTime() + 24 * 60 * 60 * 1000);
-    return opened.space.create(
-      story.build({
-        image: blob.body.blob,
-        createdAt: now.toISOString() as never,
-        expiresAt: expires.toISOString() as never,
-        payload,
-      }),
-    );
+    const record = story.build({
+      image: blob.body.blob,
+      createdAt: now.toISOString() as never,
+      expiresAt: expires.toISOString() as never,
+      payload,
+    });
+    if (!submissionKey) return opened.space.create(record);
+    try {
+      return await opened.space.create(record, { rkey: submissionKey as never });
+    } catch (error) {
+      if (!isRecordAlreadyExistsError(error)) throw error;
+      return existingStoryWrite();
+    }
   }
 
   // D18 profile sync: copy the member's own-space profile text into their repo
@@ -1749,8 +1787,14 @@ export function getStoryFeed(did: string) {
   return service().getStoryFeed(did);
 }
 
-export function createOwnStory(did: string, image: Uint8Array, mime: string, caption?: string) {
-  return service().createOwnStory(did, image, mime, caption);
+export function createOwnStory(
+  did: string,
+  image: Uint8Array,
+  mime: string,
+  caption?: string,
+  submissionId?: string,
+) {
+  return service().createOwnStory(did, image, mime, caption, submissionId);
 }
 
 export function listStoryComments(did: string, story: StrongRef) {

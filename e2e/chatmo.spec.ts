@@ -1377,6 +1377,7 @@ test('story uploads are checked by image content, with fixed error copy', async 
   await signIn(page, 'dave');
   await page.getByRole('link', { name: 'Share a story' }).click();
   await expect(page).toHaveURL(/\/stories\?compose=1$/);
+  const initialSubmissionId = await page.locator('input[name="submissionId"]').inputValue();
 
   // Non-image bytes declared image/png are rejected; the raw validation
   // message is not shown.
@@ -1390,6 +1391,9 @@ test('story uploads are checked by image content, with fixed error copy', async 
   await expect(page.getByRole('alert')).toHaveText(
     "That file isn't a JPEG, PNG or WebP image.",
   );
+  // D32: the error re-render keeps the posted submission id so a retry
+  // resolves to the same story instead of creating a second record.
+  await expect(page.locator('input[name="submissionId"]')).toHaveValue(initialSubmissionId);
 
   // Real PNG bytes labelled application/octet-stream are accepted because the
   // server detects the type from the bytes, not the browser MIME string.
@@ -1407,6 +1411,97 @@ test('story uploads are checked by image content, with fixed error copy', async 
   );
   // Leave no dave app session behind so the queued-handshake test below can
   // revoke his OAuth grant by signing out his only session.
+  await signOut(page);
+});
+
+test('story composer locks submit and replays one submission id across duplicate posts', async ({
+  page,
+}) => {
+  await signIn(page, 'dave');
+  await page.goto('/stories?compose=1');
+  const composer = page.locator('form.composer-form');
+  const submissionInput = composer.locator('input[name="submissionId"]');
+  await expect(submissionInput).toHaveCount(1);
+  await expect(submissionInput).toHaveValue(
+    /^[234567abcdefghij][234567abcdefghijklmnopqrstuvwxyz]{12}$/,
+  );
+
+  // First submit marks the form busy and disables the button; a second
+  // submit event is cancelled until the page unloads (or bfcache restores it).
+  const lock = await page.evaluate(() => {
+    const form = document.querySelector<HTMLFormElement>('form.composer-form');
+    const button = form?.querySelector<HTMLButtonElement>('button[type="submit"]');
+    if (!form || !button) throw new Error('composer form missing');
+    const first = new Event('submit', { bubbles: true, cancelable: true });
+    const firstAllowed = form.dispatchEvent(first);
+    const afterFirst = {
+      submitting: form.dataset.submitting,
+      ariaBusy: form.getAttribute('aria-busy'),
+      disabled: button.disabled,
+      ariaDisabled: button.getAttribute('aria-disabled'),
+    };
+    const second = new Event('submit', { bubbles: true, cancelable: true });
+    const secondAllowed = form.dispatchEvent(second);
+    return {
+      firstAllowed,
+      afterFirst,
+      secondAllowed,
+      secondPrevented: second.defaultPrevented,
+    };
+  });
+  expect(lock.firstAllowed).toBe(true);
+  expect(lock.afterFirst).toEqual({
+    submitting: 'true',
+    ariaBusy: 'true',
+    disabled: true,
+    ariaDisabled: 'true',
+  });
+  expect(lock.secondAllowed).toBe(false);
+  expect(lock.secondPrevented).toBe(true);
+
+  // Two concurrent POSTs carrying the same freshly rendered submission id
+  // both land on the same story URL and produce exactly one card/slide.
+  await page.goto('/stories?compose=1');
+  const caption = `idempotent story ${Date.now()}`;
+  const duplicate = await page.evaluate(
+    async ({ caption, pngBase64 }) => {
+      const form = document.querySelector<HTMLFormElement>('form.composer-form');
+      if (!form) throw new Error('composer form missing');
+      const id = form.querySelector<HTMLInputElement>('input[name="submissionId"]')?.value ?? '';
+      const action = form.getAttribute('action') ?? '/stories?compose=1';
+      const binary = atob(pngBase64);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+      const post = () => {
+        const data = new FormData();
+        data.set('intent', 'story');
+        data.set('submissionId', id);
+        data.set('text', caption);
+        data.set('image', new File([bytes], 'story.png', { type: 'image/png' }));
+        return fetch(action, { method: 'POST', body: data, redirect: 'follow' });
+      };
+      const responses = await Promise.all([post(), post()]);
+      return {
+        id,
+        statuses: responses.map((response) => response.status),
+        urls: responses.map((response) => response.url),
+      };
+    },
+    { caption, pngBase64: PNG_BYTES.toString('base64') },
+  );
+  expect(duplicate.id).toMatch(
+    /^[234567abcdefghij][234567abcdefghijklmnopqrstuvwxyz]{12}$/,
+  );
+  expect(duplicate.statuses).toEqual([200, 200]);
+  expect(duplicate.urls[0]).toBe(duplicate.urls[1]);
+  const storyUrl = new URL(duplicate.urls[0] ?? '');
+  expect(storyUrl.pathname).toBe('/stories');
+  expect(storyUrl.searchParams.get('carousel')).toBe('1');
+  expect(storyUrl.searchParams.get('story')?.split('/').pop()).toBe(duplicate.id);
+  await page.goto(duplicate.urls[0] ?? '/stories');
+  await expect(
+    page.locator('.expanded-slide .story-card--expanded').filter({ hasText: caption }),
+  ).toHaveCount(1);
   await signOut(page);
 });
 

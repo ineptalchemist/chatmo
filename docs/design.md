@@ -1280,3 +1280,24 @@ block; overflow: hidden; isolation: isolate`) carries `data-detent="photo|commen
   caveats are in
   [plan/2026-12-24-expanded-story-redesign.md](../plan/2026-12-24-expanded-story-redesign.md)
   and [plan/2026-12-24-mobile-polish-verification.md](../plan/2026-12-24-mobile-polish-verification.md).
+
+### 12.5 Story posting submit lock and idempotent submissions (D32, 2026-12-24)
+
+- **Composer form:** the live composer `/stories?compose=1` renders a hidden
+  13-character TID-shaped `submissionId` generated per request
+  (`src/server/story-submission.ts`); `/dev/stories` previews omit it. The
+  server uses a valid posted `submissionId` as the story record's explicit
+  rkey and returns the existing `{uri, cid}` on a replay or a concurrent
+  `RecordAlreadyExists`; missing/invalid ids keep the server-generated TID
+  fallback. A failed story POST re-renders the composer with the posted valid
+  id preserved. No record fields, lexicons, routes or visual layout change.
+- **Submit lock:** the first composer `submit` marks the form
+  `data-submitting="true"` and `aria-busy="true"`, disables `Post story`
+  (`opacity: 0.6`, `cursor: progress`), and cancels further submit events
+  while pending; `pageshow` from bfcache clears the state. Label/copy stay
+  `Post story`; no layout/screenshot change. Without JS the idempotent
+  submission id still de-duplicates repeated POSTs.
+- **Verification:** unit helper/fake-space idempotency, protocol sequential +
+  concurrent replay, and e2e lock/preserved-id/duplicate-POST checks; see
+  [plan/2026-12-24-story-submission-idempotency.md](../plan/2026-12-24-story-submission-idempotency.md).
+  Story deletion remains follow-up #92.

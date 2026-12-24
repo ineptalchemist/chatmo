@@ -59,7 +59,10 @@ out." The visual contract, geometry, tokens and contrast ratios are in
   visible, the rest scroll inside the panel). The screen follows the D18
   mobile design and kept v1.8 desktop v2 composition (`docs/design.md`,
   `docs/design-stories.md`, D31); the old story-ring/compose layout has been
-  removed.
+  removed. Posting a story is retry-safe (D32): `Post story` disables while a
+  submission is pending and each composer carries a hidden submission id, so
+  retried or duplicate POSTs resolve to the same story record instead of
+  adding another card/slide; validation errors keep the id for a safe retry.
 - Friends at `/friends`: the redesigned circle screen (bare shell with its own
   top bar, the shared dock with `friends` active). Shows the `your circle`
   heading, real mutual count, ledger copy and invite card (`handle or DID`

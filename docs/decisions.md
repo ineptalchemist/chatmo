@@ -1314,3 +1314,53 @@ the approved desktop composition and all protocol/record contracts.
 
 Revisit when: real presence/typing lands, the floating comment bar is
 reconsidered as docked, or the desktop chat panel's compact geometry changes.
+
+## D32 - Idempotent story posting: submission ids and composer submit lock (2026-12-24)
+
+- **Context:** on 2026-12-24 the owner saw each of two new own stories in the
+  feed twice; a comment on one copy did not appear on its twin. Production logs
+  showed a PDS `uploadBlob` 504 around the posting window, and both the fake
+  and real service probes confirmed a single composer POST creates one story
+  record (comments are separate records keyed by story URI/CID). The copies
+  were therefore separate story records, each post having been successfully
+  submitted twice while the slow upload left `Post story` active.
+- **Decision:**
+  - Each live composer render carries a fresh hidden `submissionId`, a
+    13-character TID-shaped id generated server-side (`newStorySubmissionId`
+    and `isStorySubmissionId` in `src/server/story-submission.ts`). A valid
+    posted id is passed to `createOwnStory` as an optional fifth argument and
+    used as the story record's explicit rkey, so the lexicon `tid` key shape
+    and record fields are unchanged.
+  - `createOwnStory` with a valid submission id first checks for an existing
+    own story at that rkey and returns its `{uri, cid}` without re-uploading.
+    A concurrent duplicate that races past the check catches
+    `RecordAlreadyExists` and resolves the same existing record; other errors
+    propagate as before. A missing or malformed `submissionId` falls back to
+    the existing server-generated TID path (legacy/client-less posts still
+    work, just without replay protection).
+  - A failed POST re-renders the composer retaining the posted valid
+    `submissionId`, so a retry after a timeout/error cannot create a second
+    record if the first request actually completed. `fake-space.ts` mirrors
+    the same replay behaviour.
+  - Progressive client lock in `StoryComposer.astro`: the first `submit` sets
+    `data-submitting` + `aria-busy="true"`, disables `Post story` (muted
+    `opacity: 0.6`, `cursor: progress`), and ignores repeated submit events;
+    `pageshow` from bfcache resets the state. Without JS the server-side
+    submission id still makes a repeated POST idempotent.
+  - No story deletion mechanism is added here; cleaning up existing duplicate
+    active stories remains the separate follow-up in issue #92.
+- **Tests/docs:** `src/server/story-submission.unit.test.ts` (id format,
+  uniqueness, fake-space replay), protocol replay/concurrent idempotency,
+  e2e composer lock + submission-id preservation after a validation error +
+  concurrent duplicate POST creating one story; docs updated here,
+  `docs/design.md` §12.5, `docs/design-stories.md`, `docs/architecture.md`,
+  `docs/ux.md`, `docs/testing.md`, `docs/shape.md` and the plan note. No
+  screenshot baseline changes are expected (the disabled state is transient
+  and not part of `/dev/stories` screens).
+
+Because: the owner hit duplicated own stories after slow story uploads
+(2026-12-24) and asked for duplicate submission to be prevented while story
+deletion is tracked separately in #92.
+
+Revisit when: story deletion (#92) lands, or if a server no longer treats
+TID-shaped keys as stable record keys across retries.

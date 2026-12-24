@@ -235,6 +235,7 @@ export interface SpaceView {
     image: Uint8Array,
     mime: string,
     caption?: string,
+    submissionId?: string,
   ): Promise<SpaceWriteOutput>;
   listStoryComments(did: string, story: StrongRef): Promise<ListResult<StoryCommentItem>>;
   createStoryComment(did: string, story: StrongRef, text: string): Promise<SpaceWriteOutput>;

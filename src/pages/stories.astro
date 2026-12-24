@@ -27,12 +27,14 @@ import {
 } from '../server/story-cards';
 import { isBodyTooLargeError } from '../server/request-limits';
 import { ERROR_COPY, logServerError, storyUploadErrorMessage } from '../server/user-errors';
+import { isStorySubmissionId, newStorySubmissionId } from '../server/story-submission';
 
 const session = await resolveViewer(Astro.cookies.get('sid')?.value);
 if (!session) return Astro.redirect('/');
 const { did, view } = session;
 let error: string | null = null;
 let composeFailed = false;
+let postedSubmissionId: string | undefined;
 
 function rkeyFromUri(uri: string): string {
   return uri.split('/').filter(Boolean).pop() ?? '';
@@ -53,6 +55,8 @@ if (Astro.request.method === 'POST') {
     }
     throw e;
   }
+  const rawSubmissionId = form.get('submissionId');
+  if (isStorySubmissionId(rawSubmissionId)) postedSubmissionId = rawSubmissionId;
   const intent = String(form.get('intent') ?? 'story');
   if (intent === 'comment') {
     const storyUri = String(form.get('storyUri') ?? '');
@@ -90,6 +94,7 @@ if (Astro.request.method === 'POST') {
               imageBytes,
               mime,
               String(form.get('text') ?? ''),
+              postedSubmissionId,
             );
             return Astro.redirect(storyExpandedHref(did, rkeyFromUri(created.uri)));
           } catch (e) {
@@ -241,7 +246,11 @@ const expandedState = !composeOpen && requestedStory !== null && Boolean(selecte
             Back to the story
           </a>
         )}
-        <StoryComposer action={composeAction} cancelHref={composerCancelHref} />
+        <StoryComposer
+          action={composeAction}
+          cancelHref={composerCancelHref}
+          submissionId={postedSubmissionId ?? newStorySubmissionId()}
+        />
       </div>
     ) : requestedStory !== null ? (
       feedError ? null : selected ? (

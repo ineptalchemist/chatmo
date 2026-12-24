@@ -141,6 +141,11 @@ same way (`unfriend`).
   restore the author's session, ensure their personal space, upload the blob to
   their PDS, and create `space.chatmo.story` with `createdAt` and
   `expiresAt = now + 24h` (`createOwnStory`, `src/server/space.ts`).
+  A valid composer `submissionId` (13-char TID-shaped id, D32) becomes the
+  record rkey; a replay finds and returns that existing own story before
+  uploading, and a concurrent `RecordAlreadyExists` resolves to the same
+  record. Missing/invalid ids fall back to a server-generated TID; a failed
+  POST re-renders the composer with the posted id preserved.
 - **Read:** `/stories` processes pending friend changes, reads the viewer's own
   space plus each accepted mutual's space on demand, keeps records with
   `expiresAt > now`, joins profiles from inside that space, sorts, and reports

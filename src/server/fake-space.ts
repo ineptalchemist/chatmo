@@ -41,6 +41,7 @@ import { mergeTimeline, toListResult, withAuthor } from './list';
 import { assertAllowlisted } from './members';
 import { filterActiveStories } from './feed';
 import { deleteExpiredStories } from './story-cleanup';
+import { isStorySubmissionId } from './story-submission';
 
 interface SpaceFixture {
   viewerDid: string;
@@ -638,11 +639,23 @@ export const fakeSpaceView: SpaceView = {
     return { own, mutuals, errors: [] };
   },
 
-  async createOwnStory(did, image, mime, caption) {
+  async createOwnStory(did, image, mime, caption, submissionId) {
     const payload = validateStoryUpload(image, mime, caption);
     const cleaned = decodeStoryPayload(payload);
+    const submissionKey = isStorySubmissionId(submissionId) ? submissionId : undefined;
+    if (submissionKey) {
+      const existing = stories.find((s) => s.repo === did && s.rkey === submissionKey);
+      if (existing) {
+        const uri = existing.uri ?? storyRecordUri(did, submissionKey);
+        return {
+          uri,
+          cid: existing.cid ?? fakeCidFor(uri),
+          validationStatus: 'valid' as const,
+        };
+      }
+    }
     const imageRef = await storeFakeBlob(did, image, mime);
-    const rkey = `fakestory${++storySeq}`;
+    const rkey = submissionKey ?? `fakestory${++storySeq}`;
     const now = new Date();
     const expires = new Date(now.getTime() + 24 * 60 * 60 * 1000);
     const uri = storyRecordUri(did, rkey);
