@@ -494,6 +494,17 @@ Amended by D29 (2026-12-22): the `com.yapchat.*` placeholder is superseded - the
 namespace is `space.chatmo.*` (D29), and publishing the lexicons under it is
 stage S5 of `plan/2026-12-22-chatmo-rename.md`.
 
+Amended again (2026-12-25, #32): the seven `space.chatmo.*` lexicons are
+published from `chatmo.bsky.social` (`did:plc:yykl2qldpspy4hcqzaif4jdb`) with
+the Cloudflare TXT `_lexicon.chatmo.space = did=<publisher DID>`. Read and
+manage grants now omit `collection=*` and let the PDS expand the published
+`space.chatmo.community` declaration at token issuance; the dormant
+`space.chatmo.post` and `space.chatmo.media` create grants are removed (the
+current list is 12 space grants: 7 own-space, 5 cross-space). `scopeCoversConfig`
+parses space permissions, accepts declaration-expanded tokens with resolved
+`authority=self`, and requires re-consent for tokens carrying the old
+`collection=*` wildcard on read/manage grants.
+
 ## D18 - Record shapes and handshake for personal story spaces
 
 Decision (2026-12-19; amended 2026-12-19 after independent review): settles the
@@ -1391,8 +1402,10 @@ path for native clients and keeps only thin helper roles.
 
 - **Spike evidence (2026-12-24/25, bsky.social):** a public loopback client
   (no client secret, `token_endpoint_auth_method=none`, PKCE + DPoP) received
-  all 18 requested scopes (`atproto`, three image blob scopes, 14 space
-  grants). PAR, refresh rotation, space delegation-token exchange, the
+  all 18 scopes requested at the time (`atproto`, three image blob scopes, 14
+  space grants; #32 later published the space declaration and narrowed the
+  list to 12 space grants, so the current base list is 16 plus the native
+  rendezvous `rpc` permission). PAR, refresh rotation, space delegation-token exchange, the
   ~10-minute space-credential renewal, blob upload, story create/read, media
   fetch, mutual comments, MIME-scope rejection and sign-out revocation all
   passed. A Capacitor 9.2.1 Android shell using

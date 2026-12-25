@@ -30,13 +30,11 @@ describe('OAuth scopes', () => {
   it('names the community space type with every used grant', () => {
     expect(SCOPE).toContain('atproto');
     expect(SPACE_SCOPES).toEqual([
-      'space:space.chatmo.community?authority=*&collection=*&action=read',
-      'space:space.chatmo.community?authority=self&collection=*&action=read_self&manage=create',
-      'space:space.chatmo.community?authority=self&collection=*&action=read_self&manage=update',
-      'space:space.chatmo.community?authority=self&collection=space.chatmo.post&action=create',
+      'space:space.chatmo.community?authority=*&action=read',
+      'space:space.chatmo.community?authority=self&action=read_self&manage=create',
+      'space:space.chatmo.community?authority=self&action=read_self&manage=update',
       'space:space.chatmo.community?authority=self&collection=space.chatmo.story&action=create',
       'space:space.chatmo.community?authority=self&collection=space.chatmo.story&action=delete',
-      'space:space.chatmo.community?authority=self&collection=space.chatmo.media&action=create',
       'space:space.chatmo.community?authority=*&collection=space.chatmo.profile&action=create',
       'space:space.chatmo.community?authority=*&collection=space.chatmo.profile&action=update',
       'space:space.chatmo.community?authority=*&collection=space.chatmo.storyComment&action=create',
@@ -79,13 +77,86 @@ describe('session scope re-consent check (D18)', () => {
 
   it('treats a session holding the old com.yapchat scopes as not current', async () => {
     const legacy = SCOPE.replaceAll('space.chatmo.', 'com.yapchat.');
-    expect(legacy).toContain(
-      'space:com.yapchat.community?authority=*&collection=*&action=read',
-    );
+    expect(legacy).toContain('space:com.yapchat.community?authority=*&action=read');
     expect(scopeCoversConfig(legacy)).toBe(false);
     expect(await sessionHasCurrentScope({ scope: legacy })).toBe(false);
     expect(
       await sessionHasCurrentScope({ getTokenInfo: async () => ({ scope: legacy }) }),
+    ).toBe(false);
+  });
+
+  it('accepts PDS-expanded named-space tokens and requires re-consent for old collection=* wildcards', async () => {
+    const did = 'did:plc:alice';
+    const declared = [
+      'space.chatmo.post',
+      'space.chatmo.story',
+      'space.chatmo.media',
+      'space.chatmo.profile',
+      'space.chatmo.member',
+      'space.chatmo.storyComment',
+    ];
+    const expanded = SCOPE.split(' ')
+      .map((token) => {
+        if (!token.startsWith('space:space.chatmo.community?')) return token;
+        const params = new URLSearchParams(token.slice(token.indexOf('?') + 1));
+        if (params.get('authority') === 'self') params.set('authority', did);
+        if (!params.has('collection')) {
+          for (const collection of declared) params.append('collection', collection);
+        }
+        return `space:space.chatmo.community?${params.toString()}`;
+      })
+      .join(' ');
+    expect(scopeCoversConfig(expanded, SCOPE, did)).toBe(true);
+    expect(scopeCoversConfig(expanded, SCOPE, 'did:plc:bob')).toBe(false);
+    expect(
+      await sessionHasCurrentScope({
+        did,
+        getTokenInfo: async () => ({ scope: expanded }),
+      }),
+    ).toBe(true);
+
+    // Old sessions carried collection=* on the read/manage grants; force them
+    // through re-consent so they pick up the declaration-expanded grants.
+    const wildcard = SCOPE.split(' ')
+      .map((token) => {
+        if (!token.startsWith('space:space.chatmo.community?')) return token;
+        const params = new URLSearchParams(token.slice(token.indexOf('?') + 1));
+        if (params.get('authority') === 'self') params.set('authority', did);
+        if (!params.has('collection')) params.append('collection', '*');
+        return `space:space.chatmo.community?${params.toString()}`;
+      })
+      .join(' ');
+    expect(scopeCoversConfig(wildcard, SCOPE, did)).toBe(false);
+
+    // Permission semantics: read is collection-independent, manage and action
+    // must cover the required operations, and named collection kinds must match.
+    expect(
+      scopeCoversConfig(
+        'space:space.chatmo.community?authority=did:plc:alice&collection=space.chatmo.story&action=read',
+        'space:space.chatmo.community?authority=self&action=read',
+        did,
+      ),
+    ).toBe(true);
+    expect(
+      scopeCoversConfig(
+        'space:space.chatmo.community?authority=did:plc:alice&collection=space.chatmo.story&action=create',
+        'space:space.chatmo.community?authority=self&collection=space.chatmo.story&action=create',
+        did,
+      ),
+    ).toBe(true);
+    expect(
+      scopeCoversConfig(
+        'space:space.chatmo.community?authority=did:plc:alice&collection=space.chatmo.post&action=create',
+        'space:space.chatmo.community?authority=self&collection=space.chatmo.story&action=create',
+        did,
+      ),
+    ).toBe(false);
+    expect(
+      scopeCoversConfig(
+        'space:space.chatmo.community?authority=did:plc:alice&action=read_self&manage=create',
+        'space:space.chatmo.community?authority=self&action=read_self&manage=update',
+        did,
+      ),
     ).toBe(false);
   });
 

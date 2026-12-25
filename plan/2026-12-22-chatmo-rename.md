@@ -1,11 +1,11 @@
 # 2026-12-22 - chatmo rename plan
 
 Status: working note. Staged rename yapchat -> chatmo; the decision itself is
-D29 in `docs/decisions.md`. S0-S4 are done; S5 repo prep is done and the
-publish is blocked on the owner (publisher account, TXT record), one worker per
-stage, one at a time (they overlap in files). S1-S3 land before soft launch, S2
-before any real records exist (D8's launch deadline); S4 at a quiet moment; S5
-around launch.
+D29 in `docs/decisions.md`. S0-S5 are done: the seven `space.chatmo.*`
+lexicons were published and DNS-verified on 2026-12-25 from
+`chatmo.bsky.social` (`did:plc:yykl2qldpspy4hcqzaif4jdb`), and #32's scope
+follow-up dropped `collection=*` from read/manage grants and removed dormant
+post/media grants. One worker per stage, one at a time (they overlap in files).
 
 ## Order
 
@@ -110,7 +110,7 @@ old name.
 
 Rollback: rename back (do not reuse the old name meanwhile).
 
-## S5 - Publish lexicons from chatmo.space (repo prep done; blocked on owner)
+## S5 - Publish lexicons from chatmo.space (done 2026-12-25)
 
 Repo prep landed 2026-12-23: `space.chatmo.community` declares
 `"title": "chatmo"` (shown on the PDS consent screen; `pnpm lex:build` leaves
@@ -119,28 +119,33 @@ full publishing runbook is [development.md, Publishing
 lexicons](../docs/development.md#publishing-lexicons). Nothing was published to
 the live network and no DNS, credentials or OAuth scopes were touched.
 
-Needs S2, the dedicated publisher account, and the owner-set DNS. Steps: the
-owner sets the Cloudflare TXT `_lexicon.chatmo.space` = `did=<publisher DID>`;
-publish the 7 schemas as `com.atproto.lexicon.schema` records (rkey = NSID);
-the space `title` in the community declaration is already in place. Then the
-#32 remainder: with a resolvable declaration, decide whether `collection=*` on
-read/manage grants can go (authority=`*` stays, D17 amendment). Hosting/deploy
-at https://chatmo.space is a separate task, not part of the rename.
+Completed 2026-12-25: publisher `chatmo.bsky.social`
+(`did:plc:yykl2qldpspy4hcqzaif4jdb`), Cloudflare TXT `_lexicon.chatmo.space` =
+`did=did:plc:yykl2qldpspy4hcqzaif4jdb`, seven schemas published as
+`com.atproto.lexicon.schema` records (rkey = NSID) with `goat` v0.2.11, and
+`goat lex resolve --did`/`goat lex status` green for all seven. #32 remainder
+also done: read/manage grants omit `collection=*` (PDS expands the published
+declaration), dormant post/media create grants removed, `scopeCoversConfig`
+handles expanded token scopes and forces re-consent for old wildcard tokens.
+Hosting/deploy at https://chatmo.space was separate (already live).
 
-Owner checklist:
-- [ ] Create/choose the dedicated publisher account, store its app password
+Owner checklist (completed 2026-12-25):
+- [x] Create/choose the dedicated publisher account, store its app password
       outside this repo, and record its DID (only the DID goes in DNS).
-- [ ] Cloudflare DNS for `chatmo.space`: TXT `_lexicon` =
-      `did=<publisher DID>`; check `dig +short TXT _lexicon.chatmo.space`.
-- [ ] Operator: install `goat` per development.md (`nixpkgs#goat` is a
-      different tool), run `goat lex check-dns lexicons/space/chatmo/`, then
-      `goat lex publish lexicons/space/chatmo/` (expect seven green; do not
-      pass `--skip-dns-check`).
-- [ ] Verify `goat lex resolve` for all seven NSIDs, `goat lex status`, and
-      `"title": "chatmo"` in `space.chatmo.community`.
-- [ ] After publish: check the consent screen title and named space-type
-      resolution on a real PDS; then decide on dropping `collection=*` (#32;
-      scope changes trigger re-consent).
+- [x] Cloudflare DNS for `chatmo.space`: TXT `_lexicon` =
+      `did=did:plc:yykl2qldpspy4hcqzaif4jdb`; verified `dig +short TXT
+      _lexicon.chatmo.space`.
+- [x] Operator: install `goat` v0.2.11 (checksum-verified), run `goat lex
+      check-dns lexicons/space/chatmo/`, then `goat lex publish
+      lexicons/space/chatmo/` (seven green; no `--skip-dns-check`).
+- [x] Verify `goat lex resolve --did`/`goat lex status` for all seven NSIDs and
+      `"title": "chatmo"` in `space.chatmo.community`; confirmed the publisher
+      PDS serves the schema records.
+- [x] #32 remainder: drop `collection=*` from read/manage grants (PDS expands
+      the published declaration), remove dormant post/media create grants,
+      update scope-coverage tests and require re-consent for old wildcard
+      tokens. Real sign-in will show the `chatmo` consent title and narrowed
+      grants on the next consent.
 
 Checks: `dig TXT _lexicon.chatmo.space`; `goat lex resolve` for each NSID;
 `docs/smoke-test.md` against a real spaces PDS with the publication in place,

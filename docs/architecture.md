@@ -115,10 +115,13 @@ callback or app session. A native handle resolver must not default to
   (`src/server/config.ts`, `src/server/space-view.ts:337`).
 - Signing out drops that browser's `app_session` and revokes the OAuth grant
   only when no other app session remains for the DID (`src/pages/logout.ts`).
-- Consent covers `atproto`, image blob scopes, and 14 space grants: 9
+- Consent covers `atproto`, image blob scopes, and 12 space grants: 7
   own-space grants with `authority=self` and 5 cross-space grants with
   `authority=*` (read friends' spaces, profile copies, story-comment
-  create/delete).
+  create/delete). Read and manage grants omit `collection` and let the PDS
+  expand the published `space.chatmo.community` declaration; dormant
+  post/media create grants are not requested; the seven `space.chatmo.*`
+  lexicons were published 2026-12-25 from `chatmo.bsky.social` (#32).
 
 ## Spaces and credentials
 

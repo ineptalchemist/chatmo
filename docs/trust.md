@@ -115,11 +115,16 @@ chatmo asks for (`src/server/config.ts`):
   used for the OAuth flow and identity. It is not a grant to the whole Bluesky
   account (https://atproto.com/specs/oauth, checked 2026-12-23).
 - `blob:image/jpeg`, `blob:image/png`, `blob:image/webp` — image uploads.
-- 14 `space:space.chatmo.community` grants: create your personal space; read
-  space records; write and delete your stories; create/delete comments; copy
-  the profile in chatmo spaces; add/remove friends on your own space; and
+- 12 `space:space.chatmo.community` grants: create your personal space; read
+  space records; create/delete your stories; create/delete comments; copy the
+  profile in chatmo spaces; add/remove friends on your own space; and
   cross-space grants (`authority=*`) for reading friends' spaces, profile
-  copies, and comment create/delete.
+  copies, and comment create/delete. Read and manage grants omit `collection`;
+  the PDS expands them from the published `space.chatmo.community` declaration
+  (`_lexicon.chatmo.space` TXT -> `did:plc:yykl2qldpspy4hcqzaif4jdb`,
+  published 2026-12-25). Tokens carrying the old `collection=*` wildcard are
+  treated as stale and require re-consent. The legacy post/media write grants
+  are not requested.
 
 There is no grant for general Bluesky posting, feeds, direct messages, or
 account/password administration. The PDS enforces the scope list. Whatever is
@@ -129,7 +134,9 @@ public endpoints and no grant (issue #76).
 
 Native apps request the same space/blob scopes as a public client
 (`token_endpoint_auth_method=none`, PKCE + DPoP, no client secret); the
-architecture-gate spike was granted all 18 on bsky.social (2026-12-24/25).
+architecture-gate spike was granted all 18 scopes requested at the time on
+bsky.social (2026-12-24/25), before #32 narrowed the current list to 16 base
+scopes (12 space grants) plus the rendezvous `rpc` permission.
 #32 narrows the scope list and publishes the lexicons. Native apps also
 request a granular `rpc` service-auth permission for the chatmo rendezvous
 audience (D34); the live bsky.social probe on 2026-12-25 confirmed a public
@@ -190,8 +197,9 @@ changes to architectural ones.
 ### Near-term, low-risk improvements
 
 - **Minimize and narrow scopes.** Use incremental/just-in-time consent where a
-  feature is rarely needed; split write scopes from read; narrow the broad
-  `authority=*`/`collection=*` read grants where possible (related to #32).
+  feature is rarely needed; split write scopes from read; narrower named-space
+  grants are now in place after the 2026-12-25 lexicon publication (#32), with
+  `authority=*` read grants still needed for friends' spaces.
 - **Make revocation easy and visible.** Add a sessions view with revoke /
   sign-out-everywhere, automatic expiry of idle app sessions, and clear
   revocation instructions in the app. Today sign-out only revokes the grant

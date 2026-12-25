@@ -56,7 +56,11 @@ and the Astro dev server; with `--seeded` it first runs `scripts/seed.mjs`.
 `pnpm e2e` runs the Playwright runner (`playwright.config.ts`, `e2e/*.spec.ts`)
 inside the same namespace: its global setup starts the PDS fixture and seed, its
 webServer starts Astro on 443, and Chromium comes from `CHROMIUM_BIN`. A failure
-leaves a trace under `test-results/` (ignored).
+leaves a trace under `test-results/` (ignored). The fixture PDS also serves the
+repo's `lexicons/space/chatmo/` schemas from a local `lex-authority.test`
+account (`lexicon.didAuthority`), so OAuth tokens expand bare
+`space:space.chatmo.community` read/manage grants offline inside the netns
+without DNS or network access.
 
 With `--seeded` (`pnpm dev:seeded`), `scripts/dev.mjs` runs `scripts/seed.mjs`
 against the fresh in-memory fixture before starting the app (D17 seed): alice,
@@ -218,13 +222,17 @@ snapshot (remove any `-wal`/`-shm` files), `chown chatmo:chatmo` it, then
 
 The seven `space.chatmo.*` schemas in `lexicons/space/chatmo/` (community,
 media, member, post, profile, story, storyComment) are published as
-`com.atproto.lexicon.schema` records (rkey = NSID) from a dedicated publisher
-account. One Cloudflare TXT record at `_lexicon.chatmo.space` =
-`did=<publisher DID>` makes all seven resolve; the NSID authority is
-`space.chatmo`, reversed to `chatmo.space` (publishing guide, checked
-2026-12-23). `space.chatmo.community` carries `"title": "chatmo"`, which a PDS
-shows on the OAuth consent screen in place of the raw NSID (Lexicon spec,
-checked 2026-12-23).
+`com.atproto.lexicon.schema` records (rkey = NSID) from the publisher account
+`chatmo.bsky.social` (`did:plc:yykl2qldpspy4hcqzaif4jdb`). The Cloudflare TXT
+`_lexicon.chatmo.space = did=did:plc:yykl2qldpspy4hcqzaif4jdb` was set and all
+seven records were published and verified with `goat` v0.2.11 on 2026-12-25:
+`goat lex resolve --did` returns the publisher DID for each, `goat lex status`
+is green for all seven, and the publisher PDS serves the
+`com.atproto.lexicon.schema` records. The NSID authority is `space.chatmo`,
+reversed to `chatmo.space` (publishing guide, checked 2026-12-23).
+`space.chatmo.community` carries `"title": "chatmo"`, which a PDS shows on the
+OAuth consent screen in place of the raw NSID (Lexicon spec, checked
+2026-12-23).
 
 `lexicons/` also holds `com.atproto.repo.strongRef` and
 `com.atproto.identity.resolveHandle` for local validation. They are atproto's,
@@ -327,13 +335,16 @@ lexicons/space/chatmo/`. Rollback deletes the schema records with `goat lex
 unpublish <nsid>...` and removes the TXT record; caches may lag and third
 parties may already have resolved the shapes.
 
-After publication, verify named space-type resolution and the consent-screen
-title against a real PDS (docs/smoke-test.md never recorded the consent
-wording), then consider dropping `collection=*` from the read/manage grants
-and narrowing OAuth scopes (#32 remainder; `authority=*` stays for
-member-space access, D17 amendment). Narrowing `SPACE_SCOPES` in
-`src/server/config.ts` triggers re-consent through `sessionHasCurrentScope`;
-do not change scopes until publication is verified.
+The 2026-12-25 #32 follow-up is done in `src/server/config.ts`: read/manage
+grants omit `collection` and rely on the PDS expanding the published
+`space.chatmo.community` declaration at token issuance; the dormant
+post/media create grants were removed; `SPACE_SCOPES` now has 12 space grants
+(7 own-space, 5 cross-space). `scopeCoversConfig` parses expanded token scopes
+(including resolved `authority=self` and repeated `collection` parameters) and
+deliberately requires re-consent for tokens carrying the old `collection=*`
+wildcard on read/manage grants. The next real web OAuth sign-in shows the
+updated consent screen (`chatmo` + narrowed grants); existing sessions with
+the old wildcard grants sign out and re-consent (`sessionHasCurrentScope`).
 
 ## Upgrading a checkout from before the rename
 

@@ -84,9 +84,12 @@ trust boundaries and migration order.
 
 ## Follow-ups
 
-- #32 publish `space.chatmo.*` lexicons (`_lexicon.chatmo.space` TXT still
-  empty), narrow scopes, drop `collection=*` where resolvable; owner action
-  needed for the publisher account and DNS record
+- #32 publish `space.chatmo.*` lexicons and narrow scopes — **done
+  2026-12-25**: published from `chatmo.bsky.social`
+  (`did:plc:yykl2qldpspy4hcqzaif4jdb`), `_lexicon.chatmo.space` TXT set, seven
+  schemas resolve; read/manage grants omit `collection=*`, dormant
+  post/media grants removed, scope coverage handles expanded tokens and
+  re-consents old wildcard tokens
   ([chatmo-rename plan](2026-12-22-chatmo-rename.md)).
 - #89 design PDS-backed friend/invite state, handshake races and invite
   discovery/rendezvous (priority raised to P1-next).

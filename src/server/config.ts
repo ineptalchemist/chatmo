@@ -14,28 +14,28 @@ export const CLIENT_KEY_ALG = 'ES256';
 // the authority of its own personal space: grants that only ever touch the
 // signed-in member's own space use `authority=self`, while grants that act in
 // another member's space keep `authority=*` because there is no single
-// community authority DID to name (#32/D3). Every grant names an explicit
-// collection (`*` where the action is collection-independent, as for reads
-// and manage): the PDS resolves the space declaration for a bare named type,
-// which fails while `_lexicon` DNS publication is deferred.
+// community authority DID to name (#32/D3). Read and manage grants stay bare
+// (`collection` omitted): the PDS expands them from the published
+// `space.chatmo.community` declaration (published 2026-12-25, #32/D29) at token
+// issuance, including for `authority=self` and `authority=*`. Write grants
+// still name their explicit collection.
 export const SPACE_SCOPES = [
   // Reads friends' personal spaces (and own), so authority=*.
-  'space:space.chatmo.community?authority=*&collection=*&action=read',
+  'space:space.chatmo.community?authority=*&action=read',
   // `manage` is disjoint from `action`; specify read_self explicitly so the
   // parser does not default to the broad read/create/update/delete action set.
   // Creates the signed-in member's own personal space.
-  'space:space.chatmo.community?authority=self&collection=*&action=read_self&manage=create',
+  'space:space.chatmo.community?authority=self&action=read_self&manage=create',
   // D18: manage=update adds/removes friends in your own personal space
   // (putMembers / removeMembers). Keep action=read_self explicit.
-  'space:space.chatmo.community?authority=self&collection=*&action=read_self&manage=update',
-  // Posts go to the signed-in member's own space (openCommunitySpace opens
-  // at:space/<own did>/...).
-  'space:space.chatmo.community?authority=self&collection=space.chatmo.post&action=create',
+  'space:space.chatmo.community?authority=self&action=read_self&manage=update',
+  // Stories go to the signed-in member's own space (openCommunitySpace opens
+  // at:space/<own did>/...). The legacy community post/media server helpers
+  // have no web UI caller and are not granted (#32).
   'space:space.chatmo.community?authority=self&collection=space.chatmo.story&action=create',
   // Used only for opportunistic cleanup of the signed-in author's own expired
   // stories; another repo's records cannot be deleted by the space authority.
   'space:space.chatmo.community?authority=self&collection=space.chatmo.story&action=delete',
-  'space:space.chatmo.community?authority=self&collection=space.chatmo.media&action=create',
   // The profile is also copied into the other member's space
   // (ensureProfileInSpace), so authority=*.
   'space:space.chatmo.community?authority=*&collection=space.chatmo.profile&action=create',
@@ -235,19 +235,121 @@ export async function saveDevClientJwk(
 // are treated as current. The PDS resolves `authority=self` in space grants to
 // the granting account's DID at token issuance, so resolve the configured
 // tokens the same way when the session DID is known.
+interface ParsedSpaceScope {
+  spaceType: string;
+  authority: string;
+  skey: string;
+  collections: string[] | null;
+  actions: string[];
+  manage: string[] | null;
+}
+
+// Minimal parser for the space grant syntax used by our config and by tokens
+// issued after the PDS expands a bare space type's collections
+// (`space:<type>?authority=...&collection=...&action=...&manage=...`).
+function parseSpaceScope(token: string): ParsedSpaceScope | null {
+  if (!token.startsWith('space:')) return null;
+  const rest = token.slice('space:'.length);
+  const queryAt = rest.indexOf('?');
+  const spaceType = queryAt === -1 ? rest : rest.slice(0, queryAt);
+  if (!spaceType) return null;
+  const params = new URLSearchParams(queryAt === -1 ? '' : rest.slice(queryAt + 1));
+  const authority = params.get('authority') ?? 'self';
+  const skey = params.get('skey') ?? '*';
+  const collectionsRaw = params.getAll('collection');
+  const collections = collectionsRaw.length
+    ? collectionsRaw.includes('*')
+      ? ['*']
+      : [...new Set(collectionsRaw)]
+    : null;
+  const actionsRaw = params.getAll('action');
+  const actions = actionsRaw.length
+    ? [...new Set(actionsRaw)]
+    : ['read', 'create', 'update', 'delete'];
+  const manageRaw = params.getAll('manage');
+  const manage = manageRaw.length ? [...new Set(manageRaw)] : null;
+  return { spaceType, authority, skey, collections, actions, manage };
+}
+
+function spacePermissionCovers(
+  required: ParsedSpaceScope,
+  granted: ParsedSpaceScope,
+  userDid?: string,
+): boolean {
+  if (required.spaceType === '*') {
+    if (granted.spaceType !== '*') return false;
+  } else if (granted.spaceType !== '*' && granted.spaceType !== required.spaceType) {
+    return false;
+  }
+  const requiredAuthority =
+    required.authority === 'self' && userDid !== undefined ? userDid : required.authority;
+  if (requiredAuthority === '*') {
+    if (granted.authority !== '*') return false;
+  } else if (granted.authority !== '*' && granted.authority !== requiredAuthority) {
+    return false;
+  }
+  if (required.skey !== '*' && granted.skey !== '*' && granted.skey !== required.skey) {
+    return false;
+  }
+  // Tokens issued before the named space type was published carry
+  // collection=* on read/manage grants. Require a fresh, declaration-expanded
+  // grant (or a matching bare scope) so old wildcard tokens re-consent.
+  if (required.collections === null && granted.collections?.includes('*')) return false;
+
+  for (const action of required.actions) {
+    if (action === 'read') {
+      if (!granted.actions.includes('read')) return false;
+    } else if (action === 'read_self') {
+      if (!granted.actions.includes('read') && !granted.actions.includes('read_self')) {
+        return false;
+      }
+    } else if (action === 'create' || action === 'update' || action === 'delete') {
+      if (!granted.actions.includes(action)) return false;
+      if (!granted.collections) return false;
+      if (required.collections === null) {
+        if (granted.collections.length === 0) return false;
+      } else if (required.collections.includes('*')) {
+        if (!granted.collections.includes('*')) return false;
+      } else if (
+        !granted.collections.includes('*') &&
+        !required.collections.every((collection) => granted.collections!.includes(collection))
+      ) {
+        return false;
+      }
+    } else {
+      return false;
+    }
+  }
+  if (required.manage && required.manage.length > 0) {
+    if (!granted.manage) return false;
+    for (const op of required.manage) {
+      if (!granted.manage.includes(op)) return false;
+    }
+  }
+  return true;
+}
+
 export function scopeCoversConfig(
   scope: unknown,
   requiredScope = loadConfig().scope,
   userDid?: string,
 ): boolean {
   if (typeof scope !== 'string') return false;
-  const granted = new Set(scope.split(/\s+/).filter(Boolean));
+  const grantedTokens = scope.split(/\s+/).filter(Boolean);
+  const granted = new Set(grantedTokens);
+  const grantedSpaces = grantedTokens
+    .map(parseSpaceScope)
+    .filter((parsed): parsed is ParsedSpaceScope => parsed !== null);
   const required = requiredScope.split(/\s+/).filter(Boolean);
-  return required.every(
-    (token) =>
-      granted.has(token) ||
-      (userDid !== undefined && granted.has(resolveSelfAuthority(token, userDid))),
-  );
+  return required.every((token) => {
+    if (granted.has(token)) return true;
+    if (userDid !== undefined && granted.has(resolveSelfAuthority(token, userDid))) return true;
+    const parsedRequired = parseSpaceScope(token);
+    if (!parsedRequired) return false;
+    return grantedSpaces.some((parsedGranted) =>
+      spacePermissionCovers(parsedRequired, parsedGranted, userDid),
+    );
+  });
 }
 
 function resolveSelfAuthority(token: string, userDid: string): string {
