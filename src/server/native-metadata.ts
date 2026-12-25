@@ -24,7 +24,7 @@ export function inviteRpcScope(nsid: string): string {
 // strings cannot drift from the XRPC handler.
 export const INVITE_RPC_SCOPES = Object.values(INVITE_NSIDS).map((nsid) => inviteRpcScope(nsid));
 
-// Base web scopes (atproto + 3 blob + 12 space) plus the 8 invite rpc scopes.
+// Base web scopes (atproto + 3 blob + 17 space) plus the 8 invite rpc scopes.
 export const NATIVE_SCOPES = [...BASE_SCOPES, ...INVITE_RPC_SCOPES];
 
 export interface NativeClientMetadata {

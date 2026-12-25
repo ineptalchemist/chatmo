@@ -7,12 +7,14 @@ import {
   PayloadError,
   countGraphemes,
   decodeMediaPayload,
+  decodeMessagePayload,
   decodePayload,
   decodePostPayload,
   decodeProfilePayload,
   decodeStoryCommentPayload,
   decodeStoryPayload,
   encodeMediaPayload,
+  encodeMessagePayload,
   encodePayload,
   encodePostPayload,
   encodeProfilePayload,
@@ -40,7 +42,7 @@ function assertPayloadError(fn: () => unknown, pattern: RegExp, label: string) {
 }
 
 test('limits and payload maxLengths match D14', () => {
-  assert.deepEqual(PAYLOAD_MAX_LENGTH, { post: 9000, story: 6000, media: 20000, profile: 4000, storyComment: 9000 });
+  assert.deepEqual(PAYLOAD_MAX_LENGTH, { post: 9000, story: 6000, media: 20000, profile: 4000, storyComment: 9000, message: 12000 });
   assert.deepEqual(PAYLOAD_LIMITS.post.text, { minGraphemes: 1, maxGraphemes: 300, maxBytes: 3000 });
   assert.deepEqual(PAYLOAD_LIMITS.story.text, { minGraphemes: 0, maxGraphemes: 200, maxBytes: 2000 });
   assert.deepEqual(PAYLOAD_LIMITS.media.caption, { minGraphemes: 0, maxGraphemes: 300, maxBytes: 3000 });
@@ -48,6 +50,7 @@ test('limits and payload maxLengths match D14', () => {
   assert.deepEqual(PAYLOAD_LIMITS.profile.displayName, { minGraphemes: 1, maxGraphemes: 64, maxBytes: 256 });
   assert.deepEqual(PAYLOAD_LIMITS.profile.bio, { minGraphemes: 0, maxGraphemes: 256, maxBytes: 1000 });
   assert.deepEqual(PAYLOAD_LIMITS.storyComment.text, { minGraphemes: 1, maxGraphemes: 300, maxBytes: 3000 });
+  assert.deepEqual(PAYLOAD_LIMITS.message.text, { minGraphemes: 1, maxGraphemes: 1000, maxBytes: 4000 });
   assert.equal(ENC1_PREFIX, 'enc1:');
 });
 
@@ -296,6 +299,7 @@ test('the reserved enc1: ciphertext marker is rejected as unsupported', () => {
     decodeStoryCommentPayload,
     decodeMediaPayload,
     decodeProfilePayload,
+    decodeMessagePayload,
   ]) {
     assertPayloadError(() => decode(ciphertext), /encrypted payloads .* not supported/, 'enc1 marker');
   }
@@ -404,5 +408,73 @@ test('storyComment payload fits the D18 worst-case ciphertext budget in maxLengt
     () => decodeStoryCommentPayload('{"v":1,"text":"x"}' + ' '.repeat(PAYLOAD_MAX_LENGTH.storyComment)),
     /exceeds 9000 UTF-8 bytes/,
     'storyComment maxLength',
+  );
+});
+
+test('message payload round-trips with the v: 1 envelope', () => {
+  const encoded = encodeMessagePayload({ text: 'hello friend' });
+  assert.equal(encoded, '{"v":1,"text":"hello friend"}');
+  assert.deepEqual(decodeMessagePayload(encoded), { v: 1, text: 'hello friend' });
+  assert.deepEqual(validatePayload('message', encoded), { v: 1, text: 'hello friend' });
+  assert.equal(encodePayload('message', { text: 'generic' }), '{"v":1,"text":"generic"}');
+  assert.deepEqual(decodePayload('message', '{"v":1,"text":"generic"}'), { v: 1, text: 'generic' });
+});
+
+test('message text is 1..1000 graphemes and at most 4000 UTF-8 bytes', () => {
+  assert.equal(decodeMessagePayload(encodeMessagePayload({ text: 'a'.repeat(1000) })).text, 'a'.repeat(1000));
+  assertPayloadError(() => encodeMessagePayload({ text: '' }), /at least 1 grapheme/, 'empty message text');
+  assertPayloadError(
+    () => encodeMessagePayload({ text: 'a'.repeat(1001) }),
+    /exceeds 1000 graphemes/,
+    'message graphemes',
+  );
+
+  const heavy = heavyGrapheme.repeat(161);
+  assert.ok(countGraphemes(heavy) <= 1000);
+  assert.ok(utf8ByteLength(heavy) > 4000);
+  assertPayloadError(() => encodeMessagePayload({ text: heavy }), /exceeds 4000 UTF-8 bytes/, 'message byte cap');
+  assert.equal(
+    decodeMessagePayload(encodeMessagePayload({ text: heavyGrapheme.repeat(160) })).text,
+    heavyGrapheme.repeat(160),
+  );
+});
+
+test('message strips control characters except newline and tab and rejects malformed payloads', () => {
+  assert.equal(encodeMessagePayload({ text: 'a\u0000b\u0007c\r\nd\te' }), '{"v":1,"text":"abc\\nd\\te"}');
+  assert.equal(decodeMessagePayload('{"v":1,"text":"a\\u0000b"}').text, 'ab');
+  assertPayloadError(() => decodeMessagePayload('{"v":1}'), /message\.text is required/, 'message text missing');
+  assertPayloadError(
+    () => decodeMessagePayload('{"v":1,"text":42}'),
+    /message\.text must be a string/,
+    'message text wrong type',
+  );
+  assertPayloadError(
+    () => decodeMessagePayload('{"v":1,"text":"hi","extra":true}'),
+    /unknown field "extra"/,
+    'message unknown field',
+  );
+  assertPayloadError(() => decodeMessagePayload('not json'), /not valid JSON/, 'message invalid JSON');
+});
+
+test('message payload fits the D39 worst-case ciphertext budget in maxLength 12000', () => {
+  // D14 documents 8,017 B worst-case JSON (4,000 B text doubled by escaping)
+  // -> 10,733 B ciphertext, fitting maxLength 12000.
+  const documentedCiphertextBytes = 5 + 4 * Math.ceil((8017 + 28) / 3);
+  assert.equal(documentedCiphertextBytes, 10733);
+  assert.ok(documentedCiphertextBytes <= PAYLOAD_MAX_LENGTH.message);
+
+  // At both caps together (1,000 graphemes, 4,000 UTF-8 bytes) the encoded
+  // JSON is 4,017 B, still far below the limit.
+  const atByteCap = encodeMessagePayload({ text: '😀'.repeat(1000) });
+  assert.equal(utf8ByteLength(atByteCap), 4017);
+  assert.equal(5 + 4 * Math.ceil((4017 + 28) / 3), 5401);
+
+  const atLimit = '{"v":1,"text":"x"}' + ' '.repeat(PAYLOAD_MAX_LENGTH.message - 18);
+  assert.equal(utf8ByteLength(atLimit), PAYLOAD_MAX_LENGTH.message);
+  assert.equal(decodeMessagePayload(atLimit).text, 'x');
+  assertPayloadError(
+    () => decodeMessagePayload('{"v":1,"text":"x"}' + ' '.repeat(PAYLOAD_MAX_LENGTH.message)),
+    /exceeds 12000 UTF-8 bytes/,
+    'message maxLength',
   );
 });

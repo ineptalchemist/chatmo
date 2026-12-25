@@ -3,6 +3,7 @@
  */
 
 export * as community from "./chatmo/community.ts";
+export * as direct from "./chatmo/direct.ts";
 export * as inviteAbort from "./chatmo/inviteAbort.ts";
 export * as inviteAck from "./chatmo/inviteAck.ts";
 export * as inviteCancel from "./chatmo/inviteCancel.ts";
@@ -13,6 +14,7 @@ export * as inviteDecline from "./chatmo/inviteDecline.ts";
 export * as inviteList from "./chatmo/inviteList.ts";
 export * as media from "./chatmo/media.ts";
 export * as member from "./chatmo/member.ts";
+export * as message from "./chatmo/message.ts";
 export * as post from "./chatmo/post.ts";
 export * as profile from "./chatmo/profile.ts";
 export * as story from "./chatmo/story.ts";

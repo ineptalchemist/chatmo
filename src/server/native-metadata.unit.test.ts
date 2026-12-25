@@ -62,11 +62,11 @@ describe('native public-client metadata (#96)', () => {
     }
 
     const base = SCOPE.split(' ');
-    expect(base).toHaveLength(16);
+    expect(base).toHaveLength(21);
     expect(NATIVE_SCOPES).toEqual([...base, ...EXPECTED_RPC_SCOPES]);
 
     const tokens = nativeClientMetadata(ORIGIN).scope.split(' ');
-    expect(tokens).toHaveLength(24);
+    expect(tokens).toHaveLength(29);
     expect(tokens).toEqual([...base, ...EXPECTED_RPC_SCOPES]);
     expect(new Set(tokens).size).toBe(tokens.length);
     expect(tokens[0]).toBe('atproto');

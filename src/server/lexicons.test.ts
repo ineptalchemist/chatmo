@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { l, parseCid } from '@atproto/lex';
-import { post, story, media, profile, member, communitySpace, storyComment, inviteCreate, inviteList, inviteClaim, inviteConfirm, inviteAbort, inviteDecline, inviteCancel, inviteAck } from './lexicons.ts';
+import { post, story, media, profile, member, communitySpace, directSpace, message, storyComment, inviteCreate, inviteList, inviteClaim, inviteConfirm, inviteAbort, inviteDecline, inviteCancel, inviteAck } from './lexicons.ts';
 
 const createdAt = l.currentDatetimeString();
 const did = 'did:plc:ewvi7nxzyoun6zhxrhs64oiz';
@@ -434,6 +434,57 @@ test('invalid storyComment records are rejected', () => {
   assertRejected(storyComment, { ...base, expiresAt: 'never' }, 'bad expiresAt');
   assertRejected(storyComment, { ...base, payload: 'x'.repeat(9001) }, 'payload exceeds 9000 bytes');
   assert.equal(storyComment.$safeParse({ ...base, payload: 'x'.repeat(9000) }).success, true);
+});
+
+test('direct space keeps its space type and single message collection', () => {
+  assert.equal(directSpace.spaceType, 'space.chatmo.direct');
+  assert.equal(directSpace.key, 'any');
+  assert.deepEqual(
+    directSpace.collections.map((c) => c.$type),
+    ['space.chatmo.message'],
+  );
+});
+
+test('direct space declaration carries the consent-screen title and only message collection', () => {
+  const schema = JSON.parse(
+    readFileSync(new URL('../../lexicons/space/chatmo/direct.json', import.meta.url), 'utf8'),
+  ) as { defs: { main: { title?: string; key?: string; collections?: string[] } } };
+  assert.equal(schema.defs.main.title, 'chatmo direct');
+  assert.equal(schema.defs.main.key, 'any');
+  assert.deepEqual(schema.defs.main.collections, ['space.chatmo.message']);
+});
+
+test('valid message passes $safeParse, $validate, and $build', () => {
+  const payload = JSON.stringify({ v: 1, text: 'hello friend' });
+  const value = { $type: 'space.chatmo.message', createdAt, payload };
+  const parsed = message.$safeParse(value);
+  assert.equal(parsed.success, true);
+  assert.equal(message.$validate(value), value);
+  const built = message.$build({ createdAt, payload });
+  assert.equal(built.$type, 'space.chatmo.message');
+  assert.equal(built.payload, payload);
+  assert.equal(message.key, 'tid');
+});
+
+test('invalid message records are rejected', () => {
+  const payload = JSON.stringify({ v: 1, text: 'hello friend' });
+  const base = { $type: 'space.chatmo.message', createdAt, payload };
+  assertRejected(message, { ...base, payload: undefined }, 'missing payload');
+  assertRejected(message, { ...base, createdAt: undefined }, 'missing createdAt');
+  assertRejected(message, { ...base, createdAt: 'never' }, 'bad createdAt format');
+  assertRejected(message, { ...base, payload: 'x'.repeat(12001) }, 'payload exceeds 12000 bytes');
+  assertRejected(message, { ...base, payload: 'é'.repeat(6001) }, 'payload maxLength counts UTF-8 bytes');
+  assert.equal(message.$safeParse({ ...base, payload: 'é'.repeat(6000) }).success, true);
+});
+
+test('message record schema has no author, reply or blob fields', () => {
+  const schema = JSON.parse(
+    readFileSync(new URL('../../lexicons/space/chatmo/message.json', import.meta.url), 'utf8'),
+  ) as { defs: { main: { type: string; key: string; record: { required?: string[]; properties?: Record<string, unknown> } } } };
+  assert.equal(schema.defs.main.type, 'record');
+  assert.equal(schema.defs.main.key, 'tid');
+  assert.deepEqual(schema.defs.main.record.required, ['createdAt', 'payload']);
+  assert.deepEqual(Object.keys(schema.defs.main.record.properties ?? {}), ['createdAt', 'payload']);
 });
 
 test('invite XRPC method lexicons are generated and match INVITE_NSIDS', () => {

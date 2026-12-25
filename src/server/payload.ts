@@ -12,7 +12,7 @@ export class PayloadError extends Error {
   }
 }
 
-export type PayloadKind = 'post' | 'story' | 'media' | 'profile' | 'storyComment';
+export type PayloadKind = 'post' | 'story' | 'media' | 'profile' | 'storyComment' | 'message';
 
 export interface PostPayload {
   v: 1;
@@ -41,12 +41,18 @@ export interface StoryCommentPayload {
   text: string;
 }
 
+export interface MessagePayload {
+  v: 1;
+  text: string;
+}
+
 export interface PayloadByKind {
   post: PostPayload;
   story: StoryPayload;
   media: MediaPayload;
   profile: ProfilePayload;
   storyComment: StoryCommentPayload;
+  message: MessagePayload;
 }
 
 export interface PayloadInputByKind {
@@ -55,6 +61,7 @@ export interface PayloadInputByKind {
   media: { caption?: string; alt?: string[] };
   profile: { displayName: string; bio?: string };
   storyComment: { text: string };
+  message: { text: string };
 }
 
 export type PayloadOf<K extends PayloadKind> = PayloadByKind[K];
@@ -68,6 +75,7 @@ export const PAYLOAD_MAX_LENGTH: Record<PayloadKind, number> = {
   media: 20000,
   profile: 4000,
   storyComment: 9000,
+  message: 12000,
 };
 
 export interface StringLimit {
@@ -93,6 +101,9 @@ export const PAYLOAD_LIMITS = {
   },
   storyComment: {
     text: { minGraphemes: 1, maxGraphemes: 300, maxBytes: 3000 },
+  },
+  message: {
+    text: { minGraphemes: 1, maxGraphemes: 1000, maxBytes: 4000 },
   },
 } as const;
 
@@ -331,6 +342,26 @@ export function decodeStoryCommentPayload(payload: string): StoryCommentPayload 
   return { v: 1, text };
 }
 
+export function encodeMessagePayload(input: PayloadInputByKind['message']): string {
+  if (input === null || typeof input !== 'object') {
+    throw new PayloadError('message payload input must be an object');
+  }
+  const text = cleanString('message.text', input.text, PAYLOAD_LIMITS.message.text, true) as string;
+  return encodeRecord('message', { text });
+}
+
+export function decodeMessagePayload(payload: string): MessagePayload {
+  const record = parsePayloadObject('message', payload);
+  rejectUnknownFields('message', record, ['v', 'text']);
+  const text = cleanString(
+    'message.text',
+    record.text,
+    PAYLOAD_LIMITS.message.text,
+    true,
+  ) as string;
+  return { v: 1, text };
+}
+
 export function encodePayload<K extends PayloadKind>(kind: K, input: PayloadInputOf<K>): string {
   switch (kind) {
     case 'post':
@@ -343,6 +374,8 @@ export function encodePayload<K extends PayloadKind>(kind: K, input: PayloadInpu
       return encodeProfilePayload(input as PayloadInputByKind['profile']);
     case 'storyComment':
       return encodeStoryCommentPayload(input as PayloadInputByKind['storyComment']);
+    case 'message':
+      return encodeMessagePayload(input as PayloadInputByKind['message']);
     default:
       throw new PayloadError(`unknown payload kind: ${String(kind)}`);
   }
@@ -360,6 +393,8 @@ export function decodePayload<K extends PayloadKind>(kind: K, payload: string): 
       return decodeProfilePayload(payload) as PayloadOf<K>;
     case 'storyComment':
       return decodeStoryCommentPayload(payload) as PayloadOf<K>;
+    case 'message':
+      return decodeMessagePayload(payload) as PayloadOf<K>;
     default:
       throw new PayloadError(`unknown payload kind: ${String(kind)}`);
   }

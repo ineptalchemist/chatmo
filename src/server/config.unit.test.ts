@@ -27,9 +27,9 @@ describe('OAuth scopes', () => {
     expect(SCOPE).not.toContain('transition:generic');
   });
 
-  it('names the community space type with every used grant', () => {
+  it('names the community and direct space types with every used grant', () => {
     expect(SCOPE).toContain('atproto');
-    expect(SPACE_SCOPES).toEqual([
+    const communityScopes = [
       'space:space.chatmo.community?authority=*&action=read',
       'space:space.chatmo.community?authority=self&action=read_self&manage=create',
       'space:space.chatmo.community?authority=self&action=read_self&manage=update',
@@ -42,11 +42,32 @@ describe('OAuth scopes', () => {
       'space:space.chatmo.community?authority=self&collection=space.chatmo.member&action=create',
       'space:space.chatmo.community?authority=self&collection=space.chatmo.member&action=update',
       'space:space.chatmo.community?authority=self&collection=space.chatmo.member&action=delete',
-    ]);
+    ];
+    const directScopes = [
+      'space:space.chatmo.direct?authority=self&action=read_self&manage=create',
+      'space:space.chatmo.direct?authority=self&action=read_self&manage=update',
+      'space:space.chatmo.direct?authority=self&collection=space.chatmo.message&action=create',
+      'space:space.chatmo.direct?authority=self&collection=space.chatmo.message&action=delete',
+      'space:space.chatmo.direct?authority=*&action=read',
+    ];
+    expect(SPACE_SCOPES).toEqual([...communityScopes, ...directScopes]);
     for (const scope of SPACE_SCOPES) {
-      expect(scope).toMatch(/^space:space\.chatmo\.community\?/);
+      expect(scope).toMatch(/^space:space\.chatmo\.(community|direct)\?/);
       expect(SCOPE.split(' ')).toContain(scope);
     }
+  });
+
+  it('covers every direct-message grant (D39)', () => {
+    const direct = SPACE_SCOPES.filter((scope) => scope.startsWith('space:space.chatmo.direct?'));
+    expect(direct).toHaveLength(5);
+    expect(direct.filter((scope) => scope.includes('authority=self'))).toHaveLength(4);
+    expect(direct.filter((scope) => scope.includes('authority=*'))).toHaveLength(1);
+    expect(SCOPE).toContain('space:space.chatmo.direct?authority=self&action=read_self&manage=create');
+    expect(SCOPE).toContain('space:space.chatmo.direct?authority=self&action=read_self&manage=update');
+    expect(SCOPE).toContain('space:space.chatmo.direct?authority=self&collection=space.chatmo.message&action=create');
+    expect(SCOPE).toContain('space:space.chatmo.direct?authority=self&collection=space.chatmo.message&action=delete');
+    expect(SCOPE).toContain('space:space.chatmo.direct?authority=*&action=read');
+    expect(SPACE_SCOPES).toHaveLength(17);
   });
 
   it('grants explicit blob scopes for every accepted media type and no others', () => {
@@ -95,16 +116,23 @@ describe('session scope re-consent check (D18)', () => {
       'space.chatmo.member',
       'space.chatmo.storyComment',
     ];
-    const expanded = SCOPE.split(' ')
-      .map((token) => {
-        if (!token.startsWith('space:space.chatmo.community?')) return token;
-        const params = new URLSearchParams(token.slice(token.indexOf('?') + 1));
-        if (params.get('authority') === 'self') params.set('authority', did);
-        if (!params.has('collection')) {
-          for (const collection of declared) params.append('collection', collection);
+    const declaredDirect = ['space.chatmo.message'];
+    const expand = (token: string, collection: string | null): string => {
+      if (!token.startsWith('space:space.chatmo.community?') && !token.startsWith('space:space.chatmo.direct?')) {
+        return token;
+      }
+      const isDirect = token.startsWith('space:space.chatmo.direct?');
+      const params = new URLSearchParams(token.slice(token.indexOf('?') + 1));
+      if (params.get('authority') === 'self') params.set('authority', did);
+      if (!params.has('collection')) {
+        for (const entry of collection === null ? (isDirect ? declaredDirect : declared) : [collection]) {
+          params.append('collection', entry);
         }
-        return `space:space.chatmo.community?${params.toString()}`;
-      })
+      }
+      return `space:space.chatmo.${isDirect ? 'direct' : 'community'}?${params.toString()}`;
+    };
+    const expanded = SCOPE.split(' ')
+      .map((token) => expand(token, null))
       .join(' ');
     expect(scopeCoversConfig(expanded, SCOPE, did)).toBe(true);
     expect(scopeCoversConfig(expanded, SCOPE, 'did:plc:bob')).toBe(false);
@@ -118,13 +146,7 @@ describe('session scope re-consent check (D18)', () => {
     // Old sessions carried collection=* on the read/manage grants; force them
     // through re-consent so they pick up the declaration-expanded grants.
     const wildcard = SCOPE.split(' ')
-      .map((token) => {
-        if (!token.startsWith('space:space.chatmo.community?')) return token;
-        const params = new URLSearchParams(token.slice(token.indexOf('?') + 1));
-        if (params.get('authority') === 'self') params.set('authority', did);
-        if (!params.has('collection')) params.append('collection', '*');
-        return `space:space.chatmo.community?${params.toString()}`;
-      })
+      .map((token) => expand(token, '*'))
       .join(' ');
     expect(scopeCoversConfig(wildcard, SCOPE, did)).toBe(false);
 

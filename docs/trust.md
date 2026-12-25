@@ -134,9 +134,18 @@ chatmo asks for (`src/server/config.ts`):
   published 2026-12-25). Tokens carrying the old `collection=*` wildcard are
   treated as stale and require re-consent. The legacy post/media write grants
   are not requested.
+- 5 `space:space.chatmo.direct` grants (D39 direct messages): create and
+  update your own direct-message outbox space and its membership, create and
+  delete your own `space.chatmo.message` records, and read direct-message
+  outboxes (`authority=*`) where you are a member. Read and manage grants omit
+  `collection`; the PDS expands them from the published `space.chatmo.direct`
+  declaration, so the two new lexicons must be published before these grants
+  are deployed. They cover only chatmo's own direct spaces between mutuals.
 
-There is no grant for general Bluesky posting, feeds, direct messages, or
-account/password administration. The PDS enforces the scope list. Whatever is
+There is no grant for general Bluesky posting, feeds, or account/password
+administration. The direct-message grants cover only chatmo's own
+`space.chatmo.direct` spaces the member belongs to - never Bluesky DMs or
+other spaces. The PDS enforces the scope list. Whatever is
 in the list can be attempted by anything holding the tokens — not just the
 code paths the UI exposes. Public profile handle/display-name/avatar reads use
 public endpoints and no grant (issue #76).
@@ -144,11 +153,12 @@ public endpoints and no grant (issue #76).
 Native apps request the same space/blob scopes as a public client
 (`token_endpoint_auth_method=none`, PKCE + DPoP, no client secret); the
 architecture-gate spike was granted all 18 scopes requested at the time on
-bsky.social (2026-12-24/25), before #32 narrowed the current list to 16 base
-scopes (12 space grants) plus the rendezvous `rpc` permission.
-#32 narrows the scope list and publishes the lexicons. Native apps also
-request a granular `rpc` service-auth permission for the chatmo rendezvous
-audience (D34); the live bsky.social probe on 2026-12-25 confirmed a public
+bsky.social (2026-12-24/25), before #32 narrowed the space list and D39 added
+the five direct-message grants. The current base list is 21 scopes (`atproto`
++ 3 blob + 17 space grants), and native metadata adds the 8 invite rendezvous
+`rpc` permissions (29 total). Native apps also request a granular `rpc`
+service-auth permission for the chatmo rendezvous audience (D34); the live
+bsky.social probe on 2026-12-25 confirmed a public
 OAuth client can receive it, call `com.atproto.server.getServiceAuth`, and
 have chatmo verify the short-lived `aud=did:web:chatmo.space#chatmo` JWT
 against the caller DID's `#atproto` key. The rendezvous verifies and consumes
@@ -192,6 +202,14 @@ device holds the OAuth grant; on the web BFF the server does.
   (>=24 h) - until then the former friend can still technically read that
   space via their lingering membership. Roster records are readable by all
   space members, and deleted records may persist in PDS/space sync history.
+- **Direct-message revocation is not instant (D39).** Membership is checked at
+  credential mint, not on every read, so after unfriending a removed peer's
+  already-issued credential (<= 600 s, 60 s renewal margin; plus the BFF
+  credential cache) can keep reading for up to ~10 minutes while new mints are
+  refused immediately. The web UI hides the thread on both sides immediately,
+  and the actor's view of the counterpart's outbox ends at the counterpart's
+  D34 grace cleanup (>= 2 syncs + 24 h). Direct messages are members-only, not
+  end-to-end encrypted (D16).
 - **No promise that chatmo is always available.** Accepted friendships live
   in member PDSes; pending invites live in the rendezvous. The web app
   database still holds web sessions, ephemeral friend-local cleanup

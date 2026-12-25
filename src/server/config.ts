@@ -51,6 +51,20 @@ export const SPACE_SCOPES = [
   'space:space.chatmo.community?authority=self&collection=space.chatmo.member&action=create',
   'space:space.chatmo.community?authority=self&collection=space.chatmo.member&action=update',
   'space:space.chatmo.community?authority=self&collection=space.chatmo.member&action=delete',
+  // D39 direct messages use per-author outbox spaces under the separate
+  // `space.chatmo.direct` space type. Manage grants only ever touch the
+  // signed-in member's own outbox, so authority=self; they stay bare so the
+  // PDS expands them from the published `space.chatmo.direct` declaration
+  // (which includes `space.chatmo.message`) at token issuance.
+  'space:space.chatmo.direct?authority=self&action=read_self&manage=create',
+  'space:space.chatmo.direct?authority=self&action=read_self&manage=update',
+  // Own messages are written and deleted only in the signed-in member's own
+  // outbox; the peer's outbox is read-only.
+  'space:space.chatmo.direct?authority=self&collection=space.chatmo.message&action=create',
+  'space:space.chatmo.direct?authority=self&collection=space.chatmo.message&action=delete',
+  // Reads both the member's own outbox and each mutual's outbox (there is no
+  // single direct-space authority DID to name), so authority=*.
+  'space:space.chatmo.direct?authority=*&action=read',
 ];
 // Explicit blob scopes replace transition:generic, which grants nothing in
 // spaces; these match ACCEPTED_MEDIA_MIME_TYPES in space-view.ts.

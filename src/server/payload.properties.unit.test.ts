@@ -18,12 +18,14 @@ import {
   PayloadError,
   countGraphemes,
   decodeMediaPayload,
+  decodeMessagePayload,
   decodePayload,
   decodePostPayload,
   decodeProfilePayload,
   decodeStoryCommentPayload,
   decodeStoryPayload,
   encodeMediaPayload,
+  encodeMessagePayload,
   encodePayload,
   encodePostPayload,
   encodeProfilePayload,
@@ -36,7 +38,7 @@ import {
   type PayloadKind,
 } from './payload';
 
-const KINDS = ['post', 'story', 'media', 'profile', 'storyComment'] as const satisfies readonly PayloadKind[];
+const KINDS = ['post', 'story', 'media', 'profile', 'storyComment', 'message'] as const satisfies readonly PayloadKind[];
 type Kind = (typeof KINDS)[number];
 
 interface DocLimit {
@@ -66,6 +68,9 @@ const DOC_LIMITS = {
   storyComment: {
     text: { minGraphemes: 1, maxGraphemes: 300, maxBytes: 3000, optional: false },
   },
+  message: {
+    text: { minGraphemes: 1, maxGraphemes: 1000, maxBytes: 4000, optional: false },
+  },
 } as const satisfies Record<Kind, Record<string, DocLimit>>;
 
 // Documented D14 record payload maxLength in UTF-8 bytes.
@@ -75,6 +80,7 @@ const DOC_PAYLOAD_MAX_BYTES: Record<Kind, number> = {
   media: 20000,
   profile: 4000,
   storyComment: 9000,
+  message: 12000,
 };
 
 const ALLOWED_KEYS: Record<Kind, readonly string[]> = {
@@ -83,6 +89,7 @@ const ALLOWED_KEYS: Record<Kind, readonly string[]> = {
   media: ['v', 'caption', 'alt'],
   profile: ['v', 'displayName', 'bio'],
   storyComment: ['v', 'text'],
+  message: ['v', 'text'],
 };
 
 // ---- independent oracles -------------------------------------------------
@@ -231,12 +238,19 @@ const storyCommentCaseArb: fc.Arbitrary<PayloadCase> = requiredTextArb.map((text
   expected: { v: 1, text: oracleStripControls(text) },
 }));
 
+const messageCaseArb: fc.Arbitrary<PayloadCase> = requiredTextArb.map((text) => ({
+  kind: 'message',
+  input: { text },
+  expected: { v: 1, text: oracleStripControls(text) },
+}));
+
 const payloadCaseArb: fc.Arbitrary<PayloadCase> = fc.oneof(
   postCaseArb,
   storyCaseArb,
   mediaCaseArb,
   profileCaseArb,
   storyCommentCaseArb,
+  messageCaseArb,
 );
 
 function encodeCase(c: PayloadCase): string {
@@ -251,6 +265,8 @@ function encodeCase(c: PayloadCase): string {
       return encodeProfilePayload(c.input as PayloadInputByKind['profile']);
     case 'storyComment':
       return encodeStoryCommentPayload(c.input as PayloadInputByKind['storyComment']);
+    case 'message':
+      return encodeMessagePayload(c.input as PayloadInputByKind['message']);
   }
 }
 
@@ -266,6 +282,8 @@ function decodeCase(c: PayloadCase, payload: string): unknown {
       return decodeProfilePayload(payload);
     case 'storyComment':
       return decodeStoryCommentPayload(payload);
+    case 'message':
+      return decodeMessagePayload(payload);
   }
 }
 
@@ -281,6 +299,8 @@ function decodeByKind(kind: Kind, payload: string, blobCount?: number): unknown 
       return decodeProfilePayload(payload);
     case 'storyComment':
       return decodeStoryCommentPayload(payload);
+    case 'message':
+      return decodeMessagePayload(payload);
   }
 }
 
@@ -296,6 +316,8 @@ function encodeDecodedByKind(kind: Kind, decoded: Record<string, unknown>, blobC
       return encodeProfilePayload(decoded as unknown as PayloadInputByKind['profile']);
     case 'storyComment':
       return encodeStoryCommentPayload(decoded as unknown as PayloadInputByKind['storyComment']);
+    case 'message':
+      return encodeMessagePayload(decoded as unknown as PayloadInputByKind['message']);
   }
 }
 
@@ -336,7 +358,8 @@ function decodedContractProblem(
 
   switch (kind) {
     case 'post':
-    case 'storyComment': {
+    case 'storyComment':
+    case 'message': {
       if (!('text' in record)) return 'required field text is missing';
       return checkField('text', DOC_LIMITS[kind].text);
     }
@@ -444,6 +467,13 @@ const FIELD_SPECS: readonly FieldSpec[] = [
     limit: DOC_LIMITS.storyComment.text,
     encode: (candidate) => encodeStoryCommentPayload({ text: candidate }),
     decode: (encoded) => decodeStoryCommentPayload(encoded),
+    expected: (cleaned) => ({ v: 1, text: cleaned as string }),
+  },
+  {
+    label: 'message.text',
+    limit: DOC_LIMITS.message.text,
+    encode: (candidate) => encodeMessagePayload({ text: candidate }),
+    decode: (encoded) => decodeMessagePayload(encoded),
     expected: (cleaned) => ({ v: 1, text: cleaned as string }),
   },
 ];
@@ -879,6 +909,7 @@ describe('payload deterministic edges (D14)', () => {
       media: 20000,
       profile: 4000,
       storyComment: 9000,
+      message: 12000,
     });
     expect(PAYLOAD_LIMITS).toEqual({
       post: { text: { minGraphemes: 1, maxGraphemes: 300, maxBytes: 3000 } },
@@ -892,6 +923,7 @@ describe('payload deterministic edges (D14)', () => {
         bio: { minGraphemes: 0, maxGraphemes: 256, maxBytes: 1000 },
       },
       storyComment: { text: { minGraphemes: 1, maxGraphemes: 300, maxBytes: 3000 } },
+      message: { text: { minGraphemes: 1, maxGraphemes: 1000, maxBytes: 4000 } },
     });
     expect(ENC1_PREFIX).toBe('enc1:');
   });
@@ -963,6 +995,14 @@ describe('payload deterministic edges (D14)', () => {
     expect(() => encodeStoryCommentPayload({ text: '' })).toThrow(PayloadError);
     expect(() => encodeStoryCommentPayload({ text: 'a'.repeat(301) })).toThrow(PayloadError);
     expect(decodeStoryCommentPayload(encodeStoryCommentPayload({ text: 'a'.repeat(300) })).text).toHaveLength(300);
+
+    expect(() => encodeMessagePayload({ text: '' })).toThrow(PayloadError);
+    expect(() => encodeMessagePayload({ text: 'a'.repeat(1001) })).toThrow(PayloadError);
+    expect(decodeMessagePayload(encodeMessagePayload({ text: 'a'.repeat(1000) })).text).toHaveLength(1000);
+    expect(() => encodeMessagePayload({ text: '👨‍👩‍👧‍👦'.repeat(161) })).toThrow(PayloadError);
+    expect(decodeMessagePayload(encodeMessagePayload({ text: '👨‍👩‍👧‍👦'.repeat(160) })).text).toHaveLength(
+      '👨‍👩‍👧‍👦'.repeat(160).length,
+    );
   });
 
   it('enc1:, malformed envelopes, wrong types and over-limit payloads throw only PayloadError', () => {
@@ -1011,6 +1051,7 @@ describe('payload deterministic edges (D14)', () => {
       media: { input: { caption: 'x' }, decoded: { v: 1, caption: 'x' } },
       profile: { input: { displayName: 'x' }, decoded: { v: 1, displayName: 'x' } },
       storyComment: { input: { text: 'x' }, decoded: { v: 1, text: 'x' } },
+      message: { input: { text: 'x' }, decoded: { v: 1, text: 'x' } },
     };
     for (const kind of KINDS) {
       const max = DOC_PAYLOAD_MAX_BYTES[kind];

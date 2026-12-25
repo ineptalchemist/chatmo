@@ -1,0 +1,15 @@
+{
+  "lexicon": 1,
+  "id": "space.chatmo.direct",
+  "defs": {
+    "main": {
+      "type": "space",
+      "description": "A per-author direct-message outbox space shared between two verified mutuals.",
+      "key": "any",
+      "title": "chatmo direct",
+      "collections": [
+        "space.chatmo.message"
+      ]
+    }
+  }
+}

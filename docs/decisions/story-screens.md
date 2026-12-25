@@ -74,7 +74,9 @@ the Cloudflare TXT `_lexicon.chatmo.space = did=<publisher DID>`. Read and
 manage grants now omit `collection=*` and let the PDS expand the published
 `space.chatmo.community` declaration at token issuance; the dormant
 `space.chatmo.post` and `space.chatmo.media` create grants are removed (the
-current list is 12 space grants: 7 own-space, 5 cross-space). `scopeCoversConfig`
+list was 12 space grants: 7 own-space, 5 cross-space; D39 later added five
+`space.chatmo.direct` grants, so the current list is 17: 11 own-space, 6
+cross-space). `scopeCoversConfig`
 parses space permissions, accepts declaration-expanded tokens with resolved
 `authority=self`, and requires re-consent for tokens carrying the old
 `collection=*` wildcard on read/manage grants.

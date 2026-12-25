@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { l, parseCid } from '@atproto/lex';
-import { communitySpace, media, member, post, profile, story, storyComment } from './lexicons';
+import { communitySpace, directSpace, media, member, message, post, profile, story, storyComment } from './lexicons';
 
 const createdAt = l.currentDatetimeString();
 const did = 'did:plc:ewvi7nxzyoun6zhxrhs64oiz';
@@ -195,5 +195,27 @@ describe('lexicon validation', () => {
     expect(storyComment.$safeParse({ ...value, story: { ...strongRef, uri: 'bad' } }).success).toBe(false);
     expect(storyComment.$safeParse({ ...value, expiresAt: 'nope' }).success).toBe(false);
     expect(storyComment.$safeParse({ ...value, payload: 'x'.repeat(9001) }).success).toBe(false);
+  });
+
+  it('keeps the direct space type and its single message collection', () => {
+    expect(directSpace.spaceType).toBe('space.chatmo.direct');
+    expect(directSpace.collections.map((c) => c.$type)).toEqual(['space.chatmo.message']);
+    expect(directSpace.key).toBe('any');
+  });
+
+  it('accepts a valid message and rejects missing fields, bad timestamps and overlong payloads', () => {
+    const value = { $type: 'space.chatmo.message', createdAt, payload: JSON.stringify({ v: 1, text: 'hi' }) };
+    expect(message.$safeParse(value).success).toBe(true);
+    expect(message.$validate(value)).toEqual(value);
+    const built = message.$build({ createdAt, payload: value.payload });
+    expect(built.$type).toBe('space.chatmo.message');
+    expect(message.key).toBe('tid');
+
+    expect(message.$safeParse({ $type: 'space.chatmo.message', createdAt }).success).toBe(false);
+    expect(message.$safeParse({ $type: 'space.chatmo.message', payload: value.payload }).success).toBe(false);
+    expect(message.$safeParse({ ...value, createdAt: 'not-a-datetime' }).success).toBe(false);
+    expect(message.$safeParse({ ...value, payload: 'x'.repeat(12001) }).success).toBe(false);
+    expect(message.$safeParse({ ...value, payload: 'é'.repeat(6001) }).success).toBe(false);
+    expect(message.$safeParse({ ...value, payload: 'é'.repeat(6000) }).success).toBe(true);
   });
 });

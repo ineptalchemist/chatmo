@@ -15,8 +15,10 @@ path for native clients and keeps only thin helper roles.
   (no client secret, `token_endpoint_auth_method=none`, PKCE + DPoP) received
   all 18 scopes requested at the time (`atproto`, three image blob scopes, 14
   space grants; #32 later published the space declaration and narrowed the
-  list to 12 space grants, so the current base list is 16 plus the native
-  rendezvous `rpc` permission). PAR, refresh rotation, space delegation-token exchange, the
+  list to 12 space grants, and D39 added 5 direct-message grants, so the
+  current base list is 21 scopes - `atproto`, 3 blob and 17 space grants - plus
+  the eight native invite rendezvous `rpc` permissions). PAR, refresh
+  rotation, space delegation-token exchange, the
   ~10-minute space-credential renewal, blob upload, story create/read, media
   fetch, mutual comments, MIME-scope rejection and sign-out revocation all
   passed. A Capacitor 9.2.1 Android shell using
