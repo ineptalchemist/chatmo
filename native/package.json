@@ -1,0 +1,34 @@
+{
+  "name": "chatmo-native",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "license": "MIT",
+  "packageManager": "pnpm@11.27.0",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "sync": "cap sync android",
+    "android:build": "pnpm build && cap sync android && cd android && ./gradlew assembleDebug"
+  },
+  "dependencies": {
+    "@atproto/jwk-jose": "0.3.0",
+    "@atproto/lex": "0.8.4",
+    "@atproto/lex-space": "0.1.3",
+    "@atproto/oauth-client": "0.12.0",
+    "@capacitor/android": "9.2.1",
+    "@capacitor/app": "9.0.3",
+    "@capacitor/browser": "9.0.3",
+    "@capacitor/core": "9.2.1"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "9.2.1",
+    "@types/node": "^24.0.0",
+    "typescript": "~6.0.3",
+    "vite": "8.4.6",
+    "vitest": "^5.1.2"
+  }
+}

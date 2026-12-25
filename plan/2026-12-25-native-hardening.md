@@ -2,10 +2,12 @@
 
 Status: decision recorded in
 [D36](../docs/decisions.md#d36---native-app-capacitor-android-first-in-repo-keystore-wrapped-secrets-on-device-handle-resolution-2026-12-25);
-reference design in [docs/native.md](../docs/native.md). Implementation not
-started yet; the existing spike lives outside the repo
-(`/home/user/Projects/chatmo-native-spike`, Android tooling in
-`/home/user/Projects/android-env`).
+reference design in [docs/native.md](../docs/native.md). **Slice 1 implemented
+2026-12-25** in `native/` (scaffold, Keystore secret store plugin, durable
+pending-auth/session stores, on-device resolver, manifest groundwork); slices
+2-3 (release hardening/smoke, metadata/App Links) remain. The original spike
+stays outside the repo (`/home/user/Projects/chatmo-native-spike`, Android
+tooling in `/home/user/Projects/android-env`).
 
 ## Owner decisions (2026-12-25)
 
@@ -67,6 +69,89 @@ CryptoKeyPairs in IndexedDB, so the production client should use the core
    Invite XRPC lexicons can be published before #96.
 
 ## Evidence / open questions
+
+### Slice 1 progress (2026-12-25)
+
+Delivered in `native/` (separate pnpm package, root web package/CI untouched):
+
+- Capacitor 9.2.1 / Vite 8 / TypeScript shell with appId `space.chatmo`, appName
+  `chatmo`, `webDir: dist`, `loggingBehavior: "none"`, `allowNavigation: []`,
+  `cleartext: false`, `allowMixedContent: false`; committed generated project
+  under `native/android/` (Gradle wrapper 9.8.2, AGP 9.4.1, minSdk 26,
+  compile/target 37). Minimal auth-lifetime UI (status, metadata URL + handle
+  sign-in, Check session, Restore, Sign out, Storage self-test, persistence
+  probe). No production metadata route hard-coded.
+- Keystore plugin `ChatmoSecretStore` (`SecretStorePlugin.kt`): AES-256-GCM
+  under a non-exportable AndroidKeyStore 256-bit key (encrypt/decrypt, GCM,
+  NoPadding, randomized encryption), random 12-byte IV per write, key name as
+  AAD, hashed file name under `noBackupFilesDir/chatmo-secrets`, atomic
+  temp+rename writes, `clear` wipes files and Keystore alias. JS wrapper fails
+  closed with `SecretStoreError` and accepts an injected bridge for tests. Bug
+  found during emulator verification: missing `@CapacitorPlugin(name =
+  "ChatmoSecretStore")` annotation caused the bridge call to fail; fixed and
+  re-verified.
+- Core `@atproto/oauth-client` 0.12.0 `OAuthClient` with custom `StateStore`
+  (encrypted pending-state blob, 10 min TTL pruning, durable before `authorize`
+  resolves, corrupt records dropped) and `SessionStore` (encrypted session +
+  DPoP JWK per DID, active DID pointer written after session). No IndexedDB for
+  secrets. Sign-out revokes at the PDS best-effort and always clears local
+  secret storage; corrupt/missing/unreadable blobs fail closed. DPoP key is a
+  JS P-256 `JoseKey` wrapped by the secret store in v1; `DpopKeyCodec` /
+  `createKey` is the hardware-bound signer seam.
+- On-device handle resolver: handle syntax validation, HTTPS
+  `/.well-known/atproto-did` (DID validated), fallback DoH JSON TXT
+  `_atproto.<handle>` (`did=<did>`) with configurable endpoint (default
+  Cloudflare), 5 s timeout, 2 KiB/64 KiB response caps, positive/negative cache
+  TTL, malformed/conflicting answer rejection, no bsky/chatmo resolver.
+- Manifest/release groundwork: `allowBackup=false`, `fullBackupContent=false`,
+  `data_extraction_rules.xml` excluding all domains from cloud backup and device
+  transfer, `network_security_config.xml` + `usesCleartextTraffic=false`,
+  exact `space.chatmo` + `/callback` scheme filter, non-exported FileProvider,
+  release build `debuggable false` with minify/shrinkResources, WebView
+  debugging off for non-debuggable builds, file/content access and mixed
+  content off, popups off.
+
+Commands run (from the workspace, no secrets in output):
+
+- `nix develop -c bash -lc 'cd native && pnpm test'` - 4 files, **39 passed**.
+- `nix develop -c bash -lc 'cd native && pnpm build'` - `tsc --noEmit` + Vite
+  build succeeded (271 modules, `dist/`).
+- `nix develop -c bash -lc 'cd native && pnpm sync'` - copied web assets and
+  registered `@capacitor/app` + `@capacitor/browser`.
+- `nix develop /home/user/Projects/android-env -c bash -lc 'cd native/android
+  && ./gradlew assembleDebug --console=plain'` - **BUILD SUCCESSFUL**, debug APK
+  at `native/android/app/build/outputs/apk/debug/app-debug.apk`.
+- API 37 emulator (`chatmo-api37`, headless): installed debug APK, tapped
+  Storage self-test, then Write persistence probe. `Secret store: available
+  (Keystore AES-GCM)`; `Persistence probe: secret present, pending state present
+  (decrypted)`. `run-as` listing showed two ciphertext-only `.bin` files
+  (415 B + 53 B, mode 0600) and grep found no plaintext probe value.
+  `am force-stop space.chatmo` then relaunch: both entries still decrypt
+  (`Persistence probe: secret present, pending state present (decrypted)`), two
+  files remain. Emulator killed with `adb emu kill`.
+- Root web checks unchanged and passing: `nix develop -c pnpm check` (0 errors),
+  `nix develop -c pnpm test` (unit + protocol + node, 35 node tests shown, exit
+  0).
+
+Remaining for slice 2: release signing configuration and non-debuggable release
+APK verification, full WebView navigation lockdown/navigation interception and
+logcat audit, published `/native/client-metadata.json` + App Links (#96),
+on-device fresh OAuth callback/refresh/sign-out smoke against a real PDS once
+metadata is published, browser-side no-backup/file scan audit.
+
+Open questions for slice 2:
+
+- Which host/origin serves the production client metadata and App Links
+  (assumed chatmo.space `/native/client-metadata.json` per D36/#96); whether
+  the metadata needs a `client_uri`/terms/privacy URL set.
+- Release keystore ownership/rotation and how the signing cert SHA-256 is fed
+  to `assetlinks.json` without committing material.
+- Whether to lock WebView navigation in native code (override URL loading to
+  reject anything outside the app bundle origin) beyond Capacitor's
+  `allowNavigation` list, and whether Custom Tabs should be restricted to
+  known authorization hosts.
+- Whether DoH TXT should also support RFC 8484 wire format / a native Android
+  DNS helper instead of JSON DoH for broader provider compatibility.
 
 - Release smoke logs will be recorded here (redacted) when slices land.
 - Play Console app-name availability for "chatmo" still to check at listing

@@ -1,0 +1,3 @@
+# Keep the native package independent from the root web workspace so its
+# dependencies and lockfile stay in sync with `native/package.json` only.
+packages: []

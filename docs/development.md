@@ -128,6 +128,36 @@ friendship/memberships; the script never prints tokens, cookies or state
 values. Details, the full check list and verification notes are in
 [plan/2026-12-23-test-harness.md](../plan/2026-12-23-test-harness.md).
 
+## Native Android package
+
+The Android app lives in `native/` as its own pnpm package (`native/package.json`
+and `native/pnpm-lock.yaml`; the root web install and lockfile are untouched).
+The package scripts and source live in `native/`; see
+[`native/README.md`](../native/README.md). The repo's devShell supplies Node 24
+and pnpm; Android builds use the pinned flake at
+`/home/user/Projects/android-env` (JDK 21, SDK 37, emulator) and the project's
+Gradle wrapper 9.8.2.
+
+```sh
+nix develop -c bash -lc 'cd native && pnpm install'
+nix develop -c bash -lc 'cd native && pnpm test'          # 39 Vitest tests
+nix develop -c bash -lc 'cd native && pnpm build'         # tsc --noEmit + vite build
+nix develop -c bash -lc 'cd native && pnpm sync'          # cap sync android (after build)
+nix develop /home/user/Projects/android-env -c bash -lc \
+  'cd native/android && ./gradlew assembleDebug'
+```
+
+The debug APK lands at
+`native/android/app/build/outputs/apk/debug/app-debug.apk`. For the API 37
+emulator, start `android-emulator` from the `android-env` shell in another
+terminal, then `adb install -r` the APK and launch `space.chatmo/.MainActivity`;
+stop it with `adb emu kill`. The app reads the OAuth client metadata URL from
+the screen or the build-time `VITE_CHATMO_CLIENT_METADATA_URL` (production
+`/native/client-metadata.json` is #96, not published yet); the DoH endpoint
+defaults to Cloudflare and can be overridden with `VITE_CHATMO_DOH_ENDPOINT`.
+Never commit a signing keystore, `local.properties` or secrets; build outputs,
+`.gradle`, `.kotlin` and synced web assets are ignored by `native/.gitignore`.
+
 ## State on disk
 
 App sessions and OAuth state/sessions persist in SQLite through the built-in

@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">chatmo</string>
+    <string name="title_activity_main">chatmo</string>
+    <string name="package_name">space.chatmo</string>
+    <string name="custom_url_scheme">space.chatmo</string>
+</resources>

@@ -1,0 +1,17 @@
+{
+  "appId": "space.chatmo",
+  "appName": "chatmo",
+  "webDir": "dist",
+  "loggingBehavior": "none",
+  "server": {
+    "androidScheme": "https",
+    "cleartext": false,
+    "allowNavigation": []
+  },
+  "android": {
+    "allowMixedContent": false,
+    "webContentsDebuggingEnabled": false,
+    "backgroundColor": "#f6f5f2",
+    "loggingBehavior": "none"
+  }
+}
