@@ -73,30 +73,61 @@ describe('D35 profile hub and top-bar profile button (#101)', () => {
 
   it('profile page renders read-only identity, friends, settings and sign out', async () => {
     const profile = await read('src/pages/profile.astro');
+    const identity = await read('src/components/ProfileIdentity.astro');
+    const intro = await read('src/components/ProfileFriendsIntro.astro');
+    const lists = await read('src/components/ProfileCircleLists.astro');
+    const settings = await read('src/components/ProfileSettings.astro');
+    const viewModel = await read('src/server/views/profile-view.ts');
+    const profileFiles = [profile, identity, intro, lists, settings].join('\n');
+
     expect(profile).toContain("if (!session) return Astro.redirect('/');");
     expect(profile).toContain("return Astro.redirect('/profile');");
     expect(profile).toContain('viewerProfile = await view.getMemberProfile(did);');
-    expect(profile).toContain('profileName(viewerProfile ?? undefined, did)');
-    expect(profile).toContain('handleLabel(viewerProfile ?? undefined)');
-    expect(profile).toContain('shortDid(did)');
-    expect(profile).toContain('profileInitial(viewerProfile ?? undefined, did)');
-    expect(profile).toContain('src={avatarUrl(did)}');
+    expect(profile).toContain('buildProfileView({');
+    expect(viewModel).toContain('profileName(profile, input.viewerDid)');
+    expect(viewModel).toContain('handleLabel(profile)');
+    expect(viewModel).toContain('shortDid(input.viewerDid)');
+    expect(viewModel).toContain('profileInitial(profile, input.viewerDid)');
+    expect(viewModel).toContain('avatarTint(input.viewerDid)');
+    expect(identity).toContain('src={avatarUrl(identity.did)}');
     expect(profile).toContain('<SparkleGroup variant="wordmark" />');
     expect(profile).toContain('<ProfileButton viewer={{ did, profile: viewerProfile }} current />');
-    expect(profile).toContain('class="identity"');
-    expect(profile).toContain('class="identity__avatar');
-    expect(profile).toContain('class="identity__name"');
-    expect(profile).toContain('class="identity__handle"');
-    expect(profile).toContain('class="identity__did"');
-    expect(profile).toContain('id="settings-heading">Settings</h2>');
-    expect(profile).toContain('action="/logout"');
-    expect(profile).toContain('action="/profile"');
-    expect(profile).not.toContain('action="/friends"');
+    expect(identity).toContain('class="identity"');
+    expect(identity).toContain('class="identity__avatar');
+    expect(identity).toContain('class="identity__name"');
+    expect(identity).toContain('class="identity__handle"');
+    expect(identity).toContain('class="identity__did"');
+    expect(settings).toContain('id="settings-heading">Settings</h2>');
+    expect(settings).toContain('action="/logout"');
+    expect(profileFiles).toContain('action="/profile"');
+    expect(profileFiles).not.toContain('action="/friends"');
     expect(profile).toContain('StoryDock libraryHref="/stories" cameraHref="/stories?compose=1"');
-    expect(profile).toContain('<h2 class="page-title" id="friends-title">your circle</h2>');
-    expect(profile).not.toContain('<script');
+    expect(intro).toContain('<h2 class="page-title" id="friends-title">your circle</h2>');
+    expect(lists).toContain('Invitations for you');
+    expect(lists).toContain('Pending invites');
+    expect(lists).toContain('Mutuals');
+    expect(profileFiles).not.toContain('<script');
     // No profile editor: only the invite-handle text input exists.
-    expect(profile.match(/type="text"/g)?.length).toBe(1);
+    expect(profileFiles.match(/type="text"/g)?.length).toBe(1);
+  });
+
+  it('keeps the profile page split into focused section components and shared primitives', async () => {
+    const page = await read('src/pages/profile.astro');
+    expect(page.split('\n').length).toBeLessThan(500);
+    for (const file of [
+      'src/components/ProfileIdentity.astro',
+      'src/components/ProfileFriendsIntro.astro',
+      'src/components/ProfileCircleLists.astro',
+      'src/components/ProfileSettings.astro',
+      'src/styles/profile.css',
+    ]) {
+      expect((await read(file)).length, file).toBeGreaterThan(0);
+    }
+    expect(page).toContain("import '../styles/profile.css';");
+    expect(page).toContain('<ProfileIdentity identity={profileView.identity} />');
+    expect(page).toContain('<ProfileFriendsIntro mutualLabel={profileView.mutualLabel} />');
+    expect(page).toContain('<ProfileCircleLists');
+    expect(page).toContain('<ProfileSettings />');
   });
 
   it('retires /friends and updates the invite landing and body-limit paths', async () => {
@@ -113,8 +144,14 @@ describe('D35 profile hub and top-bar profile button (#101)', () => {
     expect(limits).toContain("['/login', '/logout', '/profile']");
     expect(limits).not.toContain("'/friends'");
 
-    const nav = await read('src/components/Nav.astro');
-    expect(nav).toContain("href: '/profile'");
-    expect(nav).not.toContain("href: '/friends'");
+    // Nav retired with its Base wiring and dev-gallery preview (D37): every
+    // real page renders its own bare shell.
+    const base = await read('src/layouts/Base.astro');
+    expect(base).not.toContain('Nav');
+    expect(base).not.toContain('activeNav');
+    expect(base).not.toMatch(/\bbare\b/);
+    const gallery = await read('src/pages/dev/gallery.astro');
+    expect(gallery).not.toContain('Nav');
+    await expect(read('src/components/Nav.astro')).rejects.toThrow();
   });
 });

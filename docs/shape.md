@@ -53,6 +53,11 @@ chatmo/
 │   │   │                    parseStoriesPostForm ok/error POST boundary
 │   │   │                    validation (unit tests beside it; streaming
 │   │   │                    regression in src/pages/stories-streaming.unit.test.ts)
+│   │   ├── views/profile-view.ts  pure D37 /profile view-model union
+│   │   │                    (ready/load-error, identity + friend/invite rows,
+│   │   │                    counts, empty state, UTC date labels, fixed
+│   │   │                    alert order) + parseProfilePostForm friends POST
+│   │   │                    boundary (unit tests beside it)
 │   │   ├── story-chat.ts    pure story-chat room helpers: deterministic sort,
 │   │   │                    10-min same-author grouping, counts/copy/handles,
 │   │   │                    relative times and display-name/DID fallback (D18)
@@ -91,7 +96,9 @@ chatmo/
 │   ├── components/      Astro components. Stories kit (J3/J5/J8/J11):
 │   │                    StoriesTopBar, StoryRail, StoryCard, StoryIndicator,
 │   │                    StoryDock (D35 224×64 native gallery/camera file controls,
-│   │                    friends label hidden), StoryComposer (D35 in-page popup
+│   │                    friends label hidden; #106 hoists its one hidden
+│   │                    `.dock-file-input` rule and reuses the global
+│   │                    `.visually-hidden` utility), StoryComposer (D35 in-page popup
 │   │                    preview/caption + D32 submission id + submit lock),
 │   │                    CommentBar, StoriesComments,
 │   │                    StoriesEmptyState, StoryExpandedDesktop (D18 mobile
@@ -105,7 +112,9 @@ chatmo/
 │   │                    continuous desktop track with scroll-focus + clamped
 │   │                    carousel-level arrows + near-fullscreen expand;
 │   │                    D18 detent gestures/inert/focus/comment-landing and
-│   │                    no-JS :target anchors via a tiny inline script);
+│   │                    no-JS :target anchors; behavior lives in the sibling
+│   │                    story-expanded-carousel.ts module with a documented
+│   │                    DOM contract and pure helpers);
 │   │                    StoriesComments is the shared story-chat room (mobile
 │   │                    bottom sheet / desktop bottom-right panel, 10-min
 │   │                    same-author grouping bubbles, empty copy, errors,
@@ -117,18 +126,22 @@ chatmo/
 │   │                    `/profile` renders its own empty card), ProfileButton
 │   │                    (D35 top-bar avatar/initials circle framed by the
 │   │                    three-sparkle empty motif → `/profile`, 44px hit),
-│   │                    ErrorScreen (shared 404/500 card and top bar, .app-shell locked),
-│   │                    SparkleGroup (grouped decorative sparkles, D28; the
-│   │                    empty motif can frame the profile button), Nav
-│   │                    (used by Base for non-bare pages; no page uses it
-│   │                    after the profile screen became bare).
+│   │                    ProfileIdentity, ProfileFriendsIntro,
+│   │                    ProfileCircleLists, ProfileSettings (the four D37
+│   │                    `/profile` sections), ErrorScreen (shared 404/500 card
+│   │                    and top bar, .app-shell locked), SparkleGroup (grouped
+│   │                    decorative sparkles, D28; the empty motif can frame
+│   │                    the profile button). Nav was removed in #106: every
+│   │                    page renders a bare Base shell with its own top bar.
 │   ├── layouts/Base.astro  HTML shell: mobile-native viewport meta +
 │   │                    light/dark theme-color, inline visualViewport
-│   │                    sync script, nav (skipped with bare), skip link,
-│   │                    token imports
+│   │                    sync script, skip link, token imports; no shared
+│   │                    nav or container (pages own their chrome)
 │   ├── styles/          tokens.css (generated from design/tokens.json by
 │   │                    scripts/build-tokens.mjs, D19), global.css
-│   │                    (viewport/safe-area vars, html/body lock, .app-shell)
+│   │                    (viewport/safe-area vars, html/body lock, .app-shell),
+│   │                    profile.css (shared `/profile` group-heading and
+│   │                    rows-card primitives used by the section components)
 │   ├── middleware.ts    gates /dev/* to dev builds (plain-text 404 in production);
 │   │                    caps POST bodies on /login, /logout, /profile at 64 KiB
 │   │                    (plain-text 413, including chunked requests); applies
@@ -160,7 +173,7 @@ chatmo/
 │       │                v1.7 mobile/v1.8 desktop overlay + J11 continuous
 │       │                desktop track, D35 in-page composer popup with
 │       │                no-JS ?compose=1 fallback, empty states with invite
-│       │                CTA → /profile; no Base Nav)
+│       │                CTA → /profile)
 │       │                (stories-streaming.unit.test.ts asserts the shell
 │       │                flushes before a delayed feed resolves)
 │       ├── profile.astro  bare .app-shell signed-in profile hub at `/profile`
@@ -174,9 +187,13 @@ chatmo/
 │       │                no friends label, D35); POST intents
 │       │                invite/accept/decline/cancel/unfriend to /profile
 │       │                plus hidden rendezvous invite ids;
-│       │                pending/accepting/declined copy); displayName/@handle/
-│       │                truncated-DID mapping and proxied avatars,
-│       │                docs/design.md section 10
+│       │                pending/accepting/declined copy); D37: thin
+│       │                orchestrator over `src/server/views/profile-view.ts`
+│       │                (buildProfileView/parseProfilePostForm) and the
+│       │                ProfileIdentity / ProfileFriendsIntro /
+│       │                ProfileCircleLists / ProfileSettings components;
+│       │                displayName/@handle/truncated-DID mapping and proxied
+│       │                avatars, docs/design.md section 10
 │       ├── friends.astro  retired `/friends` route: 302 redirect to /profile
 │       │                (D35, #101) with a plain fallback link
 │       ├── invite/[id].astro  capability-link landing (nonce CSP, no-referrer,
@@ -205,8 +222,9 @@ chatmo/
 │       ├── jwks.json.ts            the client's public keys
 │       └── dev/gallery.astro, dev/stories.astro, dev/create-space.ts
 │                        development-only helpers: gallery is a manual shared-
-│                        component preview (tokens, Nav, DidBadge, Alert,
-│                        EmptyState); stories preview renders the deterministic
+│                        component preview (tokens, DidBadge, Alert,
+│                        EmptyState; Nav preview removed with Nav in #106);
+│                        stories preview renders the deterministic
 │                        390/1440 D18 previews (centered rail and expanded
 │                        carousels: mobile photo detent, 72% chat sheet, empty
 │                        chat; desktop story-chat panel/empty; maya has 8

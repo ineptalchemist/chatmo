@@ -1,0 +1,659 @@
+---
+// Friends lists column: Invitations for you, Pending invites, Mutuals and the
+// empty-circle card. Rows carry the handle/meta/avatar fallback resolved by
+// the profile view model; every action is a native POST /profile form.
+import SparkleGroup from './SparkleGroup.astro';
+import { avatarUrl } from '../server/space-view';
+import type {
+  ProfileIncomingInviteView,
+  ProfileMutualView,
+  ProfileOutgoingInviteView,
+} from '../server/views/profile-view';
+
+interface Props {
+  incoming?: ProfileIncomingInviteView[];
+  outgoing?: ProfileOutgoingInviteView[];
+  mutuals?: ProfileMutualView[];
+  showEmpty?: boolean;
+}
+
+const {
+  incoming = [],
+  outgoing = [],
+  mutuals = [],
+  showEmpty = false,
+} = Astro.props;
+---
+
+{incoming.length > 0 && (
+  <section class="group" aria-labelledby="incoming-heading">
+    <div class="group__head">
+      <h2 class="group__title group__title--active" id="incoming-heading">
+        Invitations for you
+      </h2>
+      <span class="group__count group__count--active">{incoming.length}</span>
+    </div>
+    <ul class="rows-card">
+      {incoming.map((invite) => (
+        <li class="person-row person-row--invite">
+          {invite.hasAvatar ? (
+            <img
+              class="avatar avatar--lg avatar--img"
+              src={avatarUrl(invite.did)}
+              alt=""
+              width="40"
+              height="40"
+            />
+          ) : (
+            <span
+              class:list={['avatar', 'avatar--lg', `avatar--${invite.tint}`]}
+              aria-hidden="true"
+            >
+              {invite.initial}
+            </span>
+          )}
+          <div class="person">
+            <p class="person__name">{invite.name}</p>
+            <p class="person__meta">
+              <span class="person__handle" title={invite.did}>
+                {invite.meta}
+              </span>
+              <span class="person__date"> · invited {invite.invitedLabel}</span>
+              {invite.accepting && <span class="person__date"> · accepting…</span>}
+            </p>
+          </div>
+          <div class="row-actions">
+            <form method="post" action="/profile">
+              <input type="hidden" name="intent" value="accept" />
+              <input type="hidden" name="did" value={invite.did} />
+              {invite.id && <input type="hidden" name="id" value={invite.id} />}
+              <button class="button button--gradient button--accept" type="submit">
+                {invite.acceptLabel}
+              </button>
+            </form>
+            <form method="post" action="/profile">
+              <input type="hidden" name="intent" value="decline" />
+              <input type="hidden" name="did" value={invite.did} />
+              {invite.id && <input type="hidden" name="id" value={invite.id} />}
+              <button class="text-button text-button--decline" type="submit">
+                decline
+              </button>
+            </form>
+          </div>
+        </li>
+      ))}
+    </ul>
+  </section>
+)}
+
+{outgoing.length > 0 && (
+  <section class="group" aria-labelledby="pending-heading">
+    <div class="group__head">
+      <h2 class="group__title" id="pending-heading">Pending invites</h2>
+      <span class="group__count">{outgoing.length}</span>
+    </div>
+    <ul class="rows-card">
+      {outgoing.map((invite) => (
+        <li class="person-row person-row--pending">
+          {invite.hasAvatar ? (
+            <img
+              class="avatar avatar--sm avatar--img"
+              src={avatarUrl(invite.did)}
+              alt=""
+              width="32"
+              height="32"
+            />
+          ) : (
+            <span
+              class:list={['avatar', 'avatar--sm', `avatar--${invite.tint}`]}
+              aria-hidden="true"
+            >
+              {invite.initial}
+            </span>
+          )}
+          <div class="person person--inline">
+            <p class="person__name">{invite.name}</p>
+            <p class="person__handle">
+              <span class="person__did" title={invite.did}>
+                {invite.meta}
+              </span>
+              <span class="person__date"> · sent {invite.sentLabel}</span>
+              {invite.accepting && <span class="person__date"> · accepting…</span>}
+              {invite.declined && <span class="person__date"> · declined</span>}
+            </p>
+          </div>
+          <div class="row-actions">
+            {invite.canCancel && (
+              <form method="post" action="/profile">
+                <input type="hidden" name="intent" value="cancel" />
+                <input type="hidden" name="did" value={invite.did} />
+                {invite.id && <input type="hidden" name="id" value={invite.id} />}
+                <button class="text-button text-button--cancel" type="submit">
+                  cancel
+                </button>
+              </form>
+            )}
+            {invite.canDismiss && (
+              <form method="post" action="/profile">
+                <input type="hidden" name="intent" value="cancel" />
+                <input type="hidden" name="did" value={invite.did} />
+                {invite.id && <input type="hidden" name="id" value={invite.id} />}
+                <button class="text-button text-button--cancel" type="submit">
+                  dismiss
+                </button>
+              </form>
+            )}
+          </div>
+        </li>
+      ))}
+    </ul>
+  </section>
+)}
+
+{mutuals.length > 0 && (
+  <section class="group" aria-labelledby="mutuals-heading">
+    <div class="group__head">
+      <h2 class="group__title" id="mutuals-heading">Mutuals</h2>
+      <span class="group__count">{mutuals.length}</span>
+    </div>
+    <ul class="rows-card rows-card--mutuals">
+      {mutuals.map((friend) => (
+        <li class="person-row person-row--mutual">
+          {friend.hasAvatar ? (
+            <img
+              class="avatar avatar--lg avatar--img"
+              src={avatarUrl(friend.did)}
+              alt=""
+              width="40"
+              height="40"
+            />
+          ) : (
+            <span
+              class:list={['avatar', 'avatar--lg', `avatar--${friend.tint}`]}
+              aria-hidden="true"
+            >
+              {friend.initial}
+            </span>
+          )}
+          <div class="person">
+            <p class="person__name">{friend.name}</p>
+            <p class="person__meta">
+              <span class="person__handle" title={friend.did}>
+                {friend.meta}
+              </span>
+            </p>
+          </div>
+          <div class="row-actions">
+            <form method="post" action="/profile">
+              <input type="hidden" name="intent" value="unfriend" />
+              <input type="hidden" name="did" value={friend.did} />
+              <button class="text-button text-button--remove" type="submit">
+                remove
+              </button>
+            </form>
+          </div>
+        </li>
+      ))}
+    </ul>
+  </section>
+)}
+
+{showEmpty && (
+  <section class="empty-card" aria-labelledby="friends-empty-heading">
+    <SparkleGroup variant="empty" tone="rose" />
+    <h2 id="friends-empty-heading">no mutuals yet</h2>
+    <p class="empty-copy">
+      invite a friend by handle or DID. once they accept, their stories appear on your
+      home feed.
+    </p>
+    <a class="empty-cta" href="#invite-handle">invite a friend</a>
+  </section>
+)}
+
+<style>
+  /* Circle groups */
+  .circle-lists {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .group {
+    margin-top: 18px;
+  }
+
+  .group__title--active {
+    color: var(--color-berry);
+  }
+
+  .group__count {
+    color: var(--color-muted);
+    font-size: var(--typography-size-eyebrow);
+    font-weight: 500;
+    line-height: var(--typography-line-height-tight);
+  }
+
+  .group__count--active {
+    color: var(--color-berry);
+  }
+
+  .rows-card--mutuals {
+    padding: 4px 0;
+  }
+
+  .person-row {
+    display: flex;
+    align-items: center;
+  }
+
+  .person-row + .person-row {
+    position: relative;
+  }
+
+  .person-row + .person-row::before {
+    position: absolute;
+    top: 0;
+    right: 16px;
+    left: 16px;
+    height: 1px;
+    background: var(--color-hairline);
+    content: '';
+  }
+
+  .person-row--invite {
+    min-height: 68px;
+    gap: 10px;
+    padding: 14px 16px;
+  }
+
+  .person-row--pending {
+    min-height: 54px;
+    gap: 10px;
+    padding: 7px 16px;
+  }
+
+  .person-row--mutual {
+    height: 52px;
+    gap: 10px;
+    padding: 0 16px;
+  }
+
+  .avatar {
+    display: grid;
+    place-items: center;
+    flex: none;
+    overflow: hidden;
+    border-radius: var(--radius-pill);
+    color: var(--palette-light-ink);
+    font-weight: 500;
+    line-height: 1;
+  }
+
+  .avatar--lg {
+    width: var(--size-friend-avatar);
+    height: var(--size-friend-avatar);
+    font-size: 15px;
+  }
+
+  .avatar--sm {
+    width: var(--size-friend-avatar-small);
+    height: var(--size-friend-avatar-small);
+    font-size: 12px;
+  }
+
+  .avatar--img {
+    display: block;
+    object-fit: cover;
+  }
+
+  .avatar--gold {
+    background: var(--palette-dark-gold);
+  }
+
+  .avatar--foam {
+    background: var(--palette-dark-foam);
+  }
+
+  .avatar--rose {
+    background: var(--palette-dark-rose);
+  }
+
+  .avatar--iris {
+    background: var(--palette-dark-iris);
+  }
+
+  .person {
+    min-width: 0;
+    flex: 1;
+  }
+
+  .person__name,
+  .person__meta,
+  .person__handle {
+    margin: 0;
+  }
+
+  .person__name {
+    overflow: hidden;
+    color: var(--color-text);
+    font-size: var(--typography-size-body);
+    font-weight: 500;
+    line-height: var(--typography-line-height-tight);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .person__meta {
+    margin-top: 3px;
+    overflow: hidden;
+    color: var(--color-muted);
+    font-size: var(--typography-size-hint);
+    line-height: var(--typography-line-height-tight);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .person__handle {
+    color: var(--color-muted);
+    font-size: var(--typography-size-hint);
+    line-height: var(--typography-line-height-tight);
+  }
+
+  .person__date {
+    display: none;
+  }
+
+  .person--inline {
+    display: flex;
+    align-items: baseline;
+    gap: 15px;
+  }
+
+  .person--inline .person__name {
+    flex: none;
+    font-size: var(--typography-size-caption);
+  }
+
+  .person--inline .person__handle {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .row-actions {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .row-actions form {
+    margin: 0;
+  }
+
+  .button {
+    display: grid;
+    place-items: center;
+    padding: 0;
+    border: 0;
+    cursor: pointer;
+  }
+
+  .button--gradient {
+    border: 1px solid var(--glass-scrim-overlay-hairline);
+    border-radius: var(--radius-pill);
+    background: var(--gradient-camera);
+    box-shadow: var(--elevation-login-button);
+    color: var(--color-ink);
+    font-weight: 500;
+    line-height: var(--typography-line-height-tight);
+    letter-spacing: 0.02em;
+  }
+
+  .button--accept {
+    position: relative;
+    width: 68px;
+    height: 36px;
+    min-height: 36px;
+    font-size: var(--typography-size-hint);
+  }
+
+  .button--accept::after,
+  .text-button::after {
+    position: absolute;
+    inset: -4px 0;
+    content: '';
+  }
+
+  .text-button {
+    position: relative;
+    display: grid;
+    place-items: center;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--color-muted);
+    font-size: var(--typography-size-hint);
+    font-weight: 500;
+    line-height: var(--typography-line-height-tight);
+    letter-spacing: 0.02em;
+    cursor: pointer;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .text-button:hover {
+      color: var(--color-text);
+      filter: none;
+    }
+  }
+
+  .text-button:active {
+    color: var(--color-text);
+    filter: brightness(0.95);
+  }
+
+  .text-button--decline {
+    width: 58px;
+    height: 40px;
+    min-height: 40px;
+  }
+
+  .text-button--cancel {
+    width: 62px;
+    height: 40px;
+    min-height: 40px;
+  }
+
+  .text-button--remove {
+    width: 64px;
+    height: 40px;
+    min-height: 40px;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .button--gradient:hover {
+      filter: brightness(1.03);
+    }
+  }
+
+  .button--gradient:active {
+    filter: brightness(0.95);
+  }
+
+  /* Empty state */
+  .empty-card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    margin-top: 18px;
+    padding: 26px 20px;
+    border-radius: var(--radius-card);
+    background: var(--color-surface);
+    box-shadow:
+      inset 0 0 0 var(--border-width) var(--color-hairline),
+      var(--elevation-friends-row);
+    text-align: center;
+  }
+
+  .empty-card h2 {
+    margin: var(--space-2) 0 0;
+    color: var(--color-text);
+    font-family: var(--typography-family-wordmark);
+    font-size: var(--typography-size-author);
+    font-weight: var(--typography-weight-bold);
+    line-height: var(--typography-line-height-tight);
+  }
+
+  .empty-copy {
+    max-width: 34ch;
+    margin: var(--space-2) 0 0;
+    color: var(--color-muted);
+    font-size: var(--typography-size-caption);
+    line-height: var(--typography-line-height-body);
+  }
+
+  .empty-cta {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: var(--size-hit-target);
+    margin-top: var(--space-4);
+    padding: 0 var(--space-5);
+    border-radius: var(--radius-pill);
+    background: var(--color-berry);
+    color: var(--color-accent-ink);
+    font-size: var(--typography-size-body);
+    font-weight: var(--typography-weight-bold);
+    line-height: var(--typography-line-height-tight);
+    text-decoration: none;
+    transition: filter var(--motion-hover) var(--motion-ease-out);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .empty-cta:hover {
+      filter: brightness(1.06);
+    }
+  }
+
+  .empty-cta:active {
+    filter: brightness(0.95);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .button--gradient,
+    .text-button {
+      transition:
+        filter var(--motion-hover) var(--motion-ease-out),
+        color var(--motion-hover) var(--motion-ease-out),
+        transform var(--motion-hover) var(--motion-ease-out);
+    }
+
+    .button--gradient:active {
+      transform: translateY(1px);
+    }
+  }
+
+  @media (min-width: 1100px) {
+    .circle-lists {
+      padding-top: 4px;
+    }
+
+    .group {
+      margin-top: 24px;
+    }
+
+    .group:first-child {
+      margin-top: 0;
+    }
+
+    .group__count {
+      font-size: var(--typography-size-hint);
+    }
+
+    .person-row--invite {
+      min-height: 84px;
+      gap: 14px;
+      padding: 20px;
+    }
+
+    .person-row--pending {
+      min-height: 68px;
+      gap: 12px;
+      padding: 12px 20px;
+    }
+
+    .person-row--mutual {
+      height: 72px;
+      gap: 14px;
+      padding: 0 20px;
+    }
+
+    .person-row + .person-row::before {
+      right: 20px;
+      left: 20px;
+    }
+
+    .avatar--lg {
+      width: var(--size-nameplate-avatar);
+      height: var(--size-nameplate-avatar);
+      font-size: 17px;
+    }
+
+    .avatar--sm {
+      width: var(--size-avatar);
+      height: var(--size-avatar);
+      font-size: 14px;
+    }
+
+    .person__name {
+      font-size: var(--typography-size-author);
+    }
+
+    .person__meta,
+    .person__handle {
+      margin-top: 4px;
+      font-size: var(--typography-size-hint);
+    }
+
+    .person__date {
+      display: inline;
+    }
+
+    .person--inline {
+      gap: 18px;
+    }
+
+    .person--inline .person__name {
+      font-size: var(--typography-size-body);
+    }
+
+    .row-actions {
+      gap: 12px;
+    }
+
+    .button--accept {
+      width: 88px;
+      height: 42px;
+      min-height: 42px;
+      border-radius: 21px;
+      font-size: var(--typography-size-meta);
+    }
+
+    .text-button {
+      font-size: var(--typography-size-hint);
+    }
+
+    .text-button--decline,
+    .text-button--cancel,
+    .text-button--remove {
+      width: 70px;
+      height: 44px;
+      min-height: 44px;
+    }
+
+    .empty-card {
+      margin-top: 0;
+      padding: 34px 32px;
+      border-radius: var(--radius-card-desktop);
+    }
+  }
+</style>

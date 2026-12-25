@@ -725,7 +725,18 @@ describe('friends page AA guards (docs/design.md section 10)', () => {
   });
 
   it('profile hub uses the semantic tokens, native forms, settings sign-out and shared dock', async () => {
-    const page = await readFile(path.join(ROOT, 'src', 'pages', 'profile.astro'), 'utf8');
+    const page = (
+      await Promise.all(
+        [
+          'src/pages/profile.astro',
+          'src/components/ProfileIdentity.astro',
+          'src/components/ProfileFriendsIntro.astro',
+          'src/components/ProfileCircleLists.astro',
+          'src/components/ProfileSettings.astro',
+          'src/styles/profile.css',
+        ].map((file) => readFile(path.join(ROOT, file), 'utf8')),
+      )
+    ).join('\n');
     for (const token of [
       'var(--gradient-camera)',
       'var(--color-ink)',

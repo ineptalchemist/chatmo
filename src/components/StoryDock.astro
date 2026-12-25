@@ -154,22 +154,10 @@ const linkMode = Boolean(libraryHref || cameraHref);
     outline-offset: var(--focus-offset);
   }
 
+  /* Single hidden-file-input rule for the gallery and camera labels (the
+     global `.visually-hidden` utility in src/styles/global.css labels the
+     camera control). */
   .dock-file-input {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    min-height: 0;
-    margin: -1px;
-    padding: 0;
-    border: 0;
-    overflow: hidden;
-    clip: rect(0 0 0 0);
-    clip-path: inset(50%);
-    white-space: nowrap;
-    opacity: 0;
-  }
-
-  .dock-label input.dock-file-input {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -232,21 +220,6 @@ const linkMode = Boolean(libraryHref || cameraHref);
     transition: filter var(--motion-hover) var(--motion-ease-out);
   }
 
-  .camera-button input.dock-file-input {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    min-height: 0;
-    margin: -1px;
-    padding: 0;
-    border: 0;
-    overflow: hidden;
-    clip: rect(0 0 0 0);
-    clip-path: inset(50%);
-    white-space: nowrap;
-    opacity: 0;
-  }
-
   @media (hover: hover) and (pointer: fine) {
     .camera-button:hover {
       filter: brightness(1.04);
@@ -260,18 +233,6 @@ const linkMode = Boolean(libraryHref || cameraHref);
   .camera-button svg {
     width: 26px;
     height: 26px;
-  }
-
-  .visually-hidden {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    padding: 0;
-    margin: -1px;
-    overflow: hidden;
-    clip: rect(0 0 0 0);
-    white-space: nowrap;
-    border: 0;
   }
 
   .dock-hint {

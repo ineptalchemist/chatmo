@@ -1,0 +1,877 @@
+// StoryExpandedCarousel client script (D18/D27): browser-native expanded story
+// carousel scroll focus, clamped arrows, hash sync, click-to-expand
+// near-fullscreen, and the mobile chat-sheet detent/gestures/inert/focus.
+// Bundled through the component's `<script>` import (no framework, no network,
+// no secrets) and exported as pure decision helpers for Vitest coverage.
+//
+// DOM contract (rendered by StoryExpandedCarousel.astro / StoryExpandedDesktop
+// / StoriesComments):
+// - root: `.expanded-carousel` with `data-selected-index`,
+//   `data-fullscreen` (`'true'` while expanded), `data-enhanced` (`'true'`
+//   set once wired)
+// - track: `.expanded-track` (scrollable, `tabindex="0"`) with slides
+//   `.expanded-slide[id][data-slide-index][data-slide-label]
+//   [data-story-key][data-selected][data-active]`; ids are
+//   `<prefix>story-slide-<slug>` and form the arrow/hash anchors
+// - carousel arrows: `a.expanded-arrow--prev` / `a.expanded-arrow--next`
+//   (href `#<slide id>`, `hidden` + `aria-disabled="true"` at the ends)
+// - collapse: `button.expanded-collapse` inside each slide
+// - mobile sheet per slide: `.expanded-inner[data-detent="photo|comments"]`
+//   (plus `data-sheet-ready="true"`, transient `data-dragging="true"`, and
+//   `data-open-chat-hash="true"` for comment-post landings) containing
+//   `.stories-comments` with `.sheet-head`, `.sheet-collapse`, `.chat-handle`,
+//   `.chat-scroll`, and `.comment-input`
+// - interactive descendants: `INTERACTIVE_SELECTOR`; frame previews identify
+//   themselves with `[data-frame="desktop"]` / `[data-frame="mobile"]`
+// - hash targets can be a slide id or the slide's chat/photo anchor ids; a
+//   `.stories-comments` target opens the sheet (comment-post landing)
+
+export const MOTION_REDUCE_QUERY = '(prefers-reduced-motion: reduce)';
+export const CAROUSEL_SELECTOR = '.expanded-carousel';
+export const INTERACTIVE_SELECTOR =
+  'a, button, input, textarea, select, label, form, [contenteditable="true"], .stories-comments, .comment-bar';
+
+// D18 mobile expanded story: photo detent ↔ comments sheet (72% / 28% peek).
+// Progressive enhancement only: the no-JS `:target` anchor opens the sheet
+// and the comment form stays a normal POST. Axis lock at 8px, 35% or
+// 0.45px/ms flick commit, reduced motion snaps (CSS transition: none).
+export const AXIS_THRESHOLD = 8;
+export const SNAP_FRACTION = 0.35;
+export const FLICK_VELOCITY = 0.45;
+
+export type SheetDetent = 'photo' | 'comments';
+export type SheetDragOrigin = 'photo' | 'comments';
+export type AxisLock = 'pending' | 'horizontal' | 'vertical';
+
+export function clampProgress(value: number): number {
+  return Math.max(0, Math.min(1, value));
+}
+
+// Axis lock decision while a gesture is pending: movements under 8px stay
+// pending; the first larger movement wins on the dominant axis.
+export function axisLock(dx: number, dy: number): AxisLock {
+  if (Math.abs(dx) < AXIS_THRESHOLD && Math.abs(dy) < AXIS_THRESHOLD) return 'pending';
+  return Math.abs(dx) >= Math.abs(dy) ? 'horizontal' : 'vertical';
+}
+
+// Translates a sheet drag delta into CSS `--sheet-progress` (0 closed photo
+// detent, 1 open comments sheet). Dragging up raises the sheet from the photo
+// detent and dragging down lowers it from the comments detent.
+export function progressForDetent(
+  from: SheetDragOrigin,
+  dy: number,
+  sheetHeight: number,
+): number {
+  return from === 'photo' ? -dy / sheetHeight : 1 - dy / sheetHeight;
+}
+
+// Settles a released sheet drag: the 35% snap threshold or a 0.45px/ms flick
+// in the commit direction decides the destination detent.
+export function settleDetent(
+  from: SheetDragOrigin,
+  startY: number,
+  finalY: number,
+  velocity: number,
+  sheetHeight: number,
+): SheetDetent {
+  const progress = progressForDetent(from, finalY - startY, sheetHeight);
+  if (from === 'photo') {
+    return progress >= SNAP_FRACTION || -velocity >= FLICK_VELOCITY ? 'comments' : 'photo';
+  }
+  return progress <= 1 - SNAP_FRACTION || velocity >= FLICK_VELOCITY ? 'photo' : 'comments';
+}
+
+export function clampIndex(index: number, count: number): number {
+  return Math.min(Math.max(index, 0), Math.max(count - 1, 0));
+}
+
+export function isLiveStoriesPath(pathname: string): boolean {
+  return pathname === '/stories' || pathname === '/stories/';
+}
+
+// Desktop carousel layout comes from the deterministic dev preview frame when
+// present, otherwise from the >=1024px viewport query.
+export function resolveDesktopLayout(
+  frameKind: string | null,
+  viewportMatches: boolean,
+): boolean {
+  if (frameKind === 'desktop') return true;
+  if (frameKind === 'mobile') return false;
+  return viewportMatches;
+}
+
+export interface InitialSlideInput {
+  hash: string;
+  slideIds: readonly string[];
+  // Index of the slide carrying data-selected="true" (-1 when absent).
+  selectedIndex?: number | null;
+  // Index of the `.expanded-slide` owning the hash target element, when the
+  // hash did not name a slide id directly.
+  targetOwnerIndex?: number | null;
+  // True when that target element is the slide's `.stories-comments` sheet.
+  targetOpensChat?: boolean;
+  selectedIndexData?: string | null;
+}
+
+export interface InitialSlide {
+  index: number;
+  opensChat: boolean;
+}
+
+// Resolve the initial slide from the URL hash: slide id first, then a slide's
+// chat/photo anchor (the chat anchor also opens the sheet for comment-post
+// landing), then the server-rendered selected slide, then the carousel's
+// data-selected-index attribute, clamped to the slide range.
+export function resolveInitialSlide(input: InitialSlideInput): InitialSlide {
+  if (input.slideIds.length === 0) return { index: 0, opensChat: false };
+  let initial = -1;
+  let opensChat = false;
+  const hash = input.hash.replace(/^#/, '');
+  if (hash) {
+    try {
+      const decoded = decodeURIComponent(hash);
+      initial = input.slideIds.findIndex((id) => id === decoded);
+      if (initial < 0) {
+        const owner = input.targetOwnerIndex;
+        if (typeof owner === 'number' && owner >= 0 && owner < input.slideIds.length) {
+          initial = owner;
+          if (input.targetOpensChat) opensChat = true;
+        }
+      }
+    } catch {
+      initial = -1;
+    }
+  }
+  if (initial < 0) {
+    const selected = input.selectedIndex;
+    initial = typeof selected === 'number' && selected >= 0 ? selected : -1;
+  }
+  if (initial < 0) {
+    const fromAttribute = Number(input.selectedIndexData);
+    initial = Number.isInteger(fromAttribute) ? fromAttribute : 0;
+  }
+  initial = clampIndex(initial, input.slideIds.length);
+  return { index: initial, opensChat };
+}
+
+export interface ArrowState {
+  hidden: boolean;
+  href: string | null;
+  label: string;
+  ariaDisabled: boolean;
+}
+
+export interface ArrowStates {
+  prev: ArrowState;
+  next: ArrowState;
+}
+
+function arrowLabel(value: string | undefined): string {
+  return value || 'story';
+}
+
+// Clamped carousel-level arrow state for the centered slide: prev targets
+// index - 1 and next index + 1; at the ends the arrow is hidden/aria-disabled
+// with no href (no wrap-around).
+export function arrowStatesAt(
+  index: number,
+  slideIds: readonly string[],
+  slideLabels: readonly string[],
+): ArrowStates {
+  const count = slideIds.length;
+  const hasPrev = index > 0;
+  const hasNext = index < count - 1;
+  const prevTarget = hasPrev ? index - 1 : -1;
+  const nextTarget = hasNext ? index + 1 : -1;
+  return {
+    prev: hasPrev
+      ? {
+          hidden: false,
+          href: `#${slideIds[prevTarget]}`,
+          label: `Previous story: ${arrowLabel(slideLabels[prevTarget])}`,
+          ariaDisabled: false,
+        }
+      : { hidden: true, href: null, label: 'Previous story', ariaDisabled: true },
+    next: hasNext
+      ? {
+          hidden: false,
+          href: `#${slideIds[nextTarget]}`,
+          label: `Next story: ${arrowLabel(slideLabels[nextTarget])}`,
+          ariaDisabled: false,
+        }
+      : { hidden: true, href: null, label: 'Next story', ariaDisabled: true },
+  };
+}
+
+function setupMobileStory(carousel: HTMLElement, slide: HTMLElement) {
+  const inner = slide.querySelector<HTMLElement>('.expanded-inner');
+  if (!inner || inner.dataset.sheetReady === 'true') return;
+  const sheet = inner.querySelector<HTMLElement>('.stories-comments');
+  const handle = inner.querySelector<HTMLAnchorElement>('.chat-handle');
+  const collapse = inner.querySelector<HTMLAnchorElement>('.sheet-collapse');
+  const sheetHead = inner.querySelector<HTMLElement>('.sheet-head');
+  const chatScroll = inner.querySelector<HTMLElement>('.chat-scroll');
+  const input = inner.querySelector<HTMLInputElement>('.comment-input');
+  if (!sheet || !sheetHead || !chatScroll) return;
+  inner.dataset.sheetReady = 'true';
+
+  const openChatHash = inner.dataset.openChatHash === 'true';
+  let detent: SheetDetent =
+    inner.dataset.detent === 'comments' || openChatHash ? 'comments' : 'photo';
+  if (detent === 'comments') inner.dataset.detent = 'comments';
+
+  // The closed sheet is hidden with visibility:hidden in CSS; keep it inert
+  // as well so links and the scroll area are never in the tab order or AT
+  // tree. (No server-rendered inert, so the no-JS :target fallback stays
+  // focusable when JavaScript is unavailable.)
+  sheet.inert = detent !== 'comments';
+
+  let drag: {
+    id: number;
+    from: SheetDragOrigin;
+    target: 'photo' | 'head' | 'list';
+    mode: 'pending' | 'sheet';
+    startX: number;
+    startY: number;
+    lastY: number;
+    lastT: number;
+    velocity: number;
+  } | null = null;
+  let touch: {
+    startX: number;
+    startY: number;
+    lastY: number;
+    lastT: number;
+    velocity: number;
+    mode: 'pending' | 'sheet';
+  } | null = null;
+  let suppressClick = false;
+
+  const sheetHeight = () => {
+    const h = sheet.getBoundingClientRect().height;
+    return h > 0 ? h : inner.getBoundingClientRect().height * 0.72;
+  };
+
+  const setProgress = (value: number) => {
+    inner.style.setProperty('--sheet-progress', String(clampProgress(value)));
+  };
+
+  const syncHandleA11y = () => {
+    if (!handle) return;
+    const open = detent === 'comments';
+    handle.setAttribute('aria-expanded', open ? 'true' : 'false');
+    if (open) {
+      handle.setAttribute('aria-hidden', 'true');
+      handle.setAttribute('tabindex', '-1');
+    } else {
+      handle.removeAttribute('aria-hidden');
+      handle.removeAttribute('tabindex');
+    }
+  };
+
+  const applyDetent = (
+    next: SheetDetent,
+    options: { focus?: 'collapse' | 'handle' | null } = {},
+  ) => {
+    detent = next;
+    inner.dataset.detent = next;
+    inner.removeAttribute('data-dragging');
+    // If a drag set an inline progress, release it while the transition is
+    // already active so the sheet animates from where the finger let go.
+    if (inner.style.getPropertyValue('--sheet-progress')) {
+      void sheet.offsetHeight;
+      inner.style.removeProperty('--sheet-progress');
+    }
+    if (next === 'comments') {
+      sheet.inert = false;
+      void sheet.offsetHeight; // materialize visibility:visible before focus
+      if (options.focus === 'collapse') collapse?.focus({ preventScroll: true });
+      syncHandleA11y();
+    } else {
+      syncHandleA11y();
+      if (options.focus === 'handle') handle?.focus({ preventScroll: true });
+      sheet.inert = true;
+    }
+  };
+
+  syncHandleA11y();
+  if (detent === 'comments' && openChatHash) {
+    window.requestAnimationFrame(() => {
+      chatScroll.scrollTop = chatScroll.scrollHeight;
+    });
+  }
+
+  const beginDrag = (
+    e: PointerEvent,
+    from: SheetDragOrigin,
+    target: 'photo' | 'head' | 'list',
+  ) => {
+    drag = {
+      id: e.pointerId,
+      from,
+      target,
+      mode: 'pending',
+      startX: e.clientX,
+      startY: e.clientY,
+      lastY: e.clientY,
+      lastT: performance.now(),
+      velocity: 0,
+    };
+  };
+
+  const onPointerDown = (e: PointerEvent) => {
+    if (drag || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    const target = e.target instanceof Element ? e.target : null;
+    if (!target) return;
+    if (
+      target.closest(
+        '.comment-bar, .photo-close, .sheet-collapse, a, button, input, textarea, select, label',
+      )
+    ) {
+      return;
+    }
+    if (detent === 'photo') {
+      if (!target.closest('.story-card--expanded')) return;
+      beginDrag(e, 'photo', 'photo');
+    } else if (detent === 'comments') {
+      if (target.closest('.sheet-head')) {
+        beginDrag(e, 'comments', 'head');
+      } else if (
+        target.closest('.chat-scroll') &&
+        e.pointerType === 'mouse' &&
+        chatScroll.scrollTop <= 0
+      ) {
+        beginDrag(e, 'comments', 'list');
+      }
+    }
+  };
+
+  const onPointerMove = (e: PointerEvent) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const dx = e.clientX - drag.startX;
+    const dy = e.clientY - drag.startY;
+    if (drag.mode === 'pending') {
+      const axis = axisLock(dx, dy);
+      if (axis === 'pending') return;
+      if (axis === 'horizontal') {
+        // Horizontal axis: leave it to native scroll-snap at the photo
+        // detent; never raise the sheet.
+        drag = null;
+        return;
+      }
+      if (drag.from === 'photo' && dy >= 0) {
+        drag = null;
+        return;
+      }
+      if (drag.from === 'comments' && dy <= 0) {
+        drag = null;
+        return;
+      }
+      if (drag.target === 'list' && chatScroll.scrollTop > 0) {
+        drag = null;
+        return;
+      }
+      drag.mode = 'sheet';
+      inner.dataset.dragging = 'true';
+      try {
+        inner.setPointerCapture(e.pointerId);
+      } catch {
+        /* pointer capture is optional */
+      }
+      if (e.cancelable) e.preventDefault();
+    }
+    if (drag.mode !== 'sheet') return;
+    if (e.cancelable) e.preventDefault();
+    const now = performance.now();
+    const dt = Math.max(1, now - drag.lastT);
+    const instant = (e.clientY - drag.lastY) / dt;
+    drag.velocity = drag.velocity * 0.55 + instant * 0.45;
+    drag.lastY = e.clientY;
+    drag.lastT = now;
+    const h = sheetHeight();
+    setProgress(progressForDetent(drag.from, dy, h));
+  };
+
+  const onPointerUp = (e: PointerEvent) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const d = drag;
+    drag = null;
+    if (d.mode === 'sheet') {
+      suppressClick = true;
+      window.setTimeout(() => {
+        suppressClick = false;
+      }, 50);
+      applyDetent(settleDetent(d.from, d.startY, e.clientY, d.velocity, sheetHeight()));
+    }
+  };
+
+  const onPointerCancel = (e: PointerEvent) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const d = drag;
+    drag = null;
+    if (d.mode === 'sheet') applyDetent(d.from);
+  };
+
+  // Pull-down from the top of the message list (touch): native vertical
+  // scroll is touched only when the list is at scrollTop 0 and the finger
+  // moves downward past the axis lock.
+  const onTouchStart = (e: TouchEvent) => {
+    if (detent !== 'comments' || !e.touches[0] || chatScroll.scrollTop > 0) return;
+    const t = e.touches[0];
+    touch = {
+      startX: t.clientX,
+      startY: t.clientY,
+      lastY: t.clientY,
+      lastT: performance.now(),
+      velocity: 0,
+      mode: 'pending',
+    };
+  };
+
+  const onTouchMove = (e: TouchEvent) => {
+    if (!touch || !e.touches[0]) return;
+    const t = e.touches[0];
+    const dx = t.clientX - touch.startX;
+    const dy = t.clientY - touch.startY;
+    if (touch.mode === 'pending') {
+      const axis = axisLock(dx, dy);
+      if (axis === 'pending') return;
+      if (axis === 'horizontal' || dy <= 0 || chatScroll.scrollTop > 0) {
+        touch = null;
+        return;
+      }
+      touch.mode = 'sheet';
+      inner.dataset.dragging = 'true';
+    }
+    if (touch.mode !== 'sheet') return;
+    if (e.cancelable) e.preventDefault();
+    const now = performance.now();
+    const dt = Math.max(1, now - touch.lastT);
+    const instant = (t.clientY - touch.lastY) / dt;
+    touch.velocity = touch.velocity * 0.55 + instant * 0.45;
+    touch.lastY = t.clientY;
+    touch.lastT = now;
+    setProgress(progressForDetent('comments', dy, sheetHeight()));
+  };
+
+  const onTouchEnd = () => {
+    if (!touch) return;
+    const t = touch;
+    touch = null;
+    if (t.mode !== 'sheet') return;
+    applyDetent(settleDetent('comments', t.startY, t.lastY, t.velocity, sheetHeight()));
+  };
+
+  inner.addEventListener('pointerdown', onPointerDown);
+  window.addEventListener('pointermove', onPointerMove, { passive: false });
+  window.addEventListener('pointerup', onPointerUp);
+  window.addEventListener('pointercancel', onPointerCancel);
+
+  chatScroll.addEventListener('touchstart', onTouchStart, { passive: true });
+  chatScroll.addEventListener('touchmove', onTouchMove, { passive: false });
+  chatScroll.addEventListener('touchend', onTouchEnd);
+  chatScroll.addEventListener('touchcancel', onTouchEnd);
+
+  handle?.addEventListener('click', (e) => {
+    e.preventDefault();
+    applyDetent('comments', { focus: 'collapse' });
+  });
+
+  collapse?.addEventListener('click', (e) => {
+    e.preventDefault();
+    applyDetent('photo', { focus: 'handle' });
+  });
+
+  // Focusing the composer while the sheet is closed raises the chat so the
+  // keyboard and the messages are visible together. Do not move focus.
+  input?.addEventListener('focus', () => {
+    if (detent === 'photo') applyDetent('comments');
+  });
+
+  // Escape collapses the sheet (never the story) while the carousel/body has
+  // focus; slide-scoped so another slide/focus target is left alone.
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || detent !== 'comments' || e.defaultPrevented) return;
+    const active = document.activeElement;
+    if (active && active !== document.body && !carousel.contains(active)) return;
+    e.preventDefault();
+    applyDetent('photo', { focus: 'handle' });
+  });
+
+  // Suppress the synthetic click that can follow a drag that ended on a
+  // control, and keep taps on the photo peek from switching stories while
+  // the sheet is open (CSS also blocks horizontal touch-action).
+  inner.addEventListener(
+    'click',
+    (e) => {
+      if (!suppressClick) return;
+      suppressClick = false;
+      e.preventDefault();
+      e.stopPropagation();
+    },
+    true,
+  );
+}
+
+function setupExpandedCarousel(carousel: HTMLElement, motionReduce: MediaQueryList) {
+  if (carousel.dataset.enhanced === 'true') return;
+  const maybeTrack = carousel.querySelector<HTMLElement>('.expanded-track');
+  if (!maybeTrack) return;
+  const track: HTMLElement = maybeTrack;
+  const slides = Array.from(track.querySelectorAll<HTMLElement>('.expanded-slide'));
+  if (slides.length === 0) return;
+  const slideIds = slides.map((slide) => slide.id);
+  const slideLabels = slides.map((slide) => slide.dataset.slideLabel || '');
+
+  const prevArrow = carousel.querySelector<HTMLAnchorElement>('.expanded-arrow--prev');
+  const nextArrow = carousel.querySelector<HTMLAnchorElement>('.expanded-arrow--next');
+  const livePage = isLiveStoriesPath(window.location.pathname);
+  let activeIndex = -1;
+  let scrollFrame = 0;
+  let programmaticTarget: number | null = null;
+  let programmaticTimer = 0;
+
+  function isDesktop() {
+    const frameEl = carousel.closest('[data-frame]');
+    const kind = frameEl ? frameEl.getAttribute('data-frame') : null;
+    if (kind === 'desktop' || kind === 'mobile') return resolveDesktopLayout(kind, false);
+    return resolveDesktopLayout(kind, window.matchMedia('(min-width: 1024px)').matches);
+  }
+
+  function centerOffset(slide: HTMLElement): number {
+    const trackRect = track.getBoundingClientRect();
+    const slideRect = slide.getBoundingClientRect();
+    return slideRect.left + slideRect.width / 2 - (trackRect.left + trackRect.width / 2);
+  }
+
+  function nearestIndex(): number {
+    let best = 0;
+    let bestDistance = Number.POSITIVE_INFINITY;
+    slides.forEach((slide, index) => {
+      const distance = Math.abs(centerOffset(slide));
+      if (distance < bestDistance) {
+        bestDistance = distance;
+        best = index;
+      }
+    });
+    return best;
+  }
+
+  function centerSlide(index: number, smooth: boolean): void {
+    const slide = slides[index];
+    if (!slide) return;
+    const behavior = smooth && !motionReduce.matches ? 'smooth' : 'auto';
+    const left = track.scrollLeft + centerOffset(slide);
+    if (behavior === 'smooth') {
+      track.scrollTo({ left, behavior: 'smooth' });
+    } else {
+      track.scrollLeft = left;
+    }
+  }
+
+  function applyArrow(arrow: HTMLAnchorElement | null, state: ArrowState): void {
+    if (!arrow) return;
+    if (!state.hidden) {
+      arrow.hidden = false;
+      arrow.removeAttribute('aria-disabled');
+      if (state.href !== null) arrow.setAttribute('href', state.href);
+      arrow.setAttribute('aria-label', state.label);
+    } else {
+      arrow.hidden = true;
+      arrow.setAttribute('aria-disabled', 'true');
+      arrow.removeAttribute('href');
+      arrow.setAttribute('aria-label', state.label);
+    }
+  }
+
+  function updateArrows(index: number): void {
+    const states = arrowStatesAt(index, slideIds, slideLabels);
+    applyArrow(prevArrow, states.prev);
+    applyArrow(nextArrow, states.next);
+  }
+
+  function updateHash(slide: HTMLElement | undefined): void {
+    if (!livePage || !slide || !slide.id) return;
+    const hash = `#${slide.id}`;
+    if (window.location.hash === hash) return;
+    window.history.replaceState(
+      window.history.state,
+      '',
+      `${window.location.pathname}${window.location.search}${hash}`,
+    );
+  }
+
+  function setActive(index: number, options?: { force?: boolean; hash?: boolean }): void {
+    const opts = options || {};
+    const bounded = clampIndex(index, slides.length);
+    if (!opts.force && bounded === activeIndex) {
+      updateArrows(bounded);
+      return;
+    }
+    activeIndex = bounded;
+    slides.forEach((slide, i) => {
+      const active = i === bounded;
+      slide.classList.toggle('expanded-slide--active', active);
+      slide.classList.toggle('expanded-slide--selected', active);
+      slide.dataset.active = active ? 'true' : 'false';
+      slide.dataset.selected = active ? 'true' : 'false';
+    });
+    updateArrows(bounded);
+    if (opts.hash !== false) updateHash(slides[bounded]);
+  }
+
+  function clearProgrammatic() {
+    programmaticTarget = null;
+    if (programmaticTimer) {
+      window.clearTimeout(programmaticTimer);
+      programmaticTimer = 0;
+    }
+  }
+
+  function syncFromScroll() {
+    if (programmaticTarget !== null) return;
+    const index = nearestIndex();
+    if (index !== activeIndex) setActive(index);
+  }
+
+  function onScroll() {
+    if (programmaticTarget !== null || scrollFrame) return;
+    scrollFrame = window.requestAnimationFrame(() => {
+      scrollFrame = 0;
+      syncFromScroll();
+    });
+  }
+
+  function onScrollEnd() {
+    if (programmaticTarget !== null) {
+      clearProgrammatic();
+    }
+    syncFromScroll();
+  }
+
+  function moveToSlide(index: number, allowSmooth: boolean): void {
+    const bounded = clampIndex(index, slides.length);
+    const fullscreen = carousel.dataset.fullscreen === 'true';
+    const smooth =
+      allowSmooth &&
+      !fullscreen &&
+      !motionReduce.matches &&
+      Math.abs(centerOffset(slides[bounded])) > 1;
+    setActive(bounded);
+    if (fullscreen) return;
+    clearProgrammatic();
+    if (!smooth) {
+      centerSlide(bounded, false);
+      return;
+    }
+    programmaticTarget = bounded;
+    centerSlide(bounded, true);
+    programmaticTimer = window.setTimeout(() => {
+      programmaticTarget = null;
+      programmaticTimer = 0;
+      const nearest = nearestIndex();
+      if (nearest !== activeIndex) setActive(nearest);
+    }, 450);
+  }
+
+  function step(delta: number): void {
+    const current = nearestIndex();
+    const next = clampIndex(current + delta, slides.length);
+    if (next === current) return;
+    moveToSlide(next, true);
+  }
+
+  function setFullscreen(on: boolean): void {
+    if (on) {
+      const index = nearestIndex();
+      if (index !== activeIndex) setActive(index);
+      carousel.dataset.fullscreen = 'true';
+    } else {
+      carousel.dataset.fullscreen = 'false';
+      const focused = document.activeElement;
+      const onCollapse =
+        focused instanceof Element && focused.closest('.expanded-collapse') !== null;
+      if (onCollapse) track.focus({ preventScroll: true });
+      window.requestAnimationFrame(() => centerSlide(activeIndex, false));
+    }
+  }
+
+  function isInteractive(target: Element): boolean {
+    return target.closest(INTERACTIVE_SELECTOR) !== null;
+  }
+
+  function onTrackClick(event: MouseEvent): void {
+    const target = event.target;
+    if (!(target instanceof Element)) return;
+    if (!isDesktop()) return;
+
+    if (carousel.dataset.fullscreen === 'true') {
+      if (target.closest('.expanded-collapse')) return;
+      if (isInteractive(target)) return;
+      event.preventDefault();
+      setFullscreen(false);
+      return;
+    }
+
+    const slide = target.closest<HTMLElement>('.expanded-slide');
+    if (!slide) return;
+    const index = slides.indexOf(slide);
+    if (index < 0) return;
+
+    if (index !== activeIndex) {
+      // Inactive neighbor: the whole card focuses itself instead of firing
+      // nested controls/links.
+      event.preventDefault();
+      event.stopPropagation();
+      moveToSlide(index, true);
+      return;
+    }
+
+    if (isInteractive(target)) return;
+    if (!target.closest('.story-card--expanded')) return;
+    event.preventDefault();
+    setFullscreen(true);
+  }
+
+  function onCarouselClick(event: MouseEvent): void {
+    const target = event.target;
+    if (!(target instanceof Element)) return;
+    if (target.closest('.expanded-collapse')) {
+      event.preventDefault();
+      setFullscreen(false);
+    }
+  }
+
+  function onKeyDown(event: KeyboardEvent): void {
+    if (event.defaultPrevented) return;
+    const target = event.target;
+    const el = target instanceof HTMLElement ? target : null;
+
+    if (event.key === 'Escape') {
+      if (carousel.dataset.fullscreen !== 'true') return;
+      event.preventDefault();
+      const focused = document.activeElement;
+      const wasCollapse =
+        focused instanceof Element && focused.closest('.expanded-collapse') !== null;
+      setFullscreen(false);
+      if (wasCollapse || !focused || focused === document.body) {
+        track.focus({ preventScroll: true });
+      }
+      return;
+    }
+
+    const tag = el ? el.tagName : '';
+    if (
+      tag === 'INPUT' ||
+      tag === 'TEXTAREA' ||
+      tag === 'SELECT' ||
+      (el && el.isContentEditable)
+    ) {
+      return;
+    }
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
+
+    const within = el ? el.closest(CAROUSEL_SELECTOR) : null;
+    if (!within) {
+      if (document.querySelectorAll(CAROUSEL_SELECTOR).length !== 1) return;
+    } else if (within !== carousel) {
+      return;
+    }
+
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+    // D18: no horizontal story paging while a mobile chat sheet is open.
+    if (
+      !isDesktop() &&
+      carousel.querySelector('.expanded-inner[data-detent="comments"]') !== null
+    ) {
+      return;
+    }
+    const current = nearestIndex();
+    const next = current + (event.key === 'ArrowRight' ? 1 : -1);
+    if (next < 0 || next >= slides.length) return;
+    event.preventDefault();
+    moveToSlide(next, true);
+  }
+
+  // Resolve the initial slide from the URL hash (slide id or chat/photo
+  // anchor), then the server-rendered selected slide, then the data attribute.
+  const hash = window.location.hash.replace(/^#/, '');
+  let targetOwnerIndex: number | null = null;
+  let targetOpensChat = false;
+  if (hash) {
+    try {
+      const decoded = decodeURIComponent(hash);
+      const target = document.getElementById(decoded);
+      const owner =
+        target instanceof Element ? target.closest<HTMLElement>('.expanded-slide') : null;
+      if (owner) {
+        const ownerIndex = slides.indexOf(owner);
+        if (ownerIndex >= 0) {
+          targetOwnerIndex = ownerIndex;
+          if (target instanceof Element && target.matches('.stories-comments')) {
+            targetOpensChat = true;
+          }
+        }
+      }
+    } catch {
+      /* malformed hash: fall back to the selected slide */
+    }
+  }
+  const initial = resolveInitialSlide({
+    hash: window.location.hash,
+    slideIds,
+    selectedIndex: slides.findIndex((slide) => slide.dataset.selected === 'true'),
+    targetOwnerIndex,
+    targetOpensChat,
+    selectedIndexData: carousel.dataset.selectedIndex,
+  });
+
+  const initialSlide = slides[initial.index];
+  const initialInner = initialSlide?.querySelector<HTMLElement>('.expanded-inner');
+  if (initialInner && initial.opensChat) {
+    initialInner.dataset.detent = 'comments';
+    initialInner.dataset.openChatHash = 'true';
+  }
+
+  carousel.dataset.enhanced = 'true';
+  setActive(initial.index, { force: true });
+  centerSlide(initial.index, false);
+  window.requestAnimationFrame(() => centerSlide(initial.index, false));
+
+  // D18 mobile expanded gesture/state layer: only when the carousel is in
+  // the compact layout (mobile frame / viewport <=1023px carousel width).
+  slides.forEach((slide) => {
+    if (carousel.clientWidth <= 1023) setupMobileStory(carousel, slide);
+  });
+
+  track.addEventListener('scroll', onScroll, { passive: true });
+  track.addEventListener('scrollend', onScrollEnd);
+  track.addEventListener('click', onTrackClick, true);
+  track.addEventListener(
+    'wheel',
+    () => {
+      clearProgrammatic();
+    },
+    { passive: true },
+  );
+  carousel.addEventListener('click', onCarouselClick);
+  [prevArrow, nextArrow].forEach((arrow, arrowIndex) => {
+    if (!arrow) return;
+    arrow.addEventListener('click', (event) => {
+      if (carousel.dataset.fullscreen === 'true') return;
+      event.preventDefault();
+      step(arrowIndex === 0 ? -1 : 1);
+    });
+  });
+  document.addEventListener('keydown', onKeyDown);
+  window.addEventListener('resize', () => {
+    if (carousel.dataset.fullscreen !== 'true') centerSlide(activeIndex, false);
+  });
+}
+
+export function initStoryExpandedCarousels(root: ParentNode = document): void {
+  const motionReduce = window.matchMedia(MOTION_REDUCE_QUERY);
+  root
+    .querySelectorAll<HTMLElement>(CAROUSEL_SELECTOR)
+    .forEach((carousel) => setupExpandedCarousel(carousel, motionReduce));
+}

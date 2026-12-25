@@ -43,6 +43,17 @@ describe('D35 stories dock native capture/gallery + composer popup contract', ()
     expect(dock).toContain('background: var(--color-bg);');
   });
 
+  it('keeps one hidden file-input rule and relies on the global visually-hidden utility', async () => {
+    const dock = await read('src/components/StoryDock.astro');
+    expect(dock.match(/^\s*\.dock-file-input\s*\{/gm)?.length).toBe(1);
+    expect(dock).not.toContain('.dock-label input.dock-file-input');
+    expect(dock).not.toContain('.camera-button input.dock-file-input');
+    expect(dock).not.toMatch(/^\s*\.visually-hidden\s*\{/m);
+    expect(dock).toContain('class="visually-hidden"');
+    const globalCss = await read('src/styles/global.css');
+    expect(globalCss).toMatch(/^\.visually-hidden\s*\{/m);
+  });
+
   it('composer is an in-page dialog popup with preview, caption, Post/Cancel and D32 lock/id', async () => {
     const composer = await read('src/components/StoryComposer.astro');
 
