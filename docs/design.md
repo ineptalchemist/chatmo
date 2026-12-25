@@ -71,6 +71,12 @@ for 400, 500 and a 700 alias that points at `DMMono-Medium.woff2`, so bold
 (600–700) requests resolve to Medium 500 without synthetic emboldening —
 `500` and `700` render identically. Light 300 is not included.
 
+`src/layouts/Base.astro` preloads the three faces used above the fold:
+`SpaceMono-Bold.woff2` (wordmark) plus `DMMono-Regular.woff2` and
+`DMMono-Medium.woff2` (body, meta and bold labels) with
+`rel="preload" as="font" type="font/woff2" crossorigin`. All four `@font-face`
+rules keep `font-display: swap` and stay self-hosted under `public/fonts/`.
+
 **Both families are provisional stand-ins** (design decision D2). The
 wordmark is to be replaced by the exact typeface once identified — the design
 brief names only "Space Mono (bold wordmark)"; identifying it is a recorded
@@ -329,6 +335,19 @@ properties into `src/styles/tokens.css`.
   item at initial load (symmetric padding); the expanded desktop script's
   scroll focus and near-fullscreen transitions are progressive enhancement and
   collapse under `prefers-reduced-motion: reduce`.
+- **Cross-document page transitions (D37, #107):** navigation stays
+  browser-native with zero client JS. `src/styles/global.css` opts into
+  cross-document View Transitions (`@view-transition { navigation: auto; }`)
+  and turns them off under `@media (prefers-reduced-motion: reduce)` with
+  `@view-transition { navigation: none; }` (the global animation/transition
+  collapse does not cover view-transition pseudo-elements). Only the wordmark
+  (`wordmark`) and the bottom dock (`dock`) share stable
+  `view-transition-name`s; everything else crossfades. Browsers without
+  cross-document View Transitions ignore the at-rule and keep instant
+  navigation. MDN lists `@view-transition` as Baseline 2026 (newly available
+  since December 2026) — <https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/At-rules/@view-transition>
+  (checked 2026-12-25). No Astro `<ClientRouter/>`, server islands or
+  speculation prefetch are used (D37).
 
 ## 5. Light / Dark
 
@@ -440,7 +459,8 @@ scene gradients in dev mode) is theme-independent by design.
   near-fullscreen); without JS the anchors, snap, forms and CSS selected/
   `:target` styling still work. No fetch, no framework, no client router.
 - Fonts are self-hosted (Space Mono + DM Mono, OFL licences) with
-  `font-display: swap` and a `ui-monospace` fallback stack; the wordmark
+  `font-display: swap` and a `ui-monospace` fallback stack; `Base.astro`
+  preloads Space Mono Bold and DM Mono Regular/Medium. The wordmark
   family is provisional pending the exact-typeface follow-up. `public/fonts/README.md`
   records the shipped weights and the DM Mono 700→Medium mapping.
 - **Sparkle groups (D28):** decorative sparkles always appear as a small group

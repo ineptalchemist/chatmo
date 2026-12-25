@@ -35,6 +35,21 @@
   src: url("/fonts/DMMono-Medium.woff2") format("woff2");
 }
 
+/* Native cross-document View Transitions (D37, #107): CSS-only opt-in, no
+   client router or script. Browsers without support ignore the at-rule and
+   keep instant navigation. The reduced-motion guard turns it off because the
+   global animation collapse below does not cover view-transition pseudo-
+   elements. */
+@view-transition {
+  navigation: auto;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  @view-transition {
+    navigation: none;
+  }
+}
+
 *,
 *::before,
 *::after {

@@ -86,6 +86,19 @@ describe('security response headers', () => {
     expect(secured.headers.get('Cache-Control')).toBe(HTML_CACHE_CONTROL);
   });
 
+  it('keeps a public immutable asset Cache-Control on non-HTML responses', () => {
+    const secured = withSecurityHeaders(
+      new Response(new Uint8Array([1, 2, 3]), {
+        headers: {
+          'content-type': 'font/woff2',
+          'Cache-Control': 'public, max-age=31536000, immutable',
+        },
+      }),
+    );
+    expectBaselineHeaders(secured.headers, FRAME_ANCESTORS);
+    expect(secured.headers.get('Cache-Control')).toBe('public, max-age=31536000, immutable');
+  });
+
   it('normalises an existing frame-ancestors directive to none', () => {
     const secured = withSecurityHeaders(
       new Response('ok', {

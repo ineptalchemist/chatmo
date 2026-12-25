@@ -313,6 +313,18 @@ members' repos (`src/server/public-profiles.ts`, issue #76).
   data directory. Its request body limits are 12 MiB globally (a 10 MiB story
   image plus multipart overhead) and 64 KiB on `/login`, `/logout` and
   `/profile` (`src/server/request-limits.ts`, `src/middleware.ts`).
+- **Response caching (D37, #107):** HTML stays `Cache-Control: private,
+  no-store` and member-only `/media` and `/avatar` stay `private, no-cache`
+  with ETag/304 revalidation (`src/server/security-headers.ts`,
+  `src/server/media-handler.ts`, `src/server/avatar-handler.ts`).
+  `@astrojs/node` standalone already serves hashed `/_astro/*` files with
+  `public, max-age=31536000, immutable`; `scripts/start.mjs` starts the
+  standalone server itself and prepends the request listener
+  `src/server/static-assets.ts`, which applies the same long immutable policy
+  to copied `public/` assets (fonts, icons, login art, `og.png`, font
+  licences) by extension without matching HTML, JSON, extension-less routes or
+  `/media`/`/avatar`. Starting `dist/server/entry.mjs` directly keeps the
+  adapter default (`public, max-age=0` for public files).
 - Development substitutes a local PDS fixture and mkcert certificates inside a
   private network namespace (`docs/development.md`); `CHATMO_DATA=fake` renders
   fixtures with no PDS.
