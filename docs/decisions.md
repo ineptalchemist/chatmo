@@ -1715,3 +1715,50 @@ Sources: [plan/2026-12-25-architecture-gate.md](../plan/2026-12-25-architecture-
 `@atproto/oauth-client` 0.12.0 / `@atproto/jwk` 0.9.0 interfaces inspected
 2026-12-25; AT Protocol OAuth https://atproto.com/specs/oauth and handle
 resolution https://atproto.com/specs/handle (checked 2026-12-25).
+
+## D37 - Presentation architecture: typed page view models, streaming shells, native View Transitions; agent-context hygiene (2026-12-25)
+
+Decision (2026-12-25, owner-approved after the 2026-12-25 research report):
+chatmo's presentation layer gets an explicit schema, pages stream their slow
+reads, navigation stays browser-native, and the docs/code layout is trimmed
+for agent iteration.
+
+- **Typed page view models:** a page computes a pure, explicit-`now` view
+  model returning a discriminated union of its states (stories first, then the
+  profile hub); components render the model; request/form input is validated
+  once at the boundary. Existing domain schemas (`story-cards.ts`, the
+  `SpaceView` port, validated DTCG tokens) stay the template.
+- **Streaming shells:** slow PDS reads leave page frontmatter awaits so the
+  shell (top bar, dock) paints first behind a skeleton while the rail and
+  slides stream in. No client framework; keep the no-JS fallback,
+  deterministic `/dev/stories` previews and HTML `private, no-store`.
+- **Transitions:** opt into native cross-document View Transitions in
+  `Base.astro` (`@view-transition { navigation: auto; }`, reduced-motion
+  guarded). Reject Astro `<ClientRouter/>` (persistent router, script
+  re-execution, `prefetchAll`) and server islands (personalized `no-store`
+  pages forfeit the shell-caching win and add a client fetch plus
+  `ASTRO_KEY`). Do not prerender signed-in GETs (they write state);
+  speculation prefetch stays deferred.
+- **Speed hygiene:** preload the DM Mono weights used above the fold next to
+  SpaceMono; keep `public/` assets cacheable and the media/avatar ETag/304
+  behavior asserted; HTML stays `no-store`.
+- **Module and context hygiene:** split a file near ~300-400 lines or when it
+  holds two responsibilities (the profile page, the ~700-line carousel inline
+  script, the repeated dock hidden-input CSS, dead `Nav.astro`); split
+  `e2e/chatmo.spec.ts` per flow; add per-file header comments, a
+  component-contract table in `docs/shape.md`, a route-to-test map in
+  `docs/testing.md`, and turn `docs/decisions.md` into an index plus
+  per-topic files.
+- Tracked in #103 (stories view model + streaming), #104 (e2e split), #105
+  (context hygiene), #106 (module splits), #107 (transitions/fonts/cache).
+
+Because: pages awaited every PDS read before sending HTML (the shell was held
+hostage by the feed), page state was derived through loose ternaries, a
+typical UI change cost an agent ~1,500-3,000 lines of unindexed docs, and
+several files had grown into multi-contract monoliths without needing a
+client framework.
+
+Revisit when: an interaction needs SPA navigation (`<ClientRouter/>`), server
+islands' caching beats the personalized no-store model, PDS reads become fast
+enough that the streaming skeleton is unnecessary, or Firefox ships
+cross-document View Transitions.
