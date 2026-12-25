@@ -5,8 +5,8 @@ architecture in D33 is settled but not yet implemented.
 
 How chatmo is put together and how a request moves through it. The code map is
 [shape.md](shape.md); the settled choices are in [decisions.md](decisions.md)
-(D9, D11, D12, D14, D16, D17, D18, D33). The production outlook and rough hosting
-costs are in [the production hosting note](../plan/2026-12-21-production-hosting-and-costs.md).
+(D9, D11, D12, D14, D16, D17, D18, D33, D34). The production outlook and rough
+hosting costs are in [the production hosting note](../plan/2026-12-21-production-hosting-and-costs.md).
 
 ## The shape
 
@@ -49,11 +49,12 @@ Keychain in production), exchange the member's PDS delegation token for a
 space credential and call the PDS and space host directly. No chatmo server
 secret, token, space credential or content proxy sits in the native path
 (D33). The server keeps only thin helper roles: public native client metadata
-and App Links (#96), invite rendezvous/offline mailbox (#89/#77), later a
+and App Links (#96), the invite rendezvous (D34, `docs/friends.md`), later a
 content-blind push relay, the web BFF for web users, and the lexicon authority
-domain (#32). Friend and invite state moves from SQLite to signed PDS/space
-records under #89; clients/readers enforce the mutual rule from both sides'
-rosters because the space host only gates per-space access (#95).
+domain (#32). Friend state moves from SQLite to per-member PDS/space roster
+halves plus an ephemeral rendezvous (D34); clients/readers enforce the mutual
+rule from both verified halves because the space host only gates per-space
+access (#95).
 
 ## Pieces
 
@@ -153,27 +154,24 @@ read stored content.
 ## Friends
 
 Friendships are explicit mutual invitations - not Bluesky follows and not
-protocol records. The app's SQLite database is authoritative for accepted
-mutual edges: `friend_invite` (one row per normalized unordered DID pair,
+public records. The settled model (D34, [friends.md](friends.md)) is PDS-backed:
+each member's half of a friendship is their `space.chatmo.member` record in
+their own repo inside their personal space plus a read+write memberspace entry;
+a mutual edge exists only when both halves verify, and readers enforce the
+mutual rule themselves (#95). Pending invites are ephemeral delivery state in
+the thin chatmo rendezvous; there is no server `pending_membership` queue.
+
+The current web BFF still uses the transitional SQLite tables while the
+migration slice is pending: `friend_invite` (one row per unordered DID pair,
 status pending/accepted/declined/cancelled) and `pending_membership`
-(`src/server/db.ts`, `src/server/friends.ts`).
-
-Accepting an invite applies both halves: each side adds the other to its own
-personal space as a member with read + write (`putMembers` through
-`MemberspacePolicyManager`) and writes a `space.chatmo.member` record with
-`role: "friend"` (`addMemberInOwnSpace`, `src/server/space.ts`). If the counterpart's session is
-absent, revoked or lacks the current scope, that half is queued and retried on
-their next `/friends` or `/stories` load. Stories are shown only once the
-actual membership exists both ways: the viewer's own pending add is skipped
-explicitly, and a still-missing membership on the owner's side makes the
-personal-space read fail (`getStoryFeed`). Unfriending reverses both sides the
-same way (`unfriend`).
-
-D33/#89 target: inviting, accepting/declining and unfriending move to signed
-PDS/space records owned by members (plus a minimal rendezvous for offline
-discovery); the SQLite tables stay transitional web-BFF state until that
-design lands. Web and native readers must enforce the mutual edge from both
-sides' rosters (#95).
+(`src/server/db.ts`, `src/server/friends.ts`). Today accepting an invite makes
+both halves via stored sessions (or queues a missing side), and unfriending
+reverses both sides the same way (`addMemberInOwnSpace`,
+`removeMemberFromOwnSpace`, `unfriend` in `src/server/space.ts`). The migration
+dual-reads the SQLite rows, applies each signed-in member's own half, drains
+the queue, then drops both tables. Native clients apply only their own half;
+acceptance races are handled by the rendezvous claim lease and rolled back on
+cancel/expire.
 
 ## Stories, comments, blobs and expiry
 
@@ -262,10 +260,12 @@ members' repos (`src/server/public-profiles.ts`, issue #76).
 - `data/chatmo.sqlite` (`node:sqlite`, WAL, mode 0600) holds `app_session`,
   `oauth_state`, `oauth_session`, `friend_invite` and `pending_membership`.
   No records or blobs live in the app database; the friendship edges are
-  authoritative app state today and must be backed up. Under D33 native
-  clients create no server OAuth sessions and the thin helpers store no
-  content or native tokens; #89 moves authoritative friend state out of
-  SQLite. Until then the tables remain the web BFF's state.
+  authoritative app state today and must be backed up. Under D33/D34 native
+  clients create no server OAuth sessions, the thin helpers store no content
+  or native tokens, and D34 moves authoritative friend state to per-member
+  PDS/space roster halves plus the ephemeral invite rendezvous (separate
+  storage with TTL/pruning). Until the migration lands the tables remain the
+  web BFF's transitional state.
 - The app is one Astro SSR (`output: 'server'`) Node standalone process
   (`astro.config.mjs`, `@astrojs/node`), with a domain and TLS on an `https`
   origin with no port so `client_id` is valid. It needs outbound HTTPS to

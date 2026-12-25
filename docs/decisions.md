@@ -641,10 +641,11 @@ verified on bsky.social for two accounts - see
 `plan/2026-12-23-first-live-run.md`; expiry cleanup and declined/cancelled
 invites still unverified.)
 
-D33 (2026-12-25) target: native clients cannot rely on a server-owned database,
-so authoritative invite/membership state moves to signed PDS/space records
-under #89; the SQLite tables become transitional web-BFF state until that
-design lands.
+D33/D34 (2026-12-25): native clients cannot rely on a server-owned database,
+so each member's half of a friendship moves to their `space.chatmo.member`
+roster record plus memberspace entry; pending invites become ephemeral
+rendezvous delivery state ([docs/friends.md](friends.md)). The SQLite tables
+become transitional web-BFF state until the migration lands.
 
 ## D19 - Visual direction: the v1.7 pastel design supersedes the old look
 
@@ -1432,13 +1433,11 @@ path for native clients and keeps only thin helper roles.
      `com.atproto.lexicon.schema` records, #32).
   It stores no native OAuth sessions, native space credentials, stories,
   comments, images or authoritative native friend edges.
-- **Friend and invite state (#89):** the SQLite `friend_invite` and
-  `pending_membership` tables are transitional web-BFF state. The target
-  authoritative state is signed records in members' own PDSes/spaces: the
-  member roster (`space.chatmo.member`) plus invite/pending records, with the
-  two-sided accept/unfriend handshake and idempotent retries; losing or
-  switching app instances must not lose friendships. Record shapes, invite
-  discovery/rendezvous and race rules are designed in #89.
+- **Friend and invite state (#89, D34):** the SQLite `friend_invite` and
+  `pending_membership` tables are transitional web-BFF state. Each member's
+  authoritative half of a friendship is their `space.chatmo.member` roster
+  record plus memberspace entry; pending invites are ephemeral rendezvous
+  delivery state. See D34 and [docs/friends.md](friends.md).
 - **Client/reader mutual rule contract:** the space host only gates access
   per space; the spike showed one-sided membership lets B read and comment in
   A's space while A cannot read B's. Every client and reader enforces the app
@@ -1488,3 +1487,85 @@ Sources: AT Protocol OAuth, https://atproto.com/specs/oauth (checked
 2026-12-25); AT Protocol Spaces, https://atproto.com/specs/space and
 https://atproto.com/guides/spaces (checked 2026-12-25); architecture-gate
 spike evidence, 2026-12-24/25.
+
+
+## D34 - PDS-backed friend state, invite rendezvous and mutual-rule contract (2026-12-25)
+
+Decision (2026-12-25, owner-approved after independent design review): a
+friendship is two signed per-member halves in the members' own personal
+spaces; pending invitations are ephemeral rendezvous delivery state; the
+mutual rule is a shared client/reader contract. Full specification:
+[docs/friends.md](friends.md); design history and review:
+[plan/2026-12-25-friend-state-design.md](../plan/2026-12-25-friend-state-design.md).
+
+- **Authoritative halves:** each member's half is a `space.chatmo.member`
+  record in their own repo inside their personal space plus the memberspace
+  entry (`putMembers` read+write). A mutual edge exists only when both halves
+  verify: the viewer's own membership list + authority roster entry, and the
+  counterpart's space readable with the viewer's credential + authority roster
+  entry. Rosters are read only from the space authority's repo, never from
+  other members' repos. Use the friend DID as the member record rkey (key
+  `any`) for idempotent writes; tolerate/repair legacy TID-keyed records.
+  There is no server `pending_membership` queue and no cross-user writes.
+- **Pending invites are not space records:** space records are readable by
+  all mutuals and not by a non-member invitee, public repo records broadcast
+  the graph, and a private inbox space type is unnecessary for re-sendable
+  state. They live in a thin chatmo rendezvous service (D33 role) with
+  minimal metadata (inviter/invitee DIDs or open link, status, timestamps,
+  capability-secret hash; no content/tokens), 7-day TTL, immediate delete on
+  cancel/ack, scheduled pruning, concrete rate limits, and separate storage
+  for scoped backups/account deletion (#97). Link-only open invites are
+  offered alongside the DID-addressed mailbox. No `unfriendNotice` in v1.
+- **Native rendezvous auth (probe-gated):** native clients obtain an atproto
+  service-auth JWT via `com.atproto.server.getServiceAuth` with combined
+  audience `did:web:chatmo.space#chatmo` and the rendezvous endpoint `lxm`.
+  The native OAuth grant adds a granular `rpc` permission with the combined
+  aud (URL-encoded `%23` in the scope). chatmo verifies the JWT itself
+  (required exact `lxm`, bounded `iat`/`exp`, `jti` replay, `#atproto` key,
+  cached DID resolution, token-type checks); it stores no native session or
+  token. Publish `did:web:chatmo.space` at `/.well-known/did.json`. Web BFF
+  routes use the existing app session. A live probe on bsky.social must pass
+  before implementation; PDSes that refuse the scope/permission fall back to
+  link-only invites (also covered by #94).
+- **Race-safe accept:** the invitee takes a short server claim lease
+  (`pending -> accepting`) before writing its own space half, then confirms
+  (`accepted`) or aborts and rolls back (idempotent remove); cancel/decline
+  are refused while claimed; lease expiry and crash recovery reconcile from
+  invite state and roll back unconfirmed halves. Accepted-but-never-mutual
+  halves roll back after the invite TTL.
+- **Mutual-rule contract (#95):** shared by web BFF and native clients with
+  shared conformance fixtures. Hide on any failed/unverifiable half
+  immediately; never show one-sided content. Content rules: authority-authored
+  owner-only stories; comment target strongRef/CID/active/`expiresAt`;
+  commenter-only deletion; profiles/avatars/blobs as specified in
+  `docs/friends.md`. Destructive own-half cleanup only for a previously
+  verified mutual whose counterpart denies access across repeated syncs with
+  a grace period (at least 24 h), never during pending/accept.
+- **Unfriend and trust disclosure:** the actor removes their own half
+  immediately; the counterpart hides at once on verification failure and
+  removes its own half after the grace rule. Until then full revocation is
+  not immediate; roster records are visible to all space members and deleted
+  records may persist in PDS/space sync history. `docs/trust.md` states these
+  and the rendezvous retention/backup exposure.
+- **Web BFF migration:** read mutuals from verified rosters with dual-read;
+  accepted SQLite rows may have zero/one/both halves, so probe and apply the
+  signed-in user's own half while sessions are live, drain
+  `pending_membership`, then drop `friend_invite`/`pending_membership`.
+  Directed invites replace the old one-row-per-pair cross-invite model.
+
+Because: D33 native clients cannot rely on a server-owned friend graph, the
+architecture-gate spike showed space hosts enforce only per-space access, and
+the independent review found the original draft's immediate cleanup,
+accept/cancel race and service-auth audience details unsafe or wrong. The
+revised design keeps accepted friendships durable in members' own PDS records
+while limiting the thin server to minimal ephemeral delivery.
+
+Revisit when: the live service-auth/rpc probe fails on bsky.social or a
+cross-PDS target (#94), grace-based unfriend cleanup proves too slow or
+error-prone, users need operator-blind invite metadata, or a PDS cannot host
+the required spaces/memberspaces.
+
+Sources: AT Protocol Permissions, https://atproto.com/specs/permission (checked
+2026-12-25); AT Protocol XRPC service auth, https://atproto.com/specs/xrpc
+(checked 2026-12-25); service-auth audience proposal/PR, checked 2026-12-25;
+D33 and architecture-gate spike evidence.

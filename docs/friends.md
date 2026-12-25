@@ -1,0 +1,315 @@
+# Friends, invites and the mutual rule
+
+Status: settled (D34, 2026-12-25); implementation in progress. The current web
+BFF still uses the transitional SQLite `friend_invite`/`pending_membership`
+tables until the migration slice lands; the native app is not built yet.
+Related: D33 (native direct clients), D17/D18 (personal story spaces and the
+original handshake), issues #89, #95, #77, #32, #93, #96, #97.
+
+## Model
+
+- Each account owns one personal space,
+  `at:space/<did>/space.chatmo.community/self`, on its own PDS.
+- **Friendship half:** a member's half of a friendship is a
+  `space.chatmo.member` record (`subject`: friend DID, `role: "friend"`,
+  `addedAt`) in their own repo inside their own personal space, together with
+  the memberspace entry granting that friend read + write
+  (`putMembers`). It is durable in the member's PDS and survives losing or
+  switching app instances.
+- **Mutual edge:** a friendship exists only when both members' halves verify
+  (see the contract below). One-sided state is pending, never mutual.
+- **Pending invites are delivery state, not friendship state.** They live in a
+  thin chatmo rendezvous service with a short TTL, plus device-local state.
+  Accepted friendships live only in the two signed space halves; losing the
+  rendezvous or an app instance can lose a pending invite (it can be re-sent),
+  never an accepted friendship.
+- **No server applies another member's half.** Each client writes only its
+  own space's membership/roster. There is no server `pending_membership`
+  queue and no cross-user session use.
+
+The architecture-gate spike showed that a space host enforces access per
+space only: one-sided membership lets B read and comment in A's space while A
+cannot read B's. The mutual rule is therefore a client/reader responsibility,
+not something the host enforces.
+
+## Roster record
+
+- Shape is unchanged (`lexicons/space/chatmo/member.json`, key `any`):
+  `{ "subject": <did>, "role": "friend", "addedAt": <datetime> }`.
+- **Read only the space authority's repo.** `space.chatmo.member` is a
+  collection in `space.chatmo.community`, so write members can create records
+  in their own repo inside the owner's space. Only records in the owner's repo
+  (`repo = space authority DID`) are roster entries; every other repo's
+  member records are ignored.
+- **Key convention:** use the friend's DID as the record rkey (valid under key
+  `any` for the blessed DID methods), so create/delete are idempotent and
+  duplicates cannot accumulate. Tolerate and repair legacy TID-keyed member
+  records: dedupe by `subject`, delete all matching keys when removing a
+  friend, and run a repair pass on sync if membership and roster disagree.
+- Write order: `putMembers` first, then the member record; removal:
+  `removeMembers` first, then delete the member record(s). A partial failure
+  is repaired on the next sync/probe; no server queue stores it.
+- The owner's half is verified from the owner's own membership list
+  (`MemberspacePolicyManager.listMembers()`/`members()` in `@atproto/lex-space`)
+  plus the authority roster record. For the counterpart's half, a non-authority
+  cannot list their members, so readability of their space with the viewer's
+  credential plus their authority roster record is the verification.
+- Roster records are space records: every member of a space can read the
+  owner's roster records. `docs/trust.md` discloses this and that deleted
+  records may persist in PDS/space sync history.
+
+## Mutual-rule contract (#95)
+
+Shared by the web BFF and native clients, with shared conformance fixtures.
+
+### Verification predicate
+
+```
+mutual(viewer, other):
+  viewer == other -> self (not a mutual check)
+
+  ownHalf   = viewer's personal space membership list includes `other`
+              (read + write putMembers entry)
+              AND viewer's authority-repo roster has a valid member record
+              with subject == other
+  otherHalf = other's personal space is readable with viewer's credential
+              (the space host enforces membership)
+              AND other's authority-repo roster has a valid member record
+              with subject == viewer
+
+  mutual = ownHalf && otherHalf
+```
+
+- Never infer mutual from a single side's roster, a profile copy, a follow, a
+  cached list, or a SQLite row. If either half is missing or unverified, the
+  viewer treats the other member as non-mutual for that read.
+- Every client applies the same predicate before rendering or acting on
+  mutual-only content.
+
+### Content and action rules
+
+- **Stories:** only `space.chatmo.story` records authored by the space
+  authority in its own personal space; non-owner story records are ignored;
+  only `expiresAt > now` stories are active. The owner sees their own stories
+  (D30 own-story comments included).
+- **Comments:** the strongRef target (story URI + CID) must resolve to an
+  active owner story in that space; the commenter must be a verified mutual
+  (or the story owner, D30); `expiresAt` must match/copy the target story;
+  comments are hidden once expired, story deleted, or the author is no longer
+  a verified mutual. Only the commenter deletes their own comment record; the
+  story owner cannot delete another repo's record and hides comments by expiry
+  or membership removal.
+- **Profiles and avatars:** profile/self copies read from inside the viewer's
+  accessible spaces; public profile lookups use public endpoints; avatar
+  requests require a signed-in viewer and membership/mutual as today (#76).
+- **Blobs:** fetched with a space credential + membership, with image
+  MIME/size/magic-byte checks; the web BFF proxies `/media` and `/avatar`,
+  native clients fetch directly with their own space credential (D33).
+- **Failures:** a failed/unverifiable half is hidden immediately for that
+  read; transient PDS/network errors never delete membership or roster
+  records. Content from a one-sided member is never rendered.
+
+### Destructive cleanup and unfriend
+
+- Unfriending by A: A removes B from A's space (`removeMembers`) and deletes
+  A's authority roster record(s) for B immediately; B can no longer read A's
+  space, and A's client hides B at once via the mutual check.
+- B's cleanup is eventual: when B verifies the edge and sees the other half
+  definitively denied, B hides A immediately. B removes A from B's own
+  space/roster only when the edge was **previously verified mutual** and the
+  denial persists across at least two syncs separated by a grace period (at
+  least 24 hours); never during a pending or in-flight acceptance. (A single
+  denial is ambiguous during the accept window and for transient errors, so
+  destructive cleanup requires the grace confirmation.)
+- Until B applies its half, A may still technically hold membership in B's
+  space; `docs/trust.md` states this and that deleted records may persist in
+  PDS/space sync history.
+- No `unfriendNotice` message is sent in v1; B's next sync verification plus
+  grace cleanup is the mechanism. A small authenticated notice can be added
+  later if faster revocation is needed.
+- Accepted-but-never-mutual invites: if the invitee applied its half after an
+  accepted response and the inviter's half never appears before the invite TTL
+  (7 days), the invitee's client hides the counterpart and rolls back its own
+  unverified half (idempotent remove), so stale one-sided memberships do not
+  linger. The invitee can re-invite.
+
+### Caching and performance
+
+- Per-request memoization of verification results plus a short-TTL bounded
+  cache (invalidated on local accept/unfriend/notice actions); keep the
+  existing viewer+space credential cache. Roster verification is combined with
+  the same reads used to load stories/comments where possible.
+- Negative/error results are cached only very briefly.
+
+## Pending invites and the thin rendezvous
+
+Pending invites cannot live in a space record: all space members (mutuals)
+can read space records, leaking who is being invited, and the invitee is not
+yet a member so cannot read the inviter's space. A public repo record would
+broadcast the invite graph. A second private inbox space type is extra scope
+and publication cost for a short-lived, re-sendable object. Pending invites
+therefore live in a small stateful chatmo rendezvous service (D33's thin
+server role), with minimal metadata and no content.
+
+### Data
+
+| Field | Invite |
+|---|---|
+| `id` | random opaque id, unguessable (>=128 bits) |
+| parties | `inviterDid`, optional `inviteeDid` (null = open link invite) |
+| times | `createdAt`, `expiresAt`, `respondedAt` |
+| status | `pending` / `accepting` (short claim lease) / `accepted` / `declined` / `cancelled` / `expired` |
+| responder | `responderDid` when accepted/claimed |
+| link | hash of an optional capability secret (secret never stored or logged) |
+
+No message body, content, tokens, space credentials or authoritative friend
+graph. Invited/friendship halves are never derived from rendezvous rows.
+
+### Authentication
+
+- **Web BFF:** existing opaque `app_session` cookie; the server already knows
+  the signed-in DID and calls the rendezvous store server-side. No new web
+  scope.
+- **Native clients:** atproto **service-auth JWT** from the member's PDS:
+  `com.atproto.server.getServiceAuth` with `aud` =
+  `did:web:chatmo.space#chatmo` and `lxm` = the rendezvous endpoint NSID.
+  The OAuth grant includes a granular `rpc` permission with the same combined
+  audience, URL-encoded in the scope string, e.g.
+  `rpc:<nsid>?aud=did:web:chatmo.space%23chatmo` (or
+  `rpc?lxm=<nsid1>&lxm=<nsid2>&aud=did:web:chatmo.space%23chatmo`).
+  Bare-DID audience is invalid for OAuth `rpc` scopes; the JWT `aud` is the
+  combined `did#service` string. No chatmo session or token is stored for
+  native; the JWT is short-lived and audience-bound.
+- **Verifier requirements:** require `iss` DID and `aud` exact match, require
+  the `lxm` claim present and equal to the endpoint NSID, bound `iat`/`exp`
+  (PDS default ~60 s; max 1 h with lxm), enforce `jti` replay protection,
+  accept only the issuer DID document's `#atproto` verification method, reject
+  non-service-auth token types, resolve DIDs with caching/single-flight/safe
+  fetch, and rate-limit. Do not assume `@atproto/lex-server`'s `serviceAuth()`
+  helper accepts the combined `aud` as currently written; implement/verify a
+  chatmo verifier and tests. Clients cache per-endpoint service tokens for
+  roughly 50 seconds.
+- **Service identity:** publish `did:web:chatmo.space` at
+  `https://chatmo.space/.well-known/did.json` with the `#chatmo` service
+  entry (currently 404; publish before the live probe).
+- **Capability links:** `https://chatmo.space/invite/<id>#<secret>` (secret
+  >=128 bits, stored only as a hash, constant-time compare, single-use).
+  Fragments are not sent to servers; the invite landing page uses a minimal
+  inline script to read the fragment and POST it in the request body (with
+  `Referrer-Policy: no-referrer`, `Cache-Control: no-store`, no third-party
+  assets), or puts the secret in a path with equivalent log redaction/no-store
+  headers. Open-invite responses must present the capability secret; targeted
+  invites only accept the addressed DID (link secret optional).
+- **Probe gate:** verify on bsky.social that a public OAuth client can be
+  granted the `rpc` permission (consent screen shows it), call
+  `getServiceAuth` with the combined aud/lxm, and that chatmo's verifier
+  accepts the JWT (`iss` = caller DID, `aud` = combined, `lxm`, `iat`, `exp`,
+  `jti`); test negative cases (non-granted lxm, bare aud, missing lxm). If a
+  PDS does not support this, that PDS falls back to link-only invites.
+- **PDS enforcement assumption:** OAuth callers are checked against the `rpc`
+  scope by the PDS; legacy app-password credentials can mint service-auth
+  tokens for arbitrary audiences, so this must be recorded in the trust model
+  and checked cross-PDS (#94).
+
+### States and flows
+
+1. **Create:** inviter's client resolves a handle to a DID with its own
+   resolver, calls `inviteCreate` (targeted `inviteeDid` or open link). The
+   server stores a `pending` invite and returns its id + optional link secret.
+   No space writes.
+2. **List:** authenticated DID lists incoming/outgoing invites where it is a
+   party, with pagination and rate limits.
+3. **Accept (race-safe):**
+   - invitee calls `inviteClaim(id)` -> server atomically moves
+     `pending` -> `accepting` with a short lease (~2 minutes) and binds the
+     responder DID; cancel/decline are refused while the claim is live.
+   - invitee writes its own half: `putMembers(inviter)` + authority
+     `space.chatmo.member` record for the inviter (and its own profile copy
+     later when membership allows).
+   - invitee calls `inviteConfirm(id)` -> `accepting` -> `accepted` (only the
+     claim owner, before the lease expires).
+   - if the space write fails or confirmation is rejected, the invitee calls
+     `inviteAbort(id)` (returns to `pending` or cancels as appropriate) and
+     rolls back its own half (removeMembers + delete member record,
+     idempotent). Lease expiry without confirm returns the invite to
+     `pending`; the invitee's next sync reconciles: retry claim/confirm if
+     still pending, keep its half if accepted, or roll back its half if
+     cancelled/expired/declined.
+   - the inviter's client learns of acceptance from `inviteList` (or by
+     probing the invitee's space roster for a pending target) and applies the
+     inviter's own half; then the mutual check passes both ways.
+4. **Decline:** invitee moves `pending` -> `declined`; no space writes.
+5. **Cancel:** inviter moves a still-`pending` invite -> `cancelled` (refused
+   while `accepting`; if already `accepted`, the inviter must apply its half
+   or unfriend later). Cancelled invites are deleted immediately.
+6. **Expiry:** pending/accepting invites expire after 7 days (lease expiry
+   returns to pending); clients roll back unconfirmed halves.
+7. **Cross-invites:** two opposite-direction invites are two consents; both
+   halves may be applied independently and converge to one mutual edge. There
+   is no single-pair SQLite row anymore; duplicate invite statuses are
+   harmless and closed when the edge verifies.
+8. **Unfriend:** see the destructive-cleanup section above; no notice in v1.
+
+### Limits and retention (v1 defaults; configurable)
+
+- Per inviter DID: 20 creates/day, 5 pending outgoing invites; per IP limit;
+  dedupe pending `(inviter, invitee)`; 24 h cooldown after decline/cancel
+  with the same pair; up to 5 active open-link invites; list pagination and
+  rate limits; uniform errors so creation is not a DID-existence oracle.
+- Ids/secrets >=128 bits; hashes only; constant-time checks; no request body
+  or secret logging; `Cache-Control: no-store` on invite responses.
+- Pending: 7-day TTL. Accepting lease: ~2 minutes. Terminal
+  accepted/declined rows: kept until the inviter acknowledges or <=7 days,
+  then deleted; cancelled deleted immediately; scheduled prune plus table cap.
+- Store rendezvous rows separately from web sessions (separate table/DB with
+  scoped retention) so backups and account deletion (#97) can target them;
+  document backup retention in `docs/trust.md`. Pruning is by scheduled task,
+  not only on read/startup.
+
+## Web BFF transition
+
+- Read mutuals from verified rosters, not `friend_invite`. Invite actions use
+  the rendezvous (web session) and apply only the signed-in user's own half.
+- Existing SQLite accepted rows may have zero, one or both halves applied
+  (`completeAcceptedPair` queued both halves before writing and could return
+  with a half queued). Migration must dual-read/probe both halves, apply the
+  signed-in user's own half when they visit while web sessions are still
+  live, keep draining `pending_membership`, and only drop both SQLite tables
+  after reconciliation/expiry of unrecoverable rows. `friend_invite`'s
+  one-row-per-pair collapse and cross-invite semantics are replaced by
+  directed invites; update UI and tests.
+- Once drained, remove the SQLite friend module/tables; `app_session` and
+  `oauth_session` stay for the web BFF.
+
+## Implementation slices
+
+1. **#95 contract + fixtures:** shared mutual-rule fixtures and web BFF
+   roster-based verification (with dual-read during the SQLite transition).
+2. **Probe + rendezvous service:** publish `did:web:chatmo.space`, probe the
+   `rpc`/service-auth flow, implement the thin rendezvous (states, claim
+   lease, rollback/reconciliation, capability links, limits, TTL/pruning,
+   verifier), web routes and tests.
+3. **Web BFF friend flow migration:** invites/friends/unfriend via rendezvous
+   + rosters, one-sided profile copy, drain and drop SQLite friend tables,
+   tests/e2e/docs.
+4. **Native integration (with #93/#96):** consume shared fixtures and
+   rendezvous via service-auth; invite links/App Links; per-PDS fallback.
+5. Later: optional unfriend notice, content-blind push relay, operator-blind
+   invite payloads if wanted.
+
+## Sources
+
+- AT Protocol Permissions: https://atproto.com/specs/permission (checked
+  2026-12-25) - `rpc` permissions, `getServiceAuth`, combined audience DID
+  reference.
+- AT Protocol XRPC inter-service authentication:
+  https://atproto.com/specs/xrpc (checked 2026-12-25) - service-auth JWT
+  `iss`/`aud`/`exp`/`iat`/`lxm`/`jti` rules.
+- Service auth audience proposal/PR: https://github.com/bluesky-social/proposals/blob/main/0014-service-auth-revised/README.md
+  and https://github.com/bluesky-social/atproto/pull/4992 (checked
+  2026-12-25).
+- AT Protocol OAuth: https://atproto.com/specs/oauth (checked 2026-12-25).
+- Record keys: https://atproto.com/specs/record-key (checked 2026-12-25).
+- D33/D34 in [decisions.md](decisions.md), design review history in
+  [plan/2026-12-25-friend-state-design.md](../plan/2026-12-25-friend-state-design.md),
+  issues #89/#95/#77/#32/#93/#94/#96/#97.

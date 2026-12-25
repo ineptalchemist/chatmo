@@ -6,6 +6,7 @@ The reference layer for chatmo. Start with concepts, then architecture and shape
 |---|---|
 | [concepts.md](concepts.md) | The atproto data model: PDSes, spaces, groups, accounts |
 | [architecture.md](architecture.md) | The system: web app (BFF), native direct clients (D33), personal spaces, sign-in, records, flows, trust, deployment |
+| [friends.md](friends.md) | Friends: PDS-backed roster halves, mutual-rule contract, invite rendezvous, unfriend cleanup |
 | [shape.md](shape.md) | The repository outline: modules, where a change goes, flows |
 | [development.md](development.md) | Running the dev environment (the netns, the fixture, the e2e) |
 | [testing.md](testing.md) | Test layers, CI mapping, property-test rules |
