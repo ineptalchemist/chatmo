@@ -149,6 +149,11 @@ Six collections under the `space.chatmo.community` space type: `story`,
 `storyComment`, `profile`, `member`, plus dormant `post` and `media`
 ([decisions/records.md](decisions/records.md) D14, D18).
 
+Direct messages (D39, planned; [messages.md](messages.md)) use a separate space
+type `space.chatmo.direct` (key `any`, one collection `space.chatmo.message`)
+with per-author outbox spaces; nothing is added to `space.chatmo.community`,
+and there is no server-side message store.
+
 Content records are a plaintext typed envelope (timestamps, strong refs, blob
 refs) plus one opaque `payload` string - today a JSON object such as
 `{"v":1,"text":"..."}`, validated and normalized by `src/server/payload.ts`

@@ -9,7 +9,7 @@ This is the index. Full decision text lives in the per-topic files under `decisi
 | D1 | Domain layout: subdomain | settled (amended by D29) | the real domain is chosen, or a second atproto service is deployed | [D1](decisions/foundations.md#d1---domain-layout-subdomain) |
 | D2 | Space model: memberspace first | settled | roles (moderators), join requests, or cross-app group identity are wanted | [D2](decisions/foundations.md#d2---space-model-memberspace-first) |
 | D3 | Space authority: a dedicated community account | settled (D17 amendment: per-account authority; dedicated account deferred) | a group host can formalize collective control | [D3](decisions/foundations.md#d3---space-authority-a-dedicated-community-account) |
-| D4 | Messaging: message records in the space | settled | DMs, read receipts, or typing indicators are requested | [D4](decisions/foundations.md#d4---messaging-message-records-in-the-space) |
+| D4 | Messaging: message records in the space | settled (amended by D39: 1:1 DMs are per-author direct spaces) | DMs, read receipts, or typing indicators are requested | [D4](decisions/foundations.md#d4---messaging-message-records-in-the-space) |
 | D5 | Sync: poll first | settled | member count makes a feed page slow, or notifications are needed | [D5](decisions/foundations.md#d5---sync-poll-first) |
 | D6 | Admission: allowlist + admin | settled | people outside the admin's circle ask to join | [D6](decisions/foundations.md#d6---admission-allowlist--admin) |
 | D7 | Moderation: authority tools only | settled | the community outgrows the admin knowing everyone | [D7](decisions/foundations.md#d7---moderation-authority-tools-only) |
@@ -44,6 +44,7 @@ This is the index. Full decision text lives in the per-topic files under `decisi
 | D36 | Native app: Capacitor Android-first, in-repo, Keystore-wrapped secrets, on-device handle resolution (2026-12-25) | settled (slices 1-2 landed; slice 3 pending) | WebView performance/security or store policy forces a stack change, a hardware-bound DPoP signer is wanted, iOS signing is available (#102), or cross-PDS support is scheduled (#94) | [D36](decisions/native-and-friends.md#d36---native-app-capacitor-android-first-in-repo-keystore-wrapped-secrets-on-device-handle-resolution-2026-12-25) |
 | D37 | Presentation architecture: typed page view models, streaming shells, native View Transitions; agent-context hygiene (2026-12-25) | settled (implementation tracked in #103-#107) | an interaction needs SPA navigation (ClientRouter), server islands beat the personalized no-store model, streaming is unnecessary, or Firefox ships cross-document View Transitions | [D37](decisions/story-screens.md#d37---presentation-architecture-typed-page-view-models-streaming-shells-native-view-transitions-agent-context-hygiene-2026-12-25) |
 | D38 | Native v1 feature architecture: shared contracts, direct data layer, plain-TS screens (2026-12-25) | settled (slices planned in `plan/2026-12-25-native-v1.md`) | a second native UI framework is wanted, pure contracts outgrow `shared/` imports, the WebView blocks a required interaction, or a PDS refuses public-client/service-auth (#94) | [D38](decisions/native-and-friends.md#d38---native-v1-feature-architecture-shared-contracts-direct-data-layer-plain-ts-screens-2026-12-25) |
+| D39 | Direct messages v1: per-author direct spaces, no E2EE (2026-12-25) | settled (implementation tracked in #113-#117) | group chats, attachments, receipts/typing or push are wanted; E2EE becomes a promise (D16); a PDS refuses the space type, read-only member or computed-URI reads; inbox probe fan-out needs a sync service; or the spaces beta terms change | [D39](decisions/messages.md#d39---direct-messages-v1-per-author-direct-spaces-no-e2ee-2026-12-25) |
 
 ## Topic files
 
@@ -52,3 +53,4 @@ This is the index. Full decision text lives in the per-topic files under `decisi
 - [story-screens.md](decisions/story-screens.md) — personal story spaces and presentation architecture (D17, D20, D30, D31, D35, D37)
 - [visual-design.md](decisions/visual-design.md) — visual direction, typography and screen design (D19, D21–D28)
 - [native-and-friends.md](decisions/native-and-friends.md) — native clients and PDS-backed friends (D33, D34, D36, D38)
+- [messages.md](decisions/messages.md) — direct messages (D39)

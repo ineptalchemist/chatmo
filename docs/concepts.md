@@ -63,8 +63,11 @@ records from the writers' PDSes with a credential. Tooling:
 
 ## Records
 
-A chatmo space holds six record collections: `post`, `story`, `media`,
-`profile`, `member`, `storyComment` (D14, D18). Each content record is a typed
+A `space.chatmo.community` space holds six record collections: `post`, `story`,
+`media`, `profile`, `member`, `storyComment` (D14, D18). Direct messages (D39,
+[decisions/messages.md](decisions/messages.md)) use a separate space type,
+`space.chatmo.direct`, whose per-author spaces hold `space.chatmo.message`
+records (the same envelope, text payload; one author per space). Each content record is a typed
 plaintext envelope (timestamps, `reply` refs, blob refs, record key) plus one
 opaque `payload` string - a `{ "v": 1, ... }` JSON object today, a ciphertext
 string if a space later opts into encryption. `member` is the exception: a
@@ -110,6 +113,12 @@ there.
   their `storyComment action=delete` scope. Posting a comment also ensures the
   commenter's profile text is present in the owner's space so comments can show
   a display name.
+- **Direct messages** (D39, planned): a verified mutual writes
+  `space.chatmo.message` records in their own `space.chatmo.direct` outbox
+  space for that friend (authority = self; the friend is a read-only member);
+  a thread merges both authors' outboxes. No server storage, no E2EE; the
+  counterpart's outbox is read with a space credential from their PDS
+  ([messages.md](messages.md)).
 - **Blobs**: story images (and legacy media/profile blobs; comments are
   text-only) reach the browser through the web app's `/media/{repo}/{cid}` proxy,
   which reads the author's personal space with the signed-in viewer's own space
@@ -135,7 +144,8 @@ this, and "private" only where encryption would be the point. Records are
 shaped so app-level encryption can be turned on per space later without
 changing addressing or structure (D11) - but encryption itself is deferred for
 v1 (D16): the first version trusts the space host and PDS and makes no
-confidentiality claim.
+confidentiality claim. Direct messages (D39) follow the same rule:
+members-only, never called private.
 
 ## Sources (read 2026-12-16)
 

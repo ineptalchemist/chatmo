@@ -47,6 +47,11 @@ stream. Reuse `chat.bsky.convo` only for one-to-one DMs if those are added.
 
 Revisit when: DMs, read receipts, or typing indicators are requested.
 
+Amended by D39 (2026-12-25): one-to-one DMs are `space.chatmo.message`
+records in per-author `space.chatmo.direct` outbox spaces
+([decisions/messages.md](messages.md)), not `chat.bsky.convo`. The
+community-room half was never implemented; chatmo is personal-space based (D17).
+
 ## D5 - Sync: poll first
 
 Read member repos on demand. `jetstream-spaces` (durable stream, live feed,

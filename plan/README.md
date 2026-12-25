@@ -3,6 +3,10 @@
 Working notes from design sessions, newest first. Unlike `docs/`, these carry
 the status of unfinished work and may go stale.
 
+- [`2026-12-25-direct-messages.md`](2026-12-25-direct-messages.md) -
+  D39 direct messages v1 design: per-author `space.chatmo.direct` outboxes,
+  `space.chatmo.message` records, inbox probes, unfriend revocation timing,
+  architect review corrections and issues #113-#117.
 - [`2026-12-25-native-v1.md`](2026-12-25-native-v1.md) -
   D38 native v1 feature architecture: shared pure contracts in `shared/`,
   the direct PDS/space data layer (credentials, stories/comments, D34
