@@ -4,6 +4,10 @@ Status: open. (Settled items moved to [decisions.md](decisions.md).)
 
 ## Q10 - How far should the trust model expand?
 
+Update (2026-12-25): D33 moves native clients to device-held public OAuth
+clients and a thin server, reducing server-held authority for native users;
+the web app stays on the BFF for now. Items 1-3 remain open.
+
 v1 is community trust: a friend runs the server, members are invited, everyone
 trusts everyone. Candidate stronger models, roughly in order of cost:
 

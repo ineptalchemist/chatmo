@@ -71,6 +71,23 @@ Keep future edits in the same shape:
   only apply in git-history scans, so a line-based allowlist would leave the
   same findings in `gitleaks dir` runs.
 
+## Native clients (D33, planned)
+
+- Native apps are public OAuth clients (`token_endpoint_auth_method: none`,
+  PKCE + DPoP): public client metadata and App Links files are public and
+  must never contain a client secret, token or key.
+- Device-held credentials live in Android Keystore / iOS Keychain-backed
+  storage, not WebView IndexedDB; pending OAuth state must survive process
+  death; backups exclude secrets.
+- Release builds are non-debuggable and never log callback URLs, auth codes,
+  tokens or keys; the debug bridge's raw `appUrlOpen` logging is a spike/Debug
+  finding, not acceptable in release (#93).
+- Handle resolution must not default to `public.api.bsky.app`; use a
+  stateless chatmo resolver or direct/DoH resolution.
+- The existing secret rules still apply to spike artifacts: no keys, tokens,
+  auth codes, raw callback URLs or session stores in the repo, tests or CI
+  logs. Temporary spike metadata is removed from production (`fe5d9773`).
+
 ## Local equivalents
 
 ```sh

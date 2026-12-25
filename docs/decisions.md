@@ -91,12 +91,18 @@ The browser never holds OAuth sessions or space credentials; a server-side
 client does the credential dance (60 s delegation token, 10 min space
 credential, renewal) and renders pages. The client framework is Astro (D12).
 
+D33 (2026-12-25) keeps this for the web app as a hybrid bridge, but native
+apps are public OAuth clients with device-held sessions and direct PDS/space
+calls.
+
 ## D10 - Trust model: community trust, expandable
 
 v1 assumes "your friends host the server, you trust your friends, and everything
 shared is meant for the invited circle." The architecture should not block
 stronger models later (self-hosting, encryption, collective key control) - the
-expansion options are tracked in open-questions.
+expansion options are tracked in open-questions. D33 (2026-12-25) reduces the
+server's authority for native users by moving their OAuth credentials to the
+device; trust in the PDS and space host for content remains.
 
 ## D11 - Keep record payloads opaque
 
@@ -407,9 +413,11 @@ What stays unchanged: the D11/D14 envelope seams. Content remains in the
 opaque `payload` string; envelope fields stay routing/time metadata only;
 `enc1:` stays reserved and rejected, and payload size budgets keep covering
 base64 ciphertext; lexicons keep `application/octet-stream` blob accepts; blobs
-stay behind the BFF proxy. Do not add content to the plaintext envelope or
-build server-side content features (full-text search, server thumbnails, body
-moderation) for v1. Adding an opt-in encrypted space later is a service/UI
+stay behind the BFF proxy. D33 (2026-12-25) has native clients fetch blobs
+directly from the space host with their own space credential; the
+no-confidentiality claim is unchanged. Do not add content to the plaintext
+envelope or build server-side content features (full-text search, server
+thumbnails, body moderation) for v1. Adding an opt-in encrypted space later is a service/UI
 branch, not a schema rewrite, and existing plaintext spaces stay readable.
 
 Rejected for v1: server/BFF-side encryption (hides content from the PDS but not
@@ -632,6 +640,11 @@ re-consent of existing sessions. Implementation follows after this decision.
 verified on bsky.social for two accounts - see
 `plan/2026-12-23-first-live-run.md`; expiry cleanup and declined/cancelled
 invites still unverified.)
+
+D33 (2026-12-25) target: native clients cannot rely on a server-owned database,
+so authoritative invite/membership state moves to signed PDS/space records
+under #89; the SQLite tables become transitional web-BFF state until that
+design lands.
 
 ## D19 - Visual direction: the v1.7 pastel design supersedes the old look
 
@@ -1364,3 +1377,114 @@ deletion is tracked separately in #92.
 
 Revisit when: story deletion (#92) lands, or if a server no longer treats
 TID-shaped keys as stable record keys across retries.
+
+
+## D33 - Native clients are direct public OAuth clients; thin server; web stays BFF (2026-12-25)
+
+Decision (2026-12-25, owner-approved direction after the architecture-gate
+spike): native chatmo apps are **public atproto OAuth clients** that hold their
+DPoP key and OAuth session on the device and call members' PDSes and space
+hosts directly. The web app stays on the confidential-client BFF (D9) as a
+temporary hybrid. The chatmo server is no longer in the credential or content
+path for native clients and keeps only thin helper roles.
+
+- **Spike evidence (2026-12-24/25, bsky.social):** a public loopback client
+  (no client secret, `token_endpoint_auth_method=none`, PKCE + DPoP) received
+  all 18 requested scopes (`atproto`, three image blob scopes, 14 space
+  grants). PAR, refresh rotation, space delegation-token exchange, the
+  ~10-minute space-credential renewal, blob upload, story create/read, media
+  fetch, mutual comments, MIME-scope rejection and sign-out revocation all
+  passed. A Capacitor 9.2.1 Android shell using
+  `@atproto/oauth-client-browser`, `@atproto/lex` and `@atproto/lex-space`
+  (metadata served from chatmo.space, redirect `space.chatmo:/callback`)
+  passed the seven self-test steps on an API 37 emulator and a physical
+  Galaxy S23 Ultra (Android 16): Custom Tabs returned to the app, session
+  restore survived force-stop, and a new space credential was minted at the
+  10-minute renewal point without re-auth. Evidence and limits:
+  [plan/2026-12-25-architecture-gate.md](../plan/2026-12-25-architecture-gate.md).
+- **Native clients:** device-held OAuth session and DPoP key, direct HTTPS to
+  the member's PDS and each space host (delegation token -> space credential).
+  No chatmo server secret, session, token or space credential is involved in
+  native sign-in or data access. Production storage is Android Keystore /
+  iOS Keychain-backed (not WebView IndexedDB), pending OAuth state survives
+  process death, backups exclude it, and release builds never log callback
+  URLs or auth codes. Public native metadata lives at a stable path separate
+  from the web client's `/client-metadata.json`
+  (`https://chatmo.space/native/client-metadata.json`), with the redirect set
+  fixed from first publication (`space.chatmo:/callback` for the custom scheme
+  and `https://chatmo.space/native/callback` for Android App Links / iOS
+  Universal Links before store release).
+- **Web app:** keeps the confidential-client BFF (D9): server-side OAuth
+  session store, SQLite app state, server-rendered pages and the `/media` and
+  `/avatar` proxies. This is a supported hybrid, not a second-class path.
+  Migrating web to a browser-held public client is deferred and needs its own
+  decision (arbitrary-PDS CORS, XSS on the app origin, SSR reading space
+  content, refresh/offline behavior).
+- **Thin server roles (no native tokens, no native content):**
+  1. public client metadata hosting and the App Links/Universal Links files
+     (#96);
+  2. invite rendezvous / offline mailbox for the two-sided friend handshake
+     (#89/#77) - store-and-forward only, not the authoritative friend graph,
+     retaining minimal metadata;
+  3. later a content-blind push relay (wake the app, never story text/media);
+  4. the existing web BFF (and any optional web-only proxy endpoints);
+  5. the public lexicon authority domain (`_lexicon.chatmo.space` TXT plus
+     `com.atproto.lexicon.schema` records, #32).
+  It stores no native OAuth sessions, native space credentials, stories,
+  comments, images or authoritative native friend edges.
+- **Friend and invite state (#89):** the SQLite `friend_invite` and
+  `pending_membership` tables are transitional web-BFF state. The target
+  authoritative state is signed records in members' own PDSes/spaces: the
+  member roster (`space.chatmo.member`) plus invite/pending records, with the
+  two-sided accept/unfriend handshake and idempotent retries; losing or
+  switching app instances must not lose friendships. Record shapes, invite
+  discovery/rendezvous and race rules are designed in #89.
+- **Client/reader mutual rule contract:** the space host only gates access
+  per space; the spike showed one-sided membership lets B read and comment in
+  A's space while A cannot read B's. Every client and reader enforces the app
+  rules itself: show a member's stories/comments only when both sides'
+  rosters/memberships establish the mutual edge (or the viewer is the owner),
+  enforce owner-only stories, validate comment strongRefs/CIDs and
+  `expiresAt`, and rely on MIME-scoped blob uploads. A shared contract with
+  shared conformance fixtures keeps the web BFF and native apps identical
+  (#95).
+- **Trust boundaries (D16 unchanged):** native tokens and keys are
+  device-held, so a chatmo server compromise cannot act as a native user and
+  the server does not see native content fetches. The device, OS and app
+  bundle enter the trust path; whoever controls the device can use its grants
+  until revoked. A compromised server can still serve tampered metadata or
+  app updates, relay mail or push notifications; native sign-in keeps PKCE,
+  DPoP and state/issuer checks. PDS/space host still read plaintext content;
+  native does not change the members-only, not-confidential claim. Handle
+  resolution must not default to `public.api.bsky.app` (leaks handles/IPs);
+  use a stateless chatmo resolver or direct/DoH resolution.
+- **Hardening gates before real apps (#93):** durable Keystore-backed pending
+  auth and session storage (the spike's cold-start pending auth failed with
+  `Unknown authorization session` because WebView IndexedDB did not survive
+  force-stop), backups off for secrets, callback/token log redaction, a
+  non-debuggable release smoke test, an own handle resolver, a cross-PDS
+  probe (#94: Blacksky's rsky DPoP vs HTTP Message Signatures, Northsky and a
+  self-hosted PDS; CORS), and a native stack choice (Capacitor plus native
+  plugins vs an alternative). Android first; iOS needs macOS/cloud signing.
+- **Migration order:** (0) this decision and docs/issues; (1) #32 publish
+  lexicons, narrow scopes, stable native metadata and resolver; (2) #89
+  PDS-backed friend/invite state and web BFF migration off SQLite authority;
+  (3) native hardening, cross-PDS probe and stack choice, then the Android
+  app; (4) optional later web public-client migration. Account deletion is a
+  store gate (#97); story deletion stays #92.
+
+Because: the gate proved a device-held public client can use the space scopes
+and call PDS/space hosts directly, while the space host only enforces
+per-space access. Moving native credentials and eventual friend state out of
+the chatmo server removes its largest source of authority without rewriting
+the live web app.
+
+Revisit when: a PDS refuses public-client space scopes or DPoP/HTTP Message
+Signatures diverge across PDSes, CORS blocks a target PDS, the web app moves
+to a public client, invite rendezvous retains more metadata than needed, or
+the native hardening/stack review finds Capacitor insufficient.
+
+Sources: AT Protocol OAuth, https://atproto.com/specs/oauth (checked
+2026-12-25); AT Protocol Spaces, https://atproto.com/specs/space and
+https://atproto.com/guides/spaces (checked 2026-12-25); architecture-gate
+spike evidence, 2026-12-24/25.

@@ -1,10 +1,11 @@
 # Architecture
 
-Status: settled (reflects the implementation on `main`, 2026-12-21).
+Status: current for the web app on `main` (2026-12-25); the native direct-client
+architecture in D33 is settled but not yet implemented.
 
 How chatmo is put together and how a request moves through it. The code map is
 [shape.md](shape.md); the settled choices are in [decisions.md](decisions.md)
-(D9, D11, D12, D14, D16, D17, D18). The production outlook and rough hosting
+(D9, D11, D12, D14, D16, D17, D18, D33). The production outlook and rough hosting
 costs are in [the production hosting note](../plan/2026-12-21-production-hosting-and-costs.md).
 
 ## The shape
@@ -27,15 +28,44 @@ the space calls. Every record and blob lives on members' PDSes; the app's
 SQLite database holds only app state. There is no community server, media
 bucket, feed indexer, sync stream or chat service in v1.
 
+
+### Native direct clients (D33, planned)
+
+```
+native app (Android/iOS, public OAuth client)
+  |  device-held DPoP key + OAuth session; direct HTTPS
+  v
+member's PDS  (OAuth provider, repo + blobs, host of the member's personal space)
+  ^
+  |  records in each member's own repo inside the owner's space
+other members' PDSes (accepted mutuals)
+
+  thin chatmo server: public client metadata / App Links, invite rendezvous,
+  later content-blind push relay, web BFF for web users; lexicon authority
+```
+
+Native apps hold their OAuth session and DPoP key on the device (Keystore /
+Keychain in production), exchange the member's PDS delegation token for a
+space credential and call the PDS and space host directly. No chatmo server
+secret, token, space credential or content proxy sits in the native path
+(D33). The server keeps only thin helper roles: public native client metadata
+and App Links (#96), invite rendezvous/offline mailbox (#89/#77), later a
+content-blind push relay, the web BFF for web users, and the lexicon authority
+domain (#32). Friend and invite state moves from SQLite to signed PDS/space
+records under #89; clients/readers enforce the mutual rule from both sides'
+rosters because the space host only gates per-space access (#95).
+
 ## Pieces
 
 | Piece | What it is | Who runs it |
 |---|---|---|
-| Web app | Pages, OAuth client, session store, credential cache, blob proxy, the view over spaces | us (one shared instance) |
+| Web app (D9 BFF; hybrid in D33) | Pages, OAuth client, session store, credential cache, blob proxy, the view over spaces | us (one shared instance) |
+| Native app (D33, planned) | Public OAuth client on Android/iOS; device-held DPoP key and tokens; direct PDS/space calls | the member (app store build) |
+| Thin server helpers (D33, planned) | Public native client metadata + App Links; invite rendezvous/mailbox; later content-blind push relay | us |
 | Member's PDS | OAuth provider; stores that member's repos and blobs; hosts their personal space | the member's PDS host (bsky.social, Blacksky, ...) |
 | Personal space | Access boundary `at:space/<did>/space.chatmo.community/self`; authority is the account DID | hosted by the member's PDS |
 | Space credential | Short-lived proof exchanged from a delegation token that authorizes space reads/writes | issued by the space host (the member's PDS in v1) |
-| App database | `data/chatmo.sqlite`: app sessions, OAuth state/sessions, friend invitations, pending membership changes | us |
+| App database | `data/chatmo.sqlite`: web app sessions, OAuth state/sessions, friend invitations, pending membership changes (transitional web BFF state; D33/#89 moves friend state to PDS/space records) | us |
 | Relay / AppView | Indexes the public network only; carries no space data | not involved |
 
 The "space" is not a server. It is an authorization and sync boundary over each
@@ -44,6 +74,11 @@ friend's comment sits in the commenter's repo *inside the owner's space*
 (`docs/decisions.md:417`).
 
 ## Sign-in and sessions
+
+The web BFF flow below is implemented; native sign-in (D33, planned) uses a
+public OAuth client (PKCE + DPoP) with device-held tokens and no server-side
+callback or app session. A native handle resolver must not default to
+`public.api.bsky.app`.
 
 - Any atproto account works on any PDS. `POST /login` posts a handle,
   creates a short-lived random browser-binding token in an HttpOnly
@@ -134,6 +169,12 @@ explicitly, and a still-missing membership on the owner's side makes the
 personal-space read fail (`getStoryFeed`). Unfriending reverses both sides the
 same way (`unfriend`).
 
+D33/#89 target: inviting, accepting/declining and unfriending move to signed
+PDS/space records owned by members (plus a minimal rendezvous for offline
+discovery); the SQLite tables stay transitional web-BFF state until that
+design lands. Web and native readers must enforce the mutual edge from both
+sides' rosters (#95).
+
 ## Stories, comments, blobs and expiry
 
 - **Story:** validate the upload by content (magic bytes must be JPEG, PNG or
@@ -221,7 +262,10 @@ members' repos (`src/server/public-profiles.ts`, issue #76).
 - `data/chatmo.sqlite` (`node:sqlite`, WAL, mode 0600) holds `app_session`,
   `oauth_state`, `oauth_session`, `friend_invite` and `pending_membership`.
   No records or blobs live in the app database; the friendship edges are
-  authoritative app state and must be backed up.
+  authoritative app state today and must be backed up. Under D33 native
+  clients create no server OAuth sessions and the thin helpers store no
+  content or native tokens; #89 moves authoritative friend state out of
+  SQLite. Until then the tables remain the web BFF's state.
 - The app is one Astro SSR (`output: 'server'`) Node standalone process
   (`astro.config.mjs`, `@astrojs/node`), with a domain and TLS on an `https`
   origin with no port so `client_id` is valid. It needs outbound HTTPS to

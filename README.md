@@ -4,6 +4,8 @@ A members-only story app for the Atmosphere: a web app where anyone with an AT
 Protocol account (Bluesky, Blacksky, Northsky, ...) signs in, adds their
 mutuals, and shares 24-hour stories and comments with just those people. Each
 account owns its own personal space - there is no shared community feed.
+Native Android/iOS apps are planned as direct public OAuth clients (D33 in
+`docs/decisions.md`).
 
 chatmo is built on [atproto Spaces](https://atproto.com/guides/spaces) - the
 access-controlled sibling of the public AT Protocol network - rather than on a
@@ -11,10 +13,11 @@ public repo. Every account's stories live in its own space, membership is the
 mutual-friend relation, and space data is not rebroadcast by relays: only the
 owner and their accepted mutuals can fetch it.
 
-**Status: Foundation complete.** The Astro app in `src/` renders the
-stories, friends, sign-in and sign-out flows; CI runs the typecheck, the
-unit/protocol/e2e tests and the stories screenshot checks; `docs/shape.md`
-maps the code and `docs/decisions.md` records the settled choices.
+**Status: Foundation complete; web app live.** The Astro app in `src/`
+renders the stories, friends, sign-in and sign-out flows; CI runs the
+typecheck, the unit/protocol/e2e tests and the stories screenshot checks;
+`docs/shape.md` maps the code and `docs/decisions.md` records the settled
+choices. The native app architecture is settled (D33) but not built yet.
 
 ## Why spaces
 

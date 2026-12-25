@@ -1,38 +1,50 @@
 # Trust model: what chatmo can access
 
-Status: current for v1 (2026-12-23). This is the plain-language version of the
-trust boundaries in [architecture.md](architecture.md) and the settled v1
-choices D9, D10 and D16 in [decisions.md](decisions.md).
+Status: current for the hybrid model (2026-12-25): the web app runs the
+confidential-client BFF (D9); native apps are planned as direct public OAuth
+clients with device-held credentials (D33, not built yet). This is the
+plain-language version of the trust boundaries in
+[architecture.md](architecture.md) and the settled choices D9, D10, D16 and
+D33 in [decisions.md](decisions.md).
 
 ## In plain language
 
 - **chatmo never sees your AT Protocol password.** Sign-in happens on your PDS
   (for example bsky.social); chatmo only receives a delegated OAuth grant after
   you approve it on your server.
-- **While you are signed in, chatmo's server holds delegated OAuth tokens for
-  your account.** They let the server act for you inside the permissions you
-  approved. That is a real credential: a chatmo operator or anyone who
-  compromises the server can use it within those permissions until you revoke
-  the grant.
+- **On the web app (today), chatmo's server holds delegated OAuth tokens for
+  your account while you are signed in.** They let the server act for you
+  inside the permissions you approved. That is a real credential: a chatmo
+  operator or anyone who compromises the server can use it within those
+  permissions until you revoke the grant.
+- **In native apps (D33, planned), your OAuth tokens and DPoP key stay on your
+  device** (Android Keystore / iOS Keychain in production), and the app calls
+  your PDS and space hosts directly. chatmo's server never sees them; it keeps
+  only thin helpers (public client metadata/App Links, an invite
+  rendezvous/mailbox, a later content-blind push relay) plus the web app.
 - **Your stories, comments and images live on your PDS, not in chatmo's
-  database.** chatmo keeps sessions, the friend graph and queued membership
-  changes. It reads content from PDSes through the server to render pages and
-  proxy media.
+  database.** Today the web BFF keeps sessions, the friend graph and queued
+  membership changes and reads content through the server to render pages and
+  proxy media; native clients read and write PDSes/spaces directly (D33).
+  Authoritative friend state moves to signed PDS/space records under #89.
 - **Members-only is access control, not confidentiality.** v1 has no
-  encryption (D16). Your PDS host, the space host and the chatmo operator can
-  read the content chatmo serves. Do not use chatmo for secrets.
+  encryption (D16). Your PDS host, the space host and (on the web BFF) the
+  chatmo operator can read the content they serve. Do not use chatmo for
+  secrets.
 - **Public profile data is read for display.** To show `@handle` and your
-  Bluesky display name/avatar without a profile editor, chatmo's server reads
-  your public DID document (handle + PDS endpoint), your public
-  `app.bsky.actor.profile/self` record from your PDS, and that record's
-  public avatar blob; avatar bytes are proxied through `/avatar/{did}`.
+  Bluesky display name/avatar without a profile editor, the app reads your
+  public DID document (handle + PDS endpoint), your public
+  `app.bsky.actor.profile/self` record from your PDS, and that record's public
+  avatar blob; on the web BFF avatar bytes are proxied through `/avatar/{did}`.
   This uses only public endpoints and needs no extra OAuth scope. Results are
   cached briefly in server memory, not written to the app database or your
-  repo (`docs/architecture.md`).
-- **You can revoke chatmo's access at your PDS** in the account's connected
-  apps / OAuth authorization settings. Signing out of chatmo removes that
-  browser's session and revokes the grant only when no other chatmo session
-  remains for the account (`src/pages/logout.ts`, `docs/architecture.md`).
+  repo (`docs/architecture.md`). Native handle resolution must use a
+  chatmo/DoH resolver, not `public.api.bsky.app` (D33).
+- **You can revoke access at your PDS** in the account's connected apps / OAuth
+  authorization settings. On the web app, signing out removes that browser's
+  session and revokes the grant only when no other chatmo session remains
+  (`src/pages/logout.ts`); a native app signs out locally and revokes its OAuth
+  grant the same way.
 
 There is no separate chatmo password. Your identity is your AT Protocol DID.
 
@@ -41,11 +53,14 @@ There is no separate chatmo password. Your identity is your AT Protocol DID.
 | Party | What they can do / see | What they cannot do |
 |---|---|---|
 | **You (your PDS)** | Hold your repo, blobs and personal space; approve or revoke OAuth grants; delete your records/space data | — |
-| **chatmo app server / operator** | Hold your OAuth session while granted; read and write chatmo space content in the approved scopes; upload image blobs; drive the UI and friend handshake; read the app database; read public profile data (DID document handle/PDS, public `app.bsky.actor.profile/self` record and avatar blob) through public endpoints | See your AT Protocol password; post to your Bluesky feed or read feed/DMs; change your handle or password; read non-chatmo data through chatmo |
+| **Web app server / operator (D9 BFF)** | Hold web OAuth sessions while granted; read and write chatmo space content for web users in the approved scopes; upload web image blobs; drive the web UI and friend handshake; read the web app database (`oauth_session`, `friend_invite`, `pending_membership`); read public profile data (DID document handle/PDS, public `app.bsky.actor.profile/self` record and avatar blob) through public endpoints | See your AT Protocol password; post to your Bluesky feed or read feed/DMs; change your handle or password; act as a native app user (D33); read non-chatmo data through chatmo |
+| **chatmo thin helpers (D33, planned)** | Serve public native client metadata/App Links; relay invite rendezvous/mailbox and later content-blind push; host the lexicon authority; serve the web BFF | Hold native OAuth tokens or space credentials; read native stories/comments/images; own the authoritative native friend graph |
+| **Native app on your device (D33, planned)** | Hold your OAuth session and DPoP key (Keystore/Keychain); call your PDS and space hosts directly; render your stories, comments and media | Act outside the granted scopes; read spaces where you are not a member through the app |
 | **Other members** | Read content shared in spaces they are members of (mutuals); see your rows in their friend lists | Read spaces they are not a member of through the app |
-| **PDS / space host** | Store and read your plaintext records and blobs; issue space credentials | — |
+| **PDS / space host** | Store and read your plaintext records and blobs; issue delegation tokens and space credentials | — |
 | **Hosting providers** | Linode runs the VPS (disk encryption at rest) and Cloudflare terminates TLS and proxies chatmo.space; either can observe what the app server handles | — |
-| **Someone who steals the database or server** | Use the stored OAuth sessions within their scopes until grants are revoked; read friend graph/session state | See passwords (none stored); use tokens outside the granted scopes unless the PDS enforces a gap |
+| **Someone who steals a device or its backups** | Use the device-held OAuth session within its scopes until the grant is revoked; read locally cached content | See your AT Protocol password; use tokens outside the granted scopes unless the PDS enforces a gap |
+| **Someone who steals the web database or server** | Use the stored web OAuth sessions within their scopes until grants are revoked; read the web friend graph/session state | See passwords (none stored); use tokens outside the granted scopes unless the PDS enforces a gap; act as native users (D33) |
 
 ## What chatmo stores
 
@@ -53,24 +68,32 @@ There is no separate chatmo password. Your identity is your AT Protocol DID.
 
 | Table | Contents | Protection |
 |---|---|---|
-| `oauth_session` | The delegated OAuth session as JSON, including access/refresh tokens | No application-level encryption; readable by the server user/root |
+| `oauth_session` | Web BFF only (no native sessions under D33): the delegated OAuth session as JSON, including access/refresh tokens | No application-level encryption; readable by the server user/root |
 | `app_session` | SHA-256 hashes of browser `sid` cookies (30-day sessions) | Opaque hashes only |
 | `oauth_state` | Short-lived OAuth request state (expires after 60 minutes, usually minutes) | No application-level encryption |
-| `friend_invite` | Invitations by DID, status, timestamps | Plain rows |
-| `pending_membership` | Queued cross-space roster changes waiting for the owner's next signed-in request | Plain rows |
+| `friend_invite` | Web BFF transitional invitations by DID, status, timestamps (D33/#89 target: signed PDS/space records) | Plain rows |
+| `pending_membership` | Web BFF transitional queued cross-space roster changes waiting for the owner's next signed-in request | Plain rows |
+| thin helper state (D33, planned) | Invite rendezvous/mailbox and later push registration; minimal metadata, retention designed in #89; no native tokens or content | TBD |
 
 No story, comment, profile copy or media blob is stored in the app database;
-those are on members' PDSes, though every page view fetches them through the
-chatmo server (`docs/architecture.md`, `src/server/db.ts`, `src/server/stores.ts`).
-Resolved public handles/profiles and avatar bytes are held only in the
-server's bounded in-memory TTL cache, never persisted in `data/chatmo.sqlite`.
-The browser receives an opaque `sid` cookie; OAuth tokens, delegation tokens
-and space credentials never go to the browser (`docs/architecture.md`).
+those are on members' PDSes. Web page views fetch them through the chatmo
+server; native clients fetch them directly from PDSes/space hosts (D33)
+(`docs/architecture.md`, `src/server/db.ts`, `src/server/stores.ts`). Resolved
+public handles/profiles and avatar bytes are held only in the server's bounded
+in-memory TTL cache, never persisted in `data/chatmo.sqlite`. The web browser
+receives an opaque `sid` cookie; OAuth tokens, delegation tokens and space
+credentials never go to the browser (`docs/architecture.md`).
+
+**Native device (D33, planned):** pending OAuth state, access/refresh tokens
+and the DPoP key live in Android Keystore / iOS Keychain-backed storage, not
+WebView IndexedDB; backups exclude them and release builds log no callback
+URLs, auth codes or tokens (#93).
 
 **Operational reality at alpha (2026-12-23):** one chatmo VPS controlled by the
 operator, with root SSH access; backups currently stay on the same VPS and are
-not encrypted at the application layer (see #75). A server compromise exposes
-every stored OAuth session until the affected users revoke their grants.
+not encrypted at the application layer (see #75). A web server compromise
+exposes stored web OAuth sessions until the affected users revoke their grants;
+native credentials are not on the server (D33).
 
 ## What the OAuth grant covers
 
@@ -92,6 +115,12 @@ in the list can be attempted by anything holding the tokens — not just the
 code paths the UI exposes. Public profile handle/display-name/avatar reads use
 public endpoints and no grant (issue #76).
 
+Native apps request the same space/blob scopes as a public client
+(`token_endpoint_auth_method=none`, PKCE + DPoP, no client secret); the
+architecture-gate spike was granted all 18 on bsky.social (2026-12-24/25).
+#32 narrows the scope list and publishes the lexicons. On native the device
+holds the grant; on the web BFF the server does.
+
 ## What v1 does not protect
 
 - **No end-to-end encryption (D16).** Records are plaintext JSON with an opaque
@@ -99,13 +128,26 @@ public endpoints and no grant (issue #76).
   access-control policy enforced by the space host and app, not a
   confidentiality guarantee. The PDS host, space host and chatmo operator can
   read it.
-- **No protection from a compromised server operator.** The app server is the
-  trusted client (D9). It holds your OAuth session and serves the JavaScript
-  you use, so it can act in your scopes and choose what to display. The
-  current deployment is a single operator-controlled VPS.
-- **No promise that chatmo is always available.** The app database holds
-  authoritative friend invitations and pending membership changes; check #75
-  for the ongoing backups/monitoring work.
+- **No protection from a compromised server operator on the web BFF.** The web
+  app server is the trusted client (D9): it holds your web OAuth session and
+  serves the JavaScript you use, so it can act in your scopes and choose what
+  to display. A compromised server can also tamper with native client
+  metadata, app update channels, invite relays or push payloads; PKCE, DPoP
+  and state/issuer checks limit OAuth redirect attacks and app-store updates
+  limit code tampering. The current deployment is a single operator-controlled
+  VPS.
+- **Device and OS compromise (native, D33).** Anyone who controls the device
+  or its OS can use the device-held grants until they are revoked. Backups and
+  release logs must exclude tokens and callback URLs (#93); the custom URL
+  scheme can be claimed by another app until App Links / Universal Links are
+  deployed (#96).
+- **Rendezvous metadata (native, D33, planned).** An invite rendezvous/mailbox
+  reveals invite pairs and timing to its operator unless the #89 design says
+  otherwise.
+- **No promise that chatmo is always available.** The web app database holds
+  authoritative friend invitations and pending membership changes today;
+  native friend state moves to PDS/space records under #89. Check #75 for the
+  ongoing backups/monitoring work.
 
 ## How to reduce what you trust chatmo with
 
@@ -127,23 +169,27 @@ changes to architectural ones.
   unusual access. This protects a stolen backup, not a fully compromised
   running server.
 - **Reduce stored authority.** Move friend invitations/membership state as
-  far as practical into signed space records rather than app-owned tables;
-  the app can then be a stateless view with less to lose.
+  far as practical into signed space records rather than app-owned tables
+  (native D33, #89); the app can then be a stateless view with less to lose.
 - **Operate least-privilege.** Separate deploy/admin accounts, restrict SSH
   sources, keep no long-lived credentials in the repo, and review logs for
   accidental token content (the #62–#67 work was the first pass).
 
 ### Architectural options to evaluate
 
-1. **Browser-held OAuth / thin stateless client.** A public OAuth client
-   (PKCE + DPoP) with a non-extractable WebCrypto key in the browser could
-   keep tokens on the device instead of in a server database; atproto ships an
-   `oauth-client-browser` package (https://github.com/bluesky-social/atproto/tree/main/packages/oauth/oauth-client-browser,
-   checked 2026-12-23). The server would serve the app but wouldn't hold
-   sessions. Trade-offs: this contradicts the current server-rendered BFF
-   design (D9); XSS in the app origin can still use an in-browser session;
-   CORS/space credential exchange in browser needs testing; and offline
-   refreshes would move to the device. Worth a spike before promising it.
+1. **Device-held public OAuth client (D33: proven for native; web deferred).**
+   A public OAuth client (PKCE + DPoP) with a device-held key keeps tokens off
+   the server instead of in a server database; atproto ships
+   `oauth-client-browser` (https://github.com/bluesky-social/atproto/tree/main/packages/oauth/oauth-client-browser,
+   checked 2026-12-23). The architecture-gate spike proved on bsky.social
+   (2026-12-24/25) that a public client gets all 18 scopes and can call
+   PDSes/space hosts directly; a Capacitor Android shell passed the flow on an
+   emulator and a Galaxy S23 Ultra. D33 makes this the native architecture;
+   production needs Keystore-backed storage and the hardening gates (#93). The
+   web app keeps the BFF for now: XSS on the app origin can still use an
+   in-browser session, SSR would need client-side data loading, and CORS on
+   arbitrary PDSes is untested; a web public-client migration needs its own
+   decision.
 2. **Self-hostable / protocol-only app.** Make chatmo a stateless UI that any
    member or friend circle can run against the same PDSes and `space.chatmo`
    spaces (building on D10's community-host model). Users could pick an
@@ -184,11 +230,16 @@ changes to architectural ones.
 ## Sources
 
 - AT Protocol OAuth specification, scopes and DPoP:
-  https://atproto.com/specs/oauth (checked 2026-12-23).
+  https://atproto.com/specs/oauth (checked 2026-12-23, 2026-12-25).
+- AT Protocol Spaces: https://atproto.com/specs/space and
+  https://atproto.com/guides/spaces (checked 2026-12-25).
 - `oauth-client-browser` package:
   https://github.com/bluesky-social/atproto/tree/main/packages/oauth/oauth-client-browser
   (checked 2026-12-23).
 - MLS (RFC 9420): https://www.rfc-editor.org/rfc/rfc9420 (checked 2026-12-23).
+- Architecture-gate spike evidence and limits:
+  [plan/2026-12-25-architecture-gate.md](../plan/2026-12-25-architecture-gate.md)
+  (2026-12-24/25).
 - App evidence: `src/server/config.ts`, `src/server/stores.ts`,
   `src/server/db.ts`, `src/pages/logout.ts`, `docs/architecture.md`,
-  `docs/decisions.md` (D9, D10, D11, D16).
+  `docs/decisions.md` (D9, D10, D11, D16, D33).

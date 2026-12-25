@@ -2,8 +2,9 @@
 
 A local community app on atproto spaces: each account owns its own personal
 story space, shared with mutual followers' mutuals through members' own PDSes,
-with the web app as the only view. The Astro app lives in `src/` (`docs/shape.md`
-maps it), and `docs/decisions.md` records the settled choices.
+with the web app as the only view today (native direct-client apps are settled
+in D33, not built yet). The Astro app lives in `src/` (`docs/shape.md` maps
+it), and `docs/decisions.md` records the settled choices.
 
 ## Where things are
 
@@ -17,12 +18,13 @@ maps it), and `docs/decisions.md` records the settled choices.
 
 ## The project in one paragraph
 
-chatmo is a web app where a visitor signs in with their AT Protocol account
-(Bluesky, Blacksky, Northsky, anything). Their PDS mints a delegation token and
-the app exchanges it for a short-lived space credential. Stories, comments and
-friendships are records in each member's own repo, in their personal space,
-visible only to accepted mutuals. The app is the only view; nothing is broadcast
-to the public network.
+chatmo is a story app - today a web app (confidential-client BFF, D9), with
+native apps planned as direct public OAuth clients (D33). A visitor signs in
+with their AT Protocol account (Bluesky, Blacksky, Northsky, anything). Their
+PDS mints a delegation token and the client exchanges it for a short-lived
+space credential. Stories, comments and friendships are records in each
+member's own repo, in their personal space, visible only to accepted mutuals.
+Nothing is broadcast to the public network.
 
 ## Rules
 

@@ -88,7 +88,8 @@ there.
   (`/friends`), made by handle (resolved through
   `com.atproto.identity.resolveHandle`) or DID. The invite writes only app
   database rows (`friend_invite`, `pending_membership`) - the consent is
-  explicit. Accepting an invite creates an accepted `friend_invite` row - the
+  explicit (D33/#89 target: signed PDS/space records; these SQLite tables are
+  transitional web-BFF state). Accepting an invite creates an accepted `friend_invite` row - the
   authoritative edge - and adds each side to the other's space; a side whose
   OAuth session is unavailable or revoked gets its change queued and applied
   when its session next loads `/friends` or `/stories`. Unfriending removes
@@ -108,9 +109,10 @@ there.
   commenter's profile text is present in the owner's space so comments can show
   a display name.
 - **Blobs**: story images (and legacy media/profile blobs; comments are
-  text-only) reach the browser through the app's `/media/{repo}/{cid}` proxy,
+  text-only) reach the browser through the web app's `/media/{repo}/{cid}` proxy,
   which reads the author's personal space with the signed-in viewer's own space
-  credential, and the browser never sees blob URLs or any app credential. Known
+  credential, and the browser never sees blob URLs or any app credential
+  (native clients fetch blobs directly with their own space credential, D33). Known
   missing/forbidden blobs answer 404, while other upstream/storage failures are
   logged (structured fields only, no secrets) and surface as a 500. The legacy
   shared-space fallback remains only for the retained legacy shared-space

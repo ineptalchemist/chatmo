@@ -3,6 +3,9 @@
 Working notes from design sessions, newest first. Unlike `docs/`, these carry
 the status of unfinished work and may go stale.
 
+- [`2026-12-25-architecture-gate.md`](2026-12-25-architecture-gate.md) -
+  D33 architecture gate: public-client direct PDS/space spike on emulator + S23,
+  evidence/limits, thin-server roles, mutual rule contract and follow-up issues.
 - [`2026-12-24-story-submission-idempotency.md`](2026-12-24-story-submission-idempotency.md) -
   D32 duplicate story-post fix: per-composer submission id used as record rkey
   with replay/race idempotency, composer submit lock, docs/tests and #92
