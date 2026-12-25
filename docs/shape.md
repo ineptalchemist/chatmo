@@ -293,13 +293,44 @@ server function and render its result.
 | Local tooling | `scripts/`, documented in `docs/development.md` (including `scripts/start.mjs`, the production preflight for `pnpm start`) |
 | Tests | `src/**/*.unit.test.ts` (Vitest), `test/protocol/` (dev-env PDS), `e2e/` (Playwright via `pnpm e2e`) |
 
-Record shapes are settled for v1 in [decisions.md](decisions.md) (D14, D18: six
+Record shapes are settled for v1 in [decisions/records.md](decisions/records.md) (D14, D18: six
 collections - `post`, `story`, `media`, `profile`, `member`, `storyComment` -
 each a typed plaintext envelope plus an opaque `payload` string, except the
 typed `member` roster record). The stories MVP lists stories and comments only:
 `post` and `media` stay in the lexicon and the space declaration, but no page
 writes or links to them yet. After v1 launch, new content means a new NSID,
 not a shape change (D8).
+
+## Component contracts
+
+The render-only layer. Props are the complete component input; pages and the
+pure view models own the data work. `now` is always an explicit `TimeInput`.
+
+| Component | Props | View-model field / data source | Unit / e2e coverage |
+|---|---|---|---|
+| `layouts/Base.astro` | `title` | config `origin` + `Astro.url` for canonical/social meta | `shell`, `social-meta`, `icons`, `view-transitions` units; `e2e/03-shell` |
+| `StoriesTopBar.astro` | `activeCount` (`null` while D37 feed pending), `closeHref`, `wordmarkHref`, `viewer` | `StoriesView` count + viewer profile; `null` is the pending state | `stories-rail`, `profile-hub`, `view-transitions`, `mobile-polish`; `e2e/04`, `05`, `09` |
+| `StoryRail.astro` | `items` (`StoryCardItem[]`), `now`, `hrefFor`, `imageFor`, `activeIndex`, `idPrefix` | `story-cards.ts` (`groupStoryCards` / `buildStoryCards`) over `getStoryFeed` items | `stories-rail`, `mobile-polish`; `e2e/05`, `09` |
+| `StoryCard.astro` | `story` (`StoryItem`), `variant`, `own`, `now`, `href`, `imageSrc`, `imageAlt`, `id` | `StoryItem` + `story-cards.ts` time/tone/initials helpers | `story-cards`, `stories-rail`, `tokens`, `mobile-polish`; `e2e/05`, `09` |
+| `StoryIndicator.astro` | `count`, `active` | rail card count / selected index | `e2e/09-stories-rail`; `tokens` |
+| `StoryDock.astro` | `idPrefix`, `formId`, `composerId`, `libraryHref`, `cameraHref` | static D35 controls; link mode on `/profile` | `stories-dock-composer`, `profile-hub`, `tokens`, `mobile-polish`; `e2e/06`, `04` |
+| `StoryComposer.astro` | `id`, `formId`, `action`, `cancelHref`, `headingId`, `imageId`, `captionId`, `submissionId`, `open`, `error`, `previewSrc`, `previewAlt`, `captionValue` | `StoriesView` composer fields + `parseStoriesPostForm` error | `stories-dock-composer`, `stories-rail`, `mobile-polish`; `e2e/05`, `06` |
+| `CommentBar.astro` | `action`, `storyUri`, `storyCid`, `inputId` | slide story strongRef | `mobile-polish`; `e2e/07`, `08`, `10` |
+| `StoriesComments.astro` | `comments`, `errors`, `empty`, `headingId`, `overlay`, `now`, `chatAnchorId`, `photoAnchorId` | `StoryCommentItem[]` + `ListError[]` per slide; `story-chat.ts` grouping/copy | `story-chat`, `stories-view`, `mobile-polish`, `tokens`; `e2e/05`, `07`, `08`, `10`, `11` |
+| `StoriesEmptyState.astro` | `title`, `body`, `ctaLabel`, `ctaHref`, `variant` (`empty`/`no-mutuals`/`expired`), `headingId` | `StoriesView` empty / no-mutuals / expired branches | `e2e/05`, `09`; `stories.spec.ts` screenshots |
+| `StoriesRailSkeleton.astro` | none | shell placeholder shown until the streamed `StoriesView` resolves | `stories-streaming`; `e2e/05` |
+| `StoryExpandedDesktop.astro` | `story`, `comments`, `commentErrors`, `now`, `commentAction`, `storyUri`, `storyCid`, `ownStory`, `imageSrc`, `imageAlt`, ids/anchors, `closeHref`, `initialDetent` | one `StoriesView` expanded slide (+ comments) | `story-expanded-carousel`, `mobile-polish`; `e2e/07`, `08`, `10` |
+| `StoryExpandedCarousel.astro` | `slides` (`ExpandedCarouselSlide[]`), `now`, `selectedIndex`, `idPrefix`, `commentInputId`, `commentsHeadingId`, `closeHref`, `initialDetent` | `StoriesView` expanded slides + selected index; DOM contract in `story-expanded-carousel.ts` | `story-expanded-carousel`, `mobile-polish`; `e2e/07`, `08`, `10` |
+| `ProfileButton.astro` | `viewer`, `current`, `class` | viewer `did` + `PublicProfile` avatar/initials | `profile-hub`, `mobile-polish`; `e2e/04`, `05` |
+| `ProfileIdentity.astro` | `identity` (`ProfileIdentityView`) | `ProfileView` identity (avatar, name, `@handle`, short DID) | `profile-hub`, `tokens`; `e2e/04`, `11` |
+| `ProfileFriendsIntro.astro` | `mutualLabel` | `ProfileView` mutual count label + native invite form | `profile-hub`, `shell`, `mobile-polish`, `tokens`; `e2e/04`, `11` |
+| `ProfileCircleLists.astro` | `incoming`, `outgoing`, `mutuals`, `showEmpty` | `ProfileView` invite/mutual rows and empty-circle card | `profile-hub`, `tokens`; `e2e/04`, `11` |
+| `ProfileSettings.astro` | none | `ProfileView` settings (`Sign out` POST `/logout`) | `profile-hub`, `tokens`; `e2e/04` |
+| `Alert.astro` | `message` | server action error / fixed notice copy | `e2e/01`, `04`, `05` |
+| `ErrorScreen.astro` | `statusCode`, `title`, `body`, `ctaLabel`, `ctaHref`, `signedIn`, `wordmarkHref`, `headingId` | 404/500 page props + viewer sign-in flag | `shell`, `view-transitions`, `mobile-polish`; `e2e/03-shell` |
+| `SparkleGroup.astro` | `variant` (`wordmark`/`empty`/`cluster`), `tone`, `class`, `framed` | decorative D28 motif; never rendered alone | `profile-hub`; `e2e/03`, `04` |
+| `DidBadge.astro` | `did`, `truncate` | literal DID (dev gallery primitive) | `e2e/03`; `tokens` |
+| `EmptyState.astro` | `title`, `body`, `ctaLabel`, `ctaHref` | legacy shared primitive (dev gallery; `/profile` has its own card) | `tokens` |
 
 ## Flows
 

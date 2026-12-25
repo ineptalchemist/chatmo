@@ -49,6 +49,37 @@ remain a manual follow-up; see
 and
 [plan/2026-12-24-expanded-story-redesign.md](../plan/2026-12-24-expanded-story-redesign.md).
 
+## Route to test map
+
+Where a route's behavior is pinned. Unit files live under `src/server/` or
+`src/components/` unless shown with a directory; browser flows are the
+per-flow specs described below.
+
+| Route | Page / handler | Unit / protocol coverage | E2E / screenshots |
+|---|---|---|---|
+| `/` | `src/pages/index.astro` | `login`, `oauth-binding`, `sign-in-messages`, `shell`, `social-meta`, `icons`, `view-transitions`, `mobile-polish` | `e2e/01-auth`, `e2e/03-shell`, `e2e/04-profile` |
+| `POST /login` | `src/pages/login.ts` | `login`, `oauth-binding`, `request-limits` | `e2e/01-auth`, `e2e/02-http` |
+| `POST /logout` | `src/pages/logout.ts` | `session` | `e2e/01-auth`, `e2e/02-http` |
+| `GET /oauth/callback` | `src/pages/oauth/callback.ts` | `oauth-binding`, `auth-errors` | `e2e/01-auth` |
+| `GET /stories` (POST composer/comment) | `src/pages/stories.astro` | `views/stories-view`, `pages/stories-streaming`, `stories-rail`, `stories-dock-composer`, `story-expanded-carousel`, `story-cards`, `story-chat` | `e2e/05`, `06`, `07`, `09`, `10`, `11`; `stories.spec.ts` screenshots via `/dev/stories` |
+| `GET/POST /profile` | `src/pages/profile.astro` | `views/profile-view`, `profile-hub` | `e2e/04-profile`, `e2e/11-friends-handshake` |
+| `GET /friends` | `src/pages/friends.astro` | `profile-hub` (302 to `/profile`) | `e2e/04-profile` |
+| `GET /invite/[id]` | `src/pages/invite/[id].astro` | `rendezvous-web` | `e2e/04-profile` |
+| `/api/invites/[action]` | `src/pages/api/invites/[action].ts` | `rendezvous-web` | `e2e/04-profile`, `e2e/11-friends-handshake` |
+| `POST /api/invites/accept` | `src/pages/api/invites/accept.ts` | `rendezvous-web`, `test/protocol/*` | `e2e/04-profile`, `e2e/11-friends-handshake` |
+| `/xrpc/[nsid]` | `src/pages/xrpc/[nsid].ts` | `rendezvous-xrpc`, `service-auth`, `test/protocol/*` | protocol tier only (no browser flow) |
+| `GET /client-metadata.json` | `src/pages/client-metadata.json.ts` | `config` | `scripts/live-check.mjs` |
+| `GET /jwks.json` | `src/pages/jwks.json.ts` | `config` | `scripts/live-check.mjs` |
+| `GET /native/client-metadata.json` | `src/middleware.ts` + `src/server/native-metadata.ts` | `native-metadata` | `scripts/live-check.mjs` |
+| `GET /native/callback` | `src/pages/native/callback.astro` | `native-callback`, `native-metadata` | `scripts/live-check.mjs` |
+| `GET /avatar/[did]` | `src/pages/avatar/[did].ts` | `avatar-handler`, `blob` | `e2e/02-http`, `e2e/04-profile`, `e2e/05-stories-flow` |
+| `GET /media/[repo]/[cid]` | `src/pages/media/[repo]/[cid].ts` | `media-handler`, `blob` | `e2e/01-auth`, `e2e/02-http`, `e2e/11-friends-handshake` |
+| `/.well-known/did.json`, `/.well-known/assetlinks.json` | `src/middleware.ts` + `src/server/well-known.ts`, `assetlinks.ts` | `well-known`, `assetlinks` | `scripts/live-check.mjs` |
+| 404 / 500 | `src/pages/404.astro`, `src/pages/500.astro` | `shell`, `view-transitions`, `mobile-polish` | `e2e/03-shell` |
+| `/dev/gallery` | `src/pages/dev/gallery.astro` | `dev-gate`, `profile-hub` | `e2e/03-shell` |
+| `/dev/stories` | `src/pages/dev/stories.astro` | `dev-gate`, `stories-rail` | `e2e/stories.spec.ts` screenshots, `e2e/07`, `e2e/08` |
+| `/dev/create-space` | `src/pages/dev/create-space.ts` | `dev-gate` | dev only |
+
 ## Where CI runs them
 
 `.github/workflows/ci.yml` runs on every push to main and every pull request:

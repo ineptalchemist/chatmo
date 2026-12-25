@@ -41,7 +41,7 @@ The story lexicon follows D14: a plaintext envelope (`image`, `createdAt`,
 
 Unencrypted `payload` is `{ "v": 1, "text": "..." }` - `text` up to 200
 graphemes / 2000 bytes; a caption-less story carries `{ "v": 1 }`. Full shapes,
-limits and the deferred encryption outline: [decisions.md](decisions.md) (D14).
+limits and the deferred encryption outline: [decisions/records.md](decisions/records.md) (D14).
 
 Precedent: `blue.flashes.story.post` (image blob + `expiresInMinutes`, default
 1440).

@@ -6,7 +6,7 @@ OAuth state, on-device handle resolver, stable native metadata and App Links
 placeholders, release signing configuration, full WebView navigation lockdown
 and logging audit). Slice 3 (release smoke on emulator/S23 and device logcat
 scan) remains; iOS signing is deferred to #102. The architecture context is D33
-([decisions.md](decisions.md)) and the shared mutual-rule contract is
+([decisions/native-and-friends.md](decisions/native-and-friends.md)) and the shared mutual-rule contract is
 [friends.md](friends.md).
 
 ## Shape

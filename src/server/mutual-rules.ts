@@ -1,6 +1,7 @@
 // D34 mutual-rule contract (docs/friends.md). Pure evaluation shared by the
 // web BFF and the conformance fixtures in fixtures/mutual-rules.json. No
 // sessions, network or storage access here.
+// Tests: mutual-rules.unit.test.ts, test/protocol/*.test.ts.
 
 export const FRIEND_ROLE = 'friend';
 export const MIN_UNFRIEND_DENIAL_SYNCS = 2;

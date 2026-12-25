@@ -71,7 +71,7 @@ string if a space later opts into encryption. `member` is the exception: a
 typed roster/policy record (`{ subject, role, addedAt }`), never opaque.
 `storyComment` references the story it replies to with a strongRef and carries
 a server-copied `expiresAt`. The shapes are settled in
-[decisions.md](decisions.md) (D14, D18); the encryption outline is deferred
+[decisions/records.md](decisions/records.md) (D14, D18); the encryption outline is deferred
 there.
 
 ## What chatmo does with them

@@ -1,4 +1,6 @@
 ---
+// Expanded stories carousel: one StoryExpandedDesktop slide per active story, scroll-snap track, D18 anchors.
+// Props: slides (ExpandedCarouselSlide[]), now, selectedIndex, idPrefix, commentInputId, commentsHeadingId, closeHref, initialDetent. Behavior in story-expanded-carousel.ts; covered by story-expanded-carousel/mobile-polish units and e2e/07, 08, 10.
 import StoryExpandedDesktop from './StoryExpandedDesktop.astro';
 import type { ListError, StoryCommentItem, StoryItem } from '../server/space-view';
 import {

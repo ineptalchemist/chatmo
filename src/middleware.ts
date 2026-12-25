@@ -1,3 +1,5 @@
+// Request middleware: /dev/* dev-build gate, 64 KiB form body caps, security headers, /.well-known/did.json, assetlinks and /native/client-metadata.json.
+// Covered by dev-gate/request-limits/security-headers/well-known units and e2e/02-http.
 import { defineMiddleware } from 'astro:middleware';
 import {
   applyBodyLimit,

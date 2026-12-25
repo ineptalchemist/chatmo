@@ -79,7 +79,7 @@ access (#95).
 The "space" is not a server. It is an authorization and sync boundary over each
 member's own repo: the story owner's records sit in the owner's repo, and a
 friend's comment sits in the commenter's repo *inside the owner's space*
-(`docs/decisions.md:417`).
+([decisions/records.md](decisions/records.md#d18---record-shapes-and-handshake-for-personal-story-spaces)).
 
 ## Sign-in and sessions
 
@@ -147,7 +147,7 @@ callback or app session. A native handle resolver must not default to
 
 Six collections under the `space.chatmo.community` space type: `story`,
 `storyComment`, `profile`, `member`, plus dormant `post` and `media`
-([decisions.md](decisions.md) D14, D18).
+([decisions/records.md](decisions/records.md) D14, D18).
 
 Content records are a plaintext typed envelope (timestamps, strong refs, blob
 refs) plus one opaque `payload` string - today a JSON object such as

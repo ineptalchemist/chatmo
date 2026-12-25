@@ -1,4 +1,6 @@
 ---
+// /stories (D37): streaming shell + StoriesView switch + validated POST boundary. Flushes Base/top bar/skeleton/dock/composer before slow PDS reads, then streams rail/carousel/empty/expired/error, count and profile.
+// Data: resolveViewer, getStoryFeed, parseStoriesPostForm. Covered by stories-view/stories-streaming/stories-rail/stories-dock-composer/story-expanded-carousel units and e2e/05, 06, 07, 09, 10, 11.
 import Base from '../layouts/Base.astro';
 import Alert from '../components/Alert.astro';
 import StoriesTopBar from '../components/StoriesTopBar.astro';

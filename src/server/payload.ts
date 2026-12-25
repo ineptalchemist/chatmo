@@ -2,6 +2,7 @@
 // record is either `{ "v": 1, ... }` JSON (unencrypted) or, later, ciphertext
 // with an `enc1:` marker. App-edge validation lives here so Lexicons stay
 // stable when payload fields evolve (D11/D14).
+// Tests: payload.test.ts, payload.properties.unit.test.ts.
 export const ENC1_PREFIX = 'enc1:';
 
 export class PayloadError extends Error {

@@ -1,3 +1,5 @@
+// App-session JSON bridge for invite actions: delegates to rendezvous-web with the sid cookie resolved server-side.
+// Covered by rendezvous-web.unit.test.ts and test/protocol/*.test.ts (store/flow).
 import type { APIRoute } from 'astro';
 import { rendezvousClientIp } from '../../../server/rendezvous-xrpc';
 import { handleRendezvousWebRequest } from '../../../server/rendezvous-web';

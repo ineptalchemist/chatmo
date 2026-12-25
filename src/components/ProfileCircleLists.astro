@@ -2,6 +2,7 @@
 // Friends lists column: Invitations for you, Pending invites, Mutuals and the
 // empty-circle card. Rows carry the handle/meta/avatar fallback resolved by
 // the profile view model; every action is a native POST /profile form.
+// Props: incoming, outgoing, mutuals, showEmpty. Tests: profile-hub/tokens units; e2e/04-profile, 11-friends-handshake.
 import SparkleGroup from './SparkleGroup.astro';
 import { avatarUrl } from '../server/space-view';
 import type {

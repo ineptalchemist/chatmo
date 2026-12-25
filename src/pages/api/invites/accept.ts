@@ -1,3 +1,5 @@
+// Capability-link accept endpoint: authenticated app-session POST claims the invite, writes the invitee's own half and confirms.
+// Covered by test/protocol/*.test.ts and e2e/04-profile, 11-friends-handshake.
 import type { APIRoute } from 'astro';
 import { resolveViewer } from '../../../server/space-view';
 import { readRendezvousJsonBody, PayloadTooLargeError } from '../../../server/rendezvous-xrpc';

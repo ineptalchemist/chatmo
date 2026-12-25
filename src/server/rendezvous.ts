@@ -2,6 +2,7 @@
 // ephemeral delivery state in a separate SQLite database; accepted friendships
 // live only in each member's space roster. No content, space credentials or
 // tokens are stored here.
+// Tests: rendezvous.unit.test.ts, test/protocol/*.test.ts.
 import { DatabaseSync } from 'node:sqlite';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { chmodSync, closeSync, mkdirSync, openSync } from 'node:fs';
