@@ -45,6 +45,20 @@ export interface OtherHalfEvidence {
   roster: readonly MemberRecordView[] | null;
 }
 
+// Candidates the viewer could consider mutuals: valid friend records in the
+// viewer's own authority roster whose subject is also in the viewer's own
+// membership list; the counterpart's half still has to verify.
+export function candidateMutualDids(own: OwnHalfEvidence, selfDid: string): string[] {
+  const members = new Set(own.members ?? []);
+  const seen = new Set<string>();
+  for (const record of own.roster ?? []) {
+    if (!isFriendMemberRecord(record)) continue;
+    if (record.subject === selfDid || !members.has(record.subject)) continue;
+    seen.add(record.subject);
+  }
+  return [...seen].sort();
+}
+
 export interface MutualEvidence {
   viewerDid: string;
   otherDid: string;

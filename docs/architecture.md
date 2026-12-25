@@ -159,19 +159,20 @@ each member's half of a friendship is their `space.chatmo.member` record in
 their own repo inside their personal space plus a read+write memberspace entry;
 a mutual edge exists only when both halves verify, and readers enforce the
 mutual rule themselves (#95). Pending invites are ephemeral delivery state in
-the thin chatmo rendezvous; there is no server `pending_membership` queue.
+the thin chatmo rendezvous; the target has no server `pending_membership` queue.
 
-The current web BFF still uses the transitional SQLite tables while the
-migration slice is pending: `friend_invite` (one row per unordered DID pair,
-status pending/accepted/declined/cancelled) and `pending_membership`
-(`src/server/db.ts`, `src/server/friends.ts`). Today accepting an invite makes
-both halves via stored sessions (or queues a missing side), and unfriending
-reverses both sides the same way (`addMemberInOwnSpace`,
+Web BFF reads now verify mutual edges from authority rosters (feed, comments,
+avatars, blobs, friend list) via `src/server/mutual-rules.ts` and `space.ts`.
+Invitations, accept and unfriend still use the transitional SQLite tables
+until #99 migrates them to the rendezvous (#98): `friend_invite` (one row per
+unordered DID pair, status pending/accepted/declined/cancelled) and
+`pending_membership` (`src/server/db.ts`, `src/server/friends.ts`). Today
+accepting an invite makes both halves via stored sessions (or queues a missing
+side), and unfriending reverses both sides the same way (`addMemberInOwnSpace`,
 `removeMemberFromOwnSpace`, `unfriend` in `src/server/space.ts`). The migration
-dual-reads the SQLite rows, applies each signed-in member's own half, drains
-the queue, then drops both tables. Native clients apply only their own half;
-acceptance races are handled by the rendezvous claim lease and rolled back on
-cancel/expire.
+probes/applies each signed-in member's own half, drains the queue, then drops
+both tables. Native clients apply only their own half; acceptance races are
+handled by the rendezvous claim lease and rolled back on cancel/expire.
 
 ## Stories, comments, blobs and expiry
 

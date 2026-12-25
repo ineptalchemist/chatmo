@@ -64,6 +64,15 @@ import { detectImageMimeType } from './image-type';
 import { MAX_AVATAR_BYTES } from './media-limits';
 import { isStorySubmissionId } from './story-submission';
 import {
+  candidateMutualDids,
+  evaluateMutual,
+  isFriendMemberRecord,
+  type MemberRecordView,
+  type MutualEvaluation,
+  type OtherHalfEvidence,
+  type OwnHalfEvidence,
+} from './mutual-rules';
+import {
   decodeMediaPayload,
   decodePostPayload,
   decodeProfilePayload,
@@ -137,6 +146,12 @@ export interface SpaceServiceDeps {
     lexClient: Client,
     ownerDid: string,
   ) => Pick<SpaceClient<typeof communitySpace>, 'getBlob'>;
+  // Test seam: replace roster-based mutual verification (blob unit tests).
+  mutualVerifier?: (
+    viewerDid: string,
+    otherDid: string,
+    restored: { lexClient: Client } | null,
+  ) => Promise<MutualEvaluation>;
 }
 
 function parsePostUri(uri: string): { repo: Did; rkey: string } {
@@ -239,6 +254,7 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
   }
 
   const avatarResultCache = new BoundedTtlCache<AvatarResult>(32, () => Date.now());
+  const mutualVerificationCache = new BoundedTtlCache<MutualEvaluation>(512, () => Date.now());
 
   async function openCommunitySpace(did: string) {
     const client = await getOAuthClient();
@@ -766,10 +782,15 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
   // (D21): the old shared-space model stored every member's records in the
   // viewer's community space. Kept separate from the personal-space read so it
   // can never mask a personal-space failure.
-  async function readLegacySharedSpaceBlob(did: string, repo: string, cid: string) {
+  async function readLegacySharedSpaceBlob(
+    did: string,
+    repo: string,
+    cid: string,
+    restoredInput?: { lexClient: Client } | null,
+  ) {
     let space: Pick<SpaceClient<typeof communitySpace>, 'getBlob'>;
     if (deps.openLegacyBlobSpace) {
-      const restored = await restoreSessionFor(did);
+      const restored = restoredInput ?? (await restoreSessionFor(did));
       if (!restored) return null;
       const injected = deps.openLegacyBlobSpace(restored.lexClient, did);
       if (!injected) return null;
@@ -813,10 +834,14 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
       result = null;
     }
 
-    if (!result && (subjectDid === viewerDid || friends.isMutual(viewerDid, subjectDid))) {
+    if (!result) {
       try {
         const restored = await restoreSessionFor(viewerDid);
-        if (restored) {
+        const allowed =
+          restored !== null &&
+          (subjectDid === viewerDid ||
+            (await verifyMutual(viewerDid, subjectDid, restored)).mutual);
+        if (restored && allowed) {
           const space = spaceFromLexClient(restored.lexClient, subjectDid);
           const p = await readProfile(space, subjectDid as Did);
           if (p?.avatar) {
@@ -855,25 +880,25 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
   // reads of the retained legacy shared-space modules/tests (D21).
   const openBlobSpace = deps.openPersonalBlobSpace ?? spaceFromLexClient;
   async function getBlob(did: string, repo: string, cid: string) {
-    if (repo === did || friends.isMutual(did, repo)) {
-      const restored = await restoreSessionFor(did);
-      if (!restored) return null;
-      const personalSpace = openBlobSpace(restored.lexClient, repo);
-      try {
-        const response = await personalSpace.getBlob({ repo: repo as Did, cid });
-        const body = response.body;
-        if (!body) return null;
-        return {
-          data: body instanceof Uint8Array ? body : new Uint8Array(body),
-          mimeType: response.encoding ?? 'application/octet-stream',
-        };
-      } catch (error) {
-        if (isBlobUnavailableError(error)) return null;
-        console.error(`chatmo: blob read failed (${blobErrorTag(error)})`);
-        throw error;
-      }
+    const restored = await restoreSessionFor(did);
+    if (!restored) return null;
+    if (repo !== did && !(await verifyMutual(did, repo, restored)).mutual) {
+      return readLegacySharedSpaceBlob(did, repo, cid, restored);
     }
-    return readLegacySharedSpaceBlob(did, repo, cid);
+    const personalSpace = openBlobSpace(restored.lexClient, repo);
+    try {
+      const response = await personalSpace.getBlob({ repo: repo as Did, cid });
+      const body = response.body;
+      if (!body) return null;
+      return {
+        data: body instanceof Uint8Array ? body : new Uint8Array(body),
+        mimeType: response.encoding ?? 'application/octet-stream',
+      };
+    } catch (error) {
+      if (isBlobUnavailableError(error)) return null;
+      console.error(`chatmo: blob read failed (${blobErrorTag(error)})`);
+      throw error;
+    }
   }
 
 
@@ -956,6 +981,107 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
         credentialProvider: credentialProviderFor(lexClient.agent),
       },
     );
+  }
+
+  function invalidateMutualCache(a: string, b: string): void {
+    mutualVerificationCache.delete(`${a}\0${b}`);
+    mutualVerificationCache.delete(`${b}\0${a}`);
+  }
+
+  async function readAuthorityRoster(
+    space: SpaceClient<typeof communitySpace>,
+    authorityDid: string,
+  ): Promise<MemberRecordView[]> {
+    const roster: MemberRecordView[] = [];
+    for await (const r of space.listAll(member.$type, { repo: authorityDid as Did })) {
+      if (!r.valid) continue;
+      const decoded = decodeMemberRecord(r.value);
+      if (!decoded) continue;
+      roster.push({ subject: decoded.did, role: decoded.role, addedAt: decoded.addedAt });
+    }
+    return roster;
+  }
+
+  async function readOwnHalf(
+    restored: { lexClient: Client },
+    viewerDid: string,
+    opened?: { uri: string; space: SpaceClient<typeof communitySpace> },
+  ): Promise<OwnHalfEvidence> {
+    let roster: MemberRecordView[] | null = null;
+    let members: string[] | null = null;
+    try {
+      const space = opened?.space ?? spaceFromLexClient(restored.lexClient, viewerDid);
+      roster = await readAuthorityRoster(space, viewerDid);
+    } catch {
+      roster = null;
+    }
+    try {
+      const uri = opened?.uri ?? personalSpaceUriFor(viewerDid);
+      const manager = await SpaceManager.open(restored.lexClient.agent, uri as SpaceRefString, {
+        policies: [MemberspacePolicyManager],
+      });
+      if (manager instanceof MemberspacePolicyManager) {
+        const list: string[] = [];
+        for await (const entry of manager.members()) list.push(entry.did);
+        members = list;
+      }
+    } catch {
+      members = null;
+    }
+    return { roster, members };
+  }
+
+  async function readOtherHalf(
+    restored: { lexClient: Client },
+    otherDid: string,
+    space?: SpaceClient<typeof communitySpace>,
+  ): Promise<OtherHalfEvidence> {
+    try {
+      const otherSpace = space ?? spaceFromLexClient(restored.lexClient, otherDid);
+      const roster = await readAuthorityRoster(otherSpace, otherDid);
+      return { readable: true, roster };
+    } catch {
+      return { readable: false, roster: null };
+    }
+  }
+
+  // Verify a friendship from both members' authority rosters + the viewer's
+  // own membership list (D34). Never inferred from SQLite or a single half.
+  async function verifyMutual(
+    viewerDid: string,
+    otherDid: string,
+    restoredInput?: { lexClient: Client } | null,
+  ): Promise<MutualEvaluation> {
+    if (viewerDid === otherDid) {
+      return evaluateMutual({
+        viewerDid,
+        otherDid,
+        own: { roster: [], members: [] },
+        other: { readable: true, roster: [] },
+      });
+    }
+    const key = `${viewerDid}\0${otherDid}`;
+    const cached = mutualVerificationCache.get(key);
+    if (cached) return cached;
+    const restored =
+      restoredInput === undefined ? await restoreSessionFor(viewerDid) : restoredInput;
+    let result: MutualEvaluation;
+    if (deps.mutualVerifier) {
+      result = await deps.mutualVerifier(viewerDid, otherDid, restored);
+    } else if (!restored) {
+      result = evaluateMutual({
+        viewerDid,
+        otherDid,
+        own: { roster: null, members: null },
+        other: { readable: false, roster: null },
+      });
+    } else {
+      const own = await readOwnHalf(restored, viewerDid);
+      const other = await readOtherHalf(restored, otherDid);
+      result = evaluateMutual({ viewerDid, otherDid, own, other });
+    }
+    mutualVerificationCache.set(key, result, result.mutual ? 30_000 : 5_000);
+    return result;
   }
 
   // Find the caller's own personal space (filtering by authority, paginating
@@ -1113,45 +1239,53 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
     }
     const now = new Date().toISOString();
     let own: StoryItem[] = [];
+    let opened: Awaited<ReturnType<typeof ensureOwnSpaceWith>> | undefined;
     try {
-      const opened = await ensureOwnSpaceWith(did, restored.lexClient);
+      opened = await ensureOwnSpaceWith(did, restored.lexClient);
+      const ownSpace = opened.space;
       const cleanup: ExpirableStoryEntry[] = [];
-      const rawOwn = await collectOwnerStories(opened.space, did, now, cleanup);
+      const rawOwn = await collectOwnerStories(ownSpace, did, now, cleanup);
       if (cleanup.length > 0) {
         await deleteExpiredStories({
           entries: cleanup,
           viewerDid: did,
           now,
-          deleteRecord: ({ rkey }) => opened.space.delete(story.$type, { rkey }),
+          deleteRecord: ({ rkey }) => ownSpace.delete(story.$type, { rkey }),
           warn: (message) => console.warn(message),
         });
       }
-      const authors = await authorsForRepository(opened.space, did, errors);
+      const authors = await authorsForRepository(ownSpace, did, errors);
       own = sortEntries(filterActiveStories(rawOwn, now).map((item) => withAuthor(item, authors)));
     } catch (error) {
       errors.push({ repo: did, message: toErrorMessage(error) });
     }
 
-    const mutuals: StoryItem[] = [];
-    // If either side's membership half is still queued (e.g. the viewer's own
-    // add of this friend could not be applied yet), do not show stories from
-    // the DB edge alone: wait until the actual membership exists both ways.
-    const pendingAdds = new Set(
-      friends
-        .listPendingChanges(did)
-        .filter((change) => change.action === 'add')
-        .map((change) => change.friendDid),
-    );
-    const mutualDids = friends.listAcceptedMutuals(did);
+    const ownHalf: OwnHalfEvidence = opened
+      ? await readOwnHalf(restored, did, opened)
+      : { roster: null, members: null };
+    const mutualDids = candidateMutualDids(ownHalf, did);
     // Resolve public identities in parallel before the per-mutual space reads
     // so a cold cache does not serialize remote lookups.
     await getPublicProfiles()
       .lookupMany([did, ...mutualDids])
       .catch(() => {});
+    const mutuals: StoryItem[] = [];
     for (const mutualDid of mutualDids) {
-      if (mutualDid === did || pendingAdds.has(mutualDid)) continue;
       try {
         const space = spaceFromLexClient(restored.lexClient, mutualDid);
+        const roster = await readAuthorityRoster(space, mutualDid);
+        const evaluation = evaluateMutual({
+          viewerDid: did,
+          otherDid: mutualDid,
+          own: ownHalf,
+          other: { readable: true, roster },
+        });
+        mutualVerificationCache.set(
+          `${did}\0${mutualDid}`,
+          evaluation,
+          evaluation.mutual ? 30_000 : 5_000,
+        );
+        if (!evaluation.mutual) continue;
         const raw = await collectOwnerStories(space, mutualDid, now);
         const authors = await authorsForRepository(space, mutualDid);
         mutuals.push(
@@ -1245,7 +1379,7 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
     storyRef: StrongRef,
   ): Promise<ListResult<StoryCommentItem>> {
     const { owner, rkey } = parseStoryRecordUri(storyRef.uri);
-    if (did !== owner && !friends.isMutual(did, owner)) {
+    if (did !== owner && !(await verifyMutual(did, owner)).mutual) {
       throw new Error('not a mutual');
     }
     const restored = await restoreSessionFor(did);
@@ -1266,10 +1400,19 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
     const errors: ListError[] = [];
     const items: StoryCommentItem[] = [];
     const ownExpired: ExpirableStoryEntry[] = [];
+    let ownerRoster: MemberRecordView[] = [];
+    try {
+      ownerRoster = await readAuthorityRoster(space, owner);
+    } catch (error) {
+      if (!isMembershipNotReadyError(error)) {
+        errors.push({ repo: owner, message: toErrorMessage(error) });
+      }
+    }
     const commenters = Array.from(
-      new Set([owner, ...friends.listAcceptedMutuals(owner)]),
+      new Set([owner, ...ownerRoster.filter(isFriendMemberRecord).map((record) => record.subject)]),
     );
     const nowIso = new Date(nowMs).toISOString();
+    const storyExpiresAt = timeValue(target.value.expiresAt);
     for (const commenter of commenters) {
       try {
         for await (const r of space.listAll(storyComment.$type, { repo: commenter as Did })) {
@@ -1281,7 +1424,8 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
             continue;
           }
           if (r.value.story.uri !== target.uri || r.value.story.cid !== target.cid) continue;
-          if (!(timeValue(r.value.expiresAt) > nowMs)) continue;
+          const commentExpiresAt = timeValue(r.value.expiresAt);
+          if (!(commentExpiresAt > nowMs) || commentExpiresAt > storyExpiresAt) continue;
           try {
             const payload = decodeStoryCommentPayload(r.value.payload);
             items.push({
@@ -1339,11 +1483,11 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
   ): Promise<Awaited<ReturnType<SpaceView['createStoryComment']>>> {
     const payload = encodeStoryCommentPayload({ text });
     const { owner, rkey } = parseStoryRecordUri(storyRef.uri);
-    if (did !== owner && !friends.isMutual(did, owner)) {
-      throw new Error('only mutuals can comment on this story');
-    }
     const restored = await restoreSessionFor(did);
     if (!restored) throw new Error('sign-in session unavailable');
+    if (did !== owner && !(await verifyMutual(did, owner, restored)).mutual) {
+      throw new Error('only mutuals can comment on this story');
+    }
     const space = spaceFromLexClient(restored.lexClient, owner);
     let target;
     try {
@@ -1386,13 +1530,19 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
       }
     }
     if (!existing) {
-      await opened.space.create(
-        member.build({
-          subject: friendDid as never,
-          role: 'friend',
-          addedAt: new Date().toISOString() as never,
-        }),
-      );
+      const record = member.build({
+        subject: friendDid as never,
+        role: 'friend',
+        addedAt: new Date().toISOString() as never,
+      });
+      // D34 key convention: the friend DID is the record rkey when valid for
+      // record-key syntax, making create/delete idempotent. Tolerate legacy
+      // TID-keyed records (the existing check above skips a duplicate write).
+      if (/^[A-Za-z0-9._:~-]{1,512}$/.test(friendDid)) {
+        await opened.space.put(record, { rkey: friendDid as never });
+      } else {
+        await opened.space.create(record);
+      }
     }
   }
 
@@ -1495,6 +1645,7 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
       } else {
         await removeMemberFromOwnSpace(ownerDid, restored.lexClient, friendDid);
       }
+      invalidateMutualCache(ownerDid, friendDid);
       friends.clearMembershipChange(ownerDid, friendDid);
       return 'applied';
     } catch (error) {
@@ -1569,9 +1720,26 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
     });
     const rows = friends.listState(did);
     const restored = await restoreSessionFor(did);
+    let verifiedFriendDids: string[] = [];
+    if (restored) {
+      const ownHalf = await readOwnHalf(restored, did);
+      const candidates = candidateMutualDids(ownHalf, did);
+      const checks = await Promise.all(
+        candidates.map(async (otherDid) => {
+          try {
+            const result = await verifyMutual(did, otherDid, restored);
+            return result.mutual ? otherDid : null;
+          } catch (error) {
+            console.warn('chatmo: could not verify mutual roster:', error);
+            return null;
+          }
+        }),
+      );
+      verifiedFriendDids = checks.filter((otherDid): otherDid is string => otherDid !== null);
+    }
     const allDids = [
       ...new Set([
-        ...rows.friends.map((edge) => edge.did),
+        ...verifiedFriendDids,
         ...rows.incoming.map((edge) => edge.did),
         ...rows.outgoing.map((edge) => edge.did),
       ]),
@@ -1601,8 +1769,8 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
       };
     }
     const friendList: FriendInfo[] = [];
-    for (const edge of rows.friends) {
-      friendList.push({ did: edge.did, ...friendFields(await profileFor(edge.did)) });
+    for (const friendDid of verifiedFriendDids) {
+      friendList.push({ did: friendDid, ...friendFields(await profileFor(friendDid)) });
     }
     const inviteFields = (otherDid: string): Partial<FriendInviteInfo> =>
       friendFields(mergePublicProfile(undefined, identities.get(otherDid)));
@@ -1654,6 +1822,7 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
   async function unfriend(did: string, friendDid: string): Promise<void> {
     const removed = friends.removeFriend(did, friendDid);
     if (!removed) throw new Error('not a mutual');
+    invalidateMutualCache(did, friendDid);
     // Desired-state queue rows are written before either attempt, so a
     // failure/crash on the first side cannot lose the second removal.
     friends.queueMembershipChange(did, friendDid, 'remove');

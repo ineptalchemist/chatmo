@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
+  candidateMutualDids,
   classifySpaceAccessError,
   evaluateCommentVisibility,
   evaluateMutual,
@@ -48,6 +49,28 @@ describe('mutual-rule contract fixtures (D34)', () => {
     for (const scenario of fixture.mutual) {
       expect(evaluateMutual(scenario.input), scenario.name).toEqual(scenario.expected);
     }
+  });
+
+  it('lists own-roster candidates only when the own half is complete', () => {
+    const alice = 'did:plc:alice';
+    const bob = 'did:plc:bob';
+    const carol = 'did:plc:carol';
+    const rec = (subject: string, role = 'friend') => ({
+      subject,
+      role,
+      addedAt: '2026-12-25T00:00:00.000Z',
+    });
+    expect(
+      candidateMutualDids(
+        {
+          roster: [rec(bob), rec(bob), rec(carol, 'admin'), rec(alice)],
+          members: [bob, carol],
+        },
+        alice,
+      ),
+    ).toEqual([bob]);
+    expect(candidateMutualDids({ roster: [rec(bob)], members: null }, alice)).toEqual([]);
+    expect(candidateMutualDids({ roster: null, members: [bob] }, alice)).toEqual([]);
   });
 
   it('evaluates story visibility (owner-only, expiry, mutual)', () => {

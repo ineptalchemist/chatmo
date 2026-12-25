@@ -1,8 +1,11 @@
 # Friends, invites and the mutual rule
 
-Status: settled (D34, 2026-12-25); implementation in progress. The current web
-BFF still uses the transitional SQLite `friend_invite`/`pending_membership`
-tables until the migration slice lands; the native app is not built yet.
+Status: settled (D34, 2026-12-25); implementation in progress. Web BFF reads
+now verify friendships from authority rosters + membership for the mutual
+rule (feed, comments, avatars, blobs, friend list; `src/server/mutual-rules.ts`
+and `space.ts`). Invitations, accept and unfriend still use the transitional
+SQLite `friend_invite`/`pending_membership` tables until #99; the rendezvous
+(#98) and native app are not built yet.
 Related: D33 (native direct clients), D17/D18 (personal story spaces and the
 original handshake), issues #89, #95, #77, #32, #93, #96, #97.
 
@@ -278,8 +281,12 @@ graph. Invited/friendship halves are never derived from rendezvous rows.
 
 ## Web BFF transition
 
-- Read mutuals from verified rosters, not `friend_invite`. Invite actions use
-  the rendezvous (web session) and apply only the signed-in user's own half.
+- Read mutuals from verified rosters, not `friend_invite`. Landed for web
+  reads: `space.ts` verifies mutual edges from authority rosters + own
+  membership list (30 s positive / 5 s negative cache, invalidated on local
+  add/remove). SQLite still drives the transitional invite/accept/unfriend
+  flow until #99. Invite actions then use the rendezvous (web session) and
+  apply only the signed-in user's own half.
 - Existing SQLite accepted rows may have zero, one or both halves applied
   (`completeAcceptedPair` queued both halves before writing and could return
   with a half queued). Migration must dual-read/probe both halves, apply the
@@ -293,8 +300,11 @@ graph. Invited/friendship halves are never derived from rendezvous rows.
 
 ## Implementation slices
 
-1. **#95 contract + fixtures:** shared mutual-rule fixtures and web BFF
-   roster-based verification (with dual-read during the SQLite transition).
+1. **#95 contract + fixtures (landed 2026-12-25):** `mutual-rules.ts`,
+   `fixtures/mutual-rules.json`, unit vectors, and web BFF roster-based
+   verification in `space.ts` (feed, comments, avatars, blobs, friend list;
+   member records keyed by friend DID; cache invalidation). SQLite remains
+   only for the pending invite flow until #99.
 2. **Probe + rendezvous service:** publish `did:web:chatmo.space`, probe the
    `rpc`/service-auth flow, implement the thin rendezvous (states, claim
    lease, rollback/reconciliation, capability links, limits, TTL/pruning,

@@ -1178,4 +1178,97 @@ describe('real space service against the dev-env PDS', () => {
     expect((await service.listMembers(alice.did)).map((m) => m.did)).toEqual([bob.did]);
     expect((await service.listMembers(bob.did)).map((m) => m.did)).toEqual([alice.did]);
   });
+
+  it('D34 requires both roster halves, keys member records by DID, and ignores non-authority member records', async () => {
+    const { service, friends, unavailable, people, spaceUris } = await setupPersonal([
+      'alice',
+      'bob',
+      'carol',
+    ]);
+    const { alice, bob, carol } = people;
+    const aliceStory = await service.createOwnStory(
+      alice.did,
+      PNG_BYTES,
+      'image/png',
+      'alice half only',
+    );
+    const aliceUri = spaceUris.get(alice.did)!;
+    const bobUri = spaceUris.get(bob.did)!;
+
+    // Only Alice's half: Alice added Bob to her space/roster, Bob has not
+    // added Alice. Every reader enforces both halves, so nothing is mutual.
+    await putMembers(alice, aliceUri, [bob]);
+    await openRawSpace(alice, aliceUri).put(
+      member.build({
+        subject: bob.did as never,
+        role: 'friend',
+        addedAt: MEMBER_ADDED_AT as never,
+      }),
+      { rkey: bob.did as never },
+    );
+    const aliceRef = { uri: aliceStory.uri, cid: aliceStory.cid };
+    const bobStory = await service.createOwnStory(
+      bob.did,
+      PNG_BYTES,
+      'image/png',
+      'bob half only',
+    );
+    const bobRef = { uri: bobStory.uri, cid: bobStory.cid };
+    expect((await service.getStoryFeed(alice.did)).mutuals).toEqual([]);
+    expect((await service.getStoryFeed(bob.did)).mutuals).toEqual([]);
+    expect((await service.getFriendsState(alice.did)).friends).toEqual([]);
+    expect((await service.getFriendsState(bob.did)).friends).toEqual([]);
+    await expect(service.createStoryComment(bob.did, aliceRef, 'one-sided')).rejects.toThrow(
+      'only mutuals can comment',
+    );
+    await expect(service.createStoryComment(alice.did, bobRef, 'one-sided')).rejects.toThrow(
+      'only mutuals can comment',
+    );
+    await expect(service.listStoryComments(bob.did, aliceRef)).rejects.toThrow('not a mutual');
+
+    // Apply Bob's half. A fresh service avoids the short negative cache (an
+    // external PDS write does not invalidate another process's cache).
+    await putMembers(bob, bobUri, [alice]);
+    await openRawSpace(bob, bobUri).put(
+      member.build({
+        subject: alice.did as never,
+        role: 'friend',
+        addedAt: MEMBER_ADDED_AT as never,
+      }),
+      { rkey: alice.did as never },
+    );
+    const fresh = createTestService(friends, unavailable);
+    const aliceFeed = await fresh.getStoryFeed(alice.did);
+    expect(aliceFeed.errors).toEqual([]);
+    expect(aliceFeed.mutuals.map((s) => s.text)).toEqual(['bob half only']);
+    const bobFeed = await fresh.getStoryFeed(bob.did);
+    expect(bobFeed.errors).toEqual([]);
+    expect(bobFeed.mutuals.map((s) => s.text)).toEqual(['alice half only']);
+    expect((await fresh.getFriendsState(alice.did)).friends.map((f) => f.did)).toEqual([bob.did]);
+    expect((await fresh.getFriendsState(bob.did)).friends.map((f) => f.did)).toEqual([alice.did]);
+
+    // New writes use the friend DID as the member record rkey (D34).
+    const aliceRosterRkeys: string[] = [];
+    for await (const r of openRawSpace(alice, aliceUri).listAll(member.$type, {
+      repo: alice.did,
+    })) {
+      aliceRosterRkeys.push(r.rkey);
+    }
+    expect(aliceRosterRkeys).toEqual([bob.did]);
+
+    // A write member can create records in their own repo inside the owner's
+    // space, but only the authority repo's member records form the roster.
+    await openRawSpace(bob, aliceUri).put(
+      member.build({
+        subject: carol.did as never,
+        role: 'friend',
+        addedAt: MEMBER_ADDED_AT as never,
+      }),
+      { rkey: 'forged-carol' as never },
+    );
+    expect((await fresh.listMembers(alice.did)).map((m) => m.did)).toEqual([bob.did]);
+    expect((await fresh.getFriendsState(alice.did)).friends.map((f) => f.did)).toEqual([bob.did]);
+    expect((await fresh.getStoryFeed(carol.did)).mutuals).toEqual([]);
+    await expect(fresh.listStoryComments(carol.did, aliceRef)).rejects.toThrow('not a mutual');
+  });
 });

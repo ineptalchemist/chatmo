@@ -1550,11 +1550,12 @@ mutual rule is a shared client/reader contract. Full specification:
   not immediate; roster records are visible to all space members and deleted
   records may persist in PDS/space sync history. `docs/trust.md` states these
   and the rendezvous retention/backup exposure.
-- **Web BFF migration:** read mutuals from verified rosters with dual-read;
-  accepted SQLite rows may have zero/one/both halves, so probe and apply the
-  signed-in user's own half while sessions are live, drain
-  `pending_membership`, then drop `friend_invite`/`pending_membership`.
-  Directed invites replace the old one-row-per-pair cross-invite model.
+- **Web BFF migration:** read mutuals from verified rosters, never SQLite
+  (landed for web reads 2026-12-25); accepted SQLite rows may have
+  zero/one/both halves, so probe and apply the signed-in user's own half while
+  sessions are live, drain `pending_membership`, then drop
+  `friend_invite`/`pending_membership`. Directed invites replace the old
+  one-row-per-pair cross-invite model.
 
 Because: D33 native clients cannot rely on a server-owned friend graph, the
 architecture-gate spike showed space hosts enforce only per-space access, and

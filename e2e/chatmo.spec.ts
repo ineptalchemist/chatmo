@@ -3045,10 +3045,12 @@ test('invite by handle, queued handshake, mutual stories, comments and unfriend 
   await inviteRow.getByRole('button', { name: 'accept' }).click();
   await expect(page).toHaveURL(`${ORIGIN}/friends`);
   await expect(page.getByRole('heading', { name: 'Mutuals', level: 2 })).toBeVisible();
+  // Alice's half is applied but Dave's half is still queued; under D34 a
+  // one-sided edge is pending, never mutual, so Dave is not listed yet.
   const aliceMutuals = page
     .locator('.person-row--mutual')
     .filter({ has: page.locator(`.person__handle[title="${daveDid}"]`) });
-  await expect(aliceMutuals).toBeVisible();
+  await expect(aliceMutuals).toHaveCount(0);
 
   // Dave's queued half means Alice cannot see his story yet.
   await page.goto('/stories');
@@ -3070,6 +3072,12 @@ test('invite by handle, queued handshake, mutual stories, comments and unfriend 
 
   // Alice sees Dave's story, its media loads, and she comments in his space.
   await signIn(page, 'alice');
+  await page.goto('/friends');
+  await expect(
+    page
+      .locator('.person-row--mutual')
+      .filter({ has: page.locator(`.person__handle[title="${daveDid}"]`) }),
+  ).toBeVisible();
   await page.goto('/stories');
   expect(await railStoryKeys(page)).toContain(daveStoryKey);
   await openStory(page, daveStoryKey);

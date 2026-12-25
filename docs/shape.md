@@ -237,10 +237,13 @@ Stories (`/stories`): the signed-in viewer's personal space
 and each story's comments load from the commenters' repos inside the owner's
 space.
 
-Friends (`/friends`): inviting by handle (resolved through
-`com.atproto.identity.resolveHandle`) or DID writes only app-DB rows -
-`friend_invite` for the invite, `pending_membership` for space membership
-changes the other side's session must still apply. Accepting an invite adds
+Friends (`/friends`): mutual reads (feed, comments, avatars, blobs, friend
+list) verify both authority roster halves through `mutual-rules.ts` and
+`space.ts`. Inviting by handle (resolved through
+`com.atproto.identity.resolveHandle`) or DID still writes only transitional
+app-DB rows - `friend_invite` for the invite, `pending_membership` for space
+membership changes the other side's session applies - until #99 moves the
+flow to the rendezvous (D34). Accepting an invite adds
 both sides: the acting session does its own space write immediately and queues
 the counterpart's if that session is unavailable or revoked; queued changes
 are retried on the next `/friends` or `/stories` load. Friend rows, invite

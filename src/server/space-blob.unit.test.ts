@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createSpaceService } from './space';
 import type { FriendStore } from './friends';
+import { evaluateMutual } from './mutual-rules';
 
 const OWNER = 'did:plc:blobowner0000000000000000';
 const OTHER = 'did:plc:blobother0000000000000000';
@@ -39,6 +40,26 @@ function serviceWith(options: {
         },
       }) as never,
     friendStore: { isMutual: () => options.isMutual ?? false } as unknown as FriendStore,
+    mutualVerifier: async (viewerDid, otherDid) => {
+      const record = (subject: string) => ({
+        subject,
+        role: 'friend',
+        addedAt: '2026-12-25T00:00:00.000Z',
+      });
+      const mutual = options.isMutual ?? false;
+      return evaluateMutual({
+        viewerDid,
+        otherDid,
+        own: {
+          roster: mutual ? [record(otherDid)] : [],
+          members: mutual ? [otherDid] : [],
+        },
+        other: {
+          readable: mutual,
+          roster: mutual ? [record(viewerDid)] : [],
+        },
+      });
+    },
     openPersonalBlobSpace: () =>
       ({
         getBlob: async (request: { repo: string; cid: string }) => {
