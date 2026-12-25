@@ -926,7 +926,11 @@ describe('real space service against the dev-env PDS', () => {
     expect(feed.errors).toEqual([]);
     expect(feed.own.map((s) => s.uri).sort()).toEqual([first.uri, concurrent[0]!.uri].sort());
     expect(feed.own.find((s) => s.uri === first.uri)?.text).toBe('first caption');
-    expect(feed.own.find((s) => s.uri === concurrent[0]!.uri)?.text).toBe('concurrent caption');
+    // The two concurrent requests race on the rkey; either may create the
+    // record first, but both must resolve to that single winner.
+    expect(['concurrent caption', 'concurrent retry']).toContain(
+      feed.own.find((s) => s.uri === concurrent[0]!.uri)?.text,
+    );
 
     const raw = openRawSpace(alice, spaceUris.get(alice.did)!);
     const stored: string[] = [];
