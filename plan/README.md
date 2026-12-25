@@ -3,6 +3,10 @@
 Working notes from design sessions, newest first. Unlike `docs/`, these carry
 the status of unfinished work and may go stale.
 
+- [`2026-12-25-friend-state-design.md`](2026-12-25-friend-state-design.md) -
+  draft design for #89/#95: PDS-backed friend halves, thin invite rendezvous
+  (service-auth/link tokens), mutual-rule contract, web BFF migration and
+  implementation slices; awaiting owner answers.
 - [`2026-12-25-architecture-gate.md`](2026-12-25-architecture-gate.md) -
   D33 architecture gate: public-client direct PDS/space spike on emulator + S23,
   evidence/limits, thin-server roles, mutual rule contract and follow-up issues.
