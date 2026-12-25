@@ -4,11 +4,12 @@ Status: design settled in D36 (auth shell) and D38 (v1 feature architecture)
 (2026-12-25). Slices 1-2 of #93/#96 landed in `native/` and the web app
 (Android scaffold, Keystore secret store, durable OAuth state, on-device
 handle resolver, stable native metadata and App Links, env-driven release
-signing, full WebView navigation lockdown and logging audit); the owner
-release keystore exists and production App Links serve its fingerprint, so
-#93/#96 remaining work is the signed release APK and the emulator/S23 release
-smoke. Feature slices (shared contracts, data layer, screens, composer,
-profile hub) are planned in
+signing, full WebView navigation lockdown and logging audit). The owner
+release keystore signs the release APK; production App Links serve its
+fingerprint and verify on the emulator and the Galaxy S23 Ultra; the
+auth-shell release smoke passed on both (2026-12-25) and #96 is closed.
+Feature slices (shared contracts, data layer, screens, composer, profile hub)
+are planned in
 [plan/2026-12-25-native-v1.md](../plan/2026-12-25-native-v1.md); iOS signing
 is deferred to #102. The architecture context is D33
 ([decisions/native-and-friends.md](decisions/native-and-friends.md)) and the
@@ -350,40 +351,58 @@ Run on the API 37 emulator (`android-env` flake, `/home/user/Projects/android-en
 and the physical Galaxy S23 Ultra before tagging a release; record evidence
 without secrets:
 
-- [ ] Fresh sign-in with the app force-stopped mid-login: pending auth survives
-      and the callback completes on cold start. **Slice 1 emulator check:** the
-      encrypted persistence probe (secret + pending-state entry) survived
-      force-stop and relaunch and decrypted correctly; slice 2 published the
-      metadata route and the emulator sign-in on production metadata granted
-      all 24 scopes (2026-12-25), so this check remains the cold-start
-      completion plus the signed-release logcat sweep.
+- [x] Fresh sign-in with the app force-stopped mid-login: pending auth survives
+      and the callback completes on cold start. **2026-12-25, signed release
+      APK, API 37 emulator:** force-stopped at the bsky.social sign-in page,
+      finished sign-in and consent in Custom Tabs, and the cold-started app
+      completed the callback from persisted pending state (DID
+      `did:plc:lkzmlapznsuzcahflwzyk5le`, 24 scopes). The Galaxy S23 Ultra
+      signed in through Brave Custom Tabs normally.
 - [ ] Session restore after force-stop; access-token refresh/rotation; space
-      credential exchange and renewal (~10 min lifetime).
+      credential exchange and renewal (~10 min lifetime). **2026-12-25:**
+      restore after force-stop is verified on the signed release APK (emulator
+      and S23); refresh/rotation and space credential exchange and renewal wait
+      for the D38 direct data layer.
 - [ ] Story flow: upload blob, create story, read feed, fetch media (matching
       bytes), comment.
 - [ ] Friend flow: invite via rendezvous using service-auth (`rpc` scope) and
       own-half accept.
-- [ ] Sign-out revokes the grant at the PDS and wipes local storage.
-- [ ] Backup exclusion verified (manifest/data-extraction rules and file scan);
+- [x] Sign-out revokes the grant at the PDS and wipes local storage.
+      **2026-12-25:** signed release APK on the emulator and S23 logs "Signed
+      out; grant revoked at PDS; local secrets wiped"; relaunch shows Signed
+      out with no stored session.
+- [x] Backup exclusion verified (manifest/data-extraction rules and file scan);
       logcat scan clean of callback URLs/codes/tokens; no requests to
-      `public.api.bsky.app`; cleartext disabled.
-- [ ] Release APK signed with the owner keystore on emulator/S23: logcat sweep
-      after sign-in/callback/refresh/sign-out is clean of callback URLs, auth
-      codes, tokens, DPoP material and session JSON; App Links verification
-      state matches the published assetlinks fingerprint and the custom-scheme
-      cold start resolves `space.chatmo:/callback`; external WebView
-      navigation is blocked while OAuth opens in the system browser.
+      `public.api.bsky.app`; cleartext disabled. **2026-12-25:** the signed
+      package is not debuggable and has no ALLOW_BACKUP flag; logcat sweeps
+      after sign-in, callback, restore and sign-out (emulator and S23) had no
+      callback code/state, tokens, DPoP material or DIDs (only the system's
+      truncated `dat=space.chatmo:/...` intent log); a debug-WebView fetch log
+      showed handle resolution through the handle host's well-known and the
+      DoH endpoint only.
+- [x] Release APK signed with the owner keystore on emulator/S23: logcat sweep
+      after sign-in/callback/sign-out is clean of callback URLs, auth codes,
+      tokens, DPoP material and session JSON; App Links verification state
+      matches the published assetlinks fingerprint and the custom-scheme cold
+      start resolves `space.chatmo:/callback`; external WebView navigation is
+      blocked while OAuth opens in the system browser. **2026-12-25:** signed
+      release APK installed on the API 37 emulator and Galaxy S23 Ultra
+      (apksigner certificate SHA-256 equals `/.well-known/assetlinks.json`;
+      `pm get-app-links space.chatmo` reports `chatmo.space: verified` on both;
+      cold-start callback verified; navigation lockdown covered by hardening
+      tests). Access-token refresh/rotation still to exercise.
 
 ## Open follow-ups
 
-- #93 slice 3: signed release APK smoke on emulator/S23 and device evidence
-  (logcat sweep, App Links `pm get-app-links`, pending-auth force-stop,
-  refresh, credential renewal, story/media, friend invite service-auth,
-  sign-out/revoke, backup exclusion).
-- #96 follow-through: the release keystore exists and production
-  `CHATMO_ANDROID_SIGNING_SHA256` serves its fingerprint; remaining is the
-  signed release APK (`CHATMO_RELEASE_*` build env in an out-of-repo 0600
-  file) and on-device App Links verification, then closing #96.
+- #93 slice 3 evidence on the signed release APK (emulator + S23, 2026-12-25):
+  pending-auth force-stop cold start, session restore, sign-out/revoke, logcat
+  sweep, App Links verification (`pm get-app-links`), backup exclusion. Still
+  to exercise once the D38 data layer and screens exist: access-token
+  refresh/rotation, space credential exchange and renewal, story/media flow,
+  friend invite service-auth.
+- #96 closed 2026-12-25: release keystore, signed release APK
+  (`CHATMO_RELEASE_*` in an out-of-repo 0600 file), production
+  `CHATMO_ANDROID_SIGNING_SHA256`, and App Links verified on emulator and S23.
 - #112: publish the 8 `space.chatmo.invite*` XRPC method lexicons (authored in
   `lexicons/space/chatmo/`; owner publishes with `goat`).
 - D38 feature slices ([plan/2026-12-25-native-v1.md](../plan/2026-12-25-native-v1.md)):
