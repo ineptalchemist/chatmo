@@ -1,0 +1,232 @@
+// HTTP surface: origin-based auth redirects, the 413 body cap (declared and
+// chunked), security headers/caching, and the /media + /avatar blob routes.
+import { test, expect } from '@playwright/test';
+import { request as httpsRequest } from 'node:https';
+import { ORIGIN, DEV_CA, fixtureMembers, rawRequest, signIn } from './helpers';
+
+test('server redirects use CHATMO_ORIGIN, not the request Host header', async () => {
+  // Send requests to the dev server over loopback with a spoofed Host header.
+  // Auth redirects must still use the configured origin (chatmo.localtest.me),
+  // never the request URL built from the Host header. /login is deliberately
+  // not covered here (its error redirect is the separate #72 fix).
+  const logout = await rawRequest(
+    'POST',
+    '/logout',
+    { host: 'localhost', 'content-type': 'application/x-www-form-urlencoded' },
+    '',
+  );
+  expect(logout.status).toBe(302);
+  expect(logout.headers.location).toBe(`${ORIGIN}/?signedout=1`);
+
+  const callback = await rawRequest('GET', '/oauth/callback?state=bad&code=bad', {
+    host: 'localhost',
+  });
+  expect(callback.status).toBe(302);
+  expect(callback.headers.location).toBe(`${ORIGIN}/?error=signin`);
+});
+
+function postChunked(
+  path: string,
+  body: string,
+): Promise<{ status: number; contentType: string; body: string }> {
+  const origin = new URL(ORIGIN);
+  return new Promise((resolve, reject) => {
+    const req = httpsRequest(
+      {
+        hostname: origin.hostname,
+        port: Number(origin.port || 443),
+        path,
+        method: 'POST',
+        ...(DEV_CA ? { ca: DEV_CA } : {}),
+        headers: {
+          'content-type': 'application/x-www-form-urlencoded',
+          'transfer-encoding': 'chunked',
+        },
+      },
+      (res) => {
+        let text = '';
+        res.setEncoding('utf8');
+        res.on('data', (chunk) => {
+          text += chunk;
+        });
+        res.on('end', () => {
+          resolve({
+            status: res.statusCode ?? 0,
+            contentType: String(res.headers['content-type'] ?? ''),
+            body: text,
+          });
+        });
+      },
+    );
+    req.on('error', reject);
+    // Write in pieces without a Content-Length header so the cap must hold
+    // for a streamed/chunked body too.
+    const chunkSize = 8 * 1024;
+    for (let i = 0; i < body.length; i += chunkSize) {
+      req.write(body.slice(i, i + chunkSize));
+    }
+    req.end();
+  });
+}
+
+test('oversized form posts are rejected with a plain 413, including chunked bodies', async ({
+  page,
+}) => {
+  const tooBig = 'handle='.padEnd(70 * 1024, 'a');
+  for (const path of ['/login', '/logout', '/profile']) {
+    const declared = await page.request.post(path, {
+      data: tooBig,
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      maxRedirects: 0,
+    });
+    expect(declared.status()).toBe(413);
+    expect(declared.headers()['content-type']).toBe('text/plain; charset=utf-8');
+    expect(await declared.text()).toBe('payload too large');
+
+    const chunked = await postChunked(path, tooBig);
+    expect(chunked.status).toBe(413);
+    expect(chunked.contentType).toBe('text/plain; charset=utf-8');
+    expect(chunked.body).toBe('payload too large');
+  }
+
+  // A small chunked body still reaches the route handler.
+  const smallChunked = await postChunked('/login', 'handle=+');
+  expect(smallChunked.status).toBe(303);
+  const small = await page.request.post('/login', {
+    form: { handle: '   ' },
+    maxRedirects: 0,
+  });
+  expect(small.status()).toBe(303);
+  expect(small.headers().location).toMatch(/\/\?error=handle$/);
+});
+
+test('security headers cover pages, redirects, errors and keep media caching', async ({
+  page,
+}) => {
+  const expectBaseline = (headers: Record<string, string>, csp: string) => {
+    expect(headers['content-security-policy']).toBe(csp);
+    expect(headers['x-frame-options']).toBe('DENY');
+    expect(headers['x-content-type-options']).toBe('nosniff');
+    expect(headers['referrer-policy']).toBe('same-origin');
+  };
+
+  const home = await page.goto('/');
+  expect(home?.status()).toBe(200);
+  expectBaseline(home?.headers() ?? {}, "frame-ancestors 'none'");
+  expect(home?.headers()['cache-control']).toBe('private, no-store');
+
+  const notFound = await page.goto('/this-page-does-not-exist');
+  expect(notFound?.status()).toBe(404);
+  expectBaseline(notFound?.headers() ?? {}, "frame-ancestors 'none'");
+  expect(notFound?.headers()['cache-control']).toBe('private, no-store');
+
+  const redirect = await page.request.get('/stories', { maxRedirects: 0 });
+  expect(redirect.status()).toBe(302);
+  expectBaseline(redirect.headers(), "frame-ancestors 'none'");
+
+  await signIn(page, 'alice');
+  for (const path of ['/stories', '/profile']) {
+    const response = await page.goto(path);
+    expect(response?.status()).toBe(200);
+    expectBaseline(response?.headers() ?? {}, "frame-ancestors 'none'");
+    expect(response?.headers()['cache-control']).toBe('private, no-store');
+  }
+
+  // The media route keeps its stricter CSP and private, no-cache caching while
+  // gaining frame-ancestors + frame denial from the middleware.
+  const members = fixtureMembers();
+  await page.goto(`/stories?story=${encodeURIComponent(`${members.bob.did}/3n4tvsdxz2222`)}`);
+  await expect(page).toHaveURL(/\/stories\?story=.*&carousel=1#story-slide-/);
+  const image = page.locator('.expanded-slide--selected img.story-image');
+  await expect(image).toBeVisible();
+  const src = await image.getAttribute('src');
+  expect(src).toMatch(/^\/media\/did:plc:[^/]+\/bafkrei[a-z0-9]+$/);
+  const media = await page.request.get(src ?? '');
+  expect(media.status()).toBe(200);
+  const mediaHeaders = media.headers();
+  expectBaseline(mediaHeaders, "default-src 'none'; frame-ancestors 'none'");
+  expect(mediaHeaders['cache-control']).toBe('private, no-cache');
+  const etag = mediaHeaders['etag'];
+  expect(etag).toBeTruthy();
+  const notModified = await page.request.get(src ?? '', {
+    headers: { 'if-none-match': etag ?? '' },
+  });
+  expect(notModified.status()).toBe(304);
+  expectBaseline(notModified.headers(), "default-src 'none'; frame-ancestors 'none'");
+  expect(notModified.headers()['cache-control']).toBe('private, no-cache');
+});
+
+test('blob route refuses missing sessions, malformed requests and non-mutual repos', async ({
+  page,
+}) => {
+  const members = fixtureMembers();
+  const validCid = 'bafkreihdwdcefgh4dqkjv67uzcmw7ojee6xedzdetojuzjevtenxquvyku';
+
+  const anonymous = await page.request.get(`/media/${members.bob.did}/${validCid}`);
+  expect(anonymous.status()).toBe(401);
+  expect(anonymous.headers()['content-type']).toBe('text/plain; charset=utf-8');
+  expect(await anonymous.text()).toBe('sign in first');
+
+  const anonymousAvatar = await page.request.get(`/avatar/${members.bob.did}`);
+  expect(anonymousAvatar.status()).toBe(401);
+  expect(anonymousAvatar.headers()['content-type']).toBe('text/plain; charset=utf-8');
+  expect(await anonymousAvatar.text()).toBe('sign in first');
+
+  await signIn(page, 'alice');
+  // Avatar proxy: DID-scoped only (query strings are ignored), validated
+  // bytes, image content-type and media-route cache/revalidation semantics.
+  expect((await page.request.get('/avatar/not-a-did')).status()).toBe(400);
+  const bobAvatar = await page.request.get(
+    `/avatar/${members.bob.did}?url=${encodeURIComponent('https://evil.example/x.png')}`,
+  );
+  expect(bobAvatar.status()).toBe(200);
+  expect(bobAvatar.headers()['content-type']).toBe('image/png');
+  expect(bobAvatar.headers()['cache-control']).toBe('private, no-cache');
+  expect(bobAvatar.headers()['x-content-type-options']).toBe('nosniff');
+  expect(bobAvatar.headers()['x-frame-options']).toBe('DENY');
+  expect(bobAvatar.headers()['content-security-policy']).toBe(
+    "default-src 'none'; frame-ancestors 'none'",
+  );
+  const avatarEtag = bobAvatar.headers()['etag'];
+  expect(avatarEtag).toBeTruthy();
+  expect((await bobAvatar.body()).byteLength).toBeGreaterThan(0);
+  const avatarNotModified = await page.request.get(`/avatar/${members.bob.did}`, {
+    headers: { 'if-none-match': avatarEtag ?? '' },
+  });
+  expect(avatarNotModified.status()).toBe(304);
+  expect(avatarNotModified.headers()['cache-control']).toBe('private, no-cache');
+  expect(avatarNotModified.headers()['content-security-policy']).toBe(
+    "default-src 'none'; frame-ancestors 'none'",
+  );
+  // Alice is not a mutual of Dave, and Dave has no public Bluesky avatar.
+  const missingAvatar = await page.request.get(`/avatar/${members.dave.did}`);
+  expect(missingAvatar.status()).toBe(404);
+  expect(await missingAvatar.text()).toBe('not found');
+  // Alice and Bob are seeded mutuals: Bob's story blob loads through the
+  // personal-space path.
+  await page.goto(`/stories?story=${encodeURIComponent(`${members.bob.did}/3n4tvsdxz2222`)}`);
+  await expect(page).toHaveURL(/\/stories\?story=.*&carousel=1#story-slide-/);
+  const storyImage = page.locator('.expanded-slide--selected img.story-image');
+  await expect(storyImage).toBeVisible();
+  const bobBlob = await storyImage.getAttribute('src');
+  expect(bobBlob).toMatch(/^\/media\/did:plc:[^/]+\/bafkrei[a-z0-9]+$/);
+  const allowed = await page.request.get(bobBlob ?? '');
+  expect(allowed.status()).toBe(200);
+
+  // Malformed path parameters are refused before any session/blob work.
+  expect((await page.request.get(`/media/not-a-did/${validCid}`)).status()).toBe(400);
+  expect((await page.request.get(`/media/${members.bob.did}/not-a-cid`)).status()).toBe(400);
+
+  // An unknown blob CID answers 404 for a mutual repo.
+  const unknown = await page.request.get(`/media/${members.bob.did}/${validCid}`);
+  expect(unknown.status()).toBe(404);
+  expect(await unknown.text()).toBe('not found');
+
+  // Alice is not a mutual of Dave: Dave's repo cannot serve Bob's blob CID
+  // through the retained legacy shared-space fallback.
+  const nonMutual = await page.request.get(
+    `/media/${members.dave.did}/${bobBlob?.split('/').pop() ?? ''}`,
+  );
+  expect(nonMutual.status()).toBe(404);
+  expect(await nonMutual.text()).toBe('not found');
+});

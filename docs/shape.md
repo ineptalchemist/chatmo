@@ -217,9 +217,13 @@ chatmo/
 │   │                    skips the up-front preflight)
 │   ├── local-pds.mjs    local PDS + PLC fixture (dev-env, in-memory)
 │   └── seed.mjs         deterministic personal-story-space seed (D17)
-├── e2e/                 Playwright specs and global setup: chatmo.spec.ts
-│                        (browser flows incl. app-shell document-lock checks), stories.spec.ts (visual regression
-│                        against __screenshots__/ baselines, Linux CI only)
+├── e2e/                 Playwright specs and global setup: helpers.ts (shared
+│                        auth/story/geometry helpers), 01-auth.spec.ts …
+│                        11-friends-handshake.spec.ts (per-flow browser flows
+│                        incl. app-shell document-lock checks, run in filename
+│                        order against the shared fixture), stories.spec.ts
+│                        (visual regression against __screenshots__/ baselines,
+│                        Linux CI only)
 ├── test/protocol/       protocol tests against @atproto/dev-env (in-process PDS;
 │                        community-space + real space-service coverage)
 ├── docs/                the reference layer (this page included)

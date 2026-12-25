@@ -99,8 +99,8 @@ story owner's space, decline/cancel status transitions, grace-based unfriend
 cleanup, non-mutual media denial, and the HTTP surface checks
 (security headers, anonymous redirects/401, body cap 413, styled 404,
 origin-based auth redirects, production `/dev/*` gate). The mobile-native
-responsive/touch matrix is in the same tier (`e2e/chatmo.spec.ts`,
-`src/styles/mobile-polish.unit.test.ts`); its verified sizes, breakpoint
+responsive/touch matrix is in the same tier (`e2e/0*-*.spec.ts`,
+`e2e/1*-*.spec.ts`, `src/styles/mobile-polish.unit.test.ts`); its verified sizes, breakpoint
 audit and remaining real-device checks are recorded in
 [plan/2026-12-24-mobile-polish-verification.md](../plan/2026-12-24-mobile-polish-verification.md).
 

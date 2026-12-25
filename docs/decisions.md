@@ -1745,7 +1745,8 @@ for agent iteration.
 - **Module and context hygiene:** split a file near ~300-400 lines or when it
   holds two responsibilities (the profile page, the ~700-line carousel inline
   script, the repeated dock hidden-input CSS, dead `Nav.astro`); split
-  `e2e/chatmo.spec.ts` per flow; add per-file header comments, a
+  `e2e/chatmo.spec.ts` per flow (now `e2e/0*-*.spec.ts` + `e2e/1*-*.spec.ts`);
+  add per-file header comments, a
   component-contract table in `docs/shape.md`, a route-to-test map in
   `docs/testing.md`, and turn `docs/decisions.md` into an index plus
   per-topic files.

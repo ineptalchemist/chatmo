@@ -954,7 +954,7 @@ keyboard and selection polish (section 12.4).
   `overscroll-behavior-x: contain` sits on the expanded track. The desktop v2
   expanded overlay at 1024px+ (its `@container expanded (min-width: 720px)`
   rules, track/JS and 1440×900 geometry) is unchanged.
-- Expanded checks: `e2e/chatmo.spec.ts` covers the mobile expanded inner
+- Expanded checks: `e2e/07-stories-expanded-mobile.spec.ts` covers the mobile expanded inner
   scrollport/sticky bar at 390×844, 375×667, 360×640, 320×568, landscape
   844×390 and a shorter keyboard-open viewport, plus own-story comment bar/long
   caption, zero/many comments and no document scroll; the desktop expanded

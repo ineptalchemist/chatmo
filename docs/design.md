@@ -682,7 +682,8 @@ fonts, native form POST only (no script, no external request).
   `glass.scrim.card`/the dusk art composite, ink on the avatar pastels, and
   the new display/elevation token values); `src/layouts/shell.unit.test.ts`
   guards the app-shell wrapper, safe-area padding and stored keyboard hints;
-  `e2e/chatmo.spec.ts` asserts the `come on in` heading, `Atmosphere handle`
+  `e2e/01-auth.spec.ts`, `e2e/03-shell.spec.ts` and `e2e/04-profile.spec.ts`
+  assert the `come on in` heading, `Atmosphere handle`
   label, `continue` submit, the full sign-in → `/stories` flow, fixed
   error/signed-out marker alerts (`/?error=signin`, `/?error=handle`,
   `/?error=handle-not-found`, `/?signedout=1`, unknown query not reflected),
@@ -738,7 +739,7 @@ client script and no external request.
   (`import.meta.env.DEV` is false in production), no UI links to it, and
   keeping it template-free keeps middleware independent of the design layer and
   session lookup. It leaks no data either way.
-- **e2e:** `e2e/chatmo.spec.ts` requests an unknown path signed out and signed
+- **e2e:** `e2e/03-shell.spec.ts` requests an unknown path signed out and signed
   in, asserting HTTP 404, the visible `Lost in the circle` heading, the
   signed-out CTA targeting `/`, and the signed-in CTA targeting `/stories` with
   a POST `/logout` sign-out form; the placeholder copy is checked against
@@ -870,7 +871,8 @@ form post to `/profile`, and `/friends` retires to a redirect to `/profile`.
   `mobile-polish.unit.test.ts`, `tokens.unit.test.ts`,
   `profile-display.unit.test.ts` and `server/fake-social.unit.test.ts` cover
   the framed sparkle tokens, profile-page shell/dock, shared chips, and
-  `getMemberProfile`. `e2e/chatmo.spec.ts` covers avatar vs initials profile
+  `getMemberProfile`. `e2e/04-profile.spec.ts` and
+  `e2e/11-friends-handshake.spec.ts` cover avatar vs initials profile
   buttons and their 44px hit target, the 3-sparkle frame and 2-sparkle
   wordmark, the expanded close link, landing on `/profile`, read-only identity
   (name/@handle/short DID, no editor), Settings sign-out, `/friends` 302 →
@@ -1071,7 +1073,8 @@ form post to `/profile`, and `/friends` retires to a redirect to `/profile`.
   10.37, rose 10.45, iris 8.43) and the profile hub structure (no script, no
   external request, tokens/forms/settings sign-out/dock); `src/layouts/shell.unit.test.ts`
   guards the app-shell wrapper, inner-scroll/safe-area rules, footer dock and
-  keyboard hints; `e2e/chatmo.spec.ts` covers the copy/roles, the full invite →
+  keyboard hints; `e2e/04-profile.spec.ts` and `e2e/11-friends-handshake.spec.ts`
+  cover the copy/roles, the full invite →
   accept → mutuals → remove flow, empty/incoming/pending/mutuals states and
   long-list internal scroll, the footer dock geometry (y=736 mobile, y=792
   desktop), the locked document across the mobile/desktop viewport matrix and
@@ -1329,8 +1332,9 @@ block; overflow: hidden; isolation: isolate`) carries `data-detent="photo|commen
   `src/components/stories-rail.unit.test.ts` guards the slice 2 rail container,
   shared `--rail-card-w` formula, aspect ratio, scrollers and short-height
   fallback. The shell unit tests also guard the #84 friends/login/error
-  inner-scroll, dock-footer and keyboard-hint rules. `e2e/chatmo.spec.ts`
-  asserts the document is locked
+  inner-scroll, dock-footer and keyboard-hint rules.
+  `e2e/03-shell.spec.ts`, `e2e/09-stories-rail.spec.ts` and
+  `e2e/07-stories-expanded-mobile.spec.ts` assert the document is locked
   (`documentElement.scrollHeight === body.scrollHeight === innerHeight`),
   exact 390×844 card geometry and indicator alignment, continuous card
   scaling at 375×667, 360×640 and 320×568, the 153×240 landscape floor with an
@@ -1415,7 +1419,9 @@ block; overflow: hidden; isolation: isolate`) carries `data-detent="photo|commen
   scroller overscroll/scroll-padding, fluid formulas, the media/container
   allowlist and the absence of `100vw` clamps. `src/layouts/shell.unit.test.ts`
   and `src/components/stories-rail.unit.test.ts` keep the shell and rail
-  contracts. `e2e/chatmo.spec.ts` checks `/`, 404 and 500 (signed in/out),
+  contracts. `e2e/03-shell.spec.ts`, `e2e/04-profile.spec.ts`,
+  `e2e/07-stories-expanded-mobile.spec.ts` and `e2e/09-stories-rail.spec.ts`
+  check `/`, 404 and 500 (signed in/out),
   `/stories` (rail, empty/no-mutuals, expired, composer and expanded
   `?story=`) and `/profile` at 390×844, 375×667, 360×640, 320×568, 844×390
   and 1440×900 for document/body scroll lock, root/body/shell
@@ -1527,7 +1533,8 @@ existing kit (no separate handoff). Text/geometry below measured on the
   guards the dock/input/popup/state contract; `stories-rail.unit.test.ts`,
   `mobile-polish.unit.test.ts`, `tokens.unit.test.ts` and
   `shell.unit.test.ts` are updated for the popup scroller/token/profile dock;
-  `e2e/chatmo.spec.ts` covers touch and desktop dock activation (camera
+  `e2e/05-stories-flow.spec.ts` and `e2e/06-stories-dock.spec.ts` cover touch
+  and desktop dock activation (camera
   `capture` + `accept`, gallery native library input, no `/stories` gallery
   link or friends label, 224×64 pill), file-pick preview popup over the
   locked shell, D32 lock/preserved id, validation error staying in the open
