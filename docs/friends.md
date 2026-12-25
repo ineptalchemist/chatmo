@@ -259,6 +259,14 @@ The #98 live probe used the single endpoint scope
 `rpc:space.chatmo.inviteList?aud=did:web:chatmo.space%23chatmo` in temporary
 native metadata (removed after the probe).
 
+The eight method schemas are authored in `lexicons/space/chatmo/invite*.json`
+(`inviteCreate.json`, `inviteList.json`, `inviteClaim.json`,
+`inviteConfirm.json`, `inviteAbort.json`, `inviteDecline.json`,
+`inviteCancel.json`, `inviteAck.json`; `inviteList` is a query, the other seven
+are procedures). They are pending owner publication as
+`com.atproto.lexicon.schema` records from the same publisher account as the
+record schemas; see `docs/development.md` "Publishing lexicons".
+
 ### Rendezvous API implementation (2026-12-25, #98)
 
 - **Store:** `src/server/rendezvous.ts` opens a separate SQLite database

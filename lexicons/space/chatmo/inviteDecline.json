@@ -1,0 +1,62 @@
+{
+  "lexicon": 1,
+  "id": "space.chatmo.inviteDecline",
+  "defs": {
+    "main": {
+      "type": "procedure",
+      "description": "Decline a pending or claimed invite as the invitee, moving it to declined.",
+      "input": {
+        "encoding": "application/json",
+        "schema": {
+          "type": "object",
+          "required": ["id"],
+          "properties": {
+            "id": { "type": "string", "description": "Invite id returned by inviteCreate or inviteList." },
+            "secret": { "type": "string", "description": "Capability secret for an open-link invite." }
+          }
+        }
+      },
+      "output": {
+        "encoding": "application/json",
+        "schema": {
+          "type": "object",
+          "required": ["invite"],
+          "properties": {
+            "invite": {
+              "type": "ref",
+              "ref": "#inviteView",
+              "description": "The declined invite."
+            }
+          }
+        }
+      },
+      "errors": [
+        { "name": "InvalidRequest", "description": "Malformed body, invalid invite id, or invalid secret." },
+        { "name": "NotFound", "description": "The invite does not exist, expired, or is not visible to this caller." },
+        { "name": "Conflict", "description": "The invite is accepted, already claimed by another party, or owned by the caller." },
+        { "name": "PayloadTooLarge", "description": "Request body exceeds the 16 KiB server limit." },
+        { "name": "Unauthorized", "description": "Missing, invalid, or replayed service-auth token." },
+        { "name": "ServiceUnavailable", "description": "Service-auth DID resolution failed or the verifier is busy." },
+        { "name": "MethodNotAllowed", "description": "Wrong HTTP method for this endpoint." },
+        { "name": "InternalError", "description": "Unexpected server failure." }
+      ]
+    },
+    "inviteView": {
+      "type": "object",
+      "description": "A pending or finished friend invite as seen by either party.",
+      "required": ["id", "inviterDid", "inviteeDid", "status", "createdAt", "expiresAt", "requiresSecret"],
+      "nullable": ["inviteeDid"],
+      "properties": {
+        "id": { "type": "string", "description": "Opaque rendezvous invite id." },
+        "inviterDid": { "type": "string", "format": "did", "description": "DID of the account that created the invite." },
+        "inviteeDid": { "type": "string", "format": "did", "description": "Addressed or accepting DID; null for an open link invite before it is claimed." },
+        "status": { "type": "string", "enum": ["pending", "accepting", "accepted", "declined"], "description": "Current invite state." },
+        "createdAt": { "type": "string", "format": "datetime", "description": "ISO 8601 creation timestamp." },
+        "expiresAt": { "type": "string", "format": "datetime", "description": "ISO 8601 expiry timestamp." },
+        "respondedAt": { "type": "string", "format": "datetime", "description": "ISO 8601 time the invite was accepted or declined; omitted until then." },
+        "claimExpiresAt": { "type": "string", "format": "datetime", "description": "ISO 8601 claim lease expiry while the invite is accepting; omitted otherwise." },
+        "requiresSecret": { "type": "boolean", "description": "True when the invite is an open link protected by a capability secret." }
+      }
+    }
+  }
+}

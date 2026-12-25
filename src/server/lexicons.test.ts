@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { l, parseCid } from '@atproto/lex';
-import { post, story, media, profile, member, communitySpace, storyComment } from './lexicons.ts';
+import { post, story, media, profile, member, communitySpace, storyComment, inviteCreate, inviteList, inviteClaim, inviteConfirm, inviteAbort, inviteDecline, inviteCancel, inviteAck } from './lexicons.ts';
 
 const createdAt = l.currentDatetimeString();
 const did = 'did:plc:ewvi7nxzyoun6zhxrhs64oiz';
@@ -434,4 +434,51 @@ test('invalid storyComment records are rejected', () => {
   assertRejected(storyComment, { ...base, expiresAt: 'never' }, 'bad expiresAt');
   assertRejected(storyComment, { ...base, payload: 'x'.repeat(9001) }, 'payload exceeds 9000 bytes');
   assert.equal(storyComment.$safeParse({ ...base, payload: 'x'.repeat(9000) }).success, true);
+});
+
+test('invite XRPC method lexicons are generated and match INVITE_NSIDS', () => {
+  const expected = {
+    create: 'space.chatmo.inviteCreate',
+    list: 'space.chatmo.inviteList',
+    claim: 'space.chatmo.inviteClaim',
+    confirm: 'space.chatmo.inviteConfirm',
+    abort: 'space.chatmo.inviteAbort',
+    decline: 'space.chatmo.inviteDecline',
+    cancel: 'space.chatmo.inviteCancel',
+    ack: 'space.chatmo.inviteAck',
+  } as const;
+  const methods = {
+    create: inviteCreate,
+    list: inviteList,
+    claim: inviteClaim,
+    confirm: inviteConfirm,
+    abort: inviteAbort,
+    decline: inviteDecline,
+    cancel: inviteCancel,
+    ack: inviteAck,
+  } as const;
+  for (const [action, method] of Object.entries(methods) as [
+    keyof typeof methods,
+    (typeof methods)[keyof typeof methods],
+  ][]) {
+    assert.equal(method.nsid, expected[action]);
+    assert.equal(method.type, action === 'list' ? 'query' : 'procedure');
+  }
+  const view = {
+    id: 'abcdefghijklmnopqrstuv',
+    inviterDid: did,
+    inviteeDid: null,
+    status: 'pending' as const,
+    createdAt,
+    expiresAt: createdAt,
+    requiresSecret: true,
+  };
+  assert.equal(
+    inviteCreate.output.schema?.safeParse({ invite: view, secret: 's'.repeat(43), reused: false })
+      .success,
+    true,
+  );
+  assert.equal(inviteList.parameters.fromURLSearchParams('direction=incoming').direction, 'incoming');
+  assert.equal(inviteCancel.output.schema?.safeParse({ id: view.id, status: 'cancelled' }).success, true);
+  assert.equal(inviteAck.output.schema?.safeParse({ id: view.id, acknowledged: true }).success, true);
 });

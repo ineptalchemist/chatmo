@@ -3,12 +3,12 @@
  */
 
 import { l } from "@atproto/lex";
-import * as ChatmoProfile from "./profile.defs.ts";
-import * as ChatmoStoryComment from "./storyComment.defs.ts";
 import * as ChatmoMedia from "./media.defs.ts";
-import * as ChatmoPost from "./post.defs.ts";
 import * as ChatmoMember from "./member.defs.ts";
+import * as ChatmoPost from "./post.defs.ts";
+import * as ChatmoProfile from "./profile.defs.ts";
 import * as ChatmoStory from "./story.defs.ts";
+import * as ChatmoStoryComment from "./storyComment.defs.ts";
 
 const $nsid = "space.chatmo.community";
 

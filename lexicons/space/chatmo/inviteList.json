@@ -1,0 +1,76 @@
+{
+  "lexicon": 1,
+  "id": "space.chatmo.inviteList",
+  "defs": {
+    "main": {
+      "type": "query",
+      "description": "List incoming, outgoing, or all friend invites involving the authenticated DID.",
+      "parameters": {
+        "type": "params",
+        "properties": {
+          "direction": {
+            "type": "string",
+            "enum": ["incoming", "outgoing", "all"],
+            "default": "all",
+            "description": "Which side of the invites to list."
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100,
+            "default": 50,
+            "description": "Maximum number of invites to return."
+          },
+          "cursor": {
+            "type": "string",
+            "maxLength": 512,
+            "description": "Pagination cursor from a previous response."
+          }
+        }
+      },
+      "output": {
+        "encoding": "application/json",
+        "schema": {
+          "type": "object",
+          "required": ["invites"],
+          "properties": {
+            "invites": {
+              "type": "array",
+              "description": "Invites visible to the authenticated DID, newest first.",
+              "items": { "type": "ref", "ref": "#inviteView" }
+            },
+            "nextCursor": {
+              "type": "string",
+              "maxLength": 512,
+              "description": "Cursor for the next page; omitted when there are no more invites."
+            }
+          }
+        }
+      },
+      "errors": [
+        { "name": "InvalidRequest", "description": "Malformed query parameters or invalid cursor." },
+        { "name": "Unauthorized", "description": "Missing, invalid, or replayed service-auth token." },
+        { "name": "ServiceUnavailable", "description": "Service-auth DID resolution failed or the verifier is busy." },
+        { "name": "MethodNotAllowed", "description": "Wrong HTTP method for this endpoint." },
+        { "name": "InternalError", "description": "Unexpected server failure." }
+      ]
+    },
+    "inviteView": {
+      "type": "object",
+      "description": "A pending or finished friend invite as seen by either party.",
+      "required": ["id", "inviterDid", "inviteeDid", "status", "createdAt", "expiresAt", "requiresSecret"],
+      "nullable": ["inviteeDid"],
+      "properties": {
+        "id": { "type": "string", "description": "Opaque rendezvous invite id." },
+        "inviterDid": { "type": "string", "format": "did", "description": "DID of the account that created the invite." },
+        "inviteeDid": { "type": "string", "format": "did", "description": "Addressed or accepting DID; null for an open link invite before it is claimed." },
+        "status": { "type": "string", "enum": ["pending", "accepting", "accepted", "declined"], "description": "Current invite state." },
+        "createdAt": { "type": "string", "format": "datetime", "description": "ISO 8601 creation timestamp." },
+        "expiresAt": { "type": "string", "format": "datetime", "description": "ISO 8601 expiry timestamp." },
+        "respondedAt": { "type": "string", "format": "datetime", "description": "ISO 8601 time the invite was accepted or declined; omitted until then." },
+        "claimExpiresAt": { "type": "string", "format": "datetime", "description": "ISO 8601 claim lease expiry while the invite is accepting; omitted otherwise." },
+        "requiresSecret": { "type": "boolean", "description": "True when the invite is an open link protected by a capability secret." }
+      }
+    }
+  }
+}

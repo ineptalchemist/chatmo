@@ -276,16 +276,22 @@ snapshot (remove any `-wal`/`-shm` files), `chown chatmo:chatmo` it, then
 
 ## Publishing lexicons
 
-The seven `space.chatmo.*` schemas in `lexicons/space/chatmo/` (community,
-media, member, post, profile, story, storyComment) are published as
-`com.atproto.lexicon.schema` records (rkey = NSID) from the publisher account
-`chatmo.bsky.social` (`did:plc:yykl2qldpspy4hcqzaif4jdb`). The Cloudflare TXT
+`lexicons/space/chatmo/` holds fifteen `space.chatmo.*` schemas: seven records
+(community, media, member, post, profile, story, storyComment) and eight invite
+rendezvous XRPC method schemas (`inviteCreate`, `inviteList`, `inviteClaim`,
+`inviteConfirm`, `inviteAbort`, `inviteDecline`, `inviteCancel`, `inviteAck`;
+`inviteList` is a query, the other seven are procedures). The seven records are
+published as `com.atproto.lexicon.schema` records (rkey = NSID) from the
+publisher account `chatmo.bsky.social`
+(`did:plc:yykl2qldpspy4hcqzaif4jdb`). The Cloudflare TXT
 `_lexicon.chatmo.space = did=did:plc:yykl2qldpspy4hcqzaif4jdb` was set and all
 seven records were published and verified with `goat` v0.2.11 on 2026-12-25:
 `goat lex resolve --did` returns the publisher DID for each, `goat lex status`
 is green for all seven, and the publisher PDS serves the
-`com.atproto.lexicon.schema` records. The NSID authority is `space.chatmo`,
-reversed to `chatmo.space` (publishing guide, checked 2026-12-23).
+`com.atproto.lexicon.schema` records. The eight invite method schemas
+(`invite*.json`) are authored in the repo and pending owner publication from
+the same account. The NSID authority is `space.chatmo`, reversed to
+`chatmo.space` (publishing guide, checked 2026-12-23).
 `space.chatmo.community` carries `"title": "chatmo"`, which a PDS shows on the
 OAuth consent screen in place of the raw NSID (Lexicon spec, checked
 2026-12-23).
@@ -336,13 +342,14 @@ Run from the repo root. Preflight needs no credentials:
 
 ```sh
 goat lex check-dns lexicons/space/chatmo/   # all lexicon schema NSIDs resolved successfully
-goat lex status lexicons/space/chatmo/      # before first publish: seven orange (local only)
-goat lex lint lexicons/space/chatmo/        # community green; six records warn missing description
+goat lex status lexicons/space/chatmo/      # seven records green; eight invite methods orange until published
+goat lex lint lexicons/space/chatmo/        # community green; records warn missing description, invite methods warn reserved field name `id`
 ```
 
-The lint description warnings are style-only and do not block publishing (add
-descriptions if changing those schemas anyway; it is a lasting public
-commitment).
+The lint warnings (missing descriptions on the older records, and reserved
+field name `id` on the invite methods) are style-only and do not block
+publishing (add descriptions if changing those records anyway; it is a lasting
+public commitment).
 
 Authenticate with the publisher's app password without putting it in the repo
 or shell history (goat also autoloads a `.env` in the current directory, so do
@@ -352,7 +359,7 @@ not keep it there either):
 export GOAT_USERNAME='<publisher handle or DID>'
 printf 'publisher app password: '; read -r -s GOAT_PASSWORD; echo
 export GOAT_PASSWORD
-goat lex publish lexicons/space/chatmo/     # expect seven green (new records)
+goat lex publish lexicons/space/chatmo/     # expect all fifteen green (new invite methods; records skipped)
 unset GOAT_USERNAME GOAT_PASSWORD
 ```
 
@@ -370,12 +377,14 @@ Verify:
 ```sh
 dig +short TXT _lexicon.chatmo.space
 goat lex resolve --did space.chatmo.post   # the publisher DID
-for nsid in community media member post profile story storyComment; do
+for nsid in community media member post profile story storyComment \
+  inviteCreate inviteList inviteClaim inviteConfirm inviteAbort \
+  inviteDecline inviteCancel inviteAck; do
   printf 'space.chatmo.%s ' "$nsid"
   goat lex resolve --did "space.chatmo.$nsid"
 done
 goat lex resolve space.chatmo.community | grep -F '"title": "chatmo"'
-goat lex status lexicons/space/chatmo/      # after publish: seven green
+goat lex status lexicons/space/chatmo/      # after publish: fifteen green
 goat get "at://<publisher DID>/com.atproto.lexicon.schema/space.chatmo.community"
 ```
 

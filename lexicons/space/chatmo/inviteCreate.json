@@ -1,0 +1,73 @@
+{
+  "lexicon": 1,
+  "id": "space.chatmo.inviteCreate",
+  "defs": {
+    "main": {
+      "type": "procedure",
+      "description": "Create a pending friend invite, either addressed to a DID or as an open link with a capability secret.",
+      "input": {
+        "encoding": "application/json",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "inviteeDid": {
+              "type": "string",
+              "format": "did",
+              "description": "DID of the addressed invitee; omit or null to create an open link invite."
+            }
+          }
+        }
+      },
+      "output": {
+        "encoding": "application/json",
+        "schema": {
+          "type": "object",
+          "required": ["invite", "secret", "reused"],
+          "nullable": ["secret"],
+          "properties": {
+            "invite": {
+              "type": "ref",
+              "ref": "#inviteView",
+              "description": "The created or reused pending invite."
+            },
+            "secret": {
+              "type": "string",
+              "description": "One-time capability secret for an open link invite; null for targeted invites."
+            },
+            "reused": {
+              "type": "boolean",
+              "description": "True when an existing pending invite to the same DID was returned instead of creating a new one."
+            }
+          }
+        }
+      },
+      "errors": [
+        { "name": "InvalidRequest", "description": "Malformed body or invalid invitee DID." },
+        { "name": "RateLimited", "description": "Create quota, pending invite limit, or pair cooldown exceeded." },
+        { "name": "Conflict", "description": "The invite could not be persisted." },
+        { "name": "PayloadTooLarge", "description": "Request body exceeds the 16 KiB server limit." },
+        { "name": "Unauthorized", "description": "Missing, invalid, or replayed service-auth token." },
+        { "name": "ServiceUnavailable", "description": "Service-auth DID resolution failed or the verifier is busy." },
+        { "name": "MethodNotAllowed", "description": "Wrong HTTP method for this endpoint." },
+        { "name": "InternalError", "description": "Unexpected server failure." }
+      ]
+    },
+    "inviteView": {
+      "type": "object",
+      "description": "A pending or finished friend invite as seen by either party.",
+      "required": ["id", "inviterDid", "inviteeDid", "status", "createdAt", "expiresAt", "requiresSecret"],
+      "nullable": ["inviteeDid"],
+      "properties": {
+        "id": { "type": "string", "description": "Opaque rendezvous invite id." },
+        "inviterDid": { "type": "string", "format": "did", "description": "DID of the account that created the invite." },
+        "inviteeDid": { "type": "string", "format": "did", "description": "Addressed or accepting DID; null for an open link invite before it is claimed." },
+        "status": { "type": "string", "enum": ["pending", "accepting", "accepted", "declined"], "description": "Current invite state." },
+        "createdAt": { "type": "string", "format": "datetime", "description": "ISO 8601 creation timestamp." },
+        "expiresAt": { "type": "string", "format": "datetime", "description": "ISO 8601 expiry timestamp." },
+        "respondedAt": { "type": "string", "format": "datetime", "description": "ISO 8601 time the invite was accepted or declined; omitted until then." },
+        "claimExpiresAt": { "type": "string", "format": "datetime", "description": "ISO 8601 claim lease expiry while the invite is accepting; omitted otherwise." },
+        "requiresSecret": { "type": "boolean", "description": "True when the invite is an open link protected by a capability secret." }
+      }
+    }
+  }
+}
