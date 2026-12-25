@@ -1,7 +1,8 @@
-// The view pages render from. Pages depend on the SpaceView interface, not on
-// OAuth or a PDS. In development `CHATMO_DATA=fake` swaps in an in-memory
-// fixture implementation; production builds compile that branch away.
-// Tests: space-view.upload.unit.test.ts, stories.unit.test.ts, space-methods.unit.test.ts.
+// The view pages render from (including D39 direct-message item/contract
+// types). Pages depend on the SpaceView interface, not on OAuth or a PDS. In
+// development `CHATMO_DATA=fake` swaps in an in-memory fixture implementation;
+// production builds compile that branch away.
+// Tests: space-view.upload.unit.test.ts, stories.unit.test.ts, space-methods.unit.test.ts, direct-messages.unit.test.ts.
 import { isExpectedSessionError } from '@atproto/oauth-client-node';
 import { createSpaceService } from './space';
 import { encodeStoryPayload } from './payload';
@@ -114,6 +115,37 @@ export interface StoryCommentItem {
   expiresAt: string;
   cid?: string;
   author?: PublicProfile;
+}
+
+// D39: one direct message as read from an author's outbox space. `uri` is the
+// computed canonical record URI; the thread merges both outboxes by
+// `(createdAt, uri)`.
+export interface DirectMessageItem {
+  repo: string;
+  rkey: string;
+  text: string;
+  createdAt: string;
+  uri: string;
+  cid?: string;
+}
+
+// D39: one inbox row. `messages` are the first page of each outbox merged in
+// ascending `(createdAt, uri)` order; `lastMessage` drives inbox ordering.
+export interface DirectThreadItem {
+  peerDid: string;
+  messages: DirectMessageItem[];
+  lastMessage: DirectMessageItem;
+  lastMessageAt: string;
+}
+
+// D39 service methods. Optional on SpaceView only while #115 adds the fake
+// implementation; the real service and its exported wrappers implement all of
+// them.
+export interface DirectMessageSpaceView {
+  sendDirectMessage(did: string, peerDid: string, text: string): Promise<SpaceWriteOutput>;
+  listDirectThread(did: string, peerDid: string): Promise<ListResult<DirectMessageItem>>;
+  listDirectThreads(did: string): Promise<ListResult<DirectThreadItem>>;
+  deleteDirectMessage(did: string, peerDid: string, rkey: string): Promise<void>;
 }
 
 export interface StoryFeedResult {
@@ -261,6 +293,12 @@ export interface SpaceView {
   declineInvite(did: string, inviterDid: string, inviteId?: string): Promise<void>;
   cancelInvite(did: string, inviteeDid: string, inviteId?: string): Promise<void>;
   unfriend(did: string, friendDid: string): Promise<void>;
+  // D39 direct messages. Optional until the fake SpaceView (#115) implements
+  // them; the real service (see DirectMessageSpaceView) always has them.
+  sendDirectMessage?(did: string, peerDid: string, text: string): Promise<SpaceWriteOutput>;
+  listDirectThread?(did: string, peerDid: string): Promise<ListResult<DirectMessageItem>>;
+  listDirectThreads?(did: string): Promise<ListResult<DirectThreadItem>>;
+  deleteDirectMessage?(did: string, peerDid: string, rkey: string): Promise<void>;
 }
 
 export { MAX_MEDIA_BLOB_BYTES, MAX_AVATAR_BYTES } from './media-limits';

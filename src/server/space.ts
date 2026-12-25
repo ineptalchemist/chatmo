@@ -1,6 +1,8 @@
-// Server-only space work. All credentials stay in this module's scope: pages
-// only receive the data they render.
-// Tests: space-methods.unit.test.ts, space-blob.unit.test.ts, stories.unit.test.ts, timeline.unit.test.ts, test/protocol/*.test.ts.
+// Server-only space work: community/personal spaces, stories, comments, D39
+// direct-message outboxes and friend lifecycle hooks. All credentials stay in
+// this module's scope: pages only receive the data they render.
+// Tests: space-methods.unit.test.ts, space-blob.unit.test.ts, direct-messages.unit.test.ts, stories.unit.test.ts, timeline.unit.test.ts, test/protocol/*.test.ts.
+import { createHash } from 'node:crypto';
 import {
   Client,
   getBlobCidString,
@@ -14,6 +16,7 @@ import {
   listSpaces,
   SpaceManager,
   MemberspacePolicyManager,
+  memberspace,
   buildSpaceCredentialProvider,
   delegationTokenProviderFor,
   type SpaceCredential,
@@ -24,8 +27,10 @@ import { isExpectedSessionError, type NodeOAuthClient } from '@atproto/oauth-cli
 import { oauthClient } from './oauth';
 import {
   communitySpace,
+  directSpace,
   media,
   member,
+  message,
   post,
   profile,
   resolveHandle,
@@ -48,6 +53,7 @@ import {
 import {
   collectPerRepo,
   decodeCursor,
+  DEFAULT_LIST_LIMIT,
   mergeTimeline,
   profileToPublicProfile,
   sortEntries,
@@ -79,11 +85,13 @@ import {
 } from './mutual-rules';
 import {
   decodeMediaPayload,
+  decodeMessagePayload,
   decodePostPayload,
   decodeProfilePayload,
   decodeStoryCommentPayload,
   decodeStoryPayload,
   encodeMediaPayload,
+  encodeMessagePayload,
   encodePostPayload,
   encodeProfilePayload,
   encodeStoryCommentPayload,
@@ -105,6 +113,9 @@ import {
   type BlobRefView,
   type Did,
   type AcceptInviteOptions,
+  type DirectMessageItem,
+  type DirectMessageSpaceView,
+  type DirectThreadItem,
   type FeedItem,
   type FriendInfo,
   type FriendInviteInfo,
@@ -130,6 +141,88 @@ import {
 } from './space-view';
 
 export type { Did } from './space-view';
+
+// D39 direct-message addressing. The pair key is the same under either
+// author's authority so both sides compute both outbox URIs without an index.
+export function pairDirectKey(a: string, b: string): string {
+  const first = a <= b ? a : b;
+  const second = a <= b ? b : a;
+  const hex = createHash('sha256')
+    .update(first)
+    .update('\0')
+    .update(second)
+    .update('\0space.chatmo.direct')
+    .digest('hex');
+  return `dm-${hex.slice(0, 32)}`;
+}
+
+export function directSpaceUriFor(authorDid: string, peerDid: string): string {
+  return `at:space/${authorDid}/${directSpace.spaceType}/${pairDirectKey(authorDid, peerDid)}`;
+}
+
+export function directMessageUriFor(
+  authorDid: string,
+  peerDid: string,
+  rkey: string,
+): string {
+  return `${directSpaceUriFor(authorDid, peerDid)}/${authorDid}/${message.$type}/${rkey}`;
+}
+
+// Threads merge each author's outbox ascending by `(createdAt, uri)`.
+export function compareDirectMessages(
+  a: Pick<DirectMessageItem, 'createdAt' | 'uri'>,
+  b: Pick<DirectMessageItem, 'createdAt' | 'uri'>,
+): number {
+  const ta = timeValue(a.createdAt);
+  const tb = timeValue(b.createdAt);
+  if (ta !== tb) {
+    if (ta === -Infinity) return -1;
+    if (tb === -Infinity) return 1;
+    return ta - tb;
+  }
+  return a.uri < b.uri ? -1 : a.uri > b.uri ? 1 : 0;
+}
+
+export function mergeDirectMessages<T extends Pick<DirectMessageItem, 'createdAt' | 'uri'>>(
+  ...groups: readonly (readonly T[])[]
+): T[] {
+  const merged: T[] = [];
+  for (const group of groups) merged.push(...group);
+  return merged.sort(compareDirectMessages);
+}
+
+// Inbox rows are newest last-message first; tie-break descending by message
+// URI for a deterministic order.
+export function compareDirectThreads(
+  a: Pick<DirectThreadItem, 'lastMessage'>,
+  b: Pick<DirectThreadItem, 'lastMessage'>,
+): number {
+  return compareDirectMessages(b.lastMessage, a.lastMessage);
+}
+
+export function sortDirectThreads<T extends Pick<DirectThreadItem, 'lastMessage'>>(
+  threads: readonly T[],
+): T[] {
+  return threads.slice().sort(compareDirectThreads);
+}
+
+// Only `SpaceNotFound` (absent or denied by membership) means an outbox does
+// not exist; every other failure is reported to the caller.
+export function isDirectSpaceNotFoundError(error: unknown): boolean {
+  return classifySpaceAccessError(error).code === 'SpaceNotFound';
+}
+
+export function isSpaceAlreadyExistsError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const candidate = error as { error?: unknown; name?: unknown };
+  return candidate.error === 'SpaceAlreadyExists' || candidate.name === 'SpaceAlreadyExists';
+}
+
+// Short-TTL, bounded probe cache for the inbox (positive and negative) because
+// a peer-outbox probe costs a delegation token, credential exchange and list.
+export const DIRECT_PROBE_TTL_MS = 15_000;
+export const DIRECT_PROBE_CACHE_MAX = 512;
+export const DIRECT_INBOX_CONCURRENCY = 4;
 
 interface SpaceCredentialCacheEntry {
   credential?: SpaceCredential;
@@ -240,7 +333,9 @@ function blobErrorTag(error: unknown): string {
   return parts.length > 0 ? parts.join(' ') : 'unknown';
 }
 
-export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
+export function createSpaceService(
+  deps: SpaceServiceDeps = {},
+): SpaceView & DirectMessageSpaceView {
   const getOAuthClient = deps.getOAuthClient ?? oauthClient;
   let rendezvousStore = deps.rendezvousStore;
   const getRendezvous = (): RendezvousStore => (rendezvousStore ??= getRendezvousStore());
@@ -280,6 +375,12 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
   const avatarResultCache = new BoundedTtlCache<AvatarResult>(32, () => Date.now());
   const mutualVerificationCache = new BoundedTtlCache<MutualEvaluation>(512, () => Date.now());
   const profileCopySynced = new BoundedTtlCache<boolean>(512, () => Date.now());
+  // D39 inbox peer-outbox probe results (positive and negative), keyed by
+  // viewer + peer. Failures (other than SpaceNotFound) are never cached.
+  const directProbeCache = new BoundedTtlCache<DirectMessageItem[]>(
+    DIRECT_PROBE_CACHE_MAX,
+    () => clock(),
+  );
 
   async function openCommunitySpace(did: string) {
     const client = await getOAuthClient();
@@ -1551,6 +1652,375 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
     );
   }
 
+  // ---------------------------------------------------------------------
+  // D39: direct messages (per-author outbox spaces)
+  // ---------------------------------------------------------------------
+
+  function openDirectSpace(
+    lexClient: Client,
+    spaceUri: string,
+  ): SpaceClient<typeof directSpace> {
+    return SpaceClient.openSpace(directSpace, spaceUri as SpaceRefString, {
+      agent: lexClient.agent,
+      didResolver: getDidResolver(),
+      credentialProvider: credentialProviderFor(lexClient.agent),
+    });
+  }
+
+  async function putDirectMemberReadOnly(
+    ownerDid: string,
+    lexClient: Client,
+    peerDid: string,
+  ): Promise<void> {
+    const manager = await SpaceManager.open(
+      lexClient.agent,
+      directSpaceUriFor(ownerDid, peerDid) as SpaceRefString,
+      { policies: [MemberspacePolicyManager] },
+    );
+    if (!(manager instanceof MemberspacePolicyManager)) {
+      throw new Error('space memberspace policy is not supported');
+    }
+    await manager.putMembers([{ did: peerDid as never, read: true, write: false }]);
+  }
+
+  async function removeDirectMember(
+    ownerDid: string,
+    lexClient: Client,
+    peerDid: string,
+  ): Promise<void> {
+    const manager = await SpaceManager.open(
+      lexClient.agent,
+      directSpaceUriFor(ownerDid, peerDid) as SpaceRefString,
+      { policies: [MemberspacePolicyManager] },
+    );
+    if (!(manager instanceof MemberspacePolicyManager)) {
+      throw new Error('space memberspace policy is not supported');
+    }
+    await manager.removeMembers([peerDid as never]);
+  }
+
+  // Friend lifecycle hooks (D39): best effort, never create a direct space and
+  // never fail the friend operation.
+  async function addFriendToDirectSpace(
+    ownerDid: string,
+    lexClient: Client,
+    friendDid: string,
+  ): Promise<void> {
+    try {
+      await putDirectMemberReadOnly(ownerDid, lexClient, friendDid);
+    } catch (error) {
+      if (isSpaceMissingError(error)) return;
+      console.warn('chatmo: could not add friend to direct-message space:', error);
+    }
+  }
+
+  async function removeFriendFromDirectSpace(
+    ownerDid: string,
+    lexClient: Client,
+    friendDid: string,
+  ): Promise<void> {
+    try {
+      await removeDirectMember(ownerDid, lexClient, friendDid);
+    } catch (error) {
+      if (isSpaceMissingError(error)) return;
+      console.warn('chatmo: could not remove friend from direct-message space:', error);
+    }
+  }
+
+  // Re-friending restores the owner's read-only peer membership when a thread
+  // is opened; best effort and never fails the thread read.
+  async function repairOwnDirectMembership(
+    did: string,
+    lexClient: Client,
+    peerDid: string,
+  ): Promise<void> {
+    try {
+      await putDirectMemberReadOnly(did, lexClient, peerDid);
+    } catch (error) {
+      if (isSpaceMissingError(error)) return;
+      console.warn('chatmo: could not repair direct-message membership:', error);
+    }
+  }
+
+  async function ensureOwnDirectSpace(
+    did: string,
+    lexClient: Client,
+    peerDid: string,
+  ): Promise<{ uri: string; space: SpaceClient<typeof directSpace> }> {
+    const uri = directSpaceUriFor(did, peerDid);
+    try {
+      const created = await SpaceClient.createSpace(
+        lexClient.agent,
+        directSpace,
+        {
+          policy: memberspace.policy.$build({}),
+          skey: pairDirectKey(did, peerDid) as never,
+        },
+        {
+          didResolver: getDidResolver(),
+          credentialProvider: credentialProviderFor(lexClient.agent),
+        },
+      );
+      return { uri, space: created };
+    } catch (error) {
+      if (!isSpaceAlreadyExistsError(error)) throw error;
+      return { uri, space: openDirectSpace(lexClient, uri) };
+    }
+  }
+
+  function directMessageItemFromRecord(
+    repo: string,
+    peerDid: string,
+    record: { valid: boolean; rkey: string; cid: string; value?: unknown },
+  ): DirectMessageItem | null {
+    if (!record.valid || !record.value || typeof record.value !== 'object') return null;
+    const value = record.value as { createdAt?: unknown; payload?: unknown };
+    if (typeof value.createdAt !== 'string' || typeof value.payload !== 'string') return null;
+    try {
+      const payload = decodeMessagePayload(value.payload);
+      return {
+        repo,
+        rkey: record.rkey,
+        text: payload.text,
+        createdAt: value.createdAt,
+        uri: directMessageUriFor(repo, peerDid, record.rkey),
+        cid: record.cid,
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  async function readDirectMessages(
+    lexClient: Client,
+    spaceUri: string,
+    repo: string,
+    peerDid: string,
+    errors: ListError[],
+    firstPageOnly = false,
+  ): Promise<DirectMessageItem[]> {
+    const items: DirectMessageItem[] = [];
+    try {
+      const space = openDirectSpace(lexClient, spaceUri);
+      let cursor: string | undefined;
+      do {
+        const page = await space.list(message.$type, {
+          repo: repo as Did,
+          limit: DEFAULT_LIST_LIMIT,
+          ...(cursor ? { cursor } : {}),
+        });
+        for (const record of page.records) {
+          const item = directMessageItemFromRecord(repo, peerDid, record);
+          if (item) items.push(item);
+        }
+        if (firstPageOnly) break;
+        const next = page.cursor;
+        cursor = next && next !== cursor ? next : undefined;
+      } while (cursor);
+    } catch (error) {
+      if (!isDirectSpaceNotFoundError(error)) {
+        errors.push({ repo, message: toErrorMessage(error) });
+      }
+    }
+    return items;
+  }
+
+  async function sendDirectMessage(did: string, peerDid: string, text: string) {
+    const payload = encodeMessagePayload({ text });
+    const restored = await restoreSessionFor(did);
+    if (!restored) throw new Error('sign-in session unavailable');
+    if (!(await verifyMutual(did, peerDid, restored)).mutual) throw new Error('not a mutual');
+    const { space } = await ensureOwnDirectSpace(did, restored.lexClient, peerDid);
+    await putDirectMemberReadOnly(did, restored.lexClient, peerDid);
+    return space.create(
+      message.build({
+        createdAt: new Date().toISOString() as never,
+        payload,
+      }),
+    );
+  }
+
+  async function listDirectThread(
+    did: string,
+    peerDid: string,
+  ): Promise<ListResult<DirectMessageItem>> {
+    const restored = await restoreSessionFor(did);
+    if (!restored) return { items: [], errors: [{ message: 'sign-in session unavailable' }] };
+    if (!(await verifyMutual(did, peerDid, restored)).mutual) throw new Error('not a mutual');
+    await repairOwnDirectMembership(did, restored.lexClient, peerDid);
+    const ownErrors: ListError[] = [];
+    const peerErrors: ListError[] = [];
+    const [ownItems, peerItems] = await Promise.all([
+      readDirectMessages(
+        restored.lexClient,
+        directSpaceUriFor(did, peerDid),
+        did,
+        peerDid,
+        ownErrors,
+      ),
+      readDirectMessages(
+        restored.lexClient,
+        directSpaceUriFor(peerDid, did),
+        peerDid,
+        did,
+        peerErrors,
+      ),
+    ]);
+    return {
+      items: mergeDirectMessages(ownItems, peerItems),
+      errors: [...ownErrors, ...peerErrors],
+    };
+  }
+
+  async function runBounded<T>(
+    items: readonly T[],
+    limit: number,
+    task: (item: T) => Promise<void>,
+  ): Promise<void> {
+    let next = 0;
+    const workers = Array.from(
+      { length: Math.min(Math.max(1, limit), items.length) },
+      async () => {
+        while (true) {
+          const index = next;
+          next += 1;
+          if (index >= items.length) return;
+          await task(items[index] as T);
+        }
+      },
+    );
+    await Promise.all(workers);
+  }
+
+  async function listOwnDirectSpaceUris(did: string, lexClient: Client): Promise<string[]> {
+    const ownPrefix = `at:space/${did}/${directSpace.spaceType}/`;
+    const uris: string[] = [];
+    const seen = new Set<string>();
+    let cursor: string | undefined;
+    do {
+      const result = await lexClient.call(listSpaces, {
+        spaceType: directSpace.spaceType,
+        ...(cursor ? { cursor } : {}),
+      });
+      for (const entry of result.spaces) {
+        if (!entry.space.startsWith(ownPrefix) || seen.has(entry.space)) continue;
+        seen.add(entry.space);
+        uris.push(entry.space);
+      }
+      const next = (result as { cursor?: string }).cursor;
+      cursor = next && next !== cursor ? next : undefined;
+    } while (cursor);
+    return uris;
+  }
+
+  async function probePeerDirectOutbox(
+    lexClient: Client,
+    viewerDid: string,
+    peerDid: string,
+  ): Promise<{ items: DirectMessageItem[]; errors: ListError[] }> {
+    const key = `${viewerDid}\0${peerDid}`;
+    const cached = directProbeCache.get(key);
+    if (cached) return { items: cached, errors: [] };
+    const probeErrors: ListError[] = [];
+    const items = await readDirectMessages(
+      lexClient,
+      directSpaceUriFor(peerDid, viewerDid),
+      peerDid,
+      viewerDid,
+      probeErrors,
+      true,
+    );
+    if (probeErrors.length > 0) return { items: [], errors: probeErrors };
+    directProbeCache.set(key, items, DIRECT_PROBE_TTL_MS);
+    return { items, errors: [] };
+  }
+
+  async function listDirectThreads(did: string): Promise<ListResult<DirectThreadItem>> {
+    let restored: Awaited<ReturnType<typeof restoreSessionFor>> = null;
+    try {
+      restored = await reconcileOwnFriendChanges(did);
+    } catch (error) {
+      console.warn('chatmo: could not reconcile friend changes for direct messages:', error);
+      restored = await restoreSessionFor(did).catch(() => null);
+    }
+    if (!restored) {
+      return { items: [], errors: [{ message: 'sign-in session unavailable' }] };
+    }
+    const ownHalf = await readOwnHalf(restored, did);
+    const candidates = candidateMutualDids(ownHalf, did);
+    const peers: string[] = [];
+    for (const candidate of candidates) {
+      try {
+        if ((await verifyMutual(did, candidate, restored)).mutual) peers.push(candidate);
+      } catch (error) {
+        console.warn('chatmo: could not verify mutual for direct messages:', error);
+      }
+    }
+    if (peers.length === 0) return { items: [], errors: [] };
+    let ownUris: string[];
+    try {
+      ownUris = await listOwnDirectSpaceUris(did, restored.lexClient);
+    } catch (error) {
+      return { items: [], errors: [{ message: toErrorMessage(error) }] };
+    }
+    const peerByOwnUri = new Map(peers.map((peer) => [directSpaceUriFor(did, peer), peer]));
+    const ownOutboxes = [...new Set(ownUris)].filter((uri) => peerByOwnUri.has(uri));
+    const ownMessages = new Map<string, DirectMessageItem[]>();
+    const peerMessages = new Map<string, DirectMessageItem[]>();
+    const ownErrors = new Map<string, ListError[]>();
+    const probeErrors = new Map<string, ListError[]>();
+    await Promise.all([
+      runBounded(ownOutboxes, DIRECT_INBOX_CONCURRENCY, async (uri) => {
+        const peerDid = peerByOwnUri.get(uri) as string;
+        const errors: ListError[] = [];
+        const items = await readDirectMessages(
+          restored.lexClient,
+          uri,
+          did,
+          peerDid,
+          errors,
+          true,
+        );
+        ownErrors.set(peerDid, errors);
+        ownMessages.set(peerDid, items);
+      }),
+      runBounded(peers, DIRECT_INBOX_CONCURRENCY, async (peerDid) => {
+        const result = await probePeerDirectOutbox(restored.lexClient, did, peerDid);
+        probeErrors.set(peerDid, result.errors);
+        peerMessages.set(peerDid, result.items);
+      }),
+    ]);
+    const errors: ListError[] = [];
+    const threads: DirectThreadItem[] = [];
+    for (const peerDid of peers) {
+      errors.push(...(ownErrors.get(peerDid) ?? []), ...(probeErrors.get(peerDid) ?? []));
+      const messages = mergeDirectMessages(
+        ownMessages.get(peerDid) ?? [],
+        peerMessages.get(peerDid) ?? [],
+      );
+      if (messages.length === 0) continue;
+      const lastMessage = messages[messages.length - 1] as DirectMessageItem;
+      threads.push({
+        peerDid,
+        messages,
+        lastMessage,
+        lastMessageAt: lastMessage.createdAt,
+      });
+    }
+    return { items: sortDirectThreads(threads), errors };
+  }
+
+  async function deleteDirectMessage(
+    did: string,
+    peerDid: string,
+    rkey: string,
+  ): Promise<void> {
+    const restored = await restoreSessionFor(did);
+    if (!restored) throw new Error('sign-in session unavailable');
+    const space = openDirectSpace(restored.lexClient, directSpaceUriFor(did, peerDid));
+    await space.delete(message.$type, { rkey: rkey as never });
+  }
+
   async function addMemberInOwnSpace(
     ownerDid: string,
     lexClient: Client,
@@ -1586,6 +2056,7 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
         await opened.space.create(record);
       }
     }
+    await addFriendToDirectSpace(ownerDid, lexClient, friendDid);
   }
 
   async function removeMemberFromOwnSpace(
@@ -1601,7 +2072,10 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
         { policies: [MemberspacePolicyManager] },
       );
     } catch (error) {
-      if (isSpaceMissingError(error)) return;
+      if (isSpaceMissingError(error)) {
+        await removeFriendFromDirectSpace(ownerDid, lexClient, friendDid);
+        return;
+      }
       throw error;
     }
     if (!(manager instanceof MemberspacePolicyManager)) {
@@ -1622,6 +2096,7 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
     } catch (error) {
       if (!isSpaceMissingError(error)) throw error;
     }
+    await removeFriendFromDirectSpace(ownerDid, lexClient, friendDid);
   }
 
   // Copy the signed-in member's own profile text into the friend's space
@@ -2334,6 +2809,10 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
     declineInvite,
     cancelInvite,
     unfriend,
+    sendDirectMessage,
+    listDirectThread,
+    listDirectThreads,
+    deleteDirectMessage,
   };
 }
 
@@ -2458,4 +2937,20 @@ export function cancelInvite(did: string, inviteeDid: string) {
 
 export function unfriend(did: string, friendDid: string) {
   return service().unfriend(did, friendDid);
+}
+
+export function sendDirectMessage(did: string, peerDid: string, text: string) {
+  return service().sendDirectMessage(did, peerDid, text);
+}
+
+export function listDirectThread(did: string, peerDid: string) {
+  return service().listDirectThread(did, peerDid);
+}
+
+export function listDirectThreads(did: string) {
+  return service().listDirectThreads(did);
+}
+
+export function deleteDirectMessage(did: string, peerDid: string, rkey: string) {
+  return service().deleteDirectMessage(did, peerDid, rkey);
 }
