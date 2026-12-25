@@ -1,0 +1,406 @@
+---
+// D39 inbox view: conversation rows or the empty/no-mutuals/error card, with
+// fixed alert copy above. Renders only the pure MessagesInboxView.
+// Props: view. Tests: messages-view unit; e2e SM-* (#117).
+import Alert from './Alert.astro';
+import SparkleGroup from './SparkleGroup.astro';
+import { avatarUrl } from '../server/space-view';
+import type { MessagesInboxView } from '../server/views/messages-view';
+
+interface Props {
+  view: MessagesInboxView;
+}
+
+const { view } = Astro.props;
+---
+
+<section class="messages-inbox" aria-labelledby="messages-heading">
+  <div class="inbox-head">
+    <div class="eyebrow-row">
+      <p class="eyebrow">
+        <span class="eyebrow__dot" aria-hidden="true"></span>
+        messages
+      </p>
+      {view.kind === 'ready' && <p class="inbox-count">{view.countLabel}</p>}
+    </div>
+    <h1 class="inbox-title" id="messages-heading">direct messages</h1>
+    <p class="inbox-lede">1:1 conversations with your mutuals. members-only.</p>
+  </div>
+
+  {view.alerts.length > 0 && (
+    <div class="messages-alerts">
+      {view.alerts.map((message) => (
+        <Alert message={message} />
+      ))}
+    </div>
+  )}
+
+  {view.kind === 'ready' && (
+    <ul class="thread-list">
+      {view.rows.map((row) => (
+        <li class="thread-item">
+          <a class="thread-row" href={row.href}>
+            {row.hasAvatar ? (
+              <img
+                class="thread-avatar thread-avatar--img"
+                src={avatarUrl(row.peerDid)}
+                alt=""
+                width="40"
+                height="40"
+              />
+            ) : (
+              <span
+                class:list={['thread-avatar', `thread-avatar--${row.tint}`]}
+                aria-hidden="true"
+              >
+                {row.initial}
+              </span>
+            )}
+            <span class="thread-main">
+              <span class="thread-name">{row.name}</span>
+              <span class="thread-meta" title={row.peerDid}>{row.meta}</span>
+              <span class="thread-preview">{row.preview}</span>
+            </span>
+            <time class="thread-time" datetime={row.lastMessageAt}>{row.relativeTime}</time>
+          </a>
+        </li>
+      ))}
+    </ul>
+  )}
+
+  {view.kind === 'empty' && (
+    <section class="messages-card" aria-labelledby="messages-empty-heading">
+      <SparkleGroup variant="empty" tone="rose" />
+      <h2 id="messages-empty-heading">no messages yet</h2>
+      <p class="messages-card__body">
+        open a friend in your circle and tap Message to start a conversation.
+      </p>
+      <a class="messages-card__cta" href="/profile">go to your circle</a>
+    </section>
+  )}
+
+  {view.kind === 'no-mutuals' && (
+    <section class="messages-card" aria-labelledby="messages-no-mutuals-heading">
+      <SparkleGroup variant="empty" tone="iris" />
+      <h2 id="messages-no-mutuals-heading">your circle is empty</h2>
+      <p class="messages-card__body">invite a friend to start messaging.</p>
+      <a class="messages-card__cta" href="/profile">invite friends</a>
+    </section>
+  )}
+
+  {view.kind === 'error' && (
+    <section class="messages-card" aria-labelledby="messages-error-heading">
+      <h2 id="messages-error-heading">messages unavailable</h2>
+      <p class="messages-card__body">Refresh to try again.</p>
+      <a class="messages-card__cta" href="/messages">try again</a>
+    </section>
+  )}
+</section>
+
+<style>
+  .messages-inbox {
+    font-family: var(--typography-family-ui);
+  }
+
+  .eyebrow-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-4);
+    min-height: 12px;
+  }
+
+  .eyebrow {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0;
+    color: var(--color-berry);
+    font-size: var(--typography-size-eyebrow);
+    font-weight: 500;
+    line-height: var(--typography-line-height-tight);
+    letter-spacing: var(--typography-letter-spacing-eyebrow);
+    text-transform: uppercase;
+  }
+
+  .eyebrow__dot {
+    flex: none;
+    width: 6px;
+    height: 6px;
+    border-radius: var(--radius-pill);
+    background: var(--color-berry);
+  }
+
+  .inbox-count {
+    margin: 0;
+    color: var(--color-muted);
+    font-size: var(--typography-size-hint);
+    line-height: var(--typography-line-height-tight);
+    white-space: nowrap;
+  }
+
+  .inbox-title {
+    margin: 7px 0 0;
+    color: var(--color-text);
+    font-family: var(--typography-family-wordmark);
+    font-size: var(--typography-size-display);
+    font-weight: var(--typography-weight-bold);
+    line-height: var(--typography-line-height-display);
+    letter-spacing: -0.028em;
+  }
+
+  .inbox-lede {
+    margin: 10px 0 0;
+    color: var(--color-muted);
+    font-size: var(--typography-size-caption);
+    line-height: 1.4;
+  }
+
+  .messages-alerts {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    margin-top: var(--space-4);
+  }
+
+  .messages-alerts :global(.alert) {
+    margin: 0;
+  }
+
+  .thread-list {
+    margin: 18px 0 0;
+    padding: 4px 0;
+    list-style: none;
+    border-radius: var(--radius-card);
+    background: var(--color-surface);
+    box-shadow:
+      inset 0 0 0 var(--border-width) var(--color-hairline),
+      var(--elevation-friends-row);
+  }
+
+  .thread-item {
+    position: relative;
+  }
+
+  .thread-item + .thread-item::before {
+    position: absolute;
+    top: 0;
+    right: 16px;
+    left: 16px;
+    height: 1px;
+    background: var(--color-hairline);
+    content: '';
+  }
+
+  .thread-row {
+    display: grid;
+    grid-template-columns: var(--size-friend-avatar) minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 10px;
+    min-height: 72px;
+    padding: 12px 16px;
+    color: var(--color-text);
+    text-decoration: none;
+  }
+
+  .thread-row:focus-visible {
+    outline: var(--border-width-strong) solid var(--color-focus);
+    outline-offset: var(--focus-offset);
+  }
+
+  .thread-avatar {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: var(--size-friend-avatar);
+    height: var(--size-friend-avatar);
+    overflow: hidden;
+    border-radius: var(--radius-pill);
+    color: var(--palette-light-ink);
+    font-size: 15px;
+    font-weight: 500;
+    line-height: 1;
+  }
+
+  .thread-avatar--img {
+    display: block;
+    object-fit: cover;
+  }
+
+  .thread-avatar--gold {
+    background: var(--palette-dark-gold);
+  }
+
+  .thread-avatar--foam {
+    background: var(--palette-dark-foam);
+  }
+
+  .thread-avatar--rose {
+    background: var(--palette-dark-rose);
+  }
+
+  .thread-avatar--iris {
+    background: var(--palette-dark-iris);
+  }
+
+  .thread-main {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  .thread-name {
+    overflow: hidden;
+    color: var(--color-text);
+    font-size: var(--typography-size-body);
+    font-weight: 500;
+    line-height: var(--typography-line-height-tight);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .thread-meta {
+    margin-top: 2px;
+    overflow: hidden;
+    color: var(--color-muted);
+    font-size: var(--typography-size-hint);
+    line-height: var(--typography-line-height-tight);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .thread-preview {
+    margin-top: 3px;
+    overflow: hidden;
+    color: var(--color-muted);
+    font-size: var(--typography-size-caption);
+    line-height: var(--typography-line-height-tight);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .thread-time {
+    align-self: start;
+    padding-top: 2px;
+    color: var(--color-muted);
+    font-size: var(--typography-size-hint);
+    line-height: var(--typography-line-height-tight);
+    white-space: nowrap;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .thread-row:hover .thread-name {
+      color: var(--color-berry);
+    }
+  }
+
+  .messages-card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--space-2);
+    margin-top: 18px;
+    padding: 26px 20px;
+    border-radius: var(--radius-card);
+    background: var(--color-surface);
+    box-shadow:
+      inset 0 0 0 var(--border-width) var(--color-hairline),
+      var(--elevation-friends-row);
+    text-align: center;
+  }
+
+  .messages-card h2 {
+    margin: 0;
+    color: var(--color-text);
+    font-family: var(--typography-family-wordmark);
+    font-size: var(--typography-size-author);
+    font-weight: var(--typography-weight-bold);
+    line-height: var(--typography-line-height-tight);
+  }
+
+  .messages-card__body {
+    max-width: 34ch;
+    margin: 0;
+    color: var(--color-muted);
+    font-size: var(--typography-size-caption);
+    line-height: var(--typography-line-height-body);
+  }
+
+  .messages-card__cta {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: var(--size-hit-target);
+    margin-top: var(--space-2);
+    padding: 0 var(--space-5);
+    border-radius: var(--radius-pill);
+    background: var(--color-berry);
+    color: var(--color-accent-ink);
+    font-size: var(--typography-size-body);
+    font-weight: var(--typography-weight-bold);
+    line-height: var(--typography-line-height-tight);
+    text-decoration: none;
+    transition: filter var(--motion-hover) var(--motion-ease-out);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .messages-card__cta:hover {
+      filter: brightness(1.06);
+    }
+  }
+
+  .messages-card__cta:active {
+    filter: brightness(0.95);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .messages-card__cta {
+      transition: none;
+    }
+  }
+
+  @media (min-width: 1100px) {
+    .eyebrow-row {
+      min-height: 14px;
+    }
+
+    .inbox-title {
+      margin-top: 10px;
+      font-size: var(--typography-size-display-desktop);
+      letter-spacing: -0.026em;
+    }
+
+    .inbox-lede {
+      font-size: var(--typography-size-body);
+    }
+
+    .thread-list {
+      margin-top: 24px;
+    }
+
+    .thread-row {
+      min-height: 80px;
+      padding: 14px 20px;
+    }
+
+    .thread-item + .thread-item::before {
+      right: 20px;
+      left: 20px;
+    }
+
+    .thread-name {
+      font-size: var(--typography-size-author);
+    }
+
+    .thread-meta,
+    .thread-preview {
+      font-size: var(--typography-size-hint);
+    }
+
+    .messages-card {
+      margin-top: 24px;
+      padding: 34px 32px;
+      border-radius: var(--radius-card-desktop);
+    }
+  }
+</style>

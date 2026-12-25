@@ -1,0 +1,146 @@
+---
+// Loading state for the streamed D39 inbox/thread reads: a pulse placeholder
+// (hidden once the page renders its data-messages-stage / data-thread-stage)
+// plus status text for assistive tech.
+// Props: variant ('inbox' | 'thread').
+interface Props {
+  variant?: 'inbox' | 'thread';
+}
+
+const { variant = 'inbox' } = Astro.props;
+---
+
+<div class:list={['messages-skeleton', `messages-skeleton--${variant}`]} role="status">
+  <span class="visually-hidden">Loading messages…</span>
+  <div class="skeleton-head" aria-hidden="true">
+    <span class="skeleton-bar skeleton-bar--eyebrow"></span>
+    <span class="skeleton-bar skeleton-bar--title"></span>
+    <span class="skeleton-bar skeleton-bar--lede"></span>
+  </div>
+  <ul class="skeleton-rows" aria-hidden="true">
+    <li class="skeleton-row">
+      <span class="skeleton-circle"></span>
+      <span class="skeleton-lines">
+        <span class="skeleton-bar skeleton-bar--name"></span>
+        <span class="skeleton-bar skeleton-bar--preview"></span>
+      </span>
+    </li>
+    <li class="skeleton-row">
+      <span class="skeleton-circle"></span>
+      <span class="skeleton-lines">
+        <span class="skeleton-bar skeleton-bar--name"></span>
+        <span class="skeleton-bar skeleton-bar--preview"></span>
+      </span>
+    </li>
+  </ul>
+</div>
+
+<style>
+  .messages-skeleton {
+    font-family: var(--typography-family-ui);
+  }
+
+  .skeleton-head {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .skeleton-bar {
+    display: block;
+    border-radius: var(--radius-pill);
+    background: var(--color-hairline);
+    animation: messages-skeleton-pulse 1.6s var(--motion-ease-out) infinite alternate;
+  }
+
+  .skeleton-bar--eyebrow {
+    width: 72px;
+    height: 9px;
+  }
+
+  .skeleton-bar--title {
+    width: min(230px, 72%);
+    height: 28px;
+    border-radius: var(--radius-control);
+  }
+
+  .skeleton-bar--lede {
+    width: min(300px, 88%);
+    height: 12px;
+  }
+
+  .skeleton-rows {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin: 22px 0 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .skeleton-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 72px;
+    padding: 12px 16px;
+    border-radius: var(--radius-card);
+    background: var(--color-surface);
+    box-shadow: inset 0 0 0 var(--border-width) var(--color-hairline);
+  }
+
+  .skeleton-circle {
+    flex: none;
+    width: 40px;
+    height: 40px;
+    border-radius: var(--radius-pill);
+    background: var(--color-hairline);
+    animation: messages-skeleton-pulse 1.6s var(--motion-ease-out) infinite alternate;
+  }
+
+  .skeleton-lines {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .skeleton-bar--name {
+    width: 38%;
+    height: 12px;
+  }
+
+  .skeleton-bar--preview {
+    width: 72%;
+    height: 10px;
+  }
+
+  @keyframes messages-skeleton-pulse {
+    from {
+      opacity: 0.55;
+    }
+
+    to {
+      opacity: 1;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .skeleton-bar,
+    .skeleton-circle {
+      animation: none;
+    }
+  }
+
+  @media (min-width: 1100px) {
+    .skeleton-bar--title {
+      height: 36px;
+    }
+
+    .skeleton-row {
+      min-height: 80px;
+      border-radius: var(--radius-card-desktop);
+    }
+  }
+</style>

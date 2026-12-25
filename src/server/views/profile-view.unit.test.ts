@@ -147,6 +147,7 @@ describe('profile view model union', () => {
       meta: '@maya.bsky.social',
       initial: 'M',
       hasAvatar: true,
+      messageHref: `/messages/${MAYA}`,
     });
 
     expect(view.outgoing[0]).toMatchObject({

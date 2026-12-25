@@ -1,0 +1,143 @@
+---
+// D39 direct-message inbox at /messages: signed-in guard, streamed shell
+// (MessagesTopBar + MessagesSkeleton flush first), then the pure inbox view
+// model renders rows/empty/no-mutuals/error. Never renders non-mutual threads
+// (service gate plus mutualDids filter). Signed-out visitors redirect to `/`.
+// Data: resolveViewer, listDirectThreads, getFriendsState, getMemberProfile.
+// Tests: messages-view unit, messages-streaming unit; e2e SM-* (#117).
+import Base from '../../layouts/Base.astro';
+import MessagesInbox from '../../components/MessagesInbox.astro';
+import MessagesSkeleton from '../../components/MessagesSkeleton.astro';
+import MessagesTopBar from '../../components/MessagesTopBar.astro';
+import {
+  resolveViewer,
+  type DirectThreadItem,
+  type ListError,
+  type PublicProfile,
+} from '../../server/space-view';
+import { ERROR_COPY, logServerError } from '../../server/user-errors';
+import {
+  buildMessagesInboxView,
+  type MessagesInboxView,
+} from '../../server/views/messages-view';
+
+const session = await resolveViewer(Astro.cookies.get('sid')?.value);
+if (!session) return Astro.redirect('/');
+const { did, view } = session;
+const now = Date.now();
+
+// D35 profile button streams in with the top bar shell already flushed.
+const viewerProfilePromise: Promise<PublicProfile | null> = view
+  .getMemberProfile(did)
+  .catch(() => null);
+
+const inboxPromise: Promise<MessagesInboxView> = (async () => {
+  const friendsPromise = view
+    .getFriendsState(did)
+    .then((state) => ({ friends: state.friends }))
+    .catch((error) => {
+      logServerError('could not load friends for direct messages', error);
+      return null;
+    });
+
+  let threads: DirectThreadItem[] | null = null;
+  let errors: ListError[] = [];
+  let loadError: string | null = null;
+  try {
+    const result = await view.listDirectThreads(did);
+    threads = result.items;
+    errors = result.errors;
+    if (errors.length > 0) {
+      console.error('chatmo: direct message inbox reported errors:', errors);
+    }
+  } catch (error) {
+    logServerError('could not load direct messages', error);
+    loadError = ERROR_COPY.messagesLoadFailed;
+  }
+
+  const friends = await friendsPromise;
+  const profiles = new Map<string, PublicProfile | null>();
+  if (threads) {
+    await Promise.all(
+      threads.map(async (thread) => {
+        try {
+          profiles.set(thread.peerDid, await view.getMemberProfile(did, thread.peerDid));
+        } catch {
+          profiles.set(thread.peerDid, null);
+        }
+      }),
+    );
+  }
+
+  return buildMessagesInboxView({
+    now,
+    threads,
+    errors,
+    loadError,
+    hasMutuals: friends ? friends.friends.length > 0 : null,
+    mutualDids: friends ? friends.friends.map((friend) => friend.did) : null,
+    profiles,
+  });
+})();
+---
+
+<Base title="chatmo — messages">
+  <div class="app-shell messages-screen">
+    <MessagesTopBar viewerDid={did} viewerProfile={viewerProfilePromise} />
+    <div class="messages-page">
+      <div class="messages-inner">
+        <MessagesSkeleton />
+        {inboxPromise.then((inboxView) => (
+          <div class="messages-stage" data-messages-stage={inboxView.kind}>
+            <MessagesInbox view={inboxView} />
+          </div>
+        ))}
+      </div>
+    </div>
+  </div>
+</Base>
+
+<style>
+  .messages-screen {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    min-height: 0;
+    background: var(--color-bg);
+    font-family: var(--typography-family-ui);
+  }
+
+  .messages-page {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+    padding: var(--space-6) calc(var(--space-5) + var(--safe-right))
+      calc(var(--space-8) + var(--safe-bottom)) calc(var(--space-5) + var(--safe-left));
+  }
+
+  .messages-inner {
+    width: 100%;
+    max-width: 720px;
+    margin: 0 auto;
+  }
+
+  .messages-stage {
+    width: 100%;
+  }
+
+  /* The streamed stage replaces the loading skeleton (same pattern as D37
+     /stories). */
+  .messages-screen:has([data-messages-stage]) :global(.messages-skeleton) {
+    display: none;
+  }
+
+  @media (min-width: 1100px) {
+    .messages-page {
+      padding: var(--space-8) calc(var(--size-gutter-desktop) + var(--safe-right))
+        calc(var(--space-12) + var(--safe-bottom))
+        calc(var(--size-gutter-desktop) + var(--safe-left));
+    }
+  }
+</style>

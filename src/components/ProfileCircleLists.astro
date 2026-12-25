@@ -185,6 +185,13 @@ const {
             </p>
           </div>
           <div class="row-actions">
+            <a
+              class="message-link"
+              href={friend.messageHref}
+              aria-label={`Message ${friend.name}`}
+            >
+              Message
+            </a>
             <form method="post" action="/profile">
               <input type="hidden" name="intent" value="unfriend" />
               <input type="hidden" name="did" value={friend.did} />
@@ -389,6 +396,38 @@ const {
 
   .row-actions form {
     margin: 0;
+  }
+
+  .message-link {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: var(--size-hit-target);
+    padding: 0 12px;
+    border: var(--border-width) solid var(--color-hairline);
+    border-radius: var(--radius-pill);
+    background: var(--color-bg);
+    color: var(--color-berry);
+    font-size: var(--typography-size-hint);
+    font-weight: 500;
+    line-height: var(--typography-line-height-tight);
+    letter-spacing: 0.02em;
+    text-decoration: none;
+  }
+
+  .message-link:focus-visible {
+    outline: var(--border-width-strong) solid var(--color-focus);
+    outline-offset: var(--focus-offset);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .message-link:hover {
+      border-color: var(--color-boundary);
+    }
+  }
+
+  .message-link:active {
+    filter: brightness(0.95);
   }
 
   .button {

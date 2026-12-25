@@ -100,6 +100,9 @@ describe('D35 profile hub and top-bar profile button (#101)', () => {
     expect(settings).toContain('id="settings-heading">Settings</h2>');
     expect(settings).toContain('action="/logout"');
     expect(profileFiles).toContain('action="/profile"');
+    expect(lists).toContain('href={friend.messageHref}');
+    expect(lists).toContain('aria-label={`Message ${friend.name}`}');
+    expect(viewModel).toContain('messageThreadHref(friend.did)');
     expect(profileFiles).not.toContain('action="/friends"');
     expect(profile).toContain('StoryDock libraryHref="/stories" cameraHref="/stories?compose=1"');
     expect(intro).toContain('<h2 class="page-title" id="friends-title">your circle</h2>');
@@ -141,7 +144,7 @@ describe('D35 profile hub and top-bar profile button (#101)', () => {
     expect(invite).not.toContain('href="/friends"');
 
     const limits = await read('src/server/request-limits.ts');
-    expect(limits).toContain("['/login', '/logout', '/profile']");
+    expect(limits).toContain("['/login', '/logout', '/profile', '/messages']");
     expect(limits).not.toContain("'/friends'");
 
     // Nav retired with its Base wiring and dev-gallery preview (D37): every

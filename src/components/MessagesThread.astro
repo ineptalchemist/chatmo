@@ -1,0 +1,450 @@
+---
+// D39 1:1 thread view: back link, peer header, story-chat-style message log
+// (role=log, grouped bubbles, own-message delete forms), empty/error cards and
+// the composer footer. Renders only the pure MessagesThreadView.
+// Props: view. Tests: messages-view unit; e2e SM-* (#117).
+import Alert from './Alert.astro';
+import MessageComposer from './MessageComposer.astro';
+import MessageRow from './MessageRow.astro';
+import { avatarUrl } from '../server/space-view';
+import {
+  messageThreadHref,
+  type MessagesThreadView,
+} from '../server/views/messages-view';
+
+interface Props {
+  view: MessagesThreadView;
+}
+
+const { view } = Astro.props;
+const peerDid = view.kind === 'error' ? view.peerDid : view.peer.did;
+const action = messageThreadHref(peerDid);
+---
+
+<section class="messages-thread" aria-labelledby="thread-page-heading">
+  {view.kind === 'error' ? (
+    <h1 class="visually-hidden" id="thread-page-heading">direct messages</h1>
+  ) : null}
+
+  <div class="thread-head">
+    <a class="back-link" href="/messages">
+      <span aria-hidden="true">←</span>
+      messages
+    </a>
+    {view.kind !== 'error' && (
+      <div class="peer-card">
+        {view.peer.hasAvatar ? (
+          <img
+            class="peer-avatar peer-avatar--img"
+            src={avatarUrl(view.peer.did)}
+            alt=""
+            width="44"
+            height="44"
+          />
+        ) : (
+          <span
+            class:list={['peer-avatar', `peer-avatar--${view.peer.tint}`]}
+            aria-hidden="true"
+          >
+            {view.peer.initial}
+          </span>
+        )}
+        <div class="peer-copy">
+          <p class="peer-eyebrow">
+            <span class="peer-eyebrow__dot" aria-hidden="true"></span>
+            direct messages
+          </p>
+          <h1 class="peer-name" id="thread-page-heading">{view.peer.name}</h1>
+          <p class="peer-meta" title={view.peer.did}>{view.peer.meta}</p>
+        </div>
+      </div>
+    )}
+  </div>
+
+  {view.kind === 'error' ? (
+    <div class="thread-scroll">
+      <div class="thread-inner">
+        {view.alerts.length > 0 && (
+          <div class="messages-alerts">
+            {view.alerts.map((message) => (
+              <Alert message={message} />
+            ))}
+          </div>
+        )}
+        <section class="messages-card" aria-labelledby="thread-error-heading">
+          <h2 id="thread-error-heading">conversation unavailable</h2>
+          <p class="messages-card__body">Refresh to try again.</p>
+          <a class="messages-card__cta" href="/messages">back to messages</a>
+        </section>
+      </div>
+    </div>
+  ) : (
+    <>
+      <div class="thread-scroll" tabindex="0" aria-label={`Messages with ${view.peer.name}`}>
+        <div class="thread-inner">
+          {view.alerts.length > 0 && (
+            <div class="messages-alerts">
+              {view.alerts.map((message) => (
+                <Alert message={message} />
+              ))}
+            </div>
+          )}
+
+          {view.kind === 'empty' ? (
+            <div class="thread-empty">
+              <span class="thread-empty__icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path
+                    d="M5 5.5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H11l-4.5 3v-3H5a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2Z"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.8"
+                    stroke-linejoin="round"></path>
+                </svg>
+              </span>
+              <p class="thread-empty__title">no messages yet</p>
+              <p class="thread-empty__body">start the chat — say something nice.</p>
+            </div>
+          ) : (
+            <ul
+              class="message-list"
+              role="log"
+              aria-relevant="additions"
+              aria-label={`Messages with ${view.peer.name}`}
+            >
+              {view.rows.map((row) => (
+                <MessageRow row={row} action={action} />
+              ))}
+            </ul>
+          )}
+        </div>
+      </div>
+
+      <div class="thread-composer">
+        <div class="thread-inner">
+          <MessageComposer action={action} value={view.draftText} />
+        </div>
+      </div>
+    </>
+  )}
+</section>
+
+<style>
+  .messages-thread {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-height: 0;
+    width: 100%;
+    font-family: var(--typography-family-ui);
+  }
+
+  .thread-head {
+    flex: none;
+    width: 100%;
+    padding: var(--space-4) calc(var(--space-5) + var(--safe-right)) 0
+      calc(var(--space-5) + var(--safe-left));
+  }
+
+  .back-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: var(--size-hit-target);
+    color: var(--color-muted);
+    font-size: var(--typography-size-hint);
+    font-weight: 500;
+    line-height: var(--typography-line-height-tight);
+    letter-spacing: 0.02em;
+    text-decoration: none;
+  }
+
+  .back-link :global(span) {
+    font-size: var(--typography-size-meta);
+  }
+
+  .back-link:focus-visible {
+    outline: var(--border-width-strong) solid var(--color-focus);
+    outline-offset: var(--focus-offset);
+    border-radius: var(--radius-control);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .back-link:hover {
+      color: var(--color-text);
+    }
+  }
+
+  .peer-card {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-top: var(--space-2);
+    padding: 14px 16px;
+    border-radius: var(--radius-card);
+    background: var(--color-surface);
+    box-shadow:
+      inset 0 0 0 var(--border-width) var(--color-hairline),
+      var(--elevation-friends-row);
+  }
+
+  .peer-avatar {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 44px;
+    height: 44px;
+    overflow: hidden;
+    border-radius: var(--radius-pill);
+    color: var(--palette-light-ink);
+    font-size: 17px;
+    font-weight: 500;
+    line-height: 1;
+  }
+
+  .peer-avatar--img {
+    display: block;
+    object-fit: cover;
+  }
+
+  .peer-avatar--gold {
+    background: var(--palette-dark-gold);
+  }
+
+  .peer-avatar--foam {
+    background: var(--palette-dark-foam);
+  }
+
+  .peer-avatar--rose {
+    background: var(--palette-dark-rose);
+  }
+
+  .peer-avatar--iris {
+    background: var(--palette-dark-iris);
+  }
+
+  .peer-copy {
+    min-width: 0;
+  }
+
+  .peer-eyebrow {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0;
+    color: var(--color-berry);
+    font-size: var(--typography-size-eyebrow);
+    font-weight: 500;
+    line-height: var(--typography-line-height-tight);
+    letter-spacing: var(--typography-letter-spacing-eyebrow);
+    text-transform: uppercase;
+  }
+
+  .peer-eyebrow__dot {
+    width: 6px;
+    height: 6px;
+    border-radius: var(--radius-pill);
+    background: var(--color-berry);
+  }
+
+  .peer-name {
+    margin: 4px 0 0;
+    color: var(--color-text);
+    font-family: var(--typography-family-wordmark);
+    font-size: var(--typography-size-nameplate);
+    font-weight: var(--typography-weight-bold);
+    line-height: var(--typography-line-height-tight);
+    overflow-wrap: anywhere;
+  }
+
+  .peer-meta {
+    margin: 2px 0 0;
+    color: var(--color-muted);
+    font-size: var(--typography-size-hint);
+    line-height: var(--typography-line-height-tight);
+    overflow-wrap: anywhere;
+  }
+
+  .thread-scroll {
+    flex: 1 1 auto;
+    min-height: 0;
+    margin-top: var(--space-3);
+    overflow-y: auto;
+    overflow-x: hidden;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+    scroll-padding-block: var(--space-3);
+    padding: var(--space-3) calc(var(--space-5) + var(--safe-right)) var(--space-4)
+      calc(var(--space-5) + var(--safe-left));
+  }
+
+  .thread-scroll:focus-visible {
+    outline: var(--border-width-strong) solid var(--color-focus);
+    outline-offset: calc(-1 * var(--focus-offset));
+  }
+
+  .thread-inner {
+    width: 100%;
+    max-width: 720px;
+    margin: 0 auto;
+  }
+
+  .messages-alerts {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    margin-bottom: var(--space-3);
+  }
+
+  .messages-alerts :global(.alert) {
+    margin: 0;
+  }
+
+  .message-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .thread-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--space-2);
+    padding: 48px 16px 24px;
+    text-align: center;
+  }
+
+  .thread-empty__icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 48px;
+    height: 48px;
+    border: var(--border-width) solid var(--color-hairline);
+    border-radius: var(--radius-pill);
+    background: var(--color-surface);
+    color: var(--color-berry);
+  }
+
+  .thread-empty__icon svg {
+    width: 22px;
+    height: 22px;
+  }
+
+  .thread-empty__title {
+    margin: 0;
+    color: var(--color-text);
+    font-size: var(--typography-size-body);
+    font-weight: var(--typography-weight-bold);
+    line-height: var(--typography-line-height-tight);
+  }
+
+  .thread-empty__body {
+    margin: 0;
+    color: var(--color-muted);
+    font-size: var(--typography-size-caption);
+    line-height: var(--typography-line-height-body);
+  }
+
+  .thread-composer {
+    flex: none;
+    width: 100%;
+    padding: var(--space-3) calc(var(--space-5) + var(--safe-right))
+      calc(var(--space-4) + var(--safe-bottom)) calc(var(--space-5) + var(--safe-left));
+  }
+
+  .messages-card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--space-2);
+    margin-top: var(--space-4);
+    padding: 26px 20px;
+    border-radius: var(--radius-card);
+    background: var(--color-surface);
+    box-shadow:
+      inset 0 0 0 var(--border-width) var(--color-hairline),
+      var(--elevation-friends-row);
+    text-align: center;
+  }
+
+  .messages-card h2 {
+    margin: 0;
+    color: var(--color-text);
+    font-family: var(--typography-family-wordmark);
+    font-size: var(--typography-size-author);
+    font-weight: var(--typography-weight-bold);
+    line-height: var(--typography-line-height-tight);
+  }
+
+  .messages-card__body {
+    max-width: 34ch;
+    margin: 0;
+    color: var(--color-muted);
+    font-size: var(--typography-size-caption);
+    line-height: var(--typography-line-height-body);
+  }
+
+  .messages-card__cta {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: var(--size-hit-target);
+    margin-top: var(--space-2);
+    padding: 0 var(--space-5);
+    border-radius: var(--radius-pill);
+    background: var(--color-berry);
+    color: var(--color-accent-ink);
+    font-size: var(--typography-size-body);
+    font-weight: var(--typography-weight-bold);
+    line-height: var(--typography-line-height-tight);
+    text-decoration: none;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .messages-card__cta:hover {
+      filter: brightness(1.06);
+    }
+  }
+
+  .messages-card__cta:active {
+    filter: brightness(0.95);
+  }
+
+  @media (min-width: 1100px) {
+    .thread-head {
+      padding: var(--space-6) calc(var(--size-gutter-desktop) + var(--safe-right)) 0
+        calc(var(--size-gutter-desktop) + var(--safe-left));
+    }
+
+    .peer-card {
+      max-width: 720px;
+      margin-right: auto;
+      margin-left: auto;
+      padding: 16px 20px;
+      border-radius: var(--radius-card-desktop);
+    }
+
+    .peer-name {
+      font-size: var(--typography-size-wordmark);
+    }
+
+    .peer-meta {
+      font-size: var(--typography-size-caption);
+    }
+
+    .thread-scroll {
+      padding-right: calc(var(--size-gutter-desktop) + var(--safe-right));
+      padding-left: calc(var(--size-gutter-desktop) + var(--safe-left));
+    }
+
+    .thread-composer {
+      padding-right: calc(var(--size-gutter-desktop) + var(--safe-right));
+      padding-left: calc(var(--size-gutter-desktop) + var(--safe-left));
+    }
+  }
+</style>

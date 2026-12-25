@@ -1,0 +1,158 @@
+---
+// D39 direct-message composer: native POST form (hidden intent=send) with a
+// glass bar, labelled input, maxlength from the D39 payload bound and the
+// gradient send button; preserves the draft value after a failed POST.
+// Props: action, value?, inputId?. Tests: messages-view unit; e2e SM-* (#117).
+interface Props {
+  action: string;
+  value?: string;
+  inputId?: string;
+}
+
+const { action, value = '', inputId = 'message-text' } = Astro.props;
+---
+
+<form class="message-composer" method="post" action={action} aria-label="Send a message">
+  <input type="hidden" name="intent" value="send" />
+  <label class="visually-hidden" for={inputId}>Write a message</label>
+  <input
+    class="message-composer__input"
+    id={inputId}
+    name="text"
+    type="text"
+    maxlength="1000"
+    placeholder="write a message…"
+    value={value}
+    autocomplete="off"
+    autocorrect="off"
+    autocapitalize="sentences"
+    enterkeyhint="send"
+    required
+  />
+  <button class="message-composer__send" type="submit" aria-label="Send message">
+    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <path
+        d="M12 19V5M5 12l7-7 7 7"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2.2"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      ></path>
+    </svg>
+  </button>
+</form>
+
+<style>
+  .message-composer {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    width: 100%;
+    height: var(--size-comment-bar-mobile-h);
+    padding: 0 var(--space-2) 0 var(--space-6);
+    border: var(--border-width) solid var(--glass-border);
+    border-radius: var(--radius-dock);
+    background: var(--glass-fill);
+    box-shadow: var(--elevation-dock);
+    backdrop-filter: blur(var(--glass-blur));
+    font-family: var(--typography-family-ui);
+    touch-action: manipulation;
+  }
+
+  .message-composer:focus-within {
+    outline: var(--border-width-strong) solid var(--color-focus);
+    outline-offset: var(--focus-offset);
+  }
+
+  .message-composer__input {
+    flex: 1;
+    min-width: 0;
+    min-height: var(--size-hit-target);
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-pill);
+    background: transparent;
+    color: var(--color-text);
+    font-size: var(--typography-size-input);
+    line-height: var(--typography-line-height-body);
+    touch-action: manipulation;
+  }
+
+  .message-composer__input::placeholder {
+    color: var(--color-muted);
+    opacity: 1;
+  }
+
+  .message-composer__input:focus-visible {
+    outline: none;
+  }
+
+  .message-composer__send {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    width: var(--size-send-button-mobile);
+    height: var(--size-send-button-mobile);
+    min-height: 0;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-pill);
+    background: var(--gradient-camera);
+    color: var(--palette-light-ink);
+    box-shadow: var(--elevation-dock);
+    touch-action: manipulation;
+    cursor: pointer;
+    transition: filter var(--motion-hover) var(--motion-ease-out);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .message-composer__send:hover {
+      filter: brightness(1.04);
+    }
+  }
+
+  .message-composer__send:active {
+    filter: brightness(0.95);
+  }
+
+  .message-composer__send svg {
+    width: 18px;
+    height: 18px;
+  }
+
+  @media (min-width: 1024px) {
+    .message-composer {
+      height: var(--size-comment-bar-desktop-h);
+      box-shadow: var(--elevation-desktop-dock);
+    }
+
+    .message-composer__input {
+      font-size: var(--typography-size-body);
+    }
+
+    .message-composer__send {
+      width: var(--size-send-button-desktop);
+      height: var(--size-send-button-desktop);
+      box-shadow: var(--elevation-desktop-send);
+    }
+
+    .message-composer__send svg {
+      width: 20px;
+      height: 20px;
+    }
+  }
+
+  @media (max-width: 1023px), (hover: none) {
+    .message-composer__input {
+      font-size: var(--typography-size-input);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .message-composer__send {
+      transition: none;
+    }
+  }
+</style>

@@ -35,17 +35,21 @@ describe('request body limits', () => {
     expect(ADAPTER_BODY_SIZE_LIMIT).toBeLessThanOrEqual(16 * 1024 * 1024);
   });
 
-  it('caps only the small form routes at 64 KiB', () => {
+  it('caps only the small form routes (and their subpaths) at 64 KiB', () => {
     expect(SMALL_BODY_LIMIT).toBe(64 * 1024);
-    expect(SMALL_BODY_PATHS).toEqual(['/login', '/logout', '/profile']);
+    expect(SMALL_BODY_PATHS).toEqual(['/login', '/logout', '/profile', '/messages']);
     for (const path of SMALL_BODY_PATHS) {
       expect(smallBodyLimitFor(path)).toBe(SMALL_BODY_LIMIT);
       expect(smallBodyLimitFor(`${path}/`)).toBe(SMALL_BODY_LIMIT);
     }
+    // D39 thread forms live under /messages/<peer>: the prefix keeps the cap.
+    expect(smallBodyLimitFor('/messages/did:plc:x')).toBe(SMALL_BODY_LIMIT);
+    expect(smallBodyLimitFor('/messages/did:plc:x/')).toBe(SMALL_BODY_LIMIT);
     expect(smallBodyLimitFor('/stories')).toBeNull();
     expect(smallBodyLimitFor('/friends')).toBeNull();
     expect(smallBodyLimitFor('/media/did:plc:x/bafk')).toBeNull();
     expect(smallBodyLimitFor('/login-other')).toBeNull();
+    expect(smallBodyLimitFor('/messages-other')).toBeNull();
   });
 
   it('keeps a body under the limit readable downstream', async () => {

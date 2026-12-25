@@ -18,6 +18,7 @@ import {
   shortDid,
   type AvatarTint,
 } from '../profile-display';
+import { messageThreadHref } from './messages-view';
 
 export interface ProfileIdentityView {
   did: string;
@@ -54,7 +55,10 @@ export interface ProfileOutgoingInviteView extends ProfilePersonView {
   canDismiss: boolean;
 }
 
-export type ProfileMutualView = ProfilePersonView;
+export type ProfileMutualView = ProfilePersonView & {
+  // D39: link into the 1:1 direct-message thread with this mutual.
+  messageHref: string;
+};
 
 export interface ProfileViewBase {
   identity: ProfileIdentityView;
@@ -180,6 +184,7 @@ export function buildProfileView(input: BuildProfileViewInput): ProfileView {
   }));
   const mutuals: ProfileMutualView[] = state.friends.map((friend) => ({
     ...personView(friend, Boolean(friend.avatar)),
+    messageHref: messageThreadHref(friend.did),
   }));
   const hasCircle =
     mutualCount > 0 || state.incoming.length > 0 || state.outgoing.length > 0;

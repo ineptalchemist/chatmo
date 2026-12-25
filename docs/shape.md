@@ -57,6 +57,11 @@ chatmo/
 │   │   │                    counts, empty state, UTC date labels, fixed
 │   │   │                    alert order) + parseProfilePostForm friends POST
 │   │   │                    boundary (unit tests beside it)
+│   │   ├── views/messages-view.ts  pure D37 /messages inbox and /messages/[peer]
+│   │   │                    thread view-model unions (ready/empty/no-mutuals/error;
+│   │   │                    thread/empty/error) with 10-min bubble grouping,
+│   │   │                    relative times, mutual/non-mutual gating and the
+│   │   │                    thread POST parser (unit tests beside it)
 │   │   ├── story-chat.ts    pure story-chat room helpers: deterministic sort,
 │   │   │                    10-min same-author grouping, counts/copy/handles,
 │   │   │                    relative times and display-name/DID fallback (D18)
@@ -128,7 +133,14 @@ chatmo/
 │   │                    `/profile` sections), ErrorScreen (shared 404/500 card
 │   │                    and top bar, .app-shell locked), SparkleGroup (grouped
 │   │                    decorative sparkles, D28; the empty motif can frame
-│   │                    the profile button). Nav was removed in #106: every
+│   │                    the profile button). D39 direct-message kit:
+│   │                    MessagesTopBar (wordmark + streamed profile button),
+│   │                    MessagesSkeleton (shell loading state), MessagesInbox
+│   │                    (thread rows or empty/no-mutuals/error card),
+│   │                    MessagesThread (peer header, grouped message log,
+│   │                    empty/error states), MessageRow (story-chat bubble +
+│   │                    own-message delete form), MessageComposer (glass send
+│   │                    bar). Nav was removed in #106: every
 │   │                    page renders a bare Base shell with its own top bar.
 │   ├── layouts/Base.astro  HTML shell: mobile-native viewport meta +
 │   │                    light/dark theme-color, inline visualViewport
@@ -140,8 +152,9 @@ chatmo/
 │   │                    profile.css (shared `/profile` group-heading and
 │   │                    rows-card primitives used by the section components)
 │   ├── middleware.ts    gates /dev/* to dev builds (plain-text 404 in production);
-│   │                    caps POST bodies on /login, /logout, /profile at 64 KiB
-│   │                    (plain-text 413, including chunked requests); applies
+│   │                    caps POST bodies on /login, /logout, /profile and the
+│   │                    /messages family at 64 KiB (plain-text 413, including
+│   │                    chunked requests); applies
 │   │                    security headers (frame-ancestors/XFO, nosniff,
 │   │                    same-origin referrer, private/no-store HTML)
 │   └── pages/           Astro routes - the HTTP surface
@@ -193,6 +206,18 @@ chatmo/
 │       │                avatars, docs/design.md section 10
 │       ├── friends.astro  retired `/friends` route: 302 redirect to /profile
 │       │                (D35, #101) with a plain fallback link
+│       ├── messages/index.astro  D39 direct-message inbox at `/messages`
+│       │                (signed-in only, signed-out redirects `/`): streams
+│       │                MessagesTopBar + MessagesSkeleton before the thread
+│       │                reads resolve, then renders the pure MessagesInboxView
+│       │                (rows newest last-message first, empty/no-mutuals/error)
+│       │                with verified-mutual filtering
+│       ├── messages/[peer].astro  D39 1:1 thread at `/messages/[peer]`
+│       │                (raw peer DID path segment, chosen over a query
+│       │                parameter): native POST send/delete with draft
+│       │                preservation, streams MessagesThread (separate
+│       │                message log + composer) and renders an error state
+│       │                without message text for non-mutual/malformed peers
 │       ├── invite/[id].astro  capability-link landing (nonce CSP, no-referrer,
 │       │                fragment secret kept in sessionStorage, POST accept)
 │       ├── api/invites/[action].ts, api/invites/accept.ts  app-session invite
@@ -340,7 +365,13 @@ pure view models own the data work. `now` is always an explicit `TimeInput`.
 | `ProfileButton.astro` | `viewer`, `current`, `class` | viewer `did` + `PublicProfile` avatar/initials | `profile-hub`, `mobile-polish`; `e2e/04`, `05` |
 | `ProfileIdentity.astro` | `identity` (`ProfileIdentityView`) | `ProfileView` identity (avatar, name, `@handle`, short DID) | `profile-hub`, `tokens`; `e2e/04`, `11` |
 | `ProfileFriendsIntro.astro` | `mutualLabel` | `ProfileView` mutual count label + native invite form | `profile-hub`, `shell`, `mobile-polish`, `tokens`; `e2e/04`, `11` |
-| `ProfileCircleLists.astro` | `incoming`, `outgoing`, `mutuals`, `showEmpty` | `ProfileView` invite/mutual rows and empty-circle card | `profile-hub`, `tokens`; `e2e/04`, `11` |
+| `ProfileCircleLists.astro` | `incoming`, `outgoing`, `mutuals`, `showEmpty` | `ProfileView` invite/mutual rows and empty-circle card; each mutual adds the D39 `Message` link (`messageHref`) | `profile-hub`, `tokens`, `messages-view`; `e2e/04`, `11` |
+| `MessagesTopBar.astro` | `viewerDid`, `viewerProfile` (`Promise<PublicProfile \| null>`) | D39 wordmark + streamed `ProfileButton` | `messages-view`, `messages-streaming`, `profile-hub` |
+| `MessagesSkeleton.astro` | `variant` (`inbox`/`thread`) | D39 shell loading state (pulse bars + hidden `Loading messages…` status), hidden by `:has([data-messages-stage])` / `data-thread-stage` | `messages-streaming` |
+| `MessagesInbox.astro` | `view` (`MessagesInboxView`) | `messages-view.ts` `buildMessagesInboxView`; rows / empty / no-mutuals / error card and alerts | `messages-view`, `messages-streaming` |
+| `MessagesThread.astro` | `view` (`MessagesThreadView`) | `messages-view.ts` `buildMessagesThreadView`; peer header, back link, log, empty/error card, composer footer | `messages-view`, `messages-streaming` |
+| `MessageRow.astro` | `row` (`DirectMessageRowView`), `action` | D39 story-chat bubble row; own-message delete POST (`intent=delete`, `rkey`) | `messages-view` |
+| `MessageComposer.astro` | `action`, `value?`, `inputId?` | D39 glass send form (`intent=send`, `name=text`, max 1000 graphemes, `Write a message` / `Send message`) | `messages-view`, `messages-streaming` |
 | `ProfileSettings.astro` | none | `ProfileView` settings (`Sign out` POST `/logout`) | `profile-hub`, `tokens`; `e2e/04` |
 | `Alert.astro` | `message` | server action error / fixed notice copy | `e2e/01`, `04`, `05` |
 | `ErrorScreen.astro` | `statusCode`, `title`, `body`, `ctaLabel`, `ctaHref`, `signedIn`, `wordmarkHref`, `headingId` | 404/500 page props + viewer sign-in flag | `shell`, `view-transitions`, `mobile-polish`; `e2e/03-shell` |
@@ -390,7 +421,20 @@ comments enrich their display from the public profile lookup (handle + Bluesky
 display name/avatar, space profile fallback) and render avatars only through
 `/avatar/{did}`.
 
-A space action (stories, comments, friends):
+Direct messages (`/messages` inbox and `/messages/[peer]` thread, D39): the
+signed-in pages resolve the viewer session like `/stories` and `/profile`
+(signed-out redirects to `/`). The inbox calls `listDirectThreads`, filters
+through the friends state to verified mutuals with at least one message, sorts
+newest last-message first and renders the pure `MessagesInboxView`; the thread
+calls `listDirectThread`/`getMemberProfile`, merges both author outboxes
+ascending by `(createdAt, uri)`, groups same-author messages within 10 minutes
+into story-chat bubbles and renders `MessagesThreadView`. Native POSTs to
+`/messages/[peer]` send (`intent=send`, validated by the D39 payload limits)
+or delete the viewer's own record (`intent=delete`, rkey) and redirect back;
+the 64 KiB body cap applies through `SMALL_BODY_PATHS` (`/messages` prefix).
+A non-mutual or malformed peer renders the error state and never message text.
+
+A space action (stories, comments, friends, direct messages):
 
 ```
 browser --cookie--> app --restore session--> PDS

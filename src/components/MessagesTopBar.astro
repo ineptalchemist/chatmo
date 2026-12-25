@@ -1,0 +1,83 @@
+---
+// D39 messages top bar: wordmark link back to /stories plus the streamed D35
+// profile button (the profile promise resolves after the shell flushes).
+// Props: viewerDid, viewerProfile (Promise<PublicProfile | null>).
+// Tests: messages-ui / messages-streaming units; e2e SM-* (#117).
+import SparkleGroup from './SparkleGroup.astro';
+import ProfileButton from './ProfileButton.astro';
+import type { PublicProfile } from '../server/space-view';
+
+interface Props {
+  viewerDid: string;
+  viewerProfile: Promise<PublicProfile | null>;
+}
+
+const { viewerDid, viewerProfile } = Astro.props;
+---
+
+<header class="messages-topbar">
+  <a class="messages-brand" href="/stories" aria-label="chatmo stories">
+    chatmo
+    <SparkleGroup variant="wordmark" />
+  </a>
+  <span class="messages-profile-slot">
+    {viewerProfile.then((profile) => (
+      <ProfileButton viewer={{ did: viewerDid, profile }} />
+    ))}
+  </span>
+</header>
+
+<style>
+  .messages-topbar {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex: none;
+    gap: var(--space-4);
+    min-height: 23px;
+    padding: calc(22px + var(--safe-top)) calc(var(--space-5) + var(--safe-right)) 0
+      calc(var(--space-5) + var(--safe-left));
+    font-family: var(--typography-family-ui);
+  }
+
+  .messages-brand {
+    display: inline-flex;
+    align-items: flex-start;
+    gap: 5px;
+    color: var(--color-text);
+    font-family: var(--typography-family-wordmark);
+    font-size: var(--typography-size-wordmark-mobile);
+    font-weight: var(--typography-weight-bold);
+    line-height: 1.1;
+    letter-spacing: -0.02em;
+    text-decoration: none;
+    view-transition-name: wordmark;
+  }
+
+  .messages-profile-slot {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    margin-block: -10px;
+  }
+
+  @media (min-width: 1100px) {
+    .messages-topbar {
+      min-height: 26px;
+      padding: calc(var(--space-8) + var(--safe-top))
+        calc(var(--size-gutter-desktop) + var(--safe-right))
+        0 calc(var(--size-gutter-desktop) + var(--safe-left));
+    }
+
+    .messages-brand {
+      gap: 10px;
+      font-size: var(--typography-size-wordmark);
+    }
+
+    .messages-profile-slot {
+      margin-block: -7.6px;
+    }
+  }
+</style>

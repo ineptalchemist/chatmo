@@ -10,6 +10,15 @@ export const ERROR_COPY = {
   commentsLoadFailed: 'Some comments could not be loaded.',
   friendsLoadFailed: "Couldn't load your circle. Refresh to try again.",
   friendsActionFailed: "Couldn't save that change. Try again.",
+  messagesLoadFailed: "Couldn't load your messages.",
+  messagesPartialError: 'Some conversations could not be loaded.',
+  threadPartialError: 'Some messages could not be loaded.',
+  messageEmpty: 'write a message first.',
+  messageTooLong: 'that message is too long — keep it under 1000 characters.',
+  messageSendFailed: "Couldn't send your message. Try again.",
+  messageDeleteFailed: "Couldn't delete that message. Try again.",
+  messageActionFailed: "Couldn't save that change. Try again.",
+  messagesNotFound: "that conversation isn't available.",
 } as const;
 
 // Known validation/state errors from the friend service map to fixed copy;
@@ -38,6 +47,21 @@ export function storyUploadErrorMessage(error: unknown): string {
 export function friendsActionErrorMessage(error: unknown): string {
   const message = error instanceof Error ? error.message : '';
   return FRIENDS_ERROR_COPY[message] ?? ERROR_COPY.friendsActionFailed;
+}
+
+// Fixed copy for the direct-message thread actions/reads (D39). Known service
+// errors keep their friendly copy; anything else gets the caller's fallback.
+const MESSAGE_ERROR_COPY: Record<string, string> = {
+  'not a mutual': 'that person is no longer in your circle.',
+  'sign-in session unavailable': 'your sign-in expired. Sign in again and retry.',
+};
+
+export function directMessageErrorMessage(
+  error: unknown,
+  fallback: string = ERROR_COPY.messageSendFailed,
+): string {
+  const message = error instanceof Error ? error.message : '';
+  return MESSAGE_ERROR_COPY[message] ?? fallback;
 }
 
 export function logServerError(context: string, error: unknown): void {

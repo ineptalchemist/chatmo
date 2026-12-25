@@ -1,0 +1,234 @@
+---
+// D39 thread message row: story-chat bubble presentation (first-row avatar/
+// name/time, compact continuation bubbles) plus a native delete form for the
+// viewer's own messages only.
+// Props: row (DirectMessageRowView), action (thread POST URL).
+// Tests: messages-view unit; e2e SM-* (#117).
+import { avatarUrl } from '../server/space-view';
+import type { DirectMessageRowView } from '../server/views/messages-view';
+
+interface Props {
+  row: DirectMessageRowView;
+  action: string;
+}
+
+const { row, action } = Astro.props;
+const excerpt = row.text.length > 60 ? `${row.text.slice(0, 60)}…` : row.text;
+const deleteLabel = `Delete message: ${excerpt}`;
+---
+
+<li
+  class:list={[
+    'message-row',
+    'message-item',
+    row.groupStart ? 'message-row--group-start' : 'message-row--cont',
+    { 'message-row--own': row.own },
+  ]}
+>
+  {row.groupStart ? (
+    row.hasAvatar ? (
+      <img
+        class:list={['message-avatar', 'message-avatar--img', `message-avatar--${row.tone}`]}
+        src={avatarUrl(row.repo)}
+        alt=""
+        aria-hidden="true"
+        width="28"
+        height="28"
+      />
+    ) : (
+      <span
+        class:list={['message-avatar', `message-avatar--${row.tone}`]}
+        aria-hidden="true"
+      >
+        {row.initial}
+      </span>
+    )
+  ) : (
+    <span class="message-avatar-spacer" aria-hidden="true"></span>
+  )}
+
+  <div class="message-bubble">
+    {row.groupStart && (
+      <div class="message-meta">
+        <span class="message-identity">
+          <span class="message-name">{row.name}</span>
+          {row.handle && <span class="message-handle">{row.handle}</span>}
+        </span>
+        <time class="message-time" datetime={row.createdAt} title={row.absoluteTime}>
+          {row.relativeTime}
+        </time>
+      </div>
+    )}
+    <p class="message-text">{row.text}</p>
+    {row.canDelete && (
+      <form class="message-delete" method="post" action={action}>
+        <input type="hidden" name="intent" value="delete" />
+        <input type="hidden" name="rkey" value={row.rkey} />
+        <button class="message-delete__button" type="submit" aria-label={deleteLabel}>
+          delete
+        </button>
+      </form>
+    )}
+  </div>
+</li>
+
+<style>
+  .message-row {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-2);
+    min-width: 0;
+  }
+
+  .message-row--group-start:not(:first-child) {
+    margin-top: 10px;
+  }
+
+  .message-avatar {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    width: 28px;
+    height: 28px;
+    margin-top: 2px;
+    border-radius: var(--radius-pill);
+    color: var(--palette-light-ink);
+    font-size: var(--typography-size-hint);
+    font-weight: var(--typography-weight-bold);
+    line-height: 1;
+  }
+
+  .message-avatar--rose {
+    background: var(--color-rose);
+  }
+
+  .message-avatar--iris {
+    background: var(--color-iris);
+  }
+
+  .message-avatar--foam {
+    background: var(--color-foam);
+  }
+
+  .message-avatar--img {
+    display: block;
+    overflow: hidden;
+    object-fit: cover;
+    background: var(--color-hairline);
+  }
+
+  .message-avatar-spacer {
+    flex: none;
+    width: 28px;
+    height: 1px;
+    margin-top: 2px;
+  }
+
+  .message-bubble {
+    flex: 1 1 auto;
+    min-width: 0;
+    max-width: 100%;
+    padding: 8px 12px 9px;
+    border: var(--border-width) solid var(--color-hairline);
+    border-radius: 6px 16px 16px 16px;
+    background: var(--color-bg);
+    color: var(--color-text);
+  }
+
+  .message-row--cont .message-bubble {
+    border-radius: 16px;
+  }
+
+  .message-meta {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    margin-bottom: 2px;
+  }
+
+  .message-identity {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 6px;
+    min-width: 0;
+    flex: 1 1 auto;
+    flex-wrap: wrap;
+  }
+
+  .message-name {
+    color: var(--color-text);
+    font-size: var(--typography-size-meta);
+    font-weight: var(--typography-weight-bold);
+    line-height: var(--typography-line-height-tight);
+  }
+
+  .message-handle {
+    overflow: hidden;
+    color: var(--color-muted);
+    font-size: var(--typography-size-meta);
+    line-height: var(--typography-line-height-tight);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .message-time {
+    flex: none;
+    color: var(--color-muted);
+    font-size: var(--typography-size-hint);
+    line-height: var(--typography-line-height-tight);
+    white-space: nowrap;
+  }
+
+  .message-text {
+    margin: 0;
+    color: var(--color-text);
+    font-size: var(--typography-size-body);
+    line-height: var(--typography-line-height-body);
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+    -webkit-user-select: text;
+    user-select: text;
+  }
+
+  .message-delete {
+    display: flex;
+    justify-content: flex-end;
+    margin: 2px 0 0;
+  }
+
+  .message-delete__button {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 32px;
+    padding: 0 4px;
+    border: 0;
+    background: transparent;
+    color: var(--color-muted);
+    font-family: var(--typography-family-ui);
+    font-size: var(--typography-size-hint);
+    font-weight: 500;
+    line-height: var(--typography-line-height-tight);
+    letter-spacing: 0.02em;
+    cursor: pointer;
+  }
+
+  .message-delete__button::after {
+    position: absolute;
+    inset: -6px -6px;
+    content: '';
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .message-delete__button:hover {
+      color: var(--color-text);
+    }
+  }
+
+  .message-delete__button:active {
+    color: var(--color-text);
+    filter: brightness(0.95);
+  }
+</style>

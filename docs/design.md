@@ -1089,6 +1089,66 @@ form post to `/profile`, and `/friends` retires to a redirect to `/profile`.
   desktop), the locked document across the mobile/desktop viewport matrix and
   the desktop 1440×900 layout.
 
+### 10.2 Direct messages (D39, #116)
+
+Direct messages (`/messages` inbox and `/messages/<peer>` thread) reuse the
+profile hub's card/surface system and the D18 story-chat bubble rhythm; they add
+no new colour or geometry tokens, no client framework and no script.
+
+- **Routes and layout:** signed-in `GET /messages` is the inbox (signed-out
+  redirects to `/`); `GET /messages/<peer>` is the 1:1 thread, where `<peer>` is
+  the mutual's raw DID path segment (same shape as `/avatar/<did>`; the chosen
+  route form instead of a query parameter). Both are bare `.app-shell` pages
+  with the `MessagesTopBar` (wordmark + streamed D35 profile button) in the top
+  bar and an inner-scrolling `.messages-page`/`.thread-scroll`, matching the
+  locked shell and safe-area padding of `/profile` and `/stories`. The inbox
+  max-width is 720px centered; desktop (≥1100px) keeps the same column with
+  `size.gutterDesktop` gutters. POST forms target `/messages/<peer>` and the
+  `/messages` path family is capped at 64 KiB through `SMALL_BODY_PATHS`
+  (prefix subpaths included).
+- **Inbox:** heading eyebrow berry dot `messages` + right `N conversations`
+  (`1 conversation` singular), Space Mono `direct messages` title, lede
+  `1:1 conversations with your mutuals. members-only.` Thread rows are a
+  `color.surface` card list (`radius.card`, `elevation.friends.row`, hairline
+  inset edge, 4px vertical padding, 72px minimum rows) with 40px proxied
+  `/avatar/<did>` or fixed-pastel initials chip, display-name/`@handle`/short
+  DID fallback, single-line `color.muted` last-message preview and a right
+  `<time>` relative label. Threads are verified mutuals with at least one
+  message, sorted newest last-message first. Empty, no-mutuals and error cards
+  use `color.surface`/`color.hairline`/`radius.card` with a berry pill CTA
+  (`go to your circle` → `/profile`; `invite friends` → `/profile`; `try
+  again` → `/messages`). A pulse skeleton (`MessagesSkeleton`, `aria-hidden`,
+  `role="status"` loading text) paints in the shell and is hidden by the
+  page's `:has([data-messages-stage])` rule once the streamed view resolves.
+- **Thread:** back link `← messages`, peer card (`MessagesThread` header: 44px
+  avatar/chip, berry eyebrow `direct messages`, peer name `<h1>` in Space Mono
+  plus `@handle`/short-DID meta), then the message log. Bubbles reuse the
+  story-chat presentation (28px avatar/chip, `color.bg` fill + `color.hairline`
+  border, 6px 16px 16px 16px first-bubble radius, 16px continuation bubbles,
+  10-minute same-author grouping, relative `<time>` + absolute `title`,
+  `role="log"`/`aria-relevant="additions"`); author name/handle resolve from
+  the mutual profiles, never from message records. `MessageRow` renders a
+  quiet `delete` form (native POST, hidden `intent=delete` + `rkey`) only for
+  the viewer's own messages, with a 44px hit target and `Delete message` aria
+  label. The composer (`MessageComposer`) is a glass bar anchored in the shell
+  footer (not over the log), 64px tall, `Write a message` label, `write a
+  message…` placeholder, `maxlength="1000"`, `autocapitalize="sentences"`,
+  `enterkeyhint="send"`, gradient 44px send circle with `Send message` aria
+  label and hidden `intent=send`; it preserves the draft value when a POST
+  fails. Empty thread shows the chat-bubble icon with `no messages yet` /
+  `start the chat — say something nice.` above the composer. A failed/non-mutual
+  thread read renders an error card and never renders message text.
+- **Entry point:** each `Mutuals` row on `/profile` gains a `Message` link
+  (`aria-label="Message <name>"`) to `/messages/<did>` beside the quiet
+  `remove` action.
+- **Accessibility and wording:** one `<h1>` per page, labelled forms/buttons,
+  `role="alert"` fixed error copy, visible focus rings, ≥44px hit targets,
+  light/dark AA text pairs from the existing palette; use "direct messages"
+  and "members-only", never "private" or "encrypted". Load/send/delete errors
+  surface as fixed copy: `Couldn't load your messages.`, `Couldn't send your
+  message. Try again.`, `Couldn't delete that message. Try again.`, and
+  `that person is no longer in your circle.` for a non-mutual.
+
 ## 11. Follow-ups
 
 1. **Exact wordmark typeface** — identify it from the Penpot file or the

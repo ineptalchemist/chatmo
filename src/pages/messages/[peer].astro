@@ -1,0 +1,217 @@
+---
+// D39 direct-message thread at /messages/[peer]: signed-in guard, native POST
+// boundary for send/delete (works without JS, preserves the draft on a send
+// error), streamed shell + thread view. A non-mutual/malformed peer renders an
+// error state and never renders message text. Data: resolveViewer,
+// listDirectThread, getFriendsState, getMemberProfile, send/deleteDirectMessage.
+// Tests: messages-view unit, messages-streaming unit; e2e SM-* (#117).
+import Base from '../../layouts/Base.astro';
+import MessagesSkeleton from '../../components/MessagesSkeleton.astro';
+import MessagesThread from '../../components/MessagesThread.astro';
+import MessagesTopBar from '../../components/MessagesTopBar.astro';
+import { readFormDataWithLimit } from '../../server/request-limits';
+import {
+  resolveViewer,
+  type DirectMessageItem,
+  type ListError,
+  type PublicProfile,
+} from '../../server/space-view';
+import {
+  directMessageErrorMessage,
+  ERROR_COPY,
+  logServerError,
+} from '../../server/user-errors';
+import {
+  buildMessagesThreadView,
+  isDirectPeerDid,
+  messageThreadHref,
+  parseMessagesThreadPostForm,
+  type MessagesThreadView,
+} from '../../server/views/messages-view';
+
+const session = await resolveViewer(Astro.cookies.get('sid')?.value);
+if (!session) return Astro.redirect('/');
+const { did, view } = session;
+const peerDid = Astro.params.peer ?? '';
+const isPeerDid = isDirectPeerDid(peerDid);
+const now = Date.now();
+let actionError: string | null = null;
+let draftText: string | null = null;
+
+if (Astro.request.method === 'POST') {
+  const form = await readFormDataWithLimit(Astro.request);
+  if (!form) {
+    return new Response('payload too large', {
+      status: 413,
+      headers: { 'content-type': 'text/plain; charset=utf-8' },
+    });
+  }
+  const parsed = parseMessagesThreadPostForm(form);
+  if (!isPeerDid) {
+    actionError = ERROR_COPY.messagesNotFound;
+  } else if (!parsed.ok) {
+    actionError = parsed.error;
+    if (parsed.intent === 'send') draftText = parsed.text;
+  } else if (parsed.intent === 'send') {
+    draftText = parsed.text;
+    try {
+      await view.sendDirectMessage(did, peerDid, parsed.text);
+      return Astro.redirect(messageThreadHref(peerDid));
+    } catch (error) {
+      logServerError('could not send a direct message', error);
+      actionError = directMessageErrorMessage(error, ERROR_COPY.messageSendFailed);
+    }
+  } else {
+    try {
+      await view.deleteDirectMessage(did, peerDid, parsed.rkey);
+      return Astro.redirect(messageThreadHref(peerDid));
+    } catch (error) {
+      logServerError('could not delete a direct message', error);
+      actionError = directMessageErrorMessage(error, ERROR_COPY.messageDeleteFailed);
+    }
+  }
+}
+
+// D35 profile button streams in with the top bar shell already flushed.
+const viewerProfilePromise: Promise<PublicProfile | null> = view
+  .getMemberProfile(did)
+  .catch(() => null);
+
+const threadViewPromise: Promise<MessagesThreadView> = (async () => {
+  const draft = draftText !== null ? { draftText } : {};
+  if (!isPeerDid) {
+    return {
+      kind: 'error' as const,
+      peerDid,
+      alerts: [actionError ?? ERROR_COPY.messagesNotFound],
+      ...draft,
+    };
+  }
+
+  const peerProfilePromise = view.getMemberProfile(did, peerDid).catch(() => null);
+  const friendsPromise = view
+    .getFriendsState(did)
+    .then((state) => ({ friends: state.friends }))
+    .catch((error) => {
+      logServerError('could not load friends for a direct thread', error);
+      return null;
+    });
+  const threadReadPromise = view
+    .listDirectThread(did, peerDid)
+    .then((result) => ({ result }))
+    .catch((error) => ({ error }));
+
+  const [viewerProfile, peerProfile, friends, threadRead] = await Promise.all([
+    viewerProfilePromise,
+    peerProfilePromise,
+    friendsPromise,
+    threadReadPromise,
+  ]);
+
+  let messages: DirectMessageItem[] | null = null;
+  let errors: ListError[] = [];
+  let loadError: string | null = null;
+  if ('result' in threadRead) {
+    messages = threadRead.result.items;
+    errors = threadRead.result.errors;
+    if (errors.length > 0) {
+      console.error('chatmo: direct thread reported errors:', errors);
+    }
+  } else {
+    logServerError('could not load a direct thread', threadRead.error);
+    loadError = directMessageErrorMessage(
+      threadRead.error,
+      ERROR_COPY.messagesLoadFailed,
+    );
+  }
+
+  // When the friends state is available, refuse any thread whose peer is no
+  // longer a verified mutual even if the service returned messages.
+  const mutual = friends
+    ? friends.friends.some((friend) => friend.did === peerDid)
+    : null;
+
+  return buildMessagesThreadView({
+    viewerDid: did,
+    peerDid,
+    now,
+    viewerProfile,
+    peerProfile,
+    messages,
+    errors,
+    loadError,
+    mutual,
+    actionError,
+    draftText,
+  });
+})();
+---
+
+<Base title="chatmo — messages">
+  <div class="app-shell messages-screen">
+    <MessagesTopBar viewerDid={did} viewerProfile={viewerProfilePromise} />
+    <div class="thread-page">
+      <div class="thread-loading">
+        <MessagesSkeleton variant="thread" />
+      </div>
+      {threadViewPromise.then((threadView) => (
+        <div class="thread-stage" data-thread-stage={threadView.kind}>
+          <MessagesThread view={threadView} />
+        </div>
+      ))}
+    </div>
+  </div>
+</Base>
+
+<style>
+  .messages-screen {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    min-height: 0;
+    background: var(--color-bg);
+    font-family: var(--typography-family-ui);
+  }
+
+  .thread-page {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    width: 100%;
+    min-height: 0;
+  }
+
+  .thread-loading {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    padding: var(--space-6) calc(var(--space-5) + var(--safe-right))
+      calc(var(--space-8) + var(--safe-bottom)) calc(var(--space-5) + var(--safe-left));
+  }
+
+  .thread-loading > :global(.messages-skeleton) {
+    width: 100%;
+    max-width: 720px;
+    margin: 0 auto;
+  }
+
+  .thread-stage {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    width: 100%;
+    min-height: 0;
+  }
+
+  .messages-screen:has([data-thread-stage]) .thread-loading {
+    display: none;
+  }
+
+  @media (min-width: 1100px) {
+    .thread-loading {
+      padding: var(--space-8) calc(var(--size-gutter-desktop) + var(--safe-right))
+        calc(var(--space-12) + var(--safe-bottom))
+        calc(var(--size-gutter-desktop) + var(--safe-left));
+    }
+  }
+</style>

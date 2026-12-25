@@ -1,13 +1,14 @@
 // Request body caps (#63). The node adapter's global limit fits a maximum-size
 // story image (10 MiB) plus multipart overhead; small form routes get a much
 // smaller cap enforced by middleware, including for bodies sent without a
-// Content-Length header (chunked / streamed).
+// Content-Length header (chunked / streamed). Path entries also cover their
+// subpaths (e.g. `/messages/<peer>` for the direct-message thread forms).
 import { MAX_MEDIA_BLOB_BYTES } from './media-limits';
 
 export { MAX_MEDIA_BLOB_BYTES } from './media-limits';
 export const ADAPTER_BODY_SIZE_LIMIT = MAX_MEDIA_BLOB_BYTES + 2 * 1024 * 1024;
 export const SMALL_BODY_LIMIT = 64 * 1024;
-export const SMALL_BODY_PATHS = ['/login', '/logout', '/profile'] as const;
+export const SMALL_BODY_PATHS = ['/login', '/logout', '/profile', '/messages'] as const;
 
 const smallBodyPathSet = new Set<string>(SMALL_BODY_PATHS);
 
@@ -17,7 +18,12 @@ function canonicalPathname(pathname: string): string {
 }
 
 export function smallBodyLimitFor(pathname: string): number | null {
-  return smallBodyPathSet.has(canonicalPathname(pathname)) ? SMALL_BODY_LIMIT : null;
+  const canonical = canonicalPathname(pathname);
+  if (smallBodyPathSet.has(canonical)) return SMALL_BODY_LIMIT;
+  for (const path of SMALL_BODY_PATHS) {
+    if (canonical.startsWith(`${path}/`)) return SMALL_BODY_LIMIT;
+  }
+  return null;
 }
 
 export function declaredBodyTooLarge(request: Request, limit: number): boolean {

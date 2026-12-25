@@ -83,7 +83,8 @@ out." The visual contract, geometry, tokens and contrast ratios are in
   when known (full DID in the tooltip otherwise); avatars come from the
   member's Bluesky profile (or space profile fallback) through the chatmo
   `/avatar/{did}` proxy, with the initials chip when no image is available.
-  Invite by handle or DID, accept/decline incoming invites, cancel outgoing
+  Each `Mutuals` row also carries a `Message` link into that person's direct
+  thread. Invite by handle or DID, accept/decline incoming invites, cancel outgoing
   ones, and unfriend (which immediately hides that person's stories and
   comments; the counterpart hides at once too and cleans its stale half after
   the grace period). Outgoing rows show awaiting, `accepting…` or `declined`
@@ -94,6 +95,23 @@ out." The visual contract, geometry, tokens and contrast ratios are in
   `/`. Settings holds `Sign out` (POST `/logout`); `/friends` redirects to
   `/profile`. The visual contract, geometry, tokens and contrast ratios are in
   `docs/design.md` section 10.
+- Direct messages at `/messages` (D39): the signed-in inbox lists 1:1 threads
+  with verified mutuals that have at least one message, newest last-message
+  first, with each mutual's avatar/name/handle, last-message preview and
+  relative time; signed-out visits redirect to `/`. A thread lives at
+  `/messages/<peer-did>` and shows the two outboxes merged oldest-first as a
+  story-chat-style bubble log (10-minute same-author grouping, relative
+  times), a peer header with a `messages` back link, and a glass composer bar
+  (`write a message…`, send). Sending and deleting (only your own messages)
+  are native form POSTs that work without JavaScript; a failed send keeps the
+  draft and shows a fixed alert. Empty inbox (`no messages yet`, link to your
+  circle), no-mutuals (`your circle is empty`, invite link), empty thread
+  (`no messages yet`) and load/non-mutual errors all have deliberate states;
+  a non-mutual's messages are never rendered. The inbox streams its shell
+  (top bar + pulse skeleton) before the thread reads resolve. Direct messages
+  are members-only, never described as private or encrypted. Entry is the
+  `Message` link on each `Mutuals` row on `/profile`. The visual contract is
+  in `docs/design.md` section 10.2.
 - Story cards (rail and expanded mobile/desktop author rows) and comments
   show the author's display name with a secondary `@handle` when known (the
   handle itself when no display name, short DID otherwise) and their avatar
