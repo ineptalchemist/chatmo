@@ -3,6 +3,10 @@
 Working notes from design sessions, newest first. Unlike `docs/`, these carry
 the status of unfinished work and may go stale.
 
+- [`2026-12-25-native-hardening.md`](2026-12-25-native-hardening.md) -
+  D36 native app design: Capacitor Android-first in-repo, Keystore-wrapped
+  secrets and durable pending auth, on-device handle resolution, release
+  hardening/verification and the #93 slice plan.
 - [`2026-12-25-friend-state-design.md`](2026-12-25-friend-state-design.md) -
   draft design for #89/#95: PDS-backed friend halves, thin invite rendezvous
   (service-auth/link tokens), mutual-rule contract, web BFF migration and

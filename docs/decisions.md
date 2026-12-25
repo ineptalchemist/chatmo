@@ -1641,3 +1641,77 @@ page.
 
 Revisit when: a use is chosen for the hidden right dock label, profile editing
 is wanted, or native apps (D33) take over posting/profile UI.
+
+## D36 - Native app: Capacitor Android-first, in-repo, Keystore-wrapped secrets, on-device handle resolution (2026-12-25)
+
+Decision (2026-12-25, owner-approved): the first native app is an Android
+client built as a Capacitor shell with first-party native plugins, kept in
+this repository under `native/`. Full design and hardening checklist:
+[docs/native.md](native.md); working note and evidence:
+[plan/2026-12-25-native-hardening.md](../plan/2026-12-25-native-hardening.md).
+
+- **Stack and layout:** Capacitor shell + small first-party native plugins on
+  the Capacitor 9 / Vite / TypeScript spike stack (`@atproto/oauth-client`,
+  `@atproto/lex`, `@atproto/lex-space`). The app is its own package under
+  `native/` with its own build/deps and no imports from `src/server/`; it
+  consumes the shared pure contracts (lexicons, payload codec,
+  `fixtures/mutual-rules.json`, design tokens). iOS is deferred to post-v1 and
+  tracked in #102 (needs an Apple Developer account and macOS/cloud signing).
+- **Identity:** display name `chatmo`; Android applicationId `space.chatmo`
+  (permanent; derived from the owned domain); custom callback scheme
+  `space.chatmo:/callback`; OAuth `client_name` chatmo; stable public-client
+  metadata at `https://chatmo.space/native/client-metadata.json` and App Links
+  (#96). The release signing key stays with the owner and never enters the repo
+  or CI artifacts.
+- **OAuth client and secret storage:** build on the core
+  `@atproto/oauth-client` with custom native-backed session/state stores and a
+  runtime plugin (not `BrowserOAuthClient`'s IndexedDB database). Every secret
+  - pending authorization state/PKCE verifier, session JSON/tokens, and the
+  DPoP private key - is encrypted at rest under a non-exportable Android
+  Keystore AES-256-GCM key and decrypted only into app memory when the SDK
+  needs it; never in WebView storage, backups, logs or crash output. Pending
+  auth and session restore must survive process death/force-stop. The DPoP key
+  is a JS-generated P-256 key wrapped by the same store for v1; a
+  hardware-bound non-exportable Keystore DPoP signer (a custom
+  `RuntimeImplementation.createKey` / `Key.createJwt` subclass signing via the
+  native bridge) is the documented hardening upgrade if/when that is worth the
+  extra custom-SDK work.
+- **Handle resolution:** on-device direct resolution - HTTPS
+  `https://<handle>/.well-known/atproto-did`, then DNS TXT
+  `_atproto.<handle>` through a small native helper (system resolver, or a
+  chosen DoH endpoint); never default to `public.api.bsky.app`, and no chatmo
+  handle-logging resolver in v1.
+- **Release hardening:** backups off or explicit backup/data-extraction rules
+  excluding secrets; no cleartext traffic; release build non-debuggable;
+  callback URL/auth-code/token log redaction; WebView locked to the local app
+  bundle origin (no arbitrary navigation, no mixed content, WebView debugging
+  off in release); minimal exported components. Release smoke on an API 37
+  emulator and the physical S23 covers pending-auth force-stop survival,
+  refresh/rotation, upload/story/media, credential renewal, invite
+  service-auth, sign-out/revocation, backup exclusion and a logcat scan; the
+  evidence is recorded without secrets.
+- **v1 scope:** Android only, verified on bsky.social only. The cross-PDS
+  public-client probe (#94) is deferred by the owner until after v1 launch
+  (the web BFF remains the fallback for other PDS hosts); revisit before
+  promoting cross-PDS native support or widening the store release.
+- **Account deletion and metadata:** device-wipe and server-state deletion are
+  #97; App Links/assetlinks and native metadata are #96.
+
+Because: the architecture-gate spike proved Capacitor + the official TS SDKs
+on the emulator and an S23 while exposing the real gaps (IndexedDB secrets,
+pending-auth loss on force-stop, debug leaks, third-party handle lookups).
+Keystore-wrapped secret storage closes the at-rest/backup/IndexedDB gaps with
+the least custom-SDK risk and leaves a clean upgrade path to a hardware-bound
+DPoP signer; on-device handle resolution avoids creating a central handle log;
+an in-repo `native/` package keeps shared lexicons, contracts and fixtures
+atomic for a single maintainer, and can be extracted later.
+
+Revisit when: WebView performance/security or store policy forces a stack
+change; a hardware-bound DPoP signer is wanted or a WebView compromise becomes
+a material concern; the iOS signing path is available (#102); cross-PDS
+support is scheduled (#94) or a non-bsky PDS fails with the public client.
+
+Sources: [plan/2026-12-25-architecture-gate.md](../plan/2026-12-25-architecture-gate.md),
+`@atproto/oauth-client` 0.12.0 / `@atproto/jwk` 0.9.0 interfaces inspected
+2026-12-25; AT Protocol OAuth https://atproto.com/specs/oauth and handle
+resolution https://atproto.com/specs/handle (checked 2026-12-25).

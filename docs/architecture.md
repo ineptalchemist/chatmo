@@ -1,8 +1,9 @@
 # Architecture
 
 Status: current for the web app and thin invite rendezvous on `main`
-(2026-12-25); the native direct-client architecture in D33 is settled but
-native apps are not built yet. D34 settles friend state; #98 implemented the
+(2026-12-25); the native direct-client architecture in D33 is settled and D36
+sets the Android-first stack, storage and hardening ([native.md](native.md))
+but native app code has not landed yet. D34 settles friend state; #98 implemented the
 rendezvous service, service-auth verifier, XRPC/web-session routes and
 capability-link landing, and #99 migrated the web BFF friend flow/UI to
 rosters + rendezvous (legacy SQLite friend rows are read-only migration input
@@ -49,9 +50,10 @@ other members' PDSes (accepted mutuals)
   later content-blind push relay, web BFF for web users; lexicon authority
 ```
 
-Native apps hold their OAuth session and DPoP key on the device (Keystore /
-Keychain in production), exchange the member's PDS delegation token for a
-space credential and call the PDS and space host directly. No chatmo server
+Native apps hold their OAuth session and DPoP key on the device (Keystore-
+wrapped secret storage on Android per D36), resolve handles on-device
+(well-known then DNS TXT), exchange the member's PDS delegation token for a
+space credential and call the PDS and space host directly (`docs/native.md`). No chatmo server
 secret, token, space credential or content proxy sits in the native path
 (D33). The server keeps only thin helper roles: public native client metadata
 and App Links (#96), the invite rendezvous (D34, `docs/friends.md`), later a

@@ -3,7 +3,7 @@
 Status: current for the hybrid model (2026-12-25): the web app runs the
 confidential-client BFF (D9) and its D34 PDS-backed friend flow (invite
 rendezvous + own-half writes, #99); native apps are planned as direct public
-OAuth clients with device-held credentials (D33), not built yet. This is
+OAuth clients with device-held credentials (D33/D36), not built yet. This is
 the plain-language version of the trust boundaries in
 [architecture.md](architecture.md) and the settled choices D9, D10, D16, D33
 and D34 in [decisions.md](decisions.md) (friend mechanics in
@@ -19,8 +19,9 @@ and D34 in [decisions.md](decisions.md) (friend mechanics in
   inside the permissions you approved. That is a real credential: a chatmo
   operator or anyone who compromises the server can use it within those
   permissions until you revoke the grant.
-- **In native apps (D33, planned), your OAuth tokens and DPoP key stay on your
-  device** (Android Keystore / iOS Keychain in production), and the app calls
+- **In native apps (D33/D36, planned), your OAuth tokens and DPoP key stay on
+  your device** (Android Keystore-wrapped secret storage; iOS Keychain later),
+  and the app calls
   your PDS and space hosts directly. chatmo's server never sees them; it keeps
   only thin helpers (public client metadata/App Links, an invite
   rendezvous/mailbox, a later content-blind push relay) plus the web app.
@@ -40,8 +41,9 @@ and D34 in [decisions.md](decisions.md) (friend mechanics in
   avatar blob; on the web BFF avatar bytes are proxied through `/avatar/{did}`.
   This uses only public endpoints and needs no extra OAuth scope. Results are
   cached briefly in server memory, not written to the app database or your
-  repo (`docs/architecture.md`). Native handle resolution must use a
-  chatmo/DoH resolver, not `public.api.bsky.app` (D33).
+  repo (`docs/architecture.md`). Native handle resolution is on-device
+  (HTTPS well-known then DNS TXT, or a chosen DoH resolver), never the
+  `public.api.bsky.app` default (D33/D36, `docs/native.md`).
 - **You can revoke access at your PDS** in the account's connected apps / OAuth
   authorization settings. On the web app, signing out removes that browser's
   session and revokes the grant only when no other chatmo session remains
@@ -100,10 +102,12 @@ in-memory TTL cache, never persisted in `data/chatmo.sqlite`. The web browser
 receives an opaque `sid` cookie; OAuth tokens, delegation tokens and space
 credentials never go to the browser (`docs/architecture.md`).
 
-**Native device (D33, planned):** pending OAuth state, access/refresh tokens
-and the DPoP key live in Android Keystore / iOS Keychain-backed storage, not
-WebView IndexedDB; backups exclude them and release builds log no callback
-URLs, auth codes or tokens (#93).
+**Native device (D33/D36, planned):** pending OAuth state, access/refresh
+tokens and the DPoP key are kept in Android Keystore-wrapped encrypted storage
+(AES-256-GCM under a non-exportable Keystore key; iOS Keychain later), not
+WebView IndexedDB; they are excluded from backups, decrypted only in app
+memory while in use, and release builds log no callback URLs, auth codes or
+tokens (#93, `docs/native.md`).
 
 **Operational reality at alpha (2026-12-23):** one chatmo VPS controlled by the
 operator, with root SSH access; backups currently stay on the same VPS and are
@@ -230,7 +234,7 @@ changes to architectural ones.
    (2026-12-24/25) that a public client gets all 18 scopes and can call
    PDSes/space hosts directly; a Capacitor Android shell passed the flow on an
    emulator and a Galaxy S23 Ultra. D33 makes this the native architecture;
-   production needs Keystore-backed storage and the hardening gates (#93). The
+   production needs the D36 Keystore-wrapped storage and hardening gates (#93). The
    web app keeps the BFF for now: XSS on the app origin can still use an
    in-browser session, SSR would need client-side data loading, and CORS on
    arbitrary PDSes is untested; a web public-client migration needs its own
