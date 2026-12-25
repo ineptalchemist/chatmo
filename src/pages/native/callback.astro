@@ -1,0 +1,88 @@
+---
+// https native OAuth redirect (#96): hand the OAuth response off to the app's
+// custom scheme (`space.chatmo:/callback`). Reads only code/state/iss, never
+// logs them, and allows no third-party scripts.
+import { randomBytes } from 'node:crypto';
+import { nativeCallbackHandoff } from '../../server/native-callback';
+
+const nonce = randomBytes(16).toString('base64');
+const callbackUrl = nativeCallbackHandoff(Astro.url.searchParams);
+
+Astro.response.headers.set('Referrer-Policy', 'no-referrer');
+Astro.response.headers.set(
+  'Content-Security-Policy',
+  `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`,
+);
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <meta name="referrer" content="no-referrer" />
+    <title>chatmo sign-in</title>
+    <style nonce={nonce}>
+      :root { color-scheme: light dark; }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: grid;
+        place-items: center;
+        padding: 24px;
+        box-sizing: border-box;
+        background: #f5f1e8;
+        color: #241f18;
+        font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      }
+      main {
+        width: min(100%, 380px);
+        background: #fffdf8;
+        border: 1px solid #ded3c0;
+        border-radius: 20px;
+        padding: 28px;
+        box-shadow: 0 18px 48px rgba(60, 45, 20, 0.12);
+      }
+      h1 { margin: 0 0 10px; font-size: 1.4rem; letter-spacing: -0.02em; }
+      p { margin: 0 0 16px; line-height: 1.5; color: #5b4f3d; }
+      a { color: #9a4c16; font-weight: 600; }
+      @media (prefers-color-scheme: dark) {
+        body { background: #17130f; color: #f6efe2; }
+        main { background: #211b14; border-color: #3d3225; box-shadow: none; }
+        p { color: #cbbda7; }
+        a { color: #f0a55f; }
+      }
+    </style>
+  </head>
+  <body data-callback-url={callbackUrl ?? ''}>
+    <main>
+      <h1>chatmo</h1>
+      {callbackUrl ? (
+        <>
+          <p id="status" role="status" aria-live="polite">Returning to chatmo…</p>
+          <p>
+            If chatmo does not open, make sure the app is installed on this device,
+            then <a id="open-app" href={callbackUrl}>open chatmo</a>.
+          </p>
+        </>
+      ) : (
+        <p id="status" role="status" aria-live="polite">
+          Missing sign-in response. Return to the chatmo app and try again.
+        </p>
+      )}
+    </main>
+    {callbackUrl && (
+      <script is:inline nonce={nonce}>
+        (function () {
+          var target = document.body.getAttribute('data-callback-url') || '';
+          if (!target) return;
+          try {
+            history.replaceState(null, '', '/native/callback');
+          } catch (e) {}
+          window.location.replace(target);
+        })();
+      </script>
+    )}
+  </body>
+</html>

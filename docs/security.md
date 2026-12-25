@@ -16,19 +16,20 @@ security issue publicly.
 |---|---|---|
 | `ci.yml` | check | typecheck (`astro check`) - the app must compile clean |
 | `ci.yml` | test | unit (Vitest), protocol (in-process dev-env PDS) and node (lexicon/payload) suites |
+| `ci.yml` | native | `native/` package: frozen-lockfile install, Vitest (`pnpm --dir native test`) and production build (`pnpm --dir native build`); no Android SDK/Gradle |
 | `ci.yml` | e2e | Playwright browser flow against the seeded local PDS fixture |
 | `ci.yml` | screenshots | stories visual screenshots compared with the Linux CI baselines |
 | `ci.yml` | docs | relative markdown links resolve (`scripts/check-doc-links.mjs`) |
 | `security.yml` | secrets | **gitleaks** over full git history: committed keys, tokens, passwords |
-| `security.yml` | dependencies | **pnpm audit --prod**: known vulnerabilities in shipped dependencies |
+| `security.yml` | dependencies | **pnpm audit --prod** for the root web package and `native/` (frozen install + `pnpm --dir native audit --prod`) |
 | `security.yml` | actions | **actionlint**: malformed or unsafe workflow syntax |
 | `codeql.yml` | analyze | GitHub **CodeQL** (javascript-typescript, security-and-quality) |
 | `deploy.yml` | deploy | after a push to `main` and all required checks are green, SSH-deploys that commit to the production VPS (repository secrets `DEPLOY_*`; no runner checkout) |
-| `dependabot.yml` | - | weekly grouped PRs for npm and GitHub Actions |
+| `dependabot.yml` | - | weekly grouped PRs for npm (root and `/native`) and GitHub Actions |
 
 Code scanning comes from `codeql.yml` on push, pull requests and a weekly
-schedule. Branch protection on `main` requires all nine check contexts on an
-up-to-date branch: the five `ci.yml` jobs (`check`, `test`, `e2e`,
+schedule. Branch protection on `main` requires all ten check contexts on an
+up-to-date branch: the six `ci.yml` jobs (`check`, `test`, `native`, `e2e`,
 `screenshots`, `docs`), the three `security.yml` jobs (`secret scanning
 (gitleaks)`, `dependency audit (pnpm)`, `workflow lint (actionlint)`) and
 `analyze (javascript-typescript)`.
@@ -71,19 +72,35 @@ Keep future edits in the same shape:
   only apply in git-history scans, so a line-based allowlist would leave the
   same findings in `gitleaks dir` runs.
 
-## Native clients (D33, planned)
+## Native clients (D33, D36)
 
 - Native apps are public OAuth clients (`token_endpoint_auth_method: none`,
-  PKCE + DPoP): public client metadata and App Links files are public and
-  must never contain a client secret, token or key.
+  PKCE + DPoP). The public client metadata is served at
+  `/native/client-metadata.json` and the Android App Links file at
+  `/.well-known/assetlinks.json`; neither contains a client secret, token,
+  key material or hard-coded signing fingerprint. `assetlinks.json` is driven
+  by `CHATMO_ANDROID_SIGNING_SHA256` and returns the valid empty placeholder
+  `[]` until the owner supplies the release certificate SHA-256. The https
+  hand-off page `/native/callback` reads only `code`/`state`/`iss`, uses
+  `private, no-store` + `no-referrer` + nonce-only CSP, and has no
+  third-party scripts or logging.
 - Device-held credentials live in Android Keystore / iOS Keychain-backed
-  storage, not WebView IndexedDB; pending OAuth state must survive process
-  death; backups exclude secrets.
-- Release builds are non-debuggable and never log callback URLs, auth codes,
-  tokens or keys; the debug bridge's raw `appUrlOpen` logging is a spike/Debug
-  finding, not acceptable in release (#93).
-- Handle resolution must not default to `public.api.bsky.app`; use a
-  stateless chatmo resolver or direct/DoH resolution.
+  storage (`ChatmoSecretStore`: AES-256-GCM under a non-exportable Keystore
+  key), not WebView IndexedDB; pending OAuth state survives process death;
+  backups are disabled/excluded.
+- Release builds are non-debuggable with minify/shrink, WebView debugging off,
+  `loggingBehavior: "none"`, no console/Android `Log` of callback URLs, auth
+  codes, tokens or keys, and no `appUrlOpen` URL logging. The release signing
+  config is env-driven (`CHATMO_RELEASE_*`); no keystore or password is in the
+  repo. Slice 3 still does the device logcat/crash sweep on a release build.
+- WebView navigation is locked to the app bundle origin by
+  `NavigationLockWebViewClient` (external http(s)/custom-scheme navigations are
+  blocked; OAuth uses the system browser/Custom Tabs), with cleartext,
+  mixed-content, file/content access, popups and geolocation off; App Links
+  `autoVerify` verifies against `assetlinks.json`.
+- Handle resolution must not default to `public.api.bsky.app`; v1 resolves
+  directly with HTTPS well-known then DoH DNS TXT on device (chatmo sees
+  neither).
 - The existing secret rules still apply to spike artifacts: no keys, tokens,
   auth codes, raw callback URLs or session stores in the repo, tests or CI
   logs. Temporary spike metadata is removed from production (`fe5d9773`).
@@ -95,6 +112,7 @@ nix shell nixpkgs#gitleaks  --command gitleaks git --redact .
 nix shell nixpkgs#zizmor    --command zizmor .github/workflows
 nix shell nixpkgs#actionlint --command actionlint
 nix shell nixpkgs#nodejs_24 nixpkgs#pnpm --command pnpm audit --prod
+nix shell nixpkgs#nodejs_24 nixpkgs#pnpm --command sh -c 'cd native && pnpm audit --prod'
 ```
 
 ## Current audit state (2026-12-17)
@@ -139,6 +157,15 @@ from the `@atproto/dev-env`/test toolchain: `nodemailer`, `undici`,
 not in the production install and none are on the shipped request path;
 `pnpm audit --prod` reports only the two ignored runtime advisories above.
 Track them with dev-env/tooling updates, not runtime fixes.
+
+**2026-12-25 - native package.** `native/` had its own `pnpm audit --prod`
+report of 3 (2 moderate minimatch via `@atproto/lex > ts-morph` and 1 high
+zod via `@atproto/*`). `native/pnpm-workspace.yaml` now overrides
+`minimatch@<11.0.8` to `^11.0.8` and ignores `GHSA-mrhx-c7xc-m3w5` (the same
+zod advisory, review by 2027-03-17); the lockfile was regenerated and
+`pnpm --dir native audit --prod` passes with only the ignored high. The
+`security.yml` dependency job runs both the root and native audits and
+Dependabot now has an npm update entry for `/native`.
 
 ## Sign-in binding (login CSRF)
 

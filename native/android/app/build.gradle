@@ -7,6 +7,24 @@ def junitVersion = rootProject.ext.junitVersion
 def androidxJunitVersion = rootProject.ext.androidxJunitVersion
 def androidxEspressoCoreVersion = rootProject.ext.androidxEspressoCoreVersion
 
+// Release signing is environment-driven: the release operator supplies the
+// keystore path and credentials at build time (never committed). When all four
+// values are present and the keystore file exists, the release build is signed;
+// otherwise it stays unsigned without failing.
+def releaseKeystore = System.getenv("CHATMO_RELEASE_KEYSTORE")
+def releaseKeystorePassword = System.getenv("CHATMO_RELEASE_KEYSTORE_PASSWORD")
+def releaseKeyAlias = System.getenv("CHATMO_RELEASE_KEY_ALIAS")
+def releaseKeyPassword = System.getenv("CHATMO_RELEASE_KEY_PASSWORD")
+def releaseSigningConfigured = false
+if (
+    releaseKeystore != null && !releaseKeystore.trim().isEmpty() &&
+    releaseKeystorePassword != null && !releaseKeystorePassword.trim().isEmpty() &&
+    releaseKeyAlias != null && !releaseKeyAlias.trim().isEmpty() &&
+    releaseKeyPassword != null && !releaseKeyPassword.trim().isEmpty()
+) {
+    releaseSigningConfigured = file(releaseKeystore).isFile()
+}
+
 android {
     namespace = "space.chatmo"
     compileSdk = rootProject.ext.compileSdkVersion
@@ -22,12 +40,25 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    signingConfigs {
+        if (releaseSigningConfigured) {
+            release {
+                storeFile file(releaseKeystore)
+                storePassword releaseKeystorePassword
+                keyAlias releaseKeyAlias
+                keyPassword releaseKeyPassword
+            }
+        }
+    }
     buildTypes {
         release {
             debuggable false
             minifyEnabled true
             shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            if (releaseSigningConfigured) {
+                signingConfig signingConfigs.release
+            }
         }
     }
 }

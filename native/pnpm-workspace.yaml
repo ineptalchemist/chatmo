@@ -1,3 +1,15 @@
 # Keep the native package independent from the root web workspace so its
 # dependencies and lockfile stay in sync with `native/package.json` only.
 packages: []
+# Known advisories that CI's `pnpm audit --prod` ignores (reviewed in
+# docs/security.md, review by 2027-03-17):
+# - GHSA-mrhx-c7xc-m3w5: zod <4.6.6 (high) via @atproto/*; a zod 4 override
+#   breaks the SDKs, waiting on upstream.
+auditConfig:
+  ignoreGhsas:
+    - GHSA-mrhx-c7xc-m3w5
+# Transitive packages pinned past known advisories (pnpm audit). The native
+# package only needs the minimatch override: @atproto/lex > ts-morph pulls
+# minimatch < 11.0.8 (two moderate advisories patched in 11.0.8).
+overrides:
+  minimatch@<11.0.8: ^11.0.8

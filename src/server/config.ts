@@ -58,7 +58,11 @@ export const BLOB_SCOPES = [
   'blob:image/png',
   'blob:image/webp',
 ];
-export const SCOPE = ['atproto', ...BLOB_SCOPES, ...SPACE_SCOPES].join(' ');
+// The base scope list shared by the web confidential client (joined into
+// SCOPE) and the native public client metadata. The native client adds the
+// invite rendezvous rpc permissions on top (src/server/native-metadata.ts).
+export const BASE_SCOPES = ['atproto', ...BLOB_SCOPES, ...SPACE_SCOPES];
+export const SCOPE = BASE_SCOPES.join(' ');
 
 export interface AppConfig {
   origin: string;

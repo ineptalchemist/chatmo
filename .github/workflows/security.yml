@@ -46,12 +46,17 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
-      # Two documented advisories are ignored via auditConfig.ignoreGhsas in
+      # Documented advisories are ignored via auditConfig.ignoreGhsas in
       # pnpm-workspace.yaml (zod <4.6.6 high via @atproto/*, waiting on
-      # upstream; esbuild <0.28.1 low, Windows dev server only).
+      # upstream; esbuild <0.28.1 low, Windows dev server only) and
+      # native/pnpm-workspace.yaml (the same zod advisory for @atproto/*).
       # Review by: 2027-03-17 (docs/security.md)
       - run: pnpm audit --prod
         continue-on-error: false
+      - name: Audit native package
+        run: |
+          pnpm --dir native install --frozen-lockfile
+          pnpm --dir native audit --prod
 
   actions:
     name: workflow lint (actionlint)

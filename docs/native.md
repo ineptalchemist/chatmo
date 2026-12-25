@@ -1,10 +1,11 @@
 # Native app (Android v1)
 
-Status: design settled in D36 (2026-12-25); slice 1 of #93 (Android scaffold,
-Keystore secret store, durable OAuth state, on-device handle resolver, manifest
-groundwork) landed in `native/`. Release hardening, release build smoke and
-stable native metadata/App Links (#96) remain in slices 2-3; iOS signing is
-deferred to #102. The architecture context is D33
+Status: design settled in D36 (2026-12-25); slices 1-2 of #93/#96 landed in
+`native/` and the web app (Android scaffold, Keystore secret store, durable
+OAuth state, on-device handle resolver, stable native metadata and App Links
+placeholders, release signing configuration, full WebView navigation lockdown
+and logging audit). Slice 3 (release smoke on emulator/S23 and device logcat
+scan) remains; iOS signing is deferred to #102. The architecture context is D33
 ([decisions.md](decisions.md)) and the shared mutual-rule contract is
 [friends.md](friends.md).
 
@@ -65,8 +66,9 @@ does not touch the root web package.
   `native/src/runtime.ts`. `authorize`/`callback` use the exact redirect
   `space.chatmo:/callback` and `responseMode: 'query'`. Client metadata is
   loaded from a configurable https metadata URL (its client_id) and checked to
-  be a native public client with DPoP-bound tokens and the exact callback; no
-  production route is hard-coded (#96 will publish `/native/client-metadata.json`).
+  be a native public client with DPoP-bound tokens and the exact callback; the
+  production metadata is published by the web app at
+  `/native/client-metadata.json` (slice 2, #96).
   The DPoP key is still a JS P-256 `JoseKey` wrapped by the secret store in v1;
   `DpopKeyCodec`/`createKey` is the seam for the future hardware-bound signer.
 - **Handle resolver:** `native/src/handle-resolver.ts` validates/normalizes AT
@@ -83,11 +85,102 @@ does not touch the root web package.
   state, client metadata URL + handle sign-in, Check session, Restore, Sign out,
   Storage self-test, and a persistence probe (test secret + pending-state entry)
   used for the emulator force-stop check. Full stories/friends UI is later.
-- **Tests:** `native/test/` has 39 Vitest tests covering the secret-store
+- **Tests:** `native/test/` has 44 Vitest tests covering the secret-store
   wrapper, pending/session store semantics across a simulated process restart
   (shared map), cold-start callback completion, session restore, sign-out wipe,
-  corrupt/missing/failing blobs, and both handle-resolution paths with
-  timeouts, size limits and malformed answers.
+  corrupt/missing/failing blobs, both handle-resolution paths with timeouts,
+  size limits and malformed answers, and the native hardening contract
+  (`hardening.test.ts`: Capacitor config, manifest filters/backup/cleartext,
+  WebView lockdown settings, release signing env vars and no console logging).
+
+## Implementation status (slice 2, #96/#93)
+
+- **Native client metadata:** `src/server/native-metadata.ts` builds the
+  public metadata document served by middleware at
+  `/native/client-metadata.json` (independent of the web BFF
+  `/client-metadata.json`). `client_id` is `<CHATMO_ORIGIN>/native/client-metadata.json`,
+  `client_name` `chatmo`, `client_uri` `<origin>`, `application_type`
+  `native`, `token_endpoint_auth_method` `none`, `dpop_bound_access_tokens`
+  true, PKCE/authorization-code with refresh, redirect URIs
+  `space.chatmo:/callback` and `<origin>/native/callback`, and a narrow scope
+  string: the shared base scopes (`BASE_SCOPES`: `atproto` + 3 blob + 12 space)
+  plus the 8 invite rendezvous permissions
+  `rpc:space.chatmo.invite<Verb>?aud=did:web:chatmo.space%23chatmo` (driven by
+  `INVITE_NSIDS` so strings cannot drift). Only the single
+  `rpc:space.chatmo.inviteList?aud=...` scope has been live-probed on
+  bsky.social as of 2026-12-25; full consent for all 8 and the native smoke
+  remain slice 3. The document is deterministic JSON with
+  `Cache-Control: public, max-age=300`, `Access-Control-Allow-Origin: *` (public
+  non-credentialed fetch from the native WebView), GET/HEAD only (405
+  otherwise), and contains no secret/jwks fields; `did.json` behavior is
+  unchanged.
+- **HTTPS redirect hand-off:** `src/pages/native/callback.astro` serves the
+  advertised `<origin>/native/callback`. It reads only `code`, `state` and
+  `iss`, percent-encodes them into a `space.chatmo:/callback?...` link, and
+  redirects via a nonce-restricted inline script with a "Returning to chatmo…"
+  status and "make sure the app is installed" fallback (plus a manual open
+  link). Headers: `Cache-Control: private, no-store`,
+  `Referrer-Policy: no-referrer`, CSP `default-src 'none'` with only the nonce
+  script/style; no third-party assets or logging.
+- **App Links placeholder:** middleware serves `/.well-known/assetlinks.json`
+  from `src/server/assetlinks.ts`. `CHATMO_ANDROID_SIGNING_SHA256` holds
+  comma-separated release signing cert SHA-256 fingerprints (colon or no-colon
+  accepted, normalized to uppercase colon form). Unset/empty returns the valid
+  placeholder `[]`; any malformed configured value also fails closed to `[]`
+  without echoing it. When set it emits one Digital Asset Links entry for
+  package `space.chatmo` with `delegate_permission/common.handle_all_urls`.
+  Cached `public, max-age=300`; GET/HEAD only. The manifest has an
+  `autoVerify="true"` https filter for host `chatmo.space` path prefix
+  `/native/callback` alongside the custom-scheme filter. iOS AASA is deferred
+  to #102; no Apple team id is invented.
+- **Custom-scheme filter check (2026-12-25, API 37 emulator):** the existing
+  `<data android:scheme="space.chatmo" android:path="/callback" />` still
+  resolves `space.chatmo:/callback?...` to `space.chatmo/.MainActivity`.
+  Android ignores the `path` attribute when no host/authority is present (a
+  hostless filter with a path matches any path; adding `host=""` matches
+  nothing and `host="*"` only matches the `space.chatmo://host/callback` form),
+  so the manifest keeps the hostless scheme filter and `parseCallbackUrl` in
+  `native/src/oauth-client.ts` enforces the exact empty-host `/callback` path.
+  The https filter does enforce `pathPrefix`; emulator query showed
+  `space.chatmo/.MainActivity` for `https://chatmo.space/native/callback...`
+  and not for other paths. A leftover `space.chatmo.spike` app on the dev
+  emulator also claimed the scheme until uninstalled; that is a dev-emulator
+  artifact, not a manifest issue.
+- **Release signing config:** `native/android/app/build.gradle` reads
+  `CHATMO_RELEASE_KEYSTORE`, `CHATMO_RELEASE_KEYSTORE_PASSWORD`,
+  `CHATMO_RELEASE_KEY_ALIAS` and `CHATMO_RELEASE_KEY_PASSWORD` at build time.
+  Only when all four are non-empty and the keystore file exists is the release
+  `signingConfig` configured; otherwise the release build is unsigned and
+  still succeeds (no committed key material, no failure on missing secrets).
+  `debuggable false`, `minifyEnabled`/`shrinkResources` stay on.
+- **WebView navigation lockdown:** `NavigationLockWebViewClient.java` replaces
+  Capacitor's client in `MainActivity.hardenWebView`. Only the app bundle
+  origin (`bridge.getAppUrl()`, `https://localhost` by default: scheme, host
+  and effective port) may load in the WebView; every external http(s),
+  custom-scheme, file or data navigation is consumed and never loaded/launched
+  from the WebView. Capacitor's `allowNavigation: []`, cleartext/mixed-content
+  off, file/content access off, popups/multiple windows off, geolocation off,
+  safe browsing on and WebView debugging off for non-debuggable builds remain.
+  OAuth continues to open in the system browser/Custom Tabs via
+  `@capacitor/browser`.
+- **Logging/callback audit (code level):** Capacitor config sets
+  `loggingBehavior: "none"` (root and android) so bridge/plugin `Logger` calls
+  are no-ops; `native/src` has no `console.*` calls and only logs fixed
+  status/error codes to the on-screen status element (never callback URLs,
+  auth codes, tokens, DPoP key or session JSON); `@capacitor/app`'s
+  `appUrlOpen` payload is passed only to `parseCallbackUrl`/the callback
+  handler and not logged; the Android `MainActivity`/navigation client and the
+  Keystore plugin do not use `android.util.Log`/`System.out`. Slice 3 must
+  confirm on a release build/device that logcat has no callback URL/code/token
+  lines and that no crash dump carries them. Also keep `loggingBehavior: none`
+  and avoid adding console logging of URL/query values.
+- **Native CI and dependency hygiene:** `.github/workflows/ci.yml` has a fast
+  `native` job (`pnpm --dir native install --frozen-lockfile`, `test`, `build`)
+  with no Android SDK/Gradle. `native/pnpm-workspace.yaml` overrides
+  `minimatch@<11.0.8` to `^11.0.8` and documents/ignores the zod
+  `GHSA-mrhx-c7xc-m3w5` advisory (review by 2027-03-17); the lockfile is
+  regenerated and `pnpm --dir native audit --prod` passes. `security.yml` now
+  audits the native package too and Dependabot watches `/native` npm updates.
 
 ## OAuth client and secret storage
 
@@ -148,29 +241,68 @@ note above and `native/README.md`.
       (`usesCleartextTraffic="false"` + `network_security_config.xml`
       `cleartextTrafficPermitted="false"`), minimal exported components
       (MainActivity exported for launcher + callback; FileProvider not
-      exported), custom scheme intent filter restricted to scheme
-      `space.chatmo` and path `/callback` (no host/wildcard).
-- [ ] Release build is non-debuggable; WebView debugging disabled; Capacitor
+      exported), custom scheme intent filter hostless `space.chatmo` with
+      `path=/callback` (no wildcard host; Android ignores the path attribute
+      without a host, so `parseCallbackUrl` enforces the exact empty-host
+      `/callback` path), plus the verified https App Links filter for
+      `chatmo.space/native/callback`.
+- [x] Release build is non-debuggable; WebView debugging disabled; Capacitor
       bridge logging of `appUrlOpen`/callback URLs disabled; no callback URLs,
       auth codes, tokens, DPoP material or session JSON in logcat, console or
-      crash output. **Partial (slice 1):** `release` sets `debuggable false`,
-      `minifyEnabled`/`shrinkResources`; Capacitor config sets
+      crash output. **Code complete (slice 2):** `release` sets `debuggable
+      false`, `minifyEnabled`/`shrinkResources`; Capacitor config sets
       `loggingBehavior: "none"`; `MainActivity` disables WebView debugging on
-      non-debuggable builds; app code logs error codes only (never URLs, codes
-      or tokens). A full release APK/logcat audit remains slice 2.
-- [ ] WebView locked to the local app bundle origin: no arbitrary navigation,
+      non-debuggable builds; app code logs fixed error codes only (never URLs,
+      codes or tokens). Device logcat/crash sweep remains in Release
+      verification (slice 3).
+- [x] WebView locked to the local app bundle origin: no arbitrary navigation,
       no mixed content, no file access beyond app assets, explicit bridge
-      surface only, no third-party script origins. **Partial (slice 1):**
-      `allowNavigation: []`, `cleartext: false`, `allowMixedContent: false`,
-      file/content access off, mixed content never, popups/multiple windows
-      off, geolocation off, safe browsing on. Explicit navigation interception
-      beyond Capacitor's allowlist and a full release audit remain slice 2.
+      surface only, no third-party script origins. **Implemented (slice 2):**
+      `NavigationLockWebViewClient` blocks every non-app-origin navigation in
+      the WebView (external http(s), custom schemes, file/data) and OAuth stays
+      in the system browser/Custom Tabs; `allowNavigation: []`, `cleartext:
+      false`, `allowMixedContent: false`, file/content access off, mixed
+      content never, popups/multiple windows off, geolocation off, safe
+      browsing on.
 - [x] Secret store plugin: Keystore AES-256-GCM wrapping key, device-only
       storage, no plaintext files beside it; delete on sign-out; covered by
       `native/test/` unit tests and exercised on the API 37 emulator.
-- [ ] Native metadata route `/native/client-metadata.json` and App Links
-      (`assetlinks.json` with the release signing cert SHA-256) prepared with
-      #96 once package id/signing key exist. No route is hard-coded in `native/`.
+- [x] Native metadata route `/native/client-metadata.json` (plus the
+      `/native/callback` hand-off) and Android App Links manifest filter +
+      env-driven `/.well-known/assetlinks.json` placeholder (#96, slice 2).
+      Set `CHATMO_ANDROID_SIGNING_SHA256` after the owner creates the release
+      keystore; iOS AASA is deferred to #102.
+
+## Release keystore and App Links setup (owner)
+
+No keystore, password or fingerprint literal lives in the repo. When the owner
+is ready to sign a release:
+
+1. Create the keystore **outside the repository** (for example
+   `~/chatmo-release.keystore`) with `keytool -genkeypair -v -keystore
+   ~/chatmo-release.keystore -alias chatmo -keyalg RSA -keysize 4096 -validity
+   10000`. Back it up and keep the passwords in a password manager; losing it
+   blocks Play updates unless Play App Signing is used.
+2. Print its SHA-256 fingerprint: `keytool -list -v -keystore
+   ~/chatmo-release.keystore -alias chatmo | grep "SHA256:"`. If Play App
+   Signing is enabled, also use the App signing key certificate SHA-256 from
+   the Play Console (the upload key alone is not the installed cert).
+3. Build a signed release by exporting all four variables for the build:
+   `CHATMO_RELEASE_KEYSTORE=/abs/path/chatmo-release.keystore`,
+   `CHATMO_RELEASE_KEYSTORE_PASSWORD`, `CHATMO_RELEASE_KEY_ALIAS=chatmo` and
+   `CHATMO_RELEASE_KEY_PASSWORD` (see `native/android/app/build.gradle`). If
+   any is missing or the file does not exist, `./gradlew assembleRelease`
+   builds an unsigned APK instead of failing.
+4. Set `CHATMO_ANDROID_SIGNING_SHA256` in the production server environment to
+   the release certificate SHA-256 (comma-separate multiple certs if needed;
+   colon or no-colon input is normalized) and redeploy. Check
+   `https://chatmo.space/.well-known/assetlinks.json`: unset returns `[]`;
+   configured returns the `space.chatmo` entry with
+   `delegate_permission/common.handle_all_urls`. Malformed values fail closed
+   to `[]` without echoing input. Never put the value in the repo.
+5. Android verifies App Links at install time against that file; until the
+   fingerprint matches the installed signing cert, https links fall back to
+   the browser and the custom-scheme callback still works.
 
 ## Release verification
 
@@ -181,9 +313,10 @@ without secrets:
 - [ ] Fresh sign-in with the app force-stopped mid-login: pending auth survives
       and the callback completes on cold start. **Slice 1 emulator check:** the
       encrypted persistence probe (secret + pending-state entry) survived
-      force-stop and relaunch and decrypted correctly; full OAuth callback needs
-      the published metadata (#96) and is covered by the Vitest cold-start
-      test.
+      force-stop and relaunch and decrypted correctly; slice 2 publishes the
+      metadata route, and the live OAuth callback for all 8 invite `rpc`
+      scopes (only `inviteList` has been probed on bsky.social so far) is
+      covered in slice 3 alongside this check.
 - [ ] Session restore after force-stop; access-token refresh/rotation; space
       credential exchange and renewal (~10 min lifetime).
 - [ ] Story flow: upload blob, create story, read feed, fetch media (matching
@@ -194,12 +327,20 @@ without secrets:
 - [ ] Backup exclusion verified (manifest/data-extraction rules and file scan);
       logcat scan clean of callback URLs/codes/tokens; no requests to
       `public.api.bsky.app`; cleartext disabled.
+- [ ] Release APK signed with the owner keystore on emulator/S23: logcat sweep
+      after sign-in/callback/refresh/sign-out is clean of callback URLs, auth
+      codes, tokens, DPoP material and session JSON; App Links verification
+      state matches the published assetlinks fingerprint and the custom-scheme
+      cold start resolves `space.chatmo:/callback`; external WebView
+      navigation is blocked while OAuth opens in the system browser.
 
 ## Open follow-ups
 
-- #93 implementation slices: native scaffold + secret store/pending auth; then
-  release hardening, resolver and release smoke.
-- #96 stable native metadata and App Links (`space.chatmo`, signing cert).
-- #102 iOS signing path and build (Apple Developer account + macOS/cloud CI).
+- #93 slice 3: release APK smoke on emulator/S23 and device evidence (logcat
+  sweep, App Links verification, live metadata consent for all 8 `rpc` scopes).
+- #96 follow-through: owner creates the release keystore, sets the four
+  `CHATMO_RELEASE_*` build variables and `CHATMO_ANDROID_SIGNING_SHA256`.
+- #102 iOS signing path and build (Apple Developer account + macOS/cloud CI),
+  including the iOS AASA/Universal Links file.
 - #94 cross-PDS probe deferred until after v1 launch.
 - #97 account deletion including local device wipe.

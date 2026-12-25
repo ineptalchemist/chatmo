@@ -8,6 +8,9 @@ import {
 import { devRouteBlocked } from './server/dev-gate';
 import { withSecurityHeaders } from './server/security-headers';
 import { didWebResponse } from './server/well-known';
+import { loadConfig } from './server/config';
+import { assetLinksResponse } from './server/assetlinks';
+import { NATIVE_CLIENT_ID_PATH, nativeClientMetadataResponse } from './server/native-metadata';
 
 function payloadTooLarge(): Response {
   return new Response('payload too large', {
@@ -24,6 +27,14 @@ export const onRequest = defineMiddleware(async (context, next) => {
   const { pathname } = context.url;
   if (pathname === '/.well-known/did.json') {
     return withSecurityHeaders(didWebResponse(context.request.method));
+  }
+  if (pathname === '/.well-known/assetlinks.json') {
+    return withSecurityHeaders(assetLinksResponse(context.request.method));
+  }
+  if (pathname === NATIVE_CLIENT_ID_PATH) {
+    return withSecurityHeaders(
+      nativeClientMetadataResponse(loadConfig().origin, context.request.method),
+    );
   }
   if (devRouteBlocked(pathname, import.meta.env.DEV)) {
     return withSecurityHeaders(

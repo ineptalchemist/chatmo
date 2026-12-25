@@ -36,6 +36,10 @@ public class MainActivity extends BridgeActivity {
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         settings.setGeolocationEnabled(false);
         settings.setSafeBrowsingEnabled(true);
+        // Only the app bundle origin may load in the WebView; all external
+        // http(s) and custom-scheme navigations are blocked (OAuth uses the
+        // system browser / Custom Tabs).
+        bridge.setWebViewClient(new NavigationLockWebViewClient(bridge));
         boolean debuggable = (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
         if (!debuggable) {
             WebView.setWebContentsDebuggingEnabled(false);

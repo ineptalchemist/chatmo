@@ -42,30 +42,46 @@ Run package commands from the repo's Nix devShell (Node 24 + pnpm), and Android
 builds from the pinned `android-env` flake (`/home/user/Projects/android-env`):
 
 ```sh
-nix develop -c bash -lc 'cd native && pnpm install'
-nix develop -c bash -lc 'cd native && pnpm test'          # vitest run
+nix develop -c bash -lc 'cd native && pnpm install --frozen-lockfile'
+nix develop -c bash -lc 'cd native && pnpm test'          # vitest run (44 tests)
 nix develop -c bash -lc 'cd native && pnpm build'         # tsc --noEmit + vite build
 nix develop -c bash -lc 'cd native && pnpm sync'          # cap sync android
+nix develop -c bash -lc 'cd native && pnpm audit --prod'
 nix develop /home/user/Projects/android-env -c bash -lc \
   'cd native/android && ./gradlew assembleDebug'
+nix develop /home/user/Projects/android-env -c bash -lc \
+  'cd native/android && ./gradlew assembleRelease'       # unsigned unless release env vars set
 ```
 
-The debug APK is written to `android/app/build/outputs/apk/debug/app-debug.apk`.
+The debug APK is written to `android/app/build/outputs/apk/debug/app-debug.apk`;
+an unsigned release APK is `android/app/build/outputs/apk/release/app-release-unsigned.apk`.
 To run it on the API 37 emulator, start `android-emulator` from the
 `android-env` shell in another terminal, then `adb install -r` the APK and
 `adb shell am start -n space.chatmo/.MainActivity`; stop the emulator with
 `adb emu kill`.
 
-## Configuration and limits (slice 1)
+## Configuration and limits (slice 2)
 
 - The OAuth client metadata URL is entered on the status screen (or set at build
-  time with `VITE_CHATMO_CLIENT_METADATA_URL`). The production
-  `/native/client-metadata.json` route is #96 and is not hard-coded here.
+  time with `VITE_CHATMO_CLIENT_METADATA_URL`). The web app publishes the
+  production metadata at `/native/client-metadata.json` (and the https
+  hand-off page `/native/callback`), derived from `CHATMO_ORIGIN`; nothing is
+  hard-coded here.
 - `VITE_CHATMO_DOH_ENDPOINT` overrides the DoH JSON endpoint used for the DNS
   TXT fallback. Privacy: the handle host sees the well-known request and the
   DoH provider sees `_atproto.<handle>`; chatmo servers do not.
-- Release signing, full WebView/navigation lockdown and logcat audit, published
-  metadata/App Links and the full stories/friends UI are later slices; see
+- Release signing is env-driven: `CHATMO_RELEASE_KEYSTORE`,
+  `CHATMO_RELEASE_KEYSTORE_PASSWORD`, `CHATMO_RELEASE_KEY_ALIAS` and
+  `CHATMO_RELEASE_KEY_PASSWORD`; when any is absent `assembleRelease` builds
+  unsigned without failing. The server's `CHATMO_ANDROID_SIGNING_SHA256` feeds
+  `/.well-known/assetlinks.json` (unset returns `[]`).
+- `NavigationLockWebViewClient` locks WebView navigation to the app bundle
+  origin; external http(s)/custom-scheme navigations are blocked and OAuth
+  stays in the system browser/Custom Tabs. Capacitor bridge logging is off
+  (`loggingBehavior: "none"`) and app code logs fixed error codes only.
+- Full release smoke/logcat sweep, signed release build and the full
+  stories/friends UI are slice 3/later; see
   [docs/native.md](../docs/native.md) and
   [plan/2026-12-25-native-hardening.md](../plan/2026-12-25-native-hardening.md).
-- Never commit a keystore, keys, tokens, `local.properties` or secrets.
+- Never commit a keystore, keys, passwords, fingerprints, tokens,
+  `local.properties` or secrets.

@@ -57,6 +57,7 @@ and
 |---|---|
 | `check` | `pnpm check` (the Astro typecheck) |
 | `test` | `pnpm test:unit`, `pnpm test:protocol`, `pnpm test:node` |
+| `native` | `pnpm --dir native install --frozen-lockfile`, `pnpm --dir native test`, `pnpm --dir native build` |
 | `e2e` | `pnpm e2e` over the per-flow specs `e2e/01-auth.spec.ts` … `e2e/11-friends-handshake.spec.ts` (not `stories.spec.ts`) |
 | `screenshots` | `pnpm e2e e2e/stories.spec.ts` |
 

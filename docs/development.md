@@ -139,24 +139,39 @@ and pnpm; Android builds use the pinned flake at
 Gradle wrapper 9.8.2.
 
 ```sh
-nix develop -c bash -lc 'cd native && pnpm install'
-nix develop -c bash -lc 'cd native && pnpm test'          # 39 Vitest tests
+nix develop -c bash -lc 'cd native && pnpm install --frozen-lockfile'
+nix develop -c bash -lc 'cd native && pnpm test'          # 44 Vitest tests
 nix develop -c bash -lc 'cd native && pnpm build'         # tsc --noEmit + vite build
 nix develop -c bash -lc 'cd native && pnpm sync'          # cap sync android (after build)
+nix develop -c bash -lc 'cd native && pnpm audit --prod'
 nix develop /home/user/Projects/android-env -c bash -lc \
   'cd native/android && ./gradlew assembleDebug'
+nix develop /home/user/Projects/android-env -c bash -lc \
+  'cd native/android && ./gradlew assembleRelease'       # unsigned unless release env vars set
 ```
 
 The debug APK lands at
-`native/android/app/build/outputs/apk/debug/app-debug.apk`. For the API 37
-emulator, start `android-emulator` from the `android-env` shell in another
-terminal, then `adb install -r` the APK and launch `space.chatmo/.MainActivity`;
-stop it with `adb emu kill`. The app reads the OAuth client metadata URL from
-the screen or the build-time `VITE_CHATMO_CLIENT_METADATA_URL` (production
-`/native/client-metadata.json` is #96, not published yet); the DoH endpoint
+`native/android/app/build/outputs/apk/debug/app-debug.apk`; an unsigned release
+APK lands at `native/android/app/build/outputs/apk/release/app-release-unsigned.apk`.
+For the API 37 emulator, start `android-emulator` from the `android-env` shell
+in another terminal, then `adb install -r` the APK and launch
+`space.chatmo/.MainActivity`; stop it with `adb emu kill`. The app reads the
+OAuth client metadata URL from the screen or the build-time
+`VITE_CHATMO_CLIENT_METADATA_URL`; the web app publishes the production
+metadata at `/native/client-metadata.json` (and the https hand-off at
+`/native/callback`), both derived from `CHATMO_ORIGIN`. The DoH endpoint
 defaults to Cloudflare and can be overridden with `VITE_CHATMO_DOH_ENDPOINT`.
-Never commit a signing keystore, `local.properties` or secrets; build outputs,
-`.gradle`, `.kotlin` and synced web assets are ignored by `native/.gitignore`.
+
+Server-side native env vars: `CHATMO_ANDROID_SIGNING_SHA256` (comma-separated
+release signing certificate SHA-256 fingerprints, colon or no-colon; unset
+serves the valid empty placeholder `[]` at `/.well-known/assetlinks.json`; see
+[docs/native.md](native.md) for the keystore/App Links steps). Android release
+builds read `CHATMO_RELEASE_KEYSTORE`, `CHATMO_RELEASE_KEYSTORE_PASSWORD`,
+`CHATMO_RELEASE_KEY_ALIAS` and `CHATMO_RELEASE_KEY_PASSWORD` at build time;
+when any is missing the release build stays unsigned without failing. Never
+commit a signing keystore, passwords, fingerprints, `local.properties` or
+secrets; build outputs, `.gradle`, `.kotlin` and synced web assets are ignored
+by `native/.gitignore`.
 
 ## State on disk
 

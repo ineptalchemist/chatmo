@@ -4,8 +4,11 @@ Status: decision recorded in
 [D36](../docs/decisions.md#d36---native-app-capacitor-android-first-in-repo-keystore-wrapped-secrets-on-device-handle-resolution-2026-12-25);
 reference design in [docs/native.md](../docs/native.md). **Slice 1 implemented
 2026-12-25** in `native/` (scaffold, Keystore secret store plugin, durable
-pending-auth/session stores, on-device resolver, manifest groundwork); slices
-2-3 (release hardening/smoke, metadata/App Links) remain. The original spike
+pending-auth/session stores, on-device resolver, manifest groundwork).
+**Slice 2 implemented 2026-12-25** (stable native metadata/redirect hand-off,
+App Links placeholder, env-driven release signing, full WebView navigation
+lockdown, logging audit, native CI/audit/dependabot). Slice 3 (release smoke on
+emulator/S23, logcat scan, live 8-scope consent) remains. The original spike
 stays outside the repo (`/home/user/Projects/chatmo-native-spike`, Android
 tooling in `/home/user/Projects/android-env`).
 
@@ -152,6 +155,89 @@ Open questions for slice 2:
   known authorization hosts.
 - Whether DoH TXT should also support RFC 8484 wire format / a native Android
   DNS helper instead of JSON DoH for broader provider compatibility.
+
+### Slice 2 progress (2026-12-25)
+
+Resolved / delivered:
+
+- **Native metadata (#96):** web middleware serves
+  `/native/client-metadata.json` (`src/server/native-metadata.ts`) from
+  `CHATMO_ORIGIN` (production `https://chatmo.space`), public native client
+  with redirects `space.chatmo:/callback` and `/native/callback`. Scopes are
+  `BASE_SCOPES` (atproto + 3 blob + 12 space, shared with `SCOPE`) plus the 8
+  invite `rpc` scopes driven by `INVITE_NSIDS` with
+  `aud=did:web:chatmo.space%23chatmo` (24 tokens; only `inviteList` has been
+  live-probed on bsky.social so far). Deterministic pretty JSON,
+  `Cache-Control: public, max-age=300`, GET/HEAD (POST 405), no secret/jwks
+  fields; `did.json` unchanged.
+- **HTTPS redirect route:** `src/pages/native/callback.astro` reads only
+  `code`/`state`/`iss`, builds an escaped `space.chatmo:/callback?...` URL and
+  hands off via a nonce CSP inline script, with returning/not-installed
+  fallback and manual link. `private, no-store`, `no-referrer`,
+  `default-src 'none'` + nonce script/style only.
+- **App Links placeholder:** `/.well-known/assetlinks.json`
+  (`src/server/assetlinks.ts`) is driven by `CHATMO_ANDROID_SIGNING_SHA256`
+  (comma-separated, colon/no-colon normalized uppercase colon form). Unset ->
+  `[]`; invalid or mixed invalid -> `[]` fail closed without echo; valid -> one
+  Digital Asset Links entry for `space.chatmo` /
+  `delegate_permission/common.handle_all_urls`. Android manifest adds the
+  `autoVerify="true"` https filter for `chatmo.space` pathPrefix
+  `/native/callback`. No keystore/fingerprint literal in the repo.
+- **Custom-scheme filter verified:** emulator `cmd package query-activities`
+  resolves `space.chatmo:/callback?...` to `space.chatmo/.MainActivity`.
+  Finding: with no host/authority Android ignores the `path` attribute (any
+  path on `space.chatmo:/` matches; `host=""` matches nothing; `host="*"` only
+  matches `space.chatmo://host/callback`). Kept the hostless scheme filter as in
+  slice 1; `parseCallbackUrl` enforces exact empty-host `/callback` path. The
+  https filter does enforce `pathPrefix` on the emulator; `pm get-app-links`
+  reported `chatmo.space: none` as expected with the empty placeholder.
+- **Release signing:** `native/android/app/build.gradle` configures release
+  signing only when `CHATMO_RELEASE_KEYSTORE`, `..._KEYSTORE_PASSWORD`,
+  `..._KEY_ALIAS`, `..._KEY_PASSWORD` are all set and the file exists;
+  otherwise release stays unsigned without failing. `debuggable false`,
+  minify/shrink kept. Debug and unsigned release builds both succeed.
+- **WebView lockdown/log audit:** new `NavigationLockWebViewClient` installed
+  by `MainActivity` allows only the app bundle origin (`bridge.getAppUrl()`,
+  `https://localhost`) and consumes all external http(s)/custom-scheme
+  navigations; existing WebSettings hardening and `allowNavigation: []`,
+  cleartext/mixed-content off remain. Code audit: `loggingBehavior: "none"` in
+  both config spots, no `console.*` in `native/src`, fixed error codes only
+  in UI log, no Android `Log`/`System.out` in app classes, `appUrlOpen` only
+  parsed. Slice 3 still does the device logcat/crash sweep.
+- **Native CI/deps:** new `native` job in `ci.yml`; `native/pnpm-workspace.yaml`
+  has `minimatch@<11.0.8` override and ignores `GHSA-mrhx-c7xc-m3w5` (review
+  2027-03-17); lockfile regenerated; `security.yml` audits native too;
+  Dependabot `/native` npm entry; docs (native/development/security/testing)
+  and `.env.example` updated.
+
+Commands run (workspace, no secrets in output):
+
+- `nix develop -c bash -lc 'pnpm exec vitest run src/server/native-metadata.unit.test.ts src/server/assetlinks.unit.test.ts src/server/native-callback.unit.test.ts src/server/config.unit.test.ts src/server/well-known.unit.test.ts'` - **31 passed** (5 files).
+- `nix develop -c bash -lc 'pnpm check'` - **0 errors** (2 pre-existing hints in scripts/local-pds.mjs).
+- `nix develop -c bash -lc 'pnpm test'` - unit + protocol + node all passed (node **35 passed**).
+- `nix develop -c bash -lc 'pnpm build'` - production server build succeeded; runtime probe with temp ES256 key/`CHATMO_ORIGIN=https://chatmo.space`: metadata 200 with expected body/`public, max-age=300`, POST 405; assetlinks unset `[]` and set returns normalized `space.chatmo` entry; `/native/callback?...` returns hand-off HTML with `private, no-store`, `no-referrer`, nonce CSP and drops extra params; `/.well-known/did.json` unchanged.
+- `nix develop -c bash -lc 'cd native && pnpm install --frozen-lockfile'` - lockfile up to date; `pnpm test` - **5 files, 44 passed**; `pnpm build` - tsc + Vite build succeeded (271 modules); `pnpm sync` - copied `dist` and registered `@capacitor/app`/`@capacitor/browser`; `pnpm audit --prod` - **passes (1 held high zod ignored per policy)**.
+- `nix develop /home/user/Projects/android-env -c bash -lc 'cd native/android && ./gradlew assembleDebug assembleRelease --console=plain'` - **BUILD SUCCESSFUL**; debug APK `native/android/app/build/outputs/apk/debug/app-debug.apk`, unsigned release APK `native/android/app/build/outputs/apk/release/app-release-unsigned.apk`; merged release manifest has both intent filters.
+- API 37 emulator: installed debug APK; `query-activities` resolves `space.chatmo:/callback?code=test&state=s` to `space.chatmo/.MainActivity` (and https `/native/callback` to our activity, not other paths). `pm get-app-links space.chatmo` shows `chatmo.space: none` (empty placeholder until release cert is set). Leftover `space.chatmo.spike` from the old spike was uninstalled on the emulator to remove ambiguity. With 4 GB emulator RAM, `am start -n space.chatmo/.MainActivity` launched the debug APK to `ResumedActivity` (`pid` alive, no FATAL/AndroidRuntime crash); logcat showed only the non-secret Capacitor startup line and no callback URL/code/token lines (device logcat sweep on a signed release remains slice 3).
+
+Decisions / deviations:
+
+- Metadata `client_id`/`client_uri`/redirect host derive from `CHATMO_ORIGIN`
+  (production yields the exact `https://chatmo.space/...` document) so local
+  dev/live builds stay coherent; canonical remote is fixed by production env.
+- `assetlinks.json` fails closed to `[]` on any malformed configured
+  fingerprint rather than publishing a partial list; it never echoes input.
+- No Apple AASA file (deferred to #102, no Apple team id invented).
+- `docs/testing.md` CI table got one added row; if another D37 task edits the
+  same table, keep both rows (minor merge conflict possible).
+- HTML callback page-style scoped CSS only, no third-party scripts/assets.
+
+Remaining for slice 3: signed release APK build with owner keystore (owner
+step documented), emulator/S23 smoke of OAuth callback with the published
+metadata (including consent for all 8 invite `rpc` scopes), force-stop
+pending-auth/refresh/space-credential/friend-flow checks, browser-side backup
+file scan, and device logcat/crash sweep of callback URLs/codes/tokens; close
+the #93 checklist and record redacted evidence.
 
 - Release smoke logs will be recorded here (redacted) when slices land.
 - Play Console app-name availability for "chatmo" still to check at listing

@@ -35,6 +35,18 @@
                     android:path="/callback" />
             </intent-filter>
 
+            <!-- Android App Links for the https redirect (#96). Requires
+                 /.well-known/assetlinks.json with the release signing
+                 certificate SHA-256 (CHATMO_ANDROID_SIGNING_SHA256). -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" />
+                <data android:host="chatmo.space" />
+                <data android:pathPrefix="/native/callback" />
+            </intent-filter>
+
         </activity>
 
         <provider
