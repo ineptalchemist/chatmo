@@ -197,14 +197,17 @@ graph. Invited/friendship halves are never derived from rendezvous rows.
   the `lxm` claim present and equal to the endpoint NSID, bound `iat`/`exp`
   (PDS default ~60 s; max 1 h with lxm), enforce `jti` replay protection,
   accept only the issuer DID document's `#atproto` verification method, reject
-  non-service-auth token types, resolve DIDs with caching/single-flight/safe
-  fetch, and rate-limit. Do not assume `@atproto/lex-server`'s `serviceAuth()`
-  helper accepts the combined `aud` as currently written; implement/verify a
-  chatmo verifier and tests. Clients cache per-endpoint service tokens for
-  roughly 50 seconds.
-- **Service identity:** publish `did:web:chatmo.space` at
-  `https://chatmo.space/.well-known/did.json` with the `#chatmo` service
-  entry (currently 404; publish before the live probe).
+  OAuth access-token types (`at+jwt`, `refresh+jwt`, `dpop+jwt`), resolve DIDs
+  with caching/single-flight/safe fetch, and rate-limit. Observed token header
+  on bsky.social: `{ "alg": "ES256K", "typ": "JWT" }` with no `kid`; the
+  verifier must read the issuer's `#atproto` Multikey. Do not assume
+  `@atproto/lex-server`'s `serviceAuth()` helper accepts the combined `aud` as
+  currently written; implement/verify a chatmo verifier and tests. Clients
+  cache per-endpoint service tokens for roughly 50 seconds.
+- **Service identity:** `did:web:chatmo.space` is served at
+  `https://chatmo.space/.well-known/did.json` with the `#chatmo` service entry
+  (`type: ChatmoService`, endpoint `https://chatmo.space`; published
+  2026-12-25).
 - **Capability links:** `https://chatmo.space/invite/<id>#<secret>` (secret
   >=128 bits, stored only as a hash, constant-time compare, single-use).
   Fragments are not sent to servers; the invite landing page uses a minimal
@@ -213,12 +216,18 @@ graph. Invited/friendship halves are never derived from rendezvous rows.
   assets), or puts the secret in a path with equivalent log redaction/no-store
   headers. Open-invite responses must present the capability secret; targeted
   invites only accept the addressed DID (link secret optional).
-- **Probe gate:** verify on bsky.social that a public OAuth client can be
-  granted the `rpc` permission (consent screen shows it), call
-  `getServiceAuth` with the combined aud/lxm, and that chatmo's verifier
-  accepts the JWT (`iss` = caller DID, `aud` = combined, `lxm`, `iat`, `exp`,
-  `jti`); test negative cases (non-granted lxm, bare aud, missing lxm). If a
-  PDS does not support this, that PDS falls back to link-only invites.
+- **Probe gate (passed 2026-12-25 on bsky.social):** using temporary public
+  native metadata (loopback redirect) and `chatmotest1.bsky.social`, consent
+  granted 19 scopes including `rpc:space.chatmo.inviteList?aud=...`; the token
+  was scoped to the caller DID + PDS. `getServiceAuth` returned 200 with a
+  60 s ES256K JWT (`typ: JWT`, no `kid`) whose `iss` matched the caller DID,
+  `aud` was `did:web:chatmo.space#chatmo`, `lxm` was
+  `space.chatmo.inviteList`, and `jti` was present; the chatmo verifier
+  accepted the signature against the issuer's DID document `#atproto` key.
+  Wrong lxm, bare aud and missing lxm each returned 403 `ScopeMissingError`.
+  The temporary metadata was removed and sign-out revoked the grant. PDSes
+  that do not support the `rpc` scope/service auth fall back to link-only
+  invites (#94).
 - **PDS enforcement assumption:** OAuth callers are checked against the `rpc`
   scope by the PDS; legacy app-password credentials can mint service-auth
   tokens for arbitrary audiences, so this must be recorded in the trust model
@@ -237,9 +246,9 @@ Rendezvous XRPC NSIDs use the existing `space.chatmo` authority
 - `space.chatmo.inviteCancel`
 - `space.chatmo.inviteAck`
 
-The #98 live probe requests the single endpoint scope
+The #98 live probe used the single endpoint scope
 `rpc:space.chatmo.inviteList?aud=did:web:chatmo.space%23chatmo` in temporary
-native metadata at `https://chatmo.space/oauth-native-probe/client-metadata.json`.
+native metadata (removed after the probe).
 
 ### States and flows
 
