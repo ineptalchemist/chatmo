@@ -41,8 +41,12 @@ out." The visual contract, geometry, tokens and contrast ratios are in
   expanded story carousel at `/stories?story=<repo>/<rkey>` (one full-width
   scroll-snap slide per active story, opening centered on the selected story;
   native swipe on mobile, clamped prev/next arrows on desktop), and a bottom
-  dock with `gallery` (links to `/stories`), the camera button (opens the
-  image-picker story form; JPEG/PNG/WebP only, no video) and `friends`. Each
+  dock with `gallery` (opens the phone's photo library to pick an existing
+  photo for a story; the wordmark returns to `/stories`), the camera button
+  (opens the device camera directly on mobile) and the former `friends` label
+  hidden for now (D35). The composer is an in-page popup over `/stories`
+  (image preview, caption, `Post story`; desktop camera opens the same popup
+  with a file selector and caption; JPEG/PNG/WebP only, no video). Each
   expanded slide has its own story-chat room and comment bar (your own story
   uses the same room/bar and your comments appear alongside friends'). D18
   (2026-12-24) presents every story as a temporary chat room: on mobile the
@@ -63,11 +67,13 @@ out." The visual contract, geometry, tokens and contrast ratios are in
   submission is pending and each composer carries a hidden submission id, so
   retried or duplicate POSTs resolve to the same story record instead of
   adding another card/slide; validation errors keep the id for a safe retry.
-- Friends at `/friends`: the redesigned circle screen (bare shell with its own
-  top bar, the shared dock with `friends` active). Shows the `your circle`
-  heading, real mutual count, ledger copy and invite card (`handle or DID`
-  field, `Send invite`), then `Invitations for you`, `Pending invites` and
-  `Mutuals` cards — each group hidden when empty — with `accept`/`decline`,
+- Profile at `/profile` (D35): the signed-in hub reached from the profile
+  button at the right of the top bar (the viewer's own avatar circle framed by
+  the three-sparkle group). Shows a read-only identity header (avatar, display
+  name, `@handle`, short DID), then the circle screen content moved from
+  `/friends`: the `your circle` heading, real mutual count, ledger copy and
+  invite card (`handle or DID` field, `Send invite`), then `Invitations for
+  you`, `Pending invites` and `Mutuals` cards — each group hidden when empty — with `accept`/`decline`,
   `cancel` and `remove` actions. Each row shows the member's display name
   (falling back to `@handle`, then a shortened DID) and an `@handle` meta line
   when known (full DID in the tooltip otherwise); avatars come from the
@@ -81,9 +87,9 @@ out." The visual contract, geometry, tokens and contrast ratios are in
   fixed copy ("that invitation is no longer available", "that's too many
   invite changes for now — try again later."). When there are no mutuals and
   no invites, a calm `no mutuals yet` card links back to the handle field. Signed-out visits redirect to
-  `/`. `Sign out` (POST `/logout`) sits in the top-right corner beside the
-  sparkle cluster (D28); the visual contract, geometry, tokens and contrast
-  ratios are in `docs/design.md` section 10.
+  `/`. Settings holds `Sign out` (POST `/logout`); `/friends` redirects to
+  `/profile`. The visual contract, geometry, tokens and contrast ratios are in
+  `docs/design.md` section 10.
 - Story cards (rail and expanded mobile/desktop author rows) and comments
   show the author's display name with a secondary `@handle` when known (the
   handle itself when no display name, short DID otherwise) and their avatar

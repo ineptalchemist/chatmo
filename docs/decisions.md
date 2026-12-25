@@ -1594,3 +1594,50 @@ Sources: AT Protocol Permissions, https://atproto.com/specs/permission (checked
 2026-12-25); AT Protocol XRPC service auth, https://atproto.com/specs/xrpc
 (checked 2026-12-25); service-auth audience proposal/PR, checked 2026-12-25;
 D33 and architecture-gate spike evidence.
+
+## D35 - Stories dock opens native capture/gallery; composer popup; profile hub at /profile (2026-12-25)
+
+Decision (2026-12-25, owner direction): the story dock posts photos the way a
+phone does, and profile, friends and settings move off the main page into a
+`/profile` hub reached from a profile button in the top bar.
+
+- **Dock on `/stories`:** the left `gallery` label opens the phone's photo
+  library to pick an existing photo for a story (it no longer links to
+  `/stories`; the wordmark is the route home). The center camera button
+  captures directly on mobile: a photo file input with `capture="environment"`
+  (`accept="image/jpeg,image/png,image/webp"`), so it opens the device camera
+  instead of a file browser. The right `friends` label is hidden until a
+  purpose is chosen; the pill rebalances around `gallery` + camera.
+- **Composer popup:** posting moves into an in-page composer popup over
+  `/stories` (image preview, caption text entry, `Post story`, `Cancel`); the
+  dock's capture/pick controls feed it. The separate `?compose=1` composer
+  state is retired; a no-JS fallback stays. Interaction remains
+  browser-native (forms, labels, a small inline script at most; no client
+  framework). Media rules unchanged: JPEG/PNG/WebP only, no video, 10 MiB body
+  limit, server magic-byte check, D32 submission id and submit lock.
+- **Desktop:** `capture` is ignored on fine-pointer desktops, so the camera
+  button opens the composer popup with the file selector and caption text
+  entry; `gallery` opens the same popup/file selector. Desktop keeps the
+  normal file dialog.
+- **Profile button:** the right side of the top bar shows the viewer's own
+  avatar circle framed by the three-sparkle group (large + iris medium + gold
+  small, the `empty` motif), linking to `/profile`; it replaces the decorative
+  two-sparkle cluster on the normal stories top bar (expanded view keeps its
+  close link). The wordmark's two-sparkle group stays; sparkles still never
+  ship alone (D28).
+- **`/profile` hub (signed-in only; signed-out redirects to `/`):** read-only
+  identity (avatar, display name, `@handle`, short DID - no profile editor
+  yet), the friends list and the current add-friends functionality (invite by
+  handle or DID, incoming accept/decline, pending cancel, mutuals remove - the
+  existing `/friends` content and POST intents), and settings (`Sign out`,
+  moved from the friends top-right; the home for later session management #86
+  and account deletion #97). `/friends` retires to a redirect to `/profile`
+  and the `friends` dock label is hidden. `/stories` stays solely for app
+  usage. Tracked in #100 (dock/composer) and #101 (profile hub).
+
+Because: the mobile camera button surfaced the browser's file browser instead
+of the phone's camera, and friends/sign-out needed a home away from the main
+page.
+
+Revisit when: a use is chosen for the hidden right dock label, profile editing
+is wanted, or native apps (D33) take over posting/profile UI.

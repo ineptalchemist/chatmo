@@ -11,7 +11,7 @@ The reference layer for chatmo. Start with concepts, then architecture and shape
 | [development.md](development.md) | Running the dev environment (the netns, the fixture, the e2e) |
 | [testing.md](testing.md) | Test layers, CI mapping, property-test rules |
 | [smoke-test.md](smoke-test.md) | Real-network smoke check: cloudflared quick tunnel, gates, runbook |
-| [ux.md](ux.md) | What a member sees: sign-in, stories, friends, nothing escaping to Bluesky |
+| [ux.md](ux.md) | What a member sees: sign-in, stories, the profile hub (friends, settings), nothing escaping to Bluesky |
 | [design.md](design.md) | Visual direction: mood, palette, type, glass/dock/card treatment, light/dark, accessibility; token source `design/tokens.json` |
 | [design-stories.md](design-stories.md) | The stories main screen spec: rail/expanded/dock geometry, states, routes, components (v1.7 mobile + v1.8 desktop v2) |
 | [stories.md](stories.md) | 24-hour stories: record shape, expiry strategy |

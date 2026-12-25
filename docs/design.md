@@ -24,7 +24,8 @@ retired and `src/styles/tokens.css` is generated from
   overlay + dock) is the designed surface; see
   [`design-stories.md`](design-stories.md) for the implementable spec.
   Sign-in / landing (`/`) implements its approved handoff — see section 8.
-  Friends (`/friends`) implements its approved handoff — see section 10.
+  The profile hub (`/profile`, D35: read-only identity, friends and settings)
+  moves the `09 Friends` handoff to `/profile` — see section 10.
 
 ## 1. Mood and Principles
 
@@ -451,9 +452,11 @@ scene gradients in dev mode) is theme-independent by design.
   small, sized with `--sparkle-cluster-*` properties) used by the sign-in
   top bar, card corner and eyebrow; and the `empty` variant is the
   three-sparkle group (tone large + iris medium + gold small) used by
-  `StoriesEmptyState`. `/friends` predates the component with the same
-  two-sparkle wordmark group, two-sparkle top-right cluster and three-sparkle
-  empty card.
+  `StoriesEmptyState` and, framing the avatar circle, the top-bar profile
+  button (D35). `/friends` predates the component with the same two-sparkle
+  wordmark group, two-sparkle top-right cluster and three-sparkle empty card;
+  D35 moves that screen to `/profile` and replaces its top-right cluster with
+  the profile button.
 - **App icon and favicon (issue #61, draft):** one mark at every size — a
   cluster of three top-bar sparkles in ink `#191724` on a rounded tile
   filled with the light camera-button gradient
@@ -724,7 +727,7 @@ client script and no external request.
   the mobile/desktop viewport matrix, the error stage's inner scroll and safe
   padding, the centered card and the sign-out pill's 44px hit target.
 
-## 10. Friends
+## 10. Profile hub and friends (formerly Friends)
 
 `src/pages/friends.astro` is the signed-in circle screen, built from the
 approved `09 Friends` handoff in `chatmo-design` commit
@@ -737,10 +740,20 @@ same CSS at ≥1100px, light/dark by `prefers-color-scheme`, self-hosted fonts,
 inline SVG sparkles/arrow and native form POSTs only (no script, no external
 request).
 
-- **Route and forms:** signed-in `GET /friends` (signed-out visitors redirect
-  to `/`). Every action posts to `/friends` with hidden `intent` and `did`
-  fields, matching the existing server flows (redirect back to `/friends` on
-  success):
+D35 (2026-12-25) moves this circle screen to `/profile` as the signed-in
+profile hub: the top bar's right side becomes the profile button (the viewer's
+own avatar circle framed by the three-sparkle group, 44px hit target, links to
+`/profile`), a read-only identity header (avatar, display name, `@handle`,
+short DID) sits above the friends content, and a settings section holds
+`Sign out` (moved from the top-right pill); `/friends` redirects to `/profile`
+and the dock `friends` label is hidden. The profile-page and profile-button
+geometry/tokens are added by #101; everything below remains the friends-list
+contract.
+
+- **Route and forms:** signed-in `GET /profile` (signed-out visitors redirect
+  to `/`); `/friends` redirects here (D35). Every action posts to `/profile`
+  with hidden `intent` and `did` fields, matching the existing server flows
+  (redirect back to `/profile` on success):
   - **Invite:** `intent=invite` + required text input `name="handle"`
     (`id="invite-handle"`, placeholder `friend.bsky.social`,
     `autocomplete="off"`, `autocapitalize="none"`, `autocorrect="off"`,
@@ -751,7 +764,7 @@ request).
     hidden `did`.
   - **Cancel outgoing invite:** `intent=cancel` + hidden `did`.
   - **Remove mutual:** `intent=unfriend` + hidden `did`.
-  - **Sign out:** `POST /logout` (top-right pill, see deviations).
+  - **Sign out:** `POST /logout` (profile settings, D35; was the top-right pill).
 - **Copy and groupings (handoff README, kept verbatim; CSS uppercases
   eyebrows/labels):**
   - eyebrow row: berry dot + `friends`; right-aligned `N mutuals` (singular
