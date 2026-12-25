@@ -4,7 +4,8 @@ A local community app on atproto spaces: each account owns its own personal
 story space, shared with mutual followers' mutuals through members' own PDSes,
 with the web app as the only view today (native direct-client apps are settled
 in D33, not built yet). The Astro app lives in `src/` (`docs/shape.md` maps
-it), and `docs/decisions.md` records the settled choices.
+it), and `docs/decisions.md` indexes the settled choices (full text in
+`docs/decisions/`).
 
 ## Where things are
 
@@ -15,6 +16,25 @@ it), and `docs/decisions.md` records the settled choices.
   content design, `open-questions.md` what is not decided.
 - `plan/` - working notes, indexed by `plan/README.md`. Experiments, spikes, and
   the status of unfinished work live here; `docs/` stays current.
+
+## Where to read first
+
+- For a UI change, read `docs/shape.md` (component contracts and where a change
+  goes), the matching section of `docs/design-stories.md` / `docs/design.md`,
+  and only the topic file named by the relevant row in the `docs/decisions.md`
+  index - don't load all decisions.
+- For a data or protocol change, start at the `docs/decisions.md` row:
+  records/feed/posting (D14, D15, D18, D32) live in
+  `docs/decisions/records.md`; friends and native clients (D33, D34, D36) in
+  `docs/decisions/native-and-friends.md` (long-form homes stay `docs/friends.md`
+  and `docs/native.md`); platform/trust/naming (D1-D13, D16, D29) in
+  `docs/decisions/foundations.md`; design in `docs/decisions/visual-design.md`;
+  story screens/presentation (D17, D20, D30, D31, D35, D37) in
+  `docs/decisions/story-screens.md`.
+- For tests, use the route to test map in `docs/testing.md` and the component
+  contracts table in `docs/shape.md`.
+- Every component, page and large server module opens with a 1-2 line header
+  (role, data contract, test file); keep it accurate when you change the file.
 
 ## The project in one paragraph
 
