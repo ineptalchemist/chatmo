@@ -733,8 +733,9 @@ client script and no external request.
 approved `09 Friends` handoff in `chatmo-design` commit
 [`fa76bbc`](https://github.com/ineptalchemist/chatmo-design/commit/fa76bbc)
 (`design/exports/html/friends/`, read-only). It is a bare `Base` shell (its own
-top bar, no `Nav`) wrapped in `.app-shell` with the existing `StoryDock
-active="friends"` in a shell footer row below the inner-scrolling `.page` —
+top bar, no `Nav`) wrapped in `.app-shell` with the shared `StoryDock` in link
+mode (`libraryHref="/stories"`, `cameraHref="/stories?compose=1"`; no
+`friends` label, D35) in a shell footer row below the inner-scrolling `.page` —
 mobile-first for the 390×844 frame with desktop composed from the
 same CSS at ≥1100px, light/dark by `prefers-color-scheme`, self-hosted fonts,
 inline SVG sparkles/arrow and native form POSTs only (no script, no external
@@ -781,10 +782,11 @@ contract.
     meta adds ` · sent <date>`
   - `Mutuals` (one card, one row per mutual), quiet `remove`
   - desktop footnote: `no feed · no strangers · just your circle`
-  - shared `StoryDock active="friends"`: `gallery` → `/stories`, camera cradle →
-    `/stories?compose=1`, `friends` active in berry with `aria-current="page"`;
-    hint `tap to share` on mobile and `click to share` on desktop from the dock
-    component.
+  - shared `StoryDock` in link mode on `/friends` (D35 hides the `friends`
+    label): `gallery` link → `/stories`, camera cradle link →
+    `/stories?compose=1`; `/stories` itself uses the file-control dock (below,
+    section 12.6); hint `tap to share` on mobile and `click to share` on
+    desktop from the dock component.
   - Vocabulary: members-only / personal space / exclusive; never private or
     confidential. The wordmark is `chatmo` (D29).
 - **Mobile geometry (390×844, mobile-first):** `.page` is the inner scroll row
@@ -826,8 +828,8 @@ contract.
   submit circle 48×48; accept 88×41/42, quiet buttons 44px tall; avatars 44px
   incoming/mutual and 36px pending; desktop dates (`invited`/`sent` + short
   month date, lower-case) become visible; `brand-note` footnote shown. Dock
-  centered at `x=577` (286px wide), `y=792` (unchanged by the footer row at
-  900px; in flow below `.page`).
+  centered at `x=608` (D35 224px wide), `y=792` (unchanged by the footer row
+  at 900px; in flow below `.page`).
 - **Data mapping (handles + profiles, issue #76):** `FriendInfo` and
   `FriendInviteInfo` carry `did`, optional `handle`, `displayName` and
   `avatar` blob metadata. The server resolves `handle` from the DID document
@@ -992,8 +994,8 @@ and 10.
 - **Inner scrollers:** because the root is locked, inner regions own vertical
   scrolling with `overflow-y: auto; overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch` (login and friends `.page`, the error
-  stage, and on `/stories` the `.stories-empty-wrap`, `.compose-body` and
-  short-height `.rail-body`). The `.stories-screen` shell itself is no longer a
+  stage, and on `/stories` the `.stories-empty-wrap`, the composer popup's
+  `.composer-scroll` and short-height `.rail-body`). The `.stories-screen` shell itself is no longer a
   scroller; slice 3 refines the expanded-story `.expanded-inner` scroller and
   slice 4 the friends/login/error rows; no global `touchmove` blocking applies.
 
@@ -1026,11 +1028,13 @@ approved 390×844 geometry and desktop 1440×900 stay unchanged.
   dots stay aligned with the card's left edge at every height.
 - **Dock footer:** `.stories-dock` is `flex: none; margin-top: auto; padding:
   var(--space-8) 0 calc(var(--space-4) + var(--safe-bottom))`.
-- **Inner scrollers:** `.stories-empty-wrap` and `.compose-body` are
+- **Inner scrollers:** `.stories-empty-wrap` and the composer popup's
+  `.composer-scroll` are
   `flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior:
-  contain; -webkit-overflow-scrolling: touch` with
-  `padding-bottom: calc(var(--space-8) + var(--safe-bottom))`. The empty wrap
-  top-aligns its card; the composer has no dock.
+  contain; -webkit-overflow-scrolling: touch` with safe-area bottom padding
+  (`scroll-padding-bottom: var(--space-4)` in the popup). The empty wrap
+  top-aligns its card; the composer popup overlays the dock rather than
+  replacing the page (D35, section 12.6).
 - **Short viewports (`max-height: 559px`):** the shell stays locked and
   `.rail-body` becomes `flex: 1 1 0; overflow-y: auto; overscroll-behavior:
   contain`; `.story-rail` keeps a 240px viewport and the card clamps to
@@ -1296,7 +1300,8 @@ block; overflow: hidden; isolation: isolate`) carries `data-detent="photo|commen
 
 ### 12.5 Story posting submit lock and idempotent submissions (D32, 2026-12-24)
 
-- **Composer form:** the live composer `/stories?compose=1` renders a hidden
+- **Composer form:** the live composer popup over `/stories` (D35; formerly
+  the `/stories?compose=1` page) renders a hidden
   13-character TID-shaped `submissionId` generated per request
   (`src/server/story-submission.ts`); `/dev/stories` previews omit it. The
   server uses a valid posted `submissionId` as the story record's explicit
@@ -1314,3 +1319,93 @@ block; overflow: hidden; isolation: isolate`) carries `data-detent="photo|commen
   concurrent replay, and e2e lock/preserved-id/duplicate-POST checks; see
   [plan/2026-12-24-story-submission-idempotency.md](../plan/2026-12-24-story-submission-idempotency.md).
   Story deletion remains follow-up #92.
+
+### 12.6 Stories dock native capture/gallery and composer popup (D35, #100)
+
+Implemented from owner direction D35 (2026-12-25); design lives in the
+existing kit (no separate handoff). Text/geometry below measured on the
+`/dev/stories` previews at 390×844 and 1440×900 (same DOM/CSS as `/stories`).
+
+- **Dock (`StoryDock`):** glass pill **224×64** on mobile and desktop
+  (`size.dockW` 224px, `size.dockH` 64px; rebalanced from 286×64), centered
+  (x=83..307 at 390; x=608..832 at 1440) with the 16px `.stories-dock`
+  bottom padding + `.story-dock` 8px gap and 11px hint under it. Grid
+  `1fr calc(var(--size-camera-button) + var(--space-4)) 1fr`; 56px camera
+  centered (x=167, y=746.8 in the preview) inside the concave `color.bg`
+  cradle; gallery label fills the left cell (75×62 visual, full 62px hit
+  height). The `friends` label is not rendered; no active state, no
+  `/stories` link on `/stories`. Both controls are `<label>` elements
+  wrapping visually hidden native file inputs (`name="image"`,
+  `accept="image/jpeg,image/png,image/webp"`, `form="<prefix>story-composer-form"`):
+  gallery = photo library; camera adds `capture="environment"` so mobile
+  opens the device camera. Desktop `(hover: hover) and (pointer: fine)` keeps
+  the normal file dialog: the trigger opens the popup and clicks the popup's
+  `#story-image` selector. `/friends` (until #101) uses command/link mode
+  (`libraryHref="/stories"`, `cameraHref="/stories?compose=1"`) and keeps
+  the same 224×64 pill; its desktop dock x=608 (y=792) replaces 577.
+- **Composer popup (`StoryComposer`):** in-page `role="dialog"`
+  `aria-modal="true"` overlay (`position: absolute; inset: 0; z-index: 20`)
+  over the locked `.app-shell`, scrim `glass.scrim.card` 63% ink; outer
+  padding `calc(space-6 24px + safe-top) calc(space-5 20px + safe-right)
+  calc(space-6 24px + safe-bottom) calc(space-5 20px + safe-left)`. Panel
+  `width: min(var(--size-composer-w), 100%)` with new
+  `size.composerW` **350px**, `max-height: 100%`, overflow hidden,
+  `radius.card` 26px mobile / `radius.cardDesktop` 30px desktop,
+  `color.surface`, `color.hairline` border, `elevation.dock` (desktop keeps
+  the same dock shadow). Measured with preview: **350×507.1 at (20,168.5)**
+  at 390×844, inner `.composer-scroll` client 458px; desktop (file selector,
+  no preview): **350×354.5 at (545,272.8)** at 1440×900, inner scroll 305px.
+  Content: 47.2px heading (`Share a story`, 16px bold `color.text`), 4:3
+  preview image 316×237 (hairline, `radius.panel`, object-URL, mobile/touch
+  hides the file field when `data-has-file="true"`; desktop keeps the normal
+  selector visible), caption input 316×44 (16px mobile/touch, 14px desktop,
+  `maxlength="200"`, `enterkeyhint="done"`), `Post story` 138×44 mobile /
+  126×44 desktop berry pill (`color.accentInk` on berry), `Cancel` 50.4×44
+  berry link, note 316×58.5 `color.muted` 13px. Hidden D32 `submissionId`
+  stays on the form; submit locks via `data-submitting`, `aria-busy`,
+  disabled button (0.6 opacity, progress cursor) and clears on bfcache
+  `pageshow`; validation errors keep the popup open with the error copy as a
+  `role="alert"` child (global danger tokens), preserving the posted id.
+- **Progressive script (inline, vanilla, no framework/fetch/external URL):**
+  change on dock/popup file inputs previews the first file (revoking old
+  object URLs), clears sibling inputs and opens the popup; fine-pointer
+  trigger clicks open the popup and invoke the popup file selector;
+  Cancel/Escape/backdrop close, clear inputs/preview and restore focus;
+  Cancel keeps modifier/middle-click navigation native. No-JS fallback: the
+  `<noscript>` `Share a story` link (and the empty-state CTA) opens the same
+  server-rendered popup at `/stories?compose=1`, whose native form POSTs
+  normally; the separate `?compose=1` composer page body is retired.
+  Posting success still redirects to the new story's expanded URL; comment
+  and expanded flows are untouched.
+- **AA measurements on the popup panel (`color.surface` #FFFAF3 light /
+  #1F1D2E dark):** primary heading/labels/input text `color.text` 7.00:1
+  light / 12.50:1 dark; note `color.muted` 4.96:1 / 5.12:1; Cancel berry
+  6.41:1 / 7.00:1; `Post story` accent ink on berry 6.41:1 / 7.00:1 (inverse
+  of the same pair); input boundary border `color.boundary` 3.53:1 / 4.03:1
+  (documented token ratios); validation error `color.danger` on
+  `color.dangerBg` 5.71:1 / 5.52:1 (global `[role="alert"]`). The scrim is
+  decorative; the opaque surface panel carries all text. File selector
+  button text berry on surface 6.41:1 / 7.00:1. All ≥ 4.5:1 normal text and
+  ≥ 3:1 control boundaries.
+- **Tokens:** `size.dockW` 286px → 224px; `size.composerW` added 350px
+  (reused from the old composer card width and now the popup panel);
+  existing `size.dockH` 64, `size.cameraButton` 56, `radius.card` /
+  `radius.cardDesktop`, `elevation.dock` and `glass.scrim.card` unchanged.
+- **Verification:** `src/components/stories-dock-composer.unit.test.ts`
+  guards the dock/input/popup/state contract; `stories-rail.unit.test.ts`,
+  `mobile-polish.unit.test.ts`, `tokens.unit.test.ts` and
+  `shell.unit.test.ts` are updated for the popup scroller/token/friends dock;
+  `e2e/chatmo.spec.ts` covers touch and desktop dock activation (camera
+  `capture` + `accept`, gallery native library input, no `/stories` gallery
+  link or friends label, 224×64 pill), file-pick preview popup over the
+  locked shell, D32 lock/preserved id, validation error staying in the open
+  popup, desktop popup file selector + Escape, no-JS fallback POST, and the
+  viewport matrix. `/dev/stories` adds `mobile-composer`,
+  `desktop-composer` and state-gallery popup preview/error/desktop cards.
+  Screenshot baselines change for the dock geometry in
+  `stories-mobile-rail-{light,dark}`, `stories-mobile-empty-{light,dark}`
+  and `stories-desktop-carousel-{light,dark}` (refresh from the CI
+  screenshots artifact after merge). Real-device camera/library sheets
+  (iOS Safari, Android Chrome; iOS capture may deliver HEIC) are a manual
+  follow-up recorded in the task report — Playwright cannot open native
+  pickers.

@@ -285,12 +285,14 @@ const desktopExpandedSlides = previewExpandedSlides(true);
 
 type ScreenKey =
   | 'mobile-rail'
+  | 'mobile-composer'
   | 'mobile-expanded'
   | 'mobile-expanded-chat'
   | 'mobile-expanded-empty-chat'
   | 'empty'
   | 'own-story'
   | 'desktop-carousel'
+  | 'desktop-composer'
   | 'desktop-expanded'
   | 'desktop-expanded-empty';
 
@@ -306,7 +308,13 @@ const SCREENS: ScreenDef[] = [
     key: 'mobile-rail',
     frame: 'mobile',
     title: 'Mobile · rail',
-    note: '390×844 · 7 from your circle · compact time pills (3h) · first card centered · native swipe · dock tap to share',
+    note: '390×844 · 7 from your circle · compact time pills (3h) · first card centered · native swipe · D35 dock 224×64 (gallery photo library + camera capture, friends hidden) · tap to share',
+  },
+  {
+    key: 'mobile-composer',
+    frame: 'mobile',
+    title: 'Mobile · composer popup (D35)',
+    note: '390×844 · rail behind a 63% ink scrim · 350px composer popup (surface, 26px corners) · image preview 4:3 · caption (200 max) · Post story + Cancel · dock 224×64',
   },
   {
     key: 'mobile-expanded',
@@ -342,7 +350,13 @@ const SCREENS: ScreenDef[] = [
     key: 'desktop-carousel',
     frame: 'desktop',
     title: 'Desktop · carousel',
-    note: '1440×900 · 360×560 cards, 30px corners, gap 32 · compact time pills (3h) · first card centered, following cards right · 7 cards · arrows · click to share',
+    note: '1440×900 · 360×560 cards, 30px corners, gap 32 · compact time pills (3h) · first card centered, following cards right · 7 cards · arrows · D35 dock 224×64 · click to share',
+  },
+  {
+    key: 'desktop-composer',
+    frame: 'desktop',
+    title: 'Desktop · composer popup (D35)',
+    note: '1440×900 · carousel behind a 63% ink scrim · 350px composer popup with the normal file selector and caption · Post story + Cancel · desktop camera/gallery open this popup',
   },
   {
     key: 'desktop-expanded',
@@ -440,8 +454,42 @@ const hrefForDesktop = () => '#screen-desktop-expanded';
                   <StoryIndicator count={base.cards.length} active={0} />
                 </div>
                 <div class="screen-dock">
-                  <StoryDock active="gallery" />
+                  <StoryDock idPrefix="mobile-rail-" />
                 </div>
+              </div>
+            )}
+
+            {screen.key === 'mobile-composer' && (
+              <div class="screen screen--rail">
+                <StoriesTopBar activeCount={activeMutuals} />
+                <div class="screen-rail">
+                  <StoryRail
+                    items={base.cards}
+                    now={NOW}
+                    imageFor={imageFor}
+                    hrefFor={hrefForMobile}
+                    idPrefix="mobile-composer-rail-"
+                  />
+                </div>
+                <div class="screen-indicator">
+                  <StoryIndicator count={base.cards.length} active={0} />
+                </div>
+                <div class="screen-dock">
+                  <StoryDock idPrefix="mobile-composer-" />
+                </div>
+                <StoryComposer
+                  id="mobile-composer-story-composer"
+                  formId="mobile-composer-story-composer-form"
+                  action="/stories"
+                  cancelHref="/stories"
+                  headingId="mobile-composer-heading"
+                  imageId="mobile-composer-image"
+                  captionId="mobile-composer-caption"
+                  open
+                  previewSrc={DUSK.src}
+                  previewAlt={DUSK.alt}
+                  captionValue="golden hour walk"
+                />
               </div>
             )}
 
@@ -505,7 +553,7 @@ const hrefForDesktop = () => '#screen-desktop-expanded';
                   />
                 </div>
                 <div class="screen-dock">
-                  <StoryDock active="gallery" />
+                  <StoryDock idPrefix="empty-" />
                 </div>
               </div>
             )}
@@ -526,7 +574,7 @@ const hrefForDesktop = () => '#screen-desktop-expanded';
                   <StoryIndicator count={ownResult.cards.length} active={0} />
                 </div>
                 <div class="screen-dock">
-                  <StoryDock active="gallery" />
+                  <StoryDock idPrefix="own-story-" />
                 </div>
               </div>
             )}
@@ -548,8 +596,41 @@ const hrefForDesktop = () => '#screen-desktop-expanded';
                   <StoryIndicator count={base.cards.length} active={0} />
                 </div>
                 <div class="screen-dock">
-                  <StoryDock active="gallery" />
+                  <StoryDock idPrefix="desktop-" />
                 </div>
+              </div>
+            )}
+
+            {screen.key === 'desktop-composer' && (
+              <div class="screen screen--carousel">
+                <StoriesTopBar activeCount={activeMutuals} />
+                <div class="screen-rail">
+                  <StoryRail
+                    items={base.cards}
+                    now={NOW}
+                    imageFor={imageFor}
+                    hrefFor={hrefForDesktop}
+                    idPrefix="desktop-composer-rail-"
+                    activeIndex={0}
+                  />
+                </div>
+                <div class="screen-indicator">
+                  <StoryIndicator count={base.cards.length} active={0} />
+                </div>
+                <div class="screen-dock">
+                  <StoryDock idPrefix="desktop-composer-" />
+                </div>
+                <StoryComposer
+                  id="desktop-composer-story-composer"
+                  formId="desktop-composer-story-composer-form"
+                  action="/stories"
+                  cancelHref="/stories"
+                  headingId="desktop-composer-heading"
+                  imageId="desktop-composer-image"
+                  captionId="desktop-composer-caption"
+                  open
+                  captionValue="golden hour walk"
+                />
               </div>
             )}
 
@@ -606,9 +687,54 @@ const hrefForDesktop = () => '#screen-desktop-expanded';
           </article>
 
           <article class="state-card">
-            <h3>StoryComposer</h3>
-            <div class="state-frame" data-frame="mobile">
-              <StoryComposer action="/stories" cancelHref="/stories" />
+            <h3>StoryComposer · popup preview (D35)</h3>
+            <div class="state-frame state-frame--popup" data-frame="mobile">
+              <StoryComposer
+                id="state-composer-preview"
+                formId="state-composer-preview-form"
+                action="/stories"
+                cancelHref="/stories"
+                headingId="state-composer-preview-heading"
+                imageId="state-composer-preview-image"
+                captionId="state-composer-preview-caption"
+                open
+                previewSrc={DUSK.src}
+                previewAlt={DUSK.alt}
+                captionValue="golden hour walk"
+              />
+            </div>
+          </article>
+
+          <article class="state-card">
+            <h3>StoryComposer · validation error (D35)</h3>
+            <div class="state-frame state-frame--popup" data-frame="mobile">
+              <StoryComposer
+                id="state-composer-error"
+                formId="state-composer-error-form"
+                action="/stories"
+                cancelHref="/stories"
+                headingId="state-composer-error-heading"
+                imageId="state-composer-error-image"
+                captionId="state-composer-error-caption"
+                open
+                error="That file isn't a JPEG, PNG or WebP image."
+              />
+            </div>
+          </article>
+
+          <article class="state-card">
+            <h3>StoryComposer · desktop file selector (D35)</h3>
+            <div class="state-frame state-frame--popup" data-frame="desktop">
+              <StoryComposer
+                id="state-composer-desktop"
+                formId="state-composer-desktop-form"
+                action="/stories"
+                cancelHref="/stories"
+                headingId="state-composer-desktop-heading"
+                imageId="state-composer-desktop-image"
+                captionId="state-composer-desktop-caption"
+                open
+              />
             </div>
           </article>
 
@@ -667,9 +793,9 @@ const hrefForDesktop = () => '#screen-desktop-expanded';
           </article>
 
           <article class="state-card">
-            <h3>StoryDock · friends active</h3>
+            <h3>StoryDock · gallery + camera (D35)</h3>
             <div class="state-frame" data-frame="mobile">
-              <StoryDock active="friends" />
+              <StoryDock idPrefix="state-dock-" />
             </div>
           </article>
 
@@ -936,14 +1062,20 @@ const hrefForDesktop = () => '#screen-desktop-expanded';
   }
 
   .state-frame {
+    position: relative;
     display: flex;
     align-items: center;
     justify-content: center;
     width: 100%;
     min-height: 120px;
     padding: var(--space-4);
+    overflow: hidden;
     border-radius: var(--radius-control);
     background: var(--color-bg);
+  }
+
+  .state-frame--popup {
+    min-height: 560px;
   }
 
   .preview--solo {

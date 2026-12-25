@@ -78,7 +78,9 @@ chatmo/
 │   ├── lexicons/        generated schemas from lexicons/ (pnpm lex:build; do not edit)
 │   ├── components/      Astro components. Stories kit (J3/J5/J8/J11):
 │   │                    StoriesTopBar, StoryRail, StoryCard, StoryIndicator,
-│   │                    StoryDock, StoryComposer (D32 submission id + submit lock),
+│   │                    StoryDock (D35 224×64 native gallery/camera file controls,
+│   │                    friends label hidden), StoryComposer (D35 in-page popup
+│   │                    preview/caption + D32 submission id + submit lock),
 │   │                    CommentBar, StoriesComments,
 │   │                    StoriesEmptyState, StoryExpandedDesktop (D18 mobile
 │   │                    photo detent + 72% story-chat sheet over hidden top
@@ -130,13 +132,15 @@ chatmo/
 │       │                (top bar, centered story rail, StoryExpandedCarousel
 │       │                of StoryExpandedDesktop slides for the expanded
 │       │                v1.7 mobile/v1.8 desktop overlay + J11 continuous
-│       │                desktop track, composer, empty states; no Base Nav)
+│       │                desktop track, D35 in-page composer popup with
+│       │                no-JS ?compose=1 fallback, empty states; no Base Nav)
 │       ├── friends.astro  bare .app-shell circle screen at `/friends` (scrolling .page, own top bar
 │       │                with wordmark sparkle group + sparkle cluster +
 │       │                top-right Sign out POST /logout, invite card,
 │       │                Invitations for you / Pending invites / Mutuals
 │       │                groups, empty card, error alert, fixed
-│       │                StoryDock active="friends"; POST intents
+│       │                StoryDock link mode (gallery/camera → /stories, no
+│       │                friends label, D35); POST intents
 │       │                invite/accept/decline/cancel/unfriend plus hidden
 │       │                rendezvous invite ids; pending/accepting/declined
 │       │                copy); displayName/@handle/truncated-DID mapping and
@@ -173,7 +177,9 @@ chatmo/
 │                        carousels: mobile photo detent, 72% chat sheet, empty
 │                        chat; desktop story-chat panel/empty; maya has 8
 │                        fixture comments with same-author continuation rows)
-│                        and is the source for the stories screenshot suite
+│                        plus D35 mobile/desktop composer popup screens and
+│                        popup preview/error/desktop state-gallery cards, and
+│                        is the source for the stories screenshot suite
 │                        (container-query driven expanded stage; fixture scene
 │                        PNGs in public/dev/story-scenes/)
 ├── public/              static assets served at the root

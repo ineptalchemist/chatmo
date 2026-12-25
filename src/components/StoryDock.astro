@@ -1,42 +1,106 @@
 ---
 interface Props {
-  active?: 'gallery' | 'friends';
+  // Unique prefix for deterministic previews (live /stories uses defaults).
+  idPrefix?: string;
+  formId?: string;
+  composerId?: string;
+  // Link mode keeps the shared dock usable on routes without a composer
+  // (the /friends screen until #101 retires it). /stories uses file controls.
+  libraryHref?: string;
+  cameraHref?: string;
 }
 
-const { active = 'gallery' } = Astro.props;
+const {
+  idPrefix = '',
+  formId = `${idPrefix}story-composer-form`,
+  composerId = `${idPrefix}story-composer`,
+  libraryHref,
+  cameraHref,
+} = Astro.props;
+
+const libraryInputId = `${idPrefix}story-image-library`;
+const cameraInputId = `${idPrefix}story-image-camera`;
+const linkMode = Boolean(libraryHref || cameraHref);
 ---
 
 <div class="story-dock">
   <nav class="dock" aria-label="Stories navigation">
-    <a
-      class:list={['dock-label', { 'dock-label--active': active === 'gallery' }]}
-      href="/stories"
-      aria-current={active === 'gallery' ? 'page' : undefined}
-    >
-      gallery
-    </a>
-    <span class="dock-gap" aria-hidden="true"></span>
-    <a
-      class:list={['dock-label', { 'dock-label--active': active === 'friends' }]}
-      href="/friends"
-      aria-current={active === 'friends' ? 'page' : undefined}
-    >
-      friends
-    </a>
-    <span class="cradle" aria-hidden="true"></span>
-    <a class="camera-button" href="/stories?compose=1" aria-label="Share a story">
-      <svg viewBox="0 0 24 24" aria-hidden="true">
-        <path
-          d="M4.5 8.5h2.2l1.3-2h8l1.3 2h2.2a1.5 1.5 0 0 1 1.5 1.5v8a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18v-8a1.5 1.5 0 0 1 1.5-1.5Z"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1.8"
-          stroke-linejoin="round"
+    {linkMode ? (
+      <a class="dock-label" href={libraryHref ?? cameraHref ?? '/stories'}>
+        <span class="dock-label-text">gallery</span>
+      </a>
+    ) : (
+      <label
+        class="dock-label"
+        data-composer-trigger="gallery"
+        data-composer-target={composerId}
+      >
+        <input
+          class="dock-file-input"
+          id={libraryInputId}
+          type="file"
+          name="image"
+          accept="image/jpeg,image/png,image/webp"
+          form={formId}
+          data-composer-input
+          data-composer-target={composerId}
+          data-composer-library
         />
-        <circle cx="12" cy="14" r="3.2" fill="none" stroke="currentColor" stroke-width="1.8" />
-        <circle cx="17.4" cy="11.2" r="0.9" fill="currentColor" />
-      </svg>
-    </a>
+        <span class="dock-label-text">gallery</span>
+      </label>
+    )}
+    <span class="dock-spacer" aria-hidden="true"></span>
+    <span class="cradle" aria-hidden="true"></span>
+    {linkMode ? (
+      <a
+        class="camera-button"
+        href={cameraHref ?? libraryHref ?? '/stories'}
+        aria-label="Share a story"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path
+            d="M4.5 8.5h2.2l1.3-2h8l1.3 2h2.2a1.5 1.5 0 0 1 1.5 1.5v8a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18v-8a1.5 1.5 0 0 1 1.5-1.5Z"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linejoin="round"
+          />
+          <circle cx="12" cy="14" r="3.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+          <circle cx="17.4" cy="11.2" r="0.9" fill="currentColor" />
+        </svg>
+      </a>
+    ) : (
+      <label
+        class="camera-button"
+        data-composer-trigger="camera"
+        data-composer-target={composerId}
+      >
+        <input
+          class="dock-file-input"
+          id={cameraInputId}
+          type="file"
+          name="image"
+          accept="image/jpeg,image/png,image/webp"
+          capture="environment"
+          form={formId}
+          data-composer-input
+          data-composer-target={composerId}
+          data-composer-camera
+        />
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path
+            d="M4.5 8.5h2.2l1.3-2h8l1.3 2h2.2a1.5 1.5 0 0 1 1.5 1.5v8a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18v-8a1.5 1.5 0 0 1 1.5-1.5Z"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linejoin="round"
+          />
+          <circle cx="12" cy="14" r="3.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+          <circle cx="17.4" cy="11.2" r="0.9" fill="currentColor" />
+        </svg>
+        <span class="visually-hidden">Share a story</span>
+      </label>
+    )}
   </nav>
   <p class="dock-hint">
     <span class="hint-tap">tap to share</span>
@@ -55,7 +119,8 @@ const { active = 'gallery' } = Astro.props;
 
   .dock {
     position: relative;
-    display: flex;
+    display: grid;
+    grid-template-columns: 1fr calc(var(--size-camera-button) + var(--space-4)) 1fr;
     align-items: stretch;
     width: var(--size-dock-w);
     height: var(--size-dock-h);
@@ -67,36 +132,70 @@ const { active = 'gallery' } = Astro.props;
   }
 
   .dock-label {
+    position: relative;
+    grid-column: 1;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    flex: 1 1 0;
     min-width: 0;
-    padding: 0 var(--space-2);
+    padding: 0 var(--space-1);
     color: var(--color-muted);
     font-size: var(--typography-size-body);
     font-weight: var(--typography-weight-bold);
     line-height: var(--typography-line-height-tight);
     text-decoration: none;
+    cursor: pointer;
     transition: color var(--motion-hover) var(--motion-ease-out);
   }
 
-  .dock-label--active {
-    color: var(--color-berry);
+  .dock-label:has(.dock-file-input:focus-visible),
+  .camera-button:has(.dock-file-input:focus-visible) {
+    outline: var(--border-width-strong) solid var(--color-focus);
+    outline-offset: var(--focus-offset);
+  }
+
+  .dock-file-input {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    min-height: 0;
+    margin: -1px;
+    padding: 0;
+    border: 0;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    clip-path: inset(50%);
+    white-space: nowrap;
+    opacity: 0;
+  }
+
+  .dock-label input.dock-file-input {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    min-height: 0;
+    margin: -1px;
+    padding: 0;
+    border: 0;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    clip-path: inset(50%);
+    white-space: nowrap;
+    opacity: 0;
+  }
+
+  .dock-spacer {
+    grid-column: 3;
   }
 
   @media (hover: hover) and (pointer: fine) {
-    .dock-label:not(.dock-label--active):hover {
+    .dock-label:hover {
       color: var(--color-text);
     }
   }
 
   .dock-label:active {
     color: var(--color-text);
-  }
-
-  .dock-gap {
-    flex: 0 0 calc(var(--size-camera-button) + var(--space-6));
   }
 
   /* Concave cradle: a page-bg disk interrupts the glass pill around the
@@ -128,8 +227,24 @@ const { active = 'gallery' } = Astro.props;
     color: var(--palette-light-ink);
     box-shadow: var(--elevation-glow), var(--elevation-dock);
     text-decoration: none;
+    cursor: pointer;
     transform: translate(-50%, -50%);
     transition: filter var(--motion-hover) var(--motion-ease-out);
+  }
+
+  .camera-button input.dock-file-input {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    min-height: 0;
+    margin: -1px;
+    padding: 0;
+    border: 0;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    clip-path: inset(50%);
+    white-space: nowrap;
+    opacity: 0;
   }
 
   @media (hover: hover) and (pointer: fine) {
@@ -145,6 +260,18 @@ const { active = 'gallery' } = Astro.props;
   .camera-button svg {
     width: 26px;
     height: 26px;
+  }
+
+  .visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+    border: 0;
   }
 
   .dock-hint {

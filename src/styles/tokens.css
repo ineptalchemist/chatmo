@@ -249,8 +249,9 @@
   --size-alt-eyebrow-gap: 6px;
   --size-time-pill-desktop-h: 32px;
   --size-time-pill-desktop-w: 92px;
-  --size-dock-w: 286px;
+  --size-dock-w: 224px;
   --size-dock-h: 64px;
+  --size-composer-w: 350px;
   --size-camera-button: 56px;
   --size-send-button-mobile: 44px;
   --size-send-button-desktop: 48px;

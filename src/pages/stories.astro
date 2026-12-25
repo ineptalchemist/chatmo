@@ -32,8 +32,8 @@ import { isStorySubmissionId, newStorySubmissionId } from '../server/story-submi
 const session = await resolveViewer(Astro.cookies.get('sid')?.value);
 if (!session) return Astro.redirect('/');
 const { did, view } = session;
-let error: string | null = null;
-let composeFailed = false;
+let commentError: string | null = null;
+let composeError: string | null = null;
 let postedSubmissionId: string | undefined;
 
 function rkeyFromUri(uri: string): string {
@@ -73,20 +73,23 @@ if (Astro.request.method === 'POST') {
       return Astro.redirect(storyChatExpandedHref(owner, rkey));
     } catch (e) {
       logServerError('could not add a comment', e);
-      error = ERROR_COPY.commentFailed;
+      commentError = ERROR_COPY.commentFailed;
     }
   } else {
-    const file = form.get('image');
-    if (file instanceof File && file.size > 0) {
+    // The dock carries the native camera and photo-library file inputs, and
+    // the popup carries the desktop file selector; all are named `image`
+    // (D35). Only the chosen control has a non-empty File.
+    const file = form
+      .getAll('image')
+      .find((value): value is File => value instanceof File && value.size > 0);
+    if (file) {
       if (file.size > MAX_MEDIA_BLOB_BYTES) {
-        composeFailed = true;
-        error = ERROR_COPY.storyImageTooLarge;
+        composeError = ERROR_COPY.storyImageTooLarge;
       } else {
         const imageBytes = new Uint8Array(await file.arrayBuffer());
         const mime = detectImageMimeType(imageBytes);
         if (!mime) {
-          composeFailed = true;
-          error = ERROR_COPY.storyImageUnsupported;
+          composeError = ERROR_COPY.storyImageUnsupported;
         } else {
           try {
             const created = await view.createOwnStory(
@@ -98,15 +101,13 @@ if (Astro.request.method === 'POST') {
             );
             return Astro.redirect(storyExpandedHref(did, rkeyFromUri(created.uri)));
           } catch (e) {
-            composeFailed = true;
             logServerError('could not post a story', e);
-            error = storyUploadErrorMessage(e);
+            composeError = storyUploadErrorMessage(e);
           }
         }
       }
     } else {
-      composeFailed = true;
-      error = 'Pick an image first.';
+      composeError = ERROR_COPY.storyImageRequired;
     }
   }
 }
@@ -131,25 +132,21 @@ const cards = groupStoryCards({ own: feed.own, mutuals: feed.mutuals }, now, {
 });
 
 const composeRequested = Astro.url.searchParams.get('compose') === '1';
-const composeOpen = composeRequested || composeFailed;
+const composeOpen = composeRequested || composeError !== null;
 const requestedStory = Astro.url.searchParams.get('story');
-const requestedStoryHref =
-  requestedStory !== null
-    ? `/stories?story=${encodeURIComponent(requestedStory)}`
-    : '/stories';
-const composeAction = `/stories?compose=1${
-  requestedStory !== null ? `&story=${encodeURIComponent(requestedStory)}` : ''
-}`;
-const composerCancelHref = requestedStory !== null ? requestedStoryHref : '/stories';
+// The composer popup is never shown over the expanded carousel; `?compose=1`
+// stays a same-screen no-JS fallback state (D35 retires the old separate
+// composer page body).
+const storyTarget = composeOpen ? null : requestedStory;
+const composeAction = '/stories';
+const composerCancelHref = '/stories';
 
 const activeStories = storySlides(cards.cards);
-// Composer wins over an expanded story, so don't resolve or load comments for
-// a story target while composing.
 const selectedIndex =
-  composeOpen || requestedStory === null
+  storyTarget === null
     ? -1
     : activeStories.findIndex(
-        (item) => `${item.story.repo}/${item.story.rkey}` === requestedStory,
+        (item) => `${item.story.repo}/${item.story.rkey}` === storyTarget,
       );
 const selected = selectedIndex >= 0 ? activeStories[selectedIndex]?.story : undefined;
 const carouselRequested =
@@ -204,7 +201,7 @@ if (selected) {
 // come from the same empty story feed. Only ask the friends state when that
 // choice actually matters, so a normal page load keeps its single feed read.
 let hasMutuals: boolean | null = null;
-if (!composeOpen && requestedStory === null && !feedError && cards.cards.length === 0) {
+if (storyTarget === null && !feedError && cards.cards.length === 0) {
   try {
     const friends = await view.getFriendsState(did);
     hasMutuals = friends.friends.length > 0;
@@ -213,25 +210,23 @@ if (!composeOpen && requestedStory === null && !feedError && cards.cards.length 
   }
 }
 
-const closeHref = composeOpen
-  ? requestedStory !== null
-    ? requestedStoryHref
-    : '/stories'
-  : requestedStory !== null
-    ? '/stories'
-    : undefined;
-const hasAlerts = Boolean(error || feedError || (!feedError && feed.errors.length > 0));
-const expandedState = !composeOpen && requestedStory !== null && Boolean(selected);
+const closeHref = storyTarget !== null ? '/stories' : undefined;
+const hasAlerts = Boolean(
+  commentError || feedError || (!feedError && feed.errors.length > 0),
+);
+const expandedState = storyTarget !== null && Boolean(selected);
 ---
 
 <Base title="chatmo - stories" bare>
   <h1 class="visually-hidden">Stories</h1>
-  <div class:list={['app-shell', 'stories-screen', { 'stories-screen--expanded': expandedState }]}>
+  <div
+    class:list={['app-shell', 'stories-screen', { 'stories-screen--expanded': expandedState }]}
+  >
     <StoriesTopBar activeCount={cards.activeMutualCount} closeHref={closeHref} />
 
     {hasAlerts && (
       <div class="stories-alerts">
-        {error && <Alert message={error} />}
+        {commentError && <Alert message={commentError} />}
         {feedError && <Alert message={feedError} />}
         {!feedError && feed.errors.length > 0 && (
           <Alert message="Some stories could not be loaded." />
@@ -239,28 +234,23 @@ const expandedState = !composeOpen && requestedStory !== null && Boolean(selecte
       </div>
     )}
 
-    {composeOpen ? (
-      <div class="compose-body">
-        {requestedStory !== null && (
-          <a class="compose-back" href={requestedStoryHref}>
-            Back to the story
-          </a>
-        )}
-        <StoryComposer
-          action={composeAction}
-          cancelHref={composerCancelHref}
-          submissionId={postedSubmissionId ?? newStorySubmissionId()}
-        />
-      </div>
-    ) : requestedStory !== null ? (
-      feedError ? null : selected ? (
-        <StoryExpandedCarousel
-          slides={expandedSlides}
-          now={now}
-          selectedIndex={selectedIndex}
-          closeHref={closeHref}
-        />
-      ) : (
+    {!expandedState && (
+      <noscript>
+        <div class="stories-noscript">
+          <a href="/stories?compose=1">Share a story</a>
+        </div>
+      </noscript>
+    )}
+
+    {expandedState ? (
+      <StoryExpandedCarousel
+        slides={expandedSlides}
+        now={now}
+        selectedIndex={selectedIndex}
+        closeHref={closeHref}
+      />
+    ) : storyTarget !== null ? (
+      feedError ? null : (
         <div class="stories-empty-wrap">
           <StoriesEmptyState
             variant="expired"
@@ -274,7 +264,7 @@ const expandedState = !composeOpen && requestedStory !== null && Boolean(selecte
       )
     ) : feedError ? (
       <div class="stories-dock">
-        <StoryDock active="gallery" />
+        <StoryDock />
       </div>
     ) : cards.cards.length > 0 ? (
       <>
@@ -285,7 +275,7 @@ const expandedState = !composeOpen && requestedStory !== null && Boolean(selecte
           </div>
         </div>
         <div class="stories-dock">
-          <StoryDock active="gallery" />
+          <StoryDock />
         </div>
       </>
     ) : (
@@ -312,9 +302,19 @@ const expandedState = !composeOpen && requestedStory !== null && Boolean(selecte
           )}
         </div>
         <div class="stories-dock">
-          <StoryDock active="gallery" />
+          <StoryDock />
         </div>
       </>
+    )}
+
+    {!expandedState && (
+      <StoryComposer
+        action={composeAction}
+        cancelHref={composerCancelHref}
+        submissionId={postedSubmissionId ?? newStorySubmissionId()}
+        open={composeOpen}
+        error={composeError ?? undefined}
+      />
     )}
   </div>
 </Base>
@@ -388,23 +388,14 @@ const expandedState = !composeOpen && requestedStory !== null && Boolean(selecte
     scroll-padding-bottom: calc(var(--space-8) + var(--safe-bottom));
   }
 
-  .compose-body {
-    flex: 1 1 auto;
-    min-height: 0;
+  .stories-noscript {
+    flex: none;
     display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: var(--space-4);
-    margin-top: var(--space-8);
-    padding-inline: var(--space-5);
-    padding-bottom: calc(var(--space-8) + var(--safe-bottom));
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    -webkit-overflow-scrolling: touch;
-    scroll-padding-bottom: calc(var(--space-8) + var(--safe-bottom));
+    justify-content: center;
+    padding: var(--space-3) var(--space-5) 0;
   }
 
-  .compose-back {
+  .stories-noscript a {
     display: inline-flex;
     align-items: center;
     min-height: var(--size-hit-target);
@@ -424,7 +415,7 @@ const expandedState = !composeOpen && requestedStory !== null && Boolean(selecte
   }
 
   @media (hover: hover) and (pointer: fine) {
-    .compose-back:hover {
+    .stories-noscript a:hover {
       text-decoration: underline;
     }
   }

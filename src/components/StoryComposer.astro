@@ -1,67 +1,239 @@
 ---
 interface Props {
+  id?: string;
+  formId?: string;
   action?: string;
   cancelHref?: string;
   headingId?: string;
   imageId?: string;
   captionId?: string;
   submissionId?: string;
+  open?: boolean;
+  error?: string;
+  previewSrc?: string;
+  previewAlt?: string;
+  captionValue?: string;
 }
 
 const {
+  id = 'story-composer',
+  formId = 'story-composer-form',
   action,
   cancelHref = '/stories',
   headingId = 'story-compose-heading',
   imageId = 'story-image',
   captionId = 'story-caption',
   submissionId,
+  open = false,
+  error,
+  previewSrc,
+  previewAlt = 'Selected story photo',
+  captionValue,
 } = Astro.props;
 ---
 
-<section class="story-composer" aria-labelledby={headingId}>
-  <h2 id={headingId}>Share a story</h2>
-  <form
-    method="POST"
-    enctype="multipart/form-data"
-    action={action}
-    class="composer-form"
-  >
-    <input type="hidden" name="intent" value="story" />
-    {submissionId && <input type="hidden" name="submissionId" value={submissionId} />}
-    <div class="composer-field">
-      <label for={imageId}>Choose image (JPEG, PNG, WebP)</label>
-      <input
-        id={imageId}
-        type="file"
-        name="image"
-        accept="image/jpeg,image/png,image/webp"
-        required
-      />
+<div
+  class="story-composer"
+  id={id}
+  role="dialog"
+  aria-modal="true"
+  aria-labelledby={headingId}
+  data-open={open ? 'true' : undefined}
+  data-has-file={previewSrc ? 'true' : undefined}
+>
+  <section class="composer-panel" tabindex="-1">
+    <h2 id={headingId}>Share a story</h2>
+    <div class="composer-scroll">
+      <form
+        id={formId}
+        method="POST"
+        enctype="multipart/form-data"
+        action={action}
+        class="composer-form"
+      >
+        <input type="hidden" name="intent" value="story" />
+        {submissionId && <input type="hidden" name="submissionId" value={submissionId} />}
+        {error && <p class="composer-error" role="alert">{error}</p>}
+        <div class="composer-preview" data-composer-preview hidden={!previewSrc}>
+          <img data-composer-preview-img src={previewSrc} alt={previewAlt} />
+        </div>
+        <div class="composer-field composer-file-field">
+          <label for={imageId}>Choose image (JPEG, PNG, WebP)</label>
+          <input
+            id={imageId}
+            type="file"
+            name="image"
+            accept="image/jpeg,image/png,image/webp"
+            data-composer-input
+            data-composer-library
+          />
+        </div>
+        <div class="composer-field">
+          <label for={captionId}>Caption (optional)</label>
+          <input
+            id={captionId}
+            name="text"
+            type="text"
+            maxlength="200"
+            placeholder="Caption (optional)"
+            enterkeyhint="done"
+            autocapitalize="sentences"
+            autocomplete="off"
+            value={captionValue}
+          />
+        </div>
+        <div class="composer-actions">
+          <button type="submit">Post story</button>
+          <a class="composer-cancel" href={cancelHref} data-composer-cancel>Cancel</a>
+        </div>
+        <p class="composer-note">
+          Only your mutuals can see and comment on your story. It disappears after 24 hours.
+        </p>
+      </form>
     </div>
-    <div class="composer-field">
-      <label for={captionId}>Caption (optional)</label>
-      <input
-        id={captionId}
-        name="text"
-        type="text"
-        maxlength="200"
-        placeholder="Caption (optional)"
-        enterkeyhint="done"
-        autocapitalize="sentences"
-        autocomplete="off"
-      />
-    </div>
-    <div class="composer-actions">
-      <button type="submit">Post story</button>
-      <a class="composer-cancel" href={cancelHref}>Cancel</a>
-    </div>
-    <p class="composer-note">
-      Only your mutuals can see and comment on your story. It disappears after 24 hours.
-    </p>
-  </form>
-</section>
+  </section>
+</div>
 
 <script>
+  const FINE_POINTER = '(hover: hover) and (pointer: fine)';
+  const finePointer = window.matchMedia(FINE_POINTER);
+
+  const composerRoots = document.querySelectorAll<HTMLElement>('.story-composer');
+
+  for (const root of composerRoots) {
+    const rootId = root.id;
+    const form = root.querySelector<HTMLFormElement>('form.composer-form');
+    const panel = root.querySelector<HTMLElement>('.composer-panel');
+    const preview = root.querySelector<HTMLElement>('[data-composer-preview]');
+    const previewImg = root.querySelector<HTMLImageElement>('[data-composer-preview-img]');
+    const captionInput = form?.querySelector<HTMLInputElement>('input[name="text"]');
+    const cancel = root.querySelector<HTMLAnchorElement>('[data-composer-cancel]');
+    const inputs = Array.from(
+      new Set<HTMLInputElement>([
+        ...root.querySelectorAll<HTMLInputElement>('[data-composer-input]'),
+        ...(rootId
+          ? Array.from(
+              document.querySelectorAll<HTMLInputElement>(
+                `[data-composer-input][data-composer-target="${rootId}"]`,
+              ),
+            )
+          : []),
+      ]),
+    );
+    const triggers = rootId
+      ? Array.from(
+          document.querySelectorAll<HTMLElement>(
+            `[data-composer-trigger][data-composer-target="${rootId}"]`,
+          ),
+        )
+      : [];
+    const popupPicker = root.querySelector<HTMLInputElement>('[data-composer-library]');
+    let previewUrl: string | null = null;
+    let returnTarget: HTMLElement | null = null;
+
+    const clearPreview = () => {
+      if (previewUrl) {
+        URL.revokeObjectURL(previewUrl);
+        previewUrl = null;
+      }
+      previewImg?.removeAttribute('src');
+      if (preview) preview.hidden = true;
+      root.dataset.hasFile = 'false';
+    };
+
+    const clearComposer = () => {
+      for (const input of inputs) input.value = '';
+      clearPreview();
+      if (captionInput) captionInput.value = '';
+    };
+
+    const open = () => {
+      root.dataset.open = 'true';
+    };
+
+    const close = () => {
+      root.removeAttribute('data-open');
+      clearComposer();
+      if (window.location.search.includes('compose=1')) {
+        window.history.replaceState(null, '', window.location.pathname);
+      }
+      if (returnTarget && returnTarget.isConnected && !root.contains(returnTarget)) {
+        returnTarget.focus({ preventScroll: true });
+      }
+    };
+
+    const showPreview = (file: File) => {
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
+      previewUrl = URL.createObjectURL(file);
+      if (previewImg) {
+        previewImg.src = previewUrl;
+        previewImg.alt = 'Selected story photo';
+      }
+      if (preview) preview.hidden = false;
+      root.dataset.hasFile = 'true';
+    };
+
+    for (const input of inputs) {
+      input.addEventListener('change', () => {
+        const file = input.files?.[0];
+        if (!file) {
+          const otherHasFile = inputs.some(
+            (other) => other !== input && Boolean(other.files?.length),
+          );
+          if (!otherHasFile) clearPreview();
+          return;
+        }
+        for (const other of inputs) {
+          if (other !== input) other.value = '';
+        }
+        showPreview(file);
+        if (!returnTarget && !root.contains(input)) returnTarget = input;
+        open();
+        panel?.focus({ preventScroll: true });
+      });
+    }
+
+    for (const trigger of triggers) {
+      trigger.addEventListener('click', (event) => {
+        returnTarget =
+          trigger.querySelector<HTMLInputElement>('.dock-file-input') ??
+          (trigger instanceof HTMLInputElement ? trigger : null);
+        // Mobile/touch: let the label's native camera/library input open the
+        // system sheet; the change handler opens the popup with the preview.
+        if (!finePointer.matches) return;
+        // Fine pointer ignores capture: open the popup first (file selector +
+        // caption) and trigger the popup's normal file dialog.
+        event.preventDefault();
+        open();
+        (popupPicker ?? trigger.querySelector<HTMLInputElement>('input[type="file"]'))?.click();
+      });
+    }
+
+    cancel?.addEventListener('click', (event) => {
+      if (
+        event.metaKey ||
+        event.ctrlKey ||
+        event.shiftKey ||
+        event.altKey ||
+        (event instanceof MouseEvent && event.button !== 0)
+      ) {
+        return;
+      }
+      event.preventDefault();
+      close();
+    });
+
+    root.addEventListener('click', (event) => {
+      if (event.target === root) close();
+    });
+
+    document.addEventListener('keydown', (event) => {
+      if (event.key !== 'Escape' || root.dataset.open !== 'true') return;
+      event.preventDefault();
+      close();
+    });
+  }
+
   const composerForms = document.querySelectorAll<HTMLFormElement>('.composer-form');
   for (const form of composerForms) {
     const button = form.querySelector<HTMLButtonElement>('button[type="submit"]');
@@ -94,28 +266,83 @@ const {
 
 <style>
   .story-composer {
-    width: min(var(--size-card-expanded-mobile-w), 100%);
-    max-width: 100%;
-    padding: var(--space-4);
-    border: var(--border-width) solid var(--color-hairline);
-    border-radius: var(--radius-card);
-    background: var(--color-surface);
-    box-shadow: var(--elevation-dock);
+    position: absolute;
+    inset: 0;
+    z-index: 20;
+    display: none;
+    place-items: center;
+    padding: calc(var(--space-6) + var(--safe-top)) calc(var(--space-5) + var(--safe-right))
+      calc(var(--space-6) + var(--safe-bottom)) calc(var(--space-5) + var(--safe-left));
+    background: var(--glass-scrim-card);
     font-family: var(--typography-family-ui);
   }
 
-  .story-composer h2 {
-    margin: 0 0 var(--space-3);
+  .story-composer[data-open='true'] {
+    display: grid;
+  }
+
+  .composer-panel {
+    display: flex;
+    flex-direction: column;
+    width: min(var(--size-composer-w), 100%);
+    max-width: 100%;
+    max-height: 100%;
+    overflow: hidden;
+    padding: 0;
+    border: var(--border-width) solid var(--color-hairline);
+    border-radius: var(--radius-card);
+    background: var(--color-surface);
+    color: var(--color-text);
+    box-shadow: var(--elevation-dock);
+    outline: none;
+  }
+
+  .composer-panel h2 {
+    flex: none;
+    margin: 0;
+    padding: var(--space-4) var(--space-4) var(--space-3);
     color: var(--color-text);
     font-size: var(--typography-size-author);
     font-weight: var(--typography-weight-bold);
     line-height: var(--typography-line-height-tight);
   }
 
+  .composer-scroll {
+    flex: 1 1 auto;
+    min-height: 0;
+    padding: 0 var(--space-4) var(--space-4);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+    scroll-padding-bottom: var(--space-4);
+  }
+
   .composer-form {
     display: flex;
     flex-direction: column;
     gap: var(--space-3);
+  }
+
+  .composer-error {
+    margin: 0;
+  }
+
+  .composer-preview {
+    margin: 0;
+  }
+
+  .composer-preview[hidden] {
+    display: none;
+  }
+
+  .composer-preview img {
+    display: block;
+    width: 100%;
+    aspect-ratio: 4 / 3;
+    border: var(--border-width) solid var(--color-hairline);
+    border-radius: var(--radius-panel);
+    background: var(--color-bg);
+    object-fit: cover;
   }
 
   .composer-field {
@@ -204,14 +431,30 @@ const {
     line-height: var(--typography-line-height-body);
   }
 
-  /* iOS Safari auto-zooms focused inputs under 16px; touch/mobile 16px. */
+  @media (min-width: 1024px) {
+    .composer-panel {
+      border-radius: var(--radius-card-desktop);
+    }
+  }
+
+  /* iOS Safari auto-zooms focused inputs under 16px; touch/mobile 16px.
+     Once a photo is captured or picked on a phone the preview replaces the
+     file selector; desktop keeps the normal file selector visible. */
   @media (max-width: 1023px), (hover: none) {
+    .story-composer[data-has-file='true'] .composer-file-field {
+      display: none;
+    }
+
     .story-composer input[type='file'],
     .story-composer input[type='file']::file-selector-button,
     .story-composer input[type='text'],
     .story-composer button {
       font-size: var(--typography-size-input);
     }
+  }
+
+  :global([data-frame='mobile']) .story-composer[data-has-file='true'] .composer-file-field {
+    display: none;
   }
 
   :global([data-frame='mobile']) .story-composer input[type='file'],

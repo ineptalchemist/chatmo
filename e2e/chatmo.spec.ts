@@ -53,6 +53,25 @@ async function signIn(page: Page, who = 'alice') {
   });
 }
 
+async function expectStoryComposerOpen(page: Page): Promise<void> {
+  const composer = page.locator('.story-composer[data-open="true"]');
+  await expect(composer).toBeVisible();
+  await expect(composer).toHaveAttribute('role', 'dialog');
+}
+
+async function chooseStoryFile(
+  page: Page,
+  inputSelector = '#story-image-library',
+  buffer: Buffer = PNG_BYTES,
+): Promise<void> {
+  await page.locator(inputSelector).setInputFiles({
+    name: 'story.png',
+    mimeType: 'image/png',
+    buffer,
+  });
+  await expectStoryComposerOpen(page);
+}
+
 async function horizontalCenterDelta(page: Page, target: Locator): Promise<number> {
   const box = await target.boundingBox();
   const viewport = page.viewportSize();
@@ -210,7 +229,7 @@ async function expectDocumentLocked(page: Page, label: string): Promise<void> {
     const shell = document.querySelector<HTMLElement>('.app-shell');
     const shellStyle = shell ? getComputedStyle(shell) : null;
     const scrollers = Array.from(
-      document.querySelectorAll<HTMLElement>('.compose-body, .stories-empty-wrap'),
+      document.querySelectorAll<HTMLElement>('.composer-scroll, .stories-empty-wrap'),
     );
     return {
       docScroll: document.documentElement.scrollHeight,
@@ -261,15 +280,10 @@ async function expectDocumentLocked(page: Page, label: string): Promise<void> {
 }
 
 async function signOut(page: Page) {
-  // /stories is a bare full-screen shell with no Base Nav; sign-out lives in
-  // the /friends chrome, reached from the stories dock.
+  // /stories has no sign-out control and D35 hides the dock's friends label;
+  // /friends still holds the sign-out button until #101 moves it to /profile.
   if (new URL(page.url()).pathname !== '/friends') {
-    const dockFriends = page
-      .getByRole('navigation', { name: 'Stories navigation' })
-      .getByRole('link', { name: 'friends' });
-    if (await dockFriends.count()) await dockFriends.click();
-    else await page.goto('/friends');
-    await expect(page).toHaveURL(`${ORIGIN}/friends`);
+    await page.goto('/friends');
   }
   await expect(page.getByRole('heading', { name: 'your circle', level: 1 })).toBeVisible();
   await page.getByRole('button', { name: 'Sign out' }).click();
@@ -455,7 +469,8 @@ test('mobile app shell locks the document and tracks the viewport on every route
     await expect(page).toHaveURL(/\/stories\?story=.*&carousel=1#story-slide-/);
     await expect(page.locator('.expanded-slide--selected')).toBeVisible();
     await expectLocked(`expanded ${viewport.width}x${viewport.height}`);
-    await page.goto('/stories?compose=1');
+    await page.goto('/stories');
+    await chooseStoryFile(page);
     await expectLocked(`composer ${viewport.width}x${viewport.height}`);
     await page.goto('/friends');
     await expectLocked(`friends ${viewport.width}x${viewport.height}`);
@@ -864,15 +879,15 @@ test('friends, login and error screens keep geometry, inner scroll and safe-area
   expect(dock).not.toBeNull();
   if (dock) expect(Math.round(dock.y)).toBe(736);
 
-  // Desktop friends 1440x900 geometry is unchanged (dock y=792, 2 columns).
+  // Desktop friends 1440x900 geometry (dock 224px D35, y=792, 2 columns).
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/friends');
   dock = await page.locator('.friends-dock .dock').boundingBox();
   expect(dock).not.toBeNull();
   if (dock) {
     expect(Math.round(dock.y)).toBe(792);
-    expect(Math.round(dock.x)).toBe(577);
-    expect(Math.round(dock.width)).toBe(286);
+    expect(Math.round(dock.x)).toBe(608);
+    expect(Math.round(dock.width)).toBe(224);
   }
   const desktopFriendsPage = await innerScroller('.page');
   expect(px(desktopFriendsPage.paddingTop)).toBeCloseTo(32, 1);
@@ -1248,10 +1263,8 @@ test('sign-out ends the session and an old sid cannot be replayed', async ({ pag
   // /stories renders its own full-screen shell: no Base Nav or Sign out here.
   await expect(page.getByRole('button', { name: 'Sign out' })).toHaveCount(0);
   await expect(page.getByRole('navigation', { name: 'Primary' })).toHaveCount(0);
-  await page
-    .getByRole('navigation', { name: 'Stories navigation' })
-    .getByRole('link', { name: 'friends' })
-    .click();
+  // D35 hides the dock's friends label; /friends is still reachable until #101.
+  await page.goto('/friends');
   await expect(page).toHaveURL(`${ORIGIN}/friends`);
   await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
   await signOut(page);
@@ -1376,20 +1389,22 @@ test('story uploads are checked by image content, with fixed error copy', async 
   // Use dave (no seeded mutuals) so the accepted story does not change the
   // carousel state later tests assert on for alice's circle.
   await signIn(page, 'dave');
-  await page.getByRole('link', { name: 'Share a story' }).click();
-  await expect(page).toHaveURL(/\/stories\?compose=1$/);
-  const initialSubmissionId = await page.locator('input[name="submissionId"]').inputValue();
-
-  // Non-image bytes declared image/png are rejected; the raw validation
-  // message is not shown.
-  await page.locator('#story-image').setInputFiles({
+  // The dock's camera input opens the popup with a preview once a file is picked.
+  await page.locator('#story-image-camera').setInputFiles({
     name: 'not-an-image.png',
     mimeType: 'image/png',
     buffer: Buffer.from('not an image'),
   });
+  await expectStoryComposerOpen(page);
+  await expect(page.locator('.story-composer .composer-preview img')).toBeVisible();
+  const initialSubmissionId = await page.locator('input[name="submissionId"]').inputValue();
+
+  // Non-image bytes declared image/png are rejected; the raw validation
+  // message is not shown, and the popup stays open over /stories.
   await page.getByRole('button', { name: 'Post story' }).click();
-  await expect(page).toHaveURL(/\/stories\?compose=1$/);
-  await expect(page.getByRole('alert')).toHaveText(
+  await expect(page).toHaveURL(`${ORIGIN}/stories`);
+  await expectStoryComposerOpen(page);
+  await expect(page.locator('.story-composer').getByRole('alert')).toHaveText(
     "That file isn't a JPEG, PNG or WebP image.",
   );
   // D32: the error re-render keeps the posted submission id so a retry
@@ -1404,6 +1419,7 @@ test('story uploads are checked by image content, with fixed error copy', async 
     mimeType: 'application/octet-stream',
     buffer: PNG_BYTES,
   });
+  await expectStoryComposerOpen(page);
   await page.locator('#story-caption').fill(caption);
   await page.getByRole('button', { name: 'Post story' }).click();
   await expect(page).toHaveURL(/\/stories\?story=.*&carousel=1#story-slide-/);
@@ -1415,11 +1431,190 @@ test('story uploads are checked by image content, with fixed error copy', async 
   await signOut(page);
 });
 
+test.describe('D35 stories dock and composer popup (mobile touch)', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  test('mobile dock gallery/camera trigger native inputs and open the preview popup', async ({
+    page,
+  }) => {
+    await signIn(page, 'alice');
+    await page.goto('/stories');
+    const dock = page.getByRole('navigation', { name: 'Stories navigation' });
+    await expect(dock).toBeVisible();
+    await expect(dock.getByText('friends')).toHaveCount(0);
+    await expect(dock.getByRole('link', { name: 'gallery' })).toHaveCount(0);
+    await expect(page.getByRole('link', { name: 'chatmo stories' })).toHaveAttribute(
+      'href',
+      '/stories',
+    );
+
+    await expect(page.locator('#story-image-camera')).toHaveAttribute(
+      'accept',
+      'image/jpeg,image/png,image/webp',
+    );
+    await expect(page.locator('#story-image-camera')).toHaveAttribute('capture', 'environment');
+    await expect(page.locator('#story-image-library')).toHaveAttribute(
+      'accept',
+      'image/jpeg,image/png,image/webp',
+    );
+    await expect(page.locator('#story-image-library')).not.toHaveAttribute('capture', /.*/);
+
+    // The dock pill rebalances to 224x64 around gallery + the centered camera.
+    const dockBox = await page.locator('.dock').boundingBox();
+    expect(dockBox).not.toBeNull();
+    if (dockBox) {
+      expect(Math.round(dockBox.width)).toBe(224);
+      expect(Math.round(dockBox.height)).toBe(64);
+      expect(Math.round(dockBox.x + dockBox.width / 2)).toBe(195);
+    }
+
+    // On touch, the labels open the native camera/library inputs directly and
+    // do not open the popup until a file is actually captured or picked.
+    await page.evaluate(() => {
+      const log: string[] = [];
+      (window as unknown as { __composerInputClicks: string[] }).__composerInputClicks = log;
+      document.querySelectorAll<HTMLInputElement>('.dock-file-input').forEach((input) => {
+        input.addEventListener('click', (event) => {
+          log.push(input.id);
+          event.preventDefault();
+        });
+      });
+    });
+    const inputClicks = () =>
+      page.evaluate(
+        () => (window as unknown as { __composerInputClicks: string[] }).__composerInputClicks,
+      );
+    await dock.locator('label.dock-label').click();
+    expect(await inputClicks()).toEqual(['story-image-library']);
+    await expect(page.locator('.story-composer')).toBeHidden();
+
+    await dock.locator('label.camera-button').click();
+    expect(await inputClicks()).toEqual(['story-image-library', 'story-image-camera']);
+    await expect(page.locator('.story-composer')).toBeHidden();
+
+    // After a captured/picked photo the popup shows the preview, caption,
+    // Post story and Cancel over the rail (no navigation).
+    await page.locator('#story-image-camera').setInputFiles({
+      name: 'capture.png',
+      mimeType: 'image/png',
+      buffer: PNG_BYTES,
+    });
+    await expectStoryComposerOpen(page);
+    await expect(page).toHaveURL(`${ORIGIN}/stories`);
+    const popup = page.locator('.story-composer[data-open="true"]');
+    const preview = popup.locator('.composer-preview img');
+    await expect(preview).toBeVisible();
+    await expect(preview).toHaveAttribute('src', /^blob:/);
+    await expect(popup.locator('#story-caption')).toBeVisible();
+    await expect(popup.getByRole('button', { name: 'Post story' })).toBeVisible();
+    await expect(popup.getByRole('link', { name: 'Cancel' })).toBeVisible();
+    await expect(popup.locator('.composer-file-field')).toBeHidden();
+    await expectDocumentLocked(page, 'mobile composer popup');
+
+    await popup.getByRole('link', { name: 'Cancel' }).click();
+    await expect(page.locator('.story-composer')).toBeHidden();
+    await expect(page.locator('.composer-preview')).toBeHidden();
+    expect(
+      await page.locator('#story-image-camera').evaluate((el) => (el as HTMLInputElement).files?.length),
+    ).toBe(0);
+    await expect(page).toHaveURL(`${ORIGIN}/stories`);
+  });
+});
+
+test('desktop dock camera and gallery open the composer popup with file selector and caption', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await signIn(page, 'alice');
+  await page.goto('/stories');
+  const dock = page.getByRole('navigation', { name: 'Stories navigation' });
+  await expect(dock).toBeVisible();
+
+  // Desktop (fine pointer) camera opens the popup and the normal file dialog
+  // from the popup selector (capture is ignored).
+  const cameraChooserPromise = page.waitForEvent('filechooser');
+  await dock.locator('label.camera-button').click();
+  const cameraChooser = await cameraChooserPromise;
+  expect(await cameraChooser.element().getAttribute('id')).toBe('story-image');
+  await expectStoryComposerOpen(page);
+  const popup = page.locator('.story-composer[data-open="true"]');
+  await expect(popup.locator('.composer-file-field')).toBeVisible();
+  await expect(popup.locator('#story-image')).toBeVisible();
+  await expect(popup.locator('#story-caption')).toBeVisible();
+  await expect(popup.locator('.composer-preview')).toBeHidden();
+
+  await popup.getByRole('link', { name: 'Cancel' }).click();
+  await expect(page.locator('.story-composer')).toBeHidden();
+  await expect(page).toHaveURL(`${ORIGIN}/stories`);
+
+  // Gallery opens the same popup/file selector; picking a file from the popup
+  // selector shows the preview.
+  const galleryChooserPromise = page.waitForEvent('filechooser');
+  await dock.locator('label.dock-label').click();
+  const galleryChooser = await galleryChooserPromise;
+  expect(await galleryChooser.element().getAttribute('id')).toBe('story-image');
+  await expectStoryComposerOpen(page);
+  await page.locator('#story-image').setInputFiles({
+    name: 'chosen.png',
+    mimeType: 'image/png',
+    buffer: PNG_BYTES,
+  });
+  const preview = page.locator('.story-composer[data-open="true"] .composer-preview img');
+  await expect(preview).toBeVisible();
+  await expect(preview).toHaveAttribute('src', /^blob:/);
+  // Escape closes the popup and clears the preview/selection.
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.story-composer')).toBeHidden();
+  await expect(page.locator('.composer-preview')).toBeHidden();
+});
+
+test('no-JS fallback opens the composer popup form and posts a story natively', async ({
+  page,
+  browser,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signIn(page, 'alice');
+  const storageState = await page.context().storageState();
+  const noJsContext = await browser.newContext({
+    storageState,
+    javaScriptEnabled: false,
+    viewport: { width: 390, height: 844 },
+    ignoreHTTPSErrors: true,
+    baseURL: ORIGIN,
+  });
+  const noJsPage = await noJsContext.newPage();
+  await noJsPage.goto('/stories');
+  const fallback = noJsPage.getByRole('link', { name: 'Share a story' });
+  await expect(fallback).toBeVisible();
+  await expect(fallback).toHaveAttribute('href', '/stories?compose=1');
+  await expect(noJsPage.locator('.story-composer')).toBeHidden();
+
+  await fallback.click();
+  await expect(noJsPage).toHaveURL(`${ORIGIN}/stories?compose=1`);
+  await expect(noJsPage.locator('.story-composer')).toBeVisible();
+  await expect(noJsPage.locator('.story-composer')).toHaveAttribute('data-open', 'true');
+  await expect(noJsPage.locator('#story-image')).toBeVisible();
+  const caption = `no js story ${Date.now()}`;
+  await noJsPage.locator('#story-image').setInputFiles({
+    name: 'story.png',
+    mimeType: 'image/png',
+    buffer: PNG_BYTES,
+  });
+  await noJsPage.locator('#story-caption').fill(caption);
+  await noJsPage.getByRole('button', { name: 'Post story' }).click();
+  await expect(noJsPage).toHaveURL(/\/stories\?story=.*&carousel=1#story-slide-/);
+  await expect(
+    noJsPage.locator('.expanded-slide--selected .story-card--expanded'),
+  ).toContainText(caption);
+  await noJsContext.close();
+});
+
 test('story composer locks submit and replays one submission id across duplicate posts', async ({
   page,
 }) => {
   await signIn(page, 'dave');
-  await page.goto('/stories?compose=1');
+  await page.goto('/stories');
+  await chooseStoryFile(page);
   const composer = page.locator('form.composer-form');
   const submissionInput = composer.locator('input[name="submissionId"]');
   await expect(submissionInput).toHaveCount(1);
@@ -1462,14 +1657,14 @@ test('story composer locks submit and replays one submission id across duplicate
 
   // Two concurrent POSTs carrying the same freshly rendered submission id
   // both land on the same story URL and produce exactly one card/slide.
-  await page.goto('/stories?compose=1');
+  await page.goto('/stories');
   const caption = `idempotent story ${Date.now()}`;
   const duplicate = await page.evaluate(
     async ({ caption, pngBase64 }) => {
       const form = document.querySelector<HTMLFormElement>('form.composer-form');
       if (!form) throw new Error('composer form missing');
       const id = form.querySelector<HTMLInputElement>('input[name="submissionId"]')?.value ?? '';
-      const action = form.getAttribute('action') ?? '/stories?compose=1';
+      const action = form.getAttribute('action') ?? '/stories';
       const binary = atob(pngBase64);
       const bytes = new Uint8Array(binary.length);
       for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
@@ -1601,20 +1796,17 @@ test('sign-in shows mutuals stories with images and comments', async ({ page }) 
 
 test('posting a story shows it in your story and viewers', async ({ page }) => {
   await signIn(page, 'alice');
-  // The dock camera opens the composer route.
-  await page.getByRole('link', { name: 'Share a story' }).click();
-  await expect(page).toHaveURL(/\/stories\?compose=1$/);
+  // Choosing a photo on the dock opens the in-page composer popup.
+  await chooseStoryFile(page, '#story-image-camera');
   await expect(page.getByRole('heading', { name: 'Share a story' })).toBeVisible();
+  await expect(page.locator('.story-composer').getByText('Cancel')).toBeVisible();
+  await expect(page.locator('.story-composer').getByRole('button', { name: 'Post story' })).toBeVisible();
   const captionInput = page.locator('#story-caption');
+  await expect(captionInput).toHaveAttribute('maxlength', '200');
   await expect(captionInput).toHaveAttribute('enterkeyhint', 'done');
   await expect(captionInput).toHaveAttribute('autocapitalize', 'sentences');
   await expect(captionInput).toHaveAttribute('autocomplete', 'off');
   const caption = `e2e story ${Date.now()}`;
-  await page.locator('#story-image').setInputFiles({
-    name: 'story.png',
-    mimeType: 'image/png',
-    buffer: PNG_BYTES,
-  });
   await page.locator('#story-caption').fill(caption);
   await page.getByRole('button', { name: 'Post story' }).click();
   await expect(page).toHaveURL(/\/stories\?story=.*&carousel=1#story-slide-/);
@@ -2290,15 +2482,12 @@ test('mobile expanded own story uses the same chat room, wraps long captions and
   };
   await signIn(page, 'dave');
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto('/stories?compose=1');
+  await page.goto('/stories');
   const caption = `long caption ${Date.now()} ${'golden hour above the violet ridge '.repeat(7)}`
     .slice(0, 180)
     .trim();
-  await page.locator('#story-image').setInputFiles({
-    name: 'story.png',
-    mimeType: 'image/png',
-    buffer: PNG_BYTES,
-  });
+  await chooseStoryFile(page, '#story-image-camera');
+  await expect(page.locator('.story-composer .composer-preview img')).toBeVisible();
   await page.locator('#story-caption').fill(caption);
   await page.getByRole('button', { name: 'Post story' }).click();
   await expect(page).toHaveURL(/\/stories\?story=.*&carousel=1#story-slide-/);
@@ -3018,19 +3207,17 @@ test('invite by handle, accepted-outgoing handshake, mutual stories, comments an
     await declinedDismiss.first().click();
     await expect(page).toHaveURL(`${ORIGIN}/friends`);
   }
-  // Top-right sign-out and the shared dock's active friends link.
+  // Top-right sign-out and the D35 shared dock (gallery/camera, no friends label).
   const signOutForm = page.locator('header .sign-out-form');
   await expect(signOutForm).toHaveAttribute('method', /post/i);
   await expect(signOutForm).toHaveAttribute('action', '/logout');
   await expect(signOutForm.getByRole('button', { name: 'Sign out' })).toBeVisible();
   const dock = page.getByRole('navigation', { name: 'Stories navigation' });
-  await expect(dock.getByRole('link', { name: 'friends' })).toHaveAttribute(
-    'aria-current',
-    'page',
-  );
-  await expect(dock.getByRole('link', { name: 'gallery' })).not.toHaveAttribute(
-    'aria-current',
-    'page',
+  await expect(dock.getByRole('link', { name: 'friends' })).toHaveCount(0);
+  await expect(dock.getByRole('link', { name: 'gallery' })).toHaveAttribute('href', '/stories');
+  await expect(dock.getByRole('link', { name: 'Share a story' })).toHaveAttribute(
+    'href',
+    '/stories?compose=1',
   );
   await expect(page.getByLabel('Handle or DID')).toHaveAttribute('id', 'invite-handle');
   await page.locator('#invite-handle').fill('alice.test');
@@ -3504,8 +3691,9 @@ test('stories empty, expired and composer states stay inside the locked shell', 
     const label = `${size.width}x${size.height}`;
     await page.setViewportSize(size);
 
-    await page.goto('/stories?compose=1');
-    await expect(page.locator('.compose-body')).toBeVisible();
+    await page.goto('/stories');
+    await chooseStoryFile(page);
+    await expect(page.locator('.story-composer')).toBeVisible();
     await expectDocumentLocked(page, `composer ${label}`);
 
     await page.goto('/stories?story=did:plc:expired/expired-story');
@@ -3603,14 +3791,8 @@ test('desktop expanded carousel is a continuous scroll-focus track with near-ful
 
   // Post alice's own story so the carousel has a first (own), a middle and a
   // last slide regardless of test ordering.
-  await page.getByRole('link', { name: 'Share a story' }).click();
-  await expect(page).toHaveURL(/\/stories\?compose=1$/);
+  await chooseStoryFile(page, '#story-image-camera');
   const caption = `j11 continuous story ${Date.now()}`;
-  await page.locator('#story-image').setInputFiles({
-    name: 'story.png',
-    mimeType: 'image/png',
-    buffer: PNG_BYTES,
-  });
   await page.locator('#story-caption').fill(caption);
   await page.getByRole('button', { name: 'Post story' }).click();
   await expect(page).toHaveURL(/\/stories\?story=.*&carousel=1#story-slide-/);

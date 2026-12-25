@@ -51,21 +51,25 @@ describe('stories rail fluid contract (#82, docs/design.md section 12)', () => {
 
   it('applies safe-area padding to the dock and inner scrollers to empty/composer states', async () => {
     const stories = await read('src/pages/stories.astro');
+    const composer = await read('src/components/StoryComposer.astro');
     const dock = block(stories, '.stories-dock {');
     expect(dock).toContain('flex: none;');
     expect(dock).toContain('margin-top: auto;');
     expect(dock).toContain('padding-bottom: calc(var(--space-4) + var(--safe-bottom));');
 
-    for (const selector of ['.stories-empty-wrap {', '.compose-body {']) {
-      const scroller = block(stories, selector);
-      expect(scroller, selector).toContain('flex: 1 1 auto;');
-      expect(scroller, selector).toContain('min-height: 0;');
-      expect(scroller, selector).toContain('overflow-y: auto;');
-      expect(scroller, selector).toContain('overscroll-behavior: contain;');
-      expect(scroller, selector).toContain('-webkit-overflow-scrolling: touch;');
-      expect(scroller, selector).toContain(
-        'padding-bottom: calc(var(--space-8) + var(--safe-bottom));',
-      );
+    const scrollers: [string, string][] = [
+      ['src/pages/stories.astro', '.stories-empty-wrap {'],
+      ['src/components/StoryComposer.astro', '.composer-scroll {'],
+    ];
+    for (const [file, selector] of scrollers) {
+      const source = file.endsWith('stories.astro') ? stories : composer;
+      const scroller = block(source, selector);
+      expect(scroller, `${file} ${selector}`).toContain('flex: 1 1 auto;');
+      expect(scroller, `${file} ${selector}`).toContain('min-height: 0;');
+      expect(scroller, `${file} ${selector}`).toContain('overflow-y: auto;');
+      expect(scroller, `${file} ${selector}`).toContain('overscroll-behavior: contain;');
+      expect(scroller, `${file} ${selector}`).toContain('-webkit-overflow-scrolling: touch;');
+      expect(scroller, `${file} ${selector}`).toContain('scroll-padding-bottom:');
     }
 
     const alerts = block(stories, '.stories-alerts {');

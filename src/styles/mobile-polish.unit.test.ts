@@ -293,7 +293,7 @@ describe('mobile polish contract (#85, docs/design.md section 12.4)', () => {
 
     const scrollers: [string, string][] = [
       ['src/pages/stories.astro', '.stories-empty-wrap'],
-      ['src/pages/stories.astro', '.compose-body'],
+      ['src/components/StoryComposer.astro', '.composer-scroll'],
       ['src/pages/friends.astro', '.page'],
       ['src/pages/index.astro', '.page'],
       ['src/components/ErrorScreen.astro', '.error-stage'],

@@ -110,6 +110,8 @@ describe('design token source', () => {
     expect(tokens.typography.familyUi.$value).toEqual(['DM Mono', 'ui-monospace', 'monospace']);
     expect(tokens.typography.weightBold.$value).toBe(700);
     expect(tokens.typography.sizeInput.$value).toBe('16px');
+    expect(tokens.size.dockW.$value).toBe('224px');
+    expect(tokens.size.composerW.$value).toBe('350px');
     expect(tokens.space['1'].$value).toBe('4px');
     expect(tokens.radius.card.$value).toBe('26px');
     expect(tokens.radius.cardDesktop.$value).toBe('30px');
@@ -745,7 +747,7 @@ describe('friends page AA guards (docs/design.md section 10)', () => {
     }
     expect(page).toContain('action="/friends"');
     expect(page).toContain('action="/logout"');
-    expect(page).toContain('StoryDock active="friends"');
+    expect(page).toContain('StoryDock libraryHref="/stories" cameraHref="/stories?compose=1"');
     expect(page).toContain('role="alert"');
     expect(page).toContain('id="invite-handle"');
     expect(page).toContain('aria-label="Send invite"');
@@ -1055,6 +1057,8 @@ describe('generated tokens.css', () => {
       '--size-time-pill-desktop-h: 32px;',
       '--size-time-pill-desktop-w: 92px;',
       '--size-measure: 40rem;',
+      '--size-dock-w: 224px;',
+      '--size-composer-w: 350px;',
       '--size-focus-offset: 2px;',
       '--bg: var(--color-bg);',
       '--accent-ink: var(--color-surface);',

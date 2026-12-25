@@ -66,7 +66,10 @@ out." The visual contract, geometry, tokens and contrast ratios are in
   removed. Posting a story is retry-safe (D32): `Post story` disables while a
   submission is pending and each composer carries a hidden submission id, so
   retried or duplicate POSTs resolve to the same story record instead of
-  adding another card/slide; validation errors keep the id for a safe retry.
+  adding another card/slide; validation errors keep the popup open with the
+  error copy and keep the id for a safe retry (`Cancel` or Escape closes the
+  popup; without JS the `Share a story` link/empty CTA opens the same popup
+  form at `/stories?compose=1`).
 - Profile at `/profile` (D35): the signed-in hub reached from the profile
   button at the right of the top bar (the viewer's own avatar circle framed by
   the three-sparkle group). Shows a read-only identity header (avatar, display
