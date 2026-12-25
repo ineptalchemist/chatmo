@@ -7,6 +7,7 @@ import {
 } from './server/request-limits';
 import { devRouteBlocked } from './server/dev-gate';
 import { withSecurityHeaders } from './server/security-headers';
+import { didWebResponse } from './server/well-known';
 
 function payloadTooLarge(): Response {
   return new Response('payload too large', {
@@ -21,6 +22,9 @@ function payloadTooLarge(): Response {
 // (the decision is tested in src/server/dev-gate.unit.test.ts).
 export const onRequest = defineMiddleware(async (context, next) => {
   const { pathname } = context.url;
+  if (pathname === '/.well-known/did.json') {
+    return withSecurityHeaders(didWebResponse(context.request.method));
+  }
   if (devRouteBlocked(pathname, import.meta.env.DEV)) {
     return withSecurityHeaders(
       new Response('Not found', {

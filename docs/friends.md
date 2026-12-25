@@ -224,6 +224,23 @@ graph. Invited/friendship halves are never derived from rendezvous rows.
   tokens for arbitrary audiences, so this must be recorded in the trust model
   and checked cross-PDS (#94).
 
+### Method NSIDs
+
+Rendezvous XRPC NSIDs use the existing `space.chatmo` authority
+
+- `space.chatmo.inviteCreate`
+- `space.chatmo.inviteList`
+- `space.chatmo.inviteClaim`
+- `space.chatmo.inviteConfirm`
+- `space.chatmo.inviteAbort`
+- `space.chatmo.inviteDecline`
+- `space.chatmo.inviteCancel`
+- `space.chatmo.inviteAck`
+
+The #98 live probe requests the single endpoint scope
+`rpc:space.chatmo.inviteList?aud=did:web:chatmo.space%23chatmo` in temporary
+native metadata at `https://chatmo.space/oauth-native-probe/client-metadata.json`.
+
 ### States and flows
 
 1. **Create:** inviter's client resolves a handle to a DID with its own
