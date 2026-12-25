@@ -1,3 +1,5 @@
+// Public OAuth client metadata for the web confidential client at /client-metadata.json.
+// Covered by config.unit.test.ts and scripts/live-check.mjs.
 import type { APIRoute } from 'astro';
 import { oauthClient } from '../server/oauth';
 

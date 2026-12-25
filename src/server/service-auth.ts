@@ -3,6 +3,7 @@
 // com.atproto.server.getServiceAuth (aud = did:web:chatmo.space#chatmo,
 // lxm = endpoint NSID). The token never gives chatmo a session or long-lived
 // credential; the issuer's DID document #atproto key verifies each request.
+// Tests: service-auth.unit.test.ts, rendezvous-xrpc.unit.test.ts.
 import { parseMultikey, verifySignatureUtf8 } from '@atproto/crypto';
 import { createDidResolver } from '@atproto-labs/did-resolver';
 import { lookup } from 'node:dns/promises';

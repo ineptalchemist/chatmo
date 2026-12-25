@@ -96,6 +96,7 @@ describe('mobile app shell foundation (#81, docs/design.md section 12)', () => {
 describe('secondary screens inner scrolls, dock footer and safe areas (#84)', () => {
   it('profile page scrolls inside the shell and moves the dock into a footer row', async () => {
     const profile = await read('src/pages/profile.astro');
+    const profileIntro = await read('src/components/ProfileFriendsIntro.astro');
 
     const pageRule = profile.match(/\n  \.page\s*\{([^}]+)\}/)?.[1] ?? '';
     for (const declaration of [
@@ -127,8 +128,8 @@ describe('secondary screens inner scrolls, dock footer and safe areas (#84)', ()
 
     expect(profile).not.toMatch(/padding:\s*22px\s+20px\s+112px/);
     expect(profile).not.toContain('padding: 32px 56px 132px');
-    expect(profile).toContain('autocorrect="off"');
-    expect(profile).toContain('enterkeyhint="send"');
+    expect(profileIntro).toContain('autocorrect="off"');
+    expect(profileIntro).toContain('enterkeyhint="send"');
   });
 
   it('login page scrolls inside the shell with safe-area padding and keyboard hints', async () => {

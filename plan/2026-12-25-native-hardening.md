@@ -1,7 +1,7 @@
 # 2026-12-25 - Native app hardening and stack decision (#93, D36)
 
 Status: decision recorded in
-[D36](../docs/decisions.md#d36---native-app-capacitor-android-first-in-repo-keystore-wrapped-secrets-on-device-handle-resolution-2026-12-25);
+[D36](../docs/decisions/native-and-friends.md#d36---native-app-capacitor-android-first-in-repo-keystore-wrapped-secrets-on-device-handle-resolution-2026-12-25);
 reference design in [docs/native.md](../docs/native.md). **Slice 1 implemented
 2026-12-25** in `native/` (scaffold, Keystore secret store plugin, durable
 pending-auth/session stores, on-device resolver, manifest groundwork).

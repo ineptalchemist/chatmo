@@ -2,6 +2,7 @@
 // deterministic ordering, opaque cursors, page slicing, profile joining and
 // per-repo failure collection. No OAuth/PDS imports so unit tests can exercise
 // the contract directly (D15).
+// Tests: list.unit.test.ts, list.properties.unit.test.ts.
 import type {
   ListError,
   ListOptions,

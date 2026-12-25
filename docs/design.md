@@ -519,7 +519,7 @@ scene gradients in dev mode) is theme-independent by design.
 the approved `08 Login` handoff in `chatmo-design` commit
 [`1fc4ec9`](https://github.com/ineptalchemist/chatmo-design/commit/1fc4ec9cb9e059ede55136c047c06069ccab2bd0)
 (`design/exports/html/login/`, read-only). It is a bare `Base` shell (its own
-top bar, no `Nav`) — mobile-first for the 390×844 frame with desktop composed
+top bar, no shared `Nav` in Base) — mobile-first for the 390×844 frame with desktop composed
 from the same CSS at ≥1100px, light/dark by `prefers-color-scheme`, self-hosted
 fonts, native form POST only (no script, no external request).
 
@@ -753,8 +753,14 @@ client script and no external request.
 from the approved `09 Friends` handoff in `chatmo-design` commit
 [`fa76bbc`](https://github.com/ineptalchemist/chatmo-design/commit/fa76bbc)
 (`design/exports/html/friends/`, read-only) and extended by D35 (#101,
-2026-12-25). It is a bare `Base` shell (its own top bar with the wordmark
-`SparkleGroup` and the D35 profile button, no `Nav`) wrapped in `.app-shell`
+2026-12-25). D37 (#106) splits the page into a thin orchestrator plus
+`ProfileIdentity`, `ProfileFriendsIntro`, `ProfileCircleLists` and
+`ProfileSettings` components, with the read-only identity/friends state
+computed by the pure `src/server/views/profile-view.ts` view model (ready /
+load-error union, friends POST parser) and shared group-heading/rows-card
+primitives in `src/styles/profile.css`. It is a bare `Base` shell (its own
+top bar with the wordmark `SparkleGroup` and the D35 profile button; Base
+renders no shared nav) wrapped in `.app-shell`
 with the shared `StoryDock` in link mode (`libraryHref="/stories"`,
 `cameraHref="/stories?compose=1"`; no `friends` label, D35) in a shell footer
 row below the inner-scrolling `.page` — mobile-first for the 390×844 frame
@@ -867,7 +873,10 @@ form post to `/profile`, and `/friends` retires to a redirect to `/profile`.
   `elevation.dock`/`elevation.desktop.close`.
 - **Verification:** `src/components/profile-hub.unit.test.ts` guards the
   ProfileButton/StoriesTopBar/profile/friends-redirect/invite/body-path
-  contract; `src/components/stories-rail.unit.test.ts`, `shell.unit.test.ts`,
+  contract (including the D37 profile component split and Nav removal);
+  `src/server/views/profile-view.unit.test.ts` covers the identity/friend-row
+  mapping, counts/empty state, alert order and the friends POST parser;
+  `src/components/stories-rail.unit.test.ts`, `shell.unit.test.ts`,
   `mobile-polish.unit.test.ts`, `tokens.unit.test.ts`,
   `profile-display.unit.test.ts` and `server/fake-social.unit.test.ts` cover
   the framed sparkle tokens, profile-page shell/dock, shared chips, and

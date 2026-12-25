@@ -5,6 +5,7 @@
 // Results are cached in a bounded in-memory TTL cache; failures fall back to
 // whatever the caller already has (space profile or short DID) and never throw
 // into page rendering.
+// Tests: public-profiles.unit.test.ts, test/protocol/public-profiles.test.ts.
 import { validateCidString } from '@atproto/lex';
 import { ACCEPTED_MEDIA_MIME_TYPES, detectImageMimeType, type AcceptedImageMimeType } from './image-type';
 import { MAX_AVATAR_BYTES } from './media-limits';

@@ -2,6 +2,7 @@
 // Native clients authenticate each request with a short-lived service-auth JWT
 // (verified per endpoint NSID); the web BFF uses the same action dispatcher
 // through an app-session route (src/server/rendezvous-web.ts).
+// Tests: rendezvous-xrpc.unit.test.ts.
 import { isIP } from 'node:net';
 import type { InviteDirection, RendezvousStore } from './rendezvous';
 import { RendezvousError } from './rendezvous';

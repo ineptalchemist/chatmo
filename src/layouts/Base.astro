@@ -1,18 +1,15 @@
 ---
+// HTML shell for every page: mobile viewport meta, theme-color, tokens/global CSS, canonical + social meta, skip link; no shared nav or container.
+// Props: title. Data: config origin + Astro.url. Covered by shell/social-meta/icons/view-transitions units and e2e/03-shell.
 import '../styles/tokens.css';
 import '../styles/global.css';
-import Nav from '../components/Nav.astro';
 import { loadConfig } from '../server/config';
 
 interface Props {
   title: string;
-  did?: string;
-  activeNav?: 'stories' | 'profile';
-  /** Full-screen routes (e.g. /stories) own their chrome: skip Nav and .container. */
-  bare?: boolean;
 }
 
-const { title, did, activeNav, bare = false } = Astro.props;
+const { title } = Astro.props;
 const { origin } = loadConfig();
 const canonicalUrl = new URL(Astro.url.pathname, origin).href;
 const socialImage = new URL('/og.png', origin).href;
@@ -87,8 +84,7 @@ const socialImageAlt = 'chatmo — easy chat, directly on the Atmosphere';
   </head>
   <body>
     <a class="skip-link" href="#main">Skip to content</a>
-    {!bare && <Nav did={did} activeNav={activeNav} />}
-    <main id="main" class={bare ? undefined : 'container'}>
+    <main id="main">
       <slot />
     </main>
   </body>

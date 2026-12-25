@@ -1,10 +1,14 @@
 ---
+// Stories top bar: wordmark sparkles, active-story count (null while the D37 feed promise is pending), close link and D35 profile button.
+// Props: activeCount, closeHref, wordmarkHref, viewer. Covered by stories-rail/profile-hub/view-transitions/mobile-polish units and e2e/04, 05, 09.
 import SparkleGroup from './SparkleGroup.astro';
 import ProfileButton from './ProfileButton.astro';
 import type { PublicProfile } from '../server/space-view';
 
 interface Props {
-  activeCount: number;
+  // D37: null while the feed is pending (the streamed view later renders the
+  // real value); previews and non-streaming callers pass a number.
+  activeCount: number | null;
   closeHref?: string;
   wordmarkHref?: string;
   /** D35: viewer identity for the top-bar profile button. */
@@ -13,7 +17,9 @@ interface Props {
 
 const { activeCount, closeHref, wordmarkHref = '/stories', viewer } = Astro.props;
 const safeCount =
-  Number.isFinite(activeCount) && activeCount > 0 ? Math.floor(activeCount) : 0;
+  activeCount !== null && Number.isFinite(activeCount) && activeCount > 0
+    ? Math.floor(activeCount)
+    : 0;
 ---
 
 <header class="topbar">
@@ -46,7 +52,13 @@ const safeCount =
       <span class="active-dot" aria-hidden="true"></span>
       ACTIVE NOW
     </span>
-    <span class="active-count">{safeCount} from your circle</span>
+    {activeCount === null ? (
+      <span class="active-count active-count--pending" aria-hidden="true">
+        <span class="active-count-bar"></span>
+      </span>
+    ) : (
+      <span class="active-count">{safeCount} from your circle</span>
+    )}
   </div>
 </header>
 
@@ -177,6 +189,38 @@ const safeCount =
     color: var(--color-muted);
     font-weight: var(--typography-weight-regular);
     white-space: nowrap;
+  }
+
+  /* D37: while the streamed view model resolves, the count slot is a small
+     hairline bar; the streamed real count later hides this placeholder via
+     the page's :has() rule (no JS swap). */
+  .active-count--pending {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--typography-size-meta);
+  }
+
+  .active-count-bar {
+    display: block;
+    width: 72px;
+    height: 10px;
+    border-radius: var(--radius-pill);
+    background: var(--color-hairline);
+    animation: active-count-pulse 1.6s var(--motion-ease-out) infinite alternate;
+  }
+
+  @keyframes active-count-pulse {
+    from {
+      opacity: 0.55;
+    }
+
+    to {
+      opacity: 1;
+    }
+  }
+
+  :global(.stories-screen:has([data-stories-active-count])) .active-count--pending {
+    display: none;
   }
 
   @media (min-width: 1024px) {

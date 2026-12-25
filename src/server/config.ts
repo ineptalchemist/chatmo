@@ -1,4 +1,5 @@
 // Configuration, read lazily from the environment. Server-only.
+// Tests: config.unit.test.ts.
 import { readFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { createPrivateKey, type JsonWebKey } from 'node:crypto';

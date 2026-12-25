@@ -1,0 +1,73 @@
+---
+// D37 streaming shell placeholder: one rail-card-sized skeleton (existing token
+// sizes/colors) shown in the stories rail slot until the streamed view model
+// resolves. Hidden by the page whenever streamed stage content is present
+// (CSS :has), so no JavaScript is needed to swap it out.
+// Props: none. Tests: stories-streaming unit; e2e/05-stories-flow.
+---
+
+<div class="stories-skeleton" role="status" aria-label="Loading stories">
+  <div class="stories-skeleton-card" aria-hidden="true"></div>
+  <span class="visually-hidden">Loading stories…</span>
+</div>
+
+<style>
+  .stories-skeleton {
+    order: 4;
+    flex: 0 1 512px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 512px;
+    min-height: 0;
+    margin-top: var(--space-8);
+    font-family: var(--typography-family-ui);
+  }
+
+  .stories-skeleton-card {
+    width: min(
+      var(--size-card-rail-mobile-w),
+      calc(100% - 2 * var(--space-5))
+    );
+    max-height: 100%;
+    aspect-ratio: 306 / 480;
+    border: var(--border-width) solid var(--color-hairline);
+    border-radius: var(--radius-card);
+    background: var(--color-surface);
+    box-shadow: var(--elevation-dock);
+    animation: stories-skeleton-pulse 1.6s var(--motion-ease-out) infinite alternate;
+  }
+
+  @keyframes stories-skeleton-pulse {
+    from {
+      opacity: 0.55;
+    }
+
+    to {
+      opacity: 1;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .stories-skeleton-card {
+      animation: none;
+    }
+  }
+
+  @media (min-width: 1024px) {
+    .stories-skeleton {
+      flex: none;
+      height: auto;
+      margin-top: var(--space-12);
+    }
+
+    .stories-skeleton-card {
+      width: var(--size-card-desktop-w);
+      height: var(--size-card-desktop-h);
+      max-height: none;
+      aspect-ratio: auto;
+      border-radius: var(--radius-card-desktop);
+      box-shadow: var(--elevation-desktop-card);
+    }
+  }
+</style>

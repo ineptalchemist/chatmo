@@ -170,7 +170,7 @@ describe('mobile polish contract (#85, docs/design.md section 12.4)', () => {
       ['src/components/StoryExpandedCarousel.astro', '.expanded-arrow:active', 'brightness(0.95)'],
       ['src/components/ErrorScreen.astro', '.error-cta:active', 'brightness(0.95)'],
       ['src/components/ProfileButton.astro', '.profile-button:active', 'brightness(0.94)'],
-      ['src/pages/profile.astro', '.invite-form__submit:active', 'brightness(0.95)'],
+      ['src/components/ProfileFriendsIntro.astro', '.invite-form__submit:active', 'brightness(0.95)'],
     ];
     for (const [file, selector, value] of componentActive) {
       const rules = scan(styleBlocks(await read(file), file)).rules;
@@ -246,7 +246,7 @@ describe('mobile polish contract (#85, docs/design.md section 12.4)', () => {
     for (const file of [
       'src/components/StoryComposer.astro',
       'src/components/CommentBar.astro',
-      'src/pages/profile.astro',
+      'src/components/ProfileFriendsIntro.astro',
       'src/pages/index.astro',
     ]) {
       const source = await read(file);
@@ -268,7 +268,7 @@ describe('mobile polish contract (#85, docs/design.md section 12.4)', () => {
     expect(commentInput).toContain('autocapitalize="sentences"');
     expect(commentInput).toContain('autocomplete="off"');
 
-    const profilePage = await read('src/pages/profile.astro');
+    const profilePage = await read('src/components/ProfileFriendsIntro.astro');
     const invite = profilePage.slice(profilePage.indexOf('id="invite-handle"'), profilePage.indexOf('/>', profilePage.indexOf('id="invite-handle"')));
     expect(invite).toContain('autocorrect="off"');
     expect(invite).toContain('enterkeyhint="send"');
@@ -383,7 +383,8 @@ describe('mobile polish contract (#85, docs/design.md section 12.4)', () => {
   it('keeps the D18 chat-sheet CSS contract: closed sheet hidden, target fallback, axis locks, no haptics', async () => {
     const expanded = await read('src/components/StoryExpandedDesktop.astro');
     const comments = await read('src/components/StoriesComments.astro');
-    const carousel = await read('src/components/StoryExpandedCarousel.astro');
+    const carouselComponent = await read('src/components/StoryExpandedCarousel.astro');
+    const carousel = await read('src/components/story-expanded-carousel.ts');
     const card = await read('src/components/StoryCard.astro');
     const bar = await read('src/components/CommentBar.astro');
 
@@ -402,7 +403,7 @@ describe('mobile polish contract (#85, docs/design.md section 12.4)', () => {
     // the attribute is never server-rendered (so no-JS :target stays usable).
     expect(carousel).toContain('sheet.inert = detent !== \'comments\'');
     expect(carousel).toContain('sheet.inert = false;');
-    expect(carousel).not.toMatch(/<section[^>]*\binert\b/);
+    expect(carouselComponent).not.toMatch(/<section[^>]*\binert\b/);
     expect(carousel).toContain('AXIS_THRESHOLD = 8');
     expect(carousel).toContain('SNAP_FRACTION = 0.35');
     expect(carousel).toContain('FLICK_VELOCITY = 0.45');
@@ -410,7 +411,11 @@ describe('mobile polish contract (#85, docs/design.md section 12.4)', () => {
     expect(carousel).toContain("handle.setAttribute('tabindex', '-1')");
     expect(carousel).toMatch(/focus\s*\(\s*\{\s*preventScroll:\s*true\s*\}\s*\)/);
     // No haptics anywhere, no global touchmove blocking.
-    for (const [file, source] of Object.entries(await productionSources())) {
+    const scriptSources = {
+      ...(await productionSources()),
+      'src/components/story-expanded-carousel.ts': carousel,
+    };
+    for (const [file, source] of Object.entries(scriptSources)) {
       expect(source, `${file}: no haptics`).not.toMatch(/navigator\.vibrate|\bvibrate\s*\(/);
       expect(source, `${file}: no global touchmove`).not.toMatch(
         /(?:document|window|body)\.addEventListener\(\s*['"]touchmove['"]/,

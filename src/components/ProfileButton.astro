@@ -2,6 +2,7 @@
 // D35 top-bar profile button: the viewer's own avatar circle (proxied
 // /avatar/<did>, initials-chip fallback) framed by the three-sparkle empty
 // motif, inside a 44px hit target linking to /profile.
+// Props: viewer, current, class. Tests: profile-hub/mobile-polish units; e2e/04-profile, 05-stories-flow.
 import SparkleGroup from './SparkleGroup.astro';
 import { avatarUrl, type PublicProfile } from '../server/space-view';
 import { avatarTint, profileInitial } from '../server/profile-display';

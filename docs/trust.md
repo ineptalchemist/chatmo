@@ -6,7 +6,8 @@ rendezvous + own-half writes, #99); native apps are planned as direct public
 OAuth clients with device-held credentials (D33/D36), not built yet. This is
 the plain-language version of the trust boundaries in
 [architecture.md](architecture.md) and the settled choices D9, D10, D16, D33
-and D34 in [decisions.md](decisions.md) (friend mechanics in
+and D34 in [decisions.md](decisions.md) / [decisions/foundations.md](decisions/foundations.md) and
+[decisions/native-and-friends.md](decisions/native-and-friends.md) (friend mechanics in
 [friends.md](friends.md)).
 
 ## In plain language
@@ -294,4 +295,5 @@ changes to architectural ones.
   (2026-12-24/25).
 - App evidence: `src/server/config.ts`, `src/server/stores.ts`,
   `src/server/db.ts`, `src/pages/logout.ts`, `docs/architecture.md`,
-  `docs/decisions.md` (D9, D10, D11, D16, D33).
+  `docs/decisions/foundations.md` (D9, D10, D11, D16),
+  `docs/decisions/native-and-friends.md` (D33).

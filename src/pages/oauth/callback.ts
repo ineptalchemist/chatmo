@@ -1,3 +1,5 @@
+// GET /oauth/callback: verifies the oauth_bind cookie against OAuth state, exchanges the code server-side, sets the sid app-session cookie and redirects to /stories.
+// Covered by oauth-binding.unit.test.ts, auth-errors.unit.test.ts and e2e/01-auth.
 import type { APIRoute } from 'astro';
 import { oauthClient } from '../../server/oauth';
 import { loadConfig } from '../../server/config';

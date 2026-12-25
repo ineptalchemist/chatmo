@@ -1,5 +1,6 @@
 // In-memory SpaceView backed by fixtures/*.json. Development only: selected
 // when CHATMO_DATA=fake under `astro dev`; never reachable in a build.
+// Tests: fake-viewer.unit.test.ts, stories.unit.test.ts, timeline.unit.test.ts.
 import { readFileSync } from 'node:fs';
 import {
   buildReplyRef,

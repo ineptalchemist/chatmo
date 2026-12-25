@@ -444,6 +444,6 @@ native metadata (removed after the probe).
   2026-12-25).
 - AT Protocol OAuth: https://atproto.com/specs/oauth (checked 2026-12-25).
 - Record keys: https://atproto.com/specs/record-key (checked 2026-12-25).
-- D33/D34 in [decisions.md](decisions.md), design review history in
+- D33/D34 in [decisions/native-and-friends.md](decisions/native-and-friends.md), design review history in
   [plan/2026-12-25-friend-state-design.md](../plan/2026-12-25-friend-state-design.md),
   issues #89/#95/#77/#32/#93/#94/#96/#97.

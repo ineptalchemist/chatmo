@@ -1,6 +1,7 @@
 // The view pages render from. Pages depend on the SpaceView interface, not on
 // OAuth or a PDS. In development `CHATMO_DATA=fake` swaps in an in-memory
 // fixture implementation; production builds compile that branch away.
+// Tests: space-view.upload.unit.test.ts, stories.unit.test.ts, space-methods.unit.test.ts.
 import { isExpectedSessionError } from '@atproto/oauth-client-node';
 import { createSpaceService } from './space';
 import { encodeStoryPayload } from './payload';

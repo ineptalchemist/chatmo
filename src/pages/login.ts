@@ -1,3 +1,5 @@
+// POST /login: validates the handle form, sets the oauth_bind cookie and returns the OAuth authorize redirect; failures redirect with fixed markers.
+// Covered by login.unit.test.ts, oauth-binding.unit.test.ts, request-limits.unit.test.ts and e2e/01-auth, 02-http.
 import type { APIRoute } from 'astro';
 import { loadConfig } from '../server/config';
 import { oauthClient } from '../server/oauth';

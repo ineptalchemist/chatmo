@@ -47,6 +47,17 @@ chatmo/
 │   │   │                    compact time-left labels, slide flattening/anchors
 │   │   │                    (slide/photo/chat), canonical expanded URL,
 │   │   │                    chat-anchor comment-landing URL and stable ids
+│   │   ├── views/stories-view.ts  pure D37 /stories view-model union
+│   │   │                    (feed/expanded/empty/no-mutuals/expired/error,
+│   │   │                    explicit `now`, explicit target helpers) +
+│   │   │                    parseStoriesPostForm ok/error POST boundary
+│   │   │                    validation (unit tests beside it; streaming
+│   │   │                    regression in src/pages/stories-streaming.unit.test.ts)
+│   │   ├── views/profile-view.ts  pure D37 /profile view-model union
+│   │   │                    (ready/load-error, identity + friend/invite rows,
+│   │   │                    counts, empty state, UTC date labels, fixed
+│   │   │                    alert order) + parseProfilePostForm friends POST
+│   │   │                    boundary (unit tests beside it)
 │   │   ├── story-chat.ts    pure story-chat room helpers: deterministic sort,
 │   │   │                    10-min same-author grouping, counts/copy/handles,
 │   │   │                    relative times and display-name/DID fallback (D18)
@@ -85,19 +96,25 @@ chatmo/
 │   ├── components/      Astro components. Stories kit (J3/J5/J8/J11):
 │   │                    StoriesTopBar, StoryRail, StoryCard, StoryIndicator,
 │   │                    StoryDock (D35 224×64 native gallery/camera file controls,
-│   │                    friends label hidden), StoryComposer (D35 in-page popup
+│   │                    friends label hidden; #106 hoists its one hidden
+│   │                    `.dock-file-input` rule and reuses the global
+│   │                    `.visually-hidden` utility), StoryComposer (D35 in-page popup
 │   │                    preview/caption + D32 submission id + submit lock),
 │   │                    CommentBar, StoriesComments,
 │   │                    StoriesEmptyState, StoryExpandedDesktop (D18 mobile
 │   │                    photo detent + 72% story-chat sheet over hidden top
 │   │                    bar, floating close/pill/handle/bar; unchanged v1.8
-│   │                    desktop overlay echo)
+│   │                    desktop overlay echo), StoriesRailSkeleton (D37
+│   │                    shell-first rail skeleton using existing card/token
+│   │                    sizes, hidden by the page's :has() rule)
 │   │                    and StoryExpandedCarousel (browser-native expanded
 │   │                    scroll-snap carousel, one slide per active story;
 │   │                    continuous desktop track with scroll-focus + clamped
 │   │                    carousel-level arrows + near-fullscreen expand;
 │   │                    D18 detent gestures/inert/focus/comment-landing and
-│   │                    no-JS :target anchors via a tiny inline script);
+│   │                    no-JS :target anchors; behavior lives in the sibling
+│   │                    story-expanded-carousel.ts module with a documented
+│   │                    DOM contract and pure helpers);
 │   │                    StoriesComments is the shared story-chat room (mobile
 │   │                    bottom sheet / desktop bottom-right panel, 10-min
 │   │                    same-author grouping bubbles, empty copy, errors,
@@ -109,18 +126,22 @@ chatmo/
 │   │                    `/profile` renders its own empty card), ProfileButton
 │   │                    (D35 top-bar avatar/initials circle framed by the
 │   │                    three-sparkle empty motif → `/profile`, 44px hit),
-│   │                    ErrorScreen (shared 404/500 card and top bar, .app-shell locked),
-│   │                    SparkleGroup (grouped decorative sparkles, D28; the
-│   │                    empty motif can frame the profile button), Nav
-│   │                    (used by Base for non-bare pages; no page uses it
-│   │                    after the profile screen became bare).
+│   │                    ProfileIdentity, ProfileFriendsIntro,
+│   │                    ProfileCircleLists, ProfileSettings (the four D37
+│   │                    `/profile` sections), ErrorScreen (shared 404/500 card
+│   │                    and top bar, .app-shell locked), SparkleGroup (grouped
+│   │                    decorative sparkles, D28; the empty motif can frame
+│   │                    the profile button). Nav was removed in #106: every
+│   │                    page renders a bare Base shell with its own top bar.
 │   ├── layouts/Base.astro  HTML shell: mobile-native viewport meta +
 │   │                    light/dark theme-color, inline visualViewport
-│   │                    sync script, nav (skipped with bare), skip link,
-│   │                    token imports
+│   │                    sync script, skip link, token imports; no shared
+│   │                    nav or container (pages own their chrome)
 │   ├── styles/          tokens.css (generated from design/tokens.json by
 │   │                    scripts/build-tokens.mjs, D19), global.css
-│   │                    (viewport/safe-area vars, html/body lock, .app-shell)
+│   │                    (viewport/safe-area vars, html/body lock, .app-shell),
+│   │                    profile.css (shared `/profile` group-heading and
+│   │                    rows-card primitives used by the section components)
 │   ├── middleware.ts    gates /dev/* to dev builds (plain-text 404 in production);
 │   │                    caps POST bodies on /login, /logout, /profile at 64 KiB
 │   │                    (plain-text 413, including chunked requests); applies
@@ -137,14 +158,24 @@ chatmo/
 │       │                stories / top-right Sign out, signed-out Sign in to /
 │       ├── 500.astro    static session-free styled error page (status 500) for
 │       │                unhandled server errors; Back to chatmo (/)
-│       ├── stories.astro  rail-first stories home, bare .app-shell full-screen shell
-│       │                (top bar with wordmark sparkles + D35 profile button
-│       │                from getMemberProfile, centered story rail,
-│       │                StoryExpandedCarousel of StoryExpandedDesktop slides
-│       │                for the expanded v1.7 mobile/v1.8 desktop overlay +
-│       │                J11 continuous desktop track, D35 in-page composer
-│       │                popup with no-JS ?compose=1 fallback, empty states
-│       │                with invite CTA → /profile; no Base Nav)
+│       ├── stories.astro  D37 streaming shell: flushes Base head, top bar
+│       │                (pending count skeleton), no-JS fallback,
+│       │                StoriesRailSkeleton, D35 dock and hidden composer
+│       │                first, then switches on the streamed StoriesView
+│       │                union to render rail/carousel/empty/expired/error,
+│       │                count and viewer profile; slow PDS reads
+│       │                (getStoryFeed, comments, friends state, profile)
+│       │                are promise expressions after the shell. Also:
+│       │                bare .app-shell full-screen shell, top bar with
+│       │                wordmark sparkles + D35 profile button, centered
+│       │                story rail, StoryExpandedCarousel of
+│       │                StoryExpandedDesktop slides for the expanded
+│       │                v1.7 mobile/v1.8 desktop overlay + J11 continuous
+│       │                desktop track, D35 in-page composer popup with
+│       │                no-JS ?compose=1 fallback, empty states with invite
+│       │                CTA → /profile)
+│       │                (stories-streaming.unit.test.ts asserts the shell
+│       │                flushes before a delayed feed resolves)
 │       ├── profile.astro  bare .app-shell signed-in profile hub at `/profile`
 │       │                (scrolling .page, own top bar with wordmark sparkle
 │       │                group + ProfileButton current, read-only identity
@@ -156,9 +187,13 @@ chatmo/
 │       │                no friends label, D35); POST intents
 │       │                invite/accept/decline/cancel/unfriend to /profile
 │       │                plus hidden rendezvous invite ids;
-│       │                pending/accepting/declined copy); displayName/@handle/
-│       │                truncated-DID mapping and proxied avatars,
-│       │                docs/design.md section 10
+│       │                pending/accepting/declined copy); D37: thin
+│       │                orchestrator over `src/server/views/profile-view.ts`
+│       │                (buildProfileView/parseProfilePostForm) and the
+│       │                ProfileIdentity / ProfileFriendsIntro /
+│       │                ProfileCircleLists / ProfileSettings components;
+│       │                displayName/@handle/truncated-DID mapping and proxied
+│       │                avatars, docs/design.md section 10
 │       ├── friends.astro  retired `/friends` route: 302 redirect to /profile
 │       │                (D35, #101) with a plain fallback link
 │       ├── invite/[id].astro  capability-link landing (nonce CSP, no-referrer,
@@ -187,8 +222,9 @@ chatmo/
 │       ├── jwks.json.ts            the client's public keys
 │       └── dev/gallery.astro, dev/stories.astro, dev/create-space.ts
 │                        development-only helpers: gallery is a manual shared-
-│                        component preview (tokens, Nav, DidBadge, Alert,
-│                        EmptyState); stories preview renders the deterministic
+│                        component preview (tokens, DidBadge, Alert,
+│                        EmptyState; Nav preview removed with Nav in #106);
+│                        stories preview renders the deterministic
 │                        390/1440 D18 previews (centered rail and expanded
 │                        carousels: mobile photo detent, 72% chat sheet, empty
 │                        chat; desktop story-chat panel/empty; maya has 8
@@ -257,13 +293,44 @@ server function and render its result.
 | Local tooling | `scripts/`, documented in `docs/development.md` (including `scripts/start.mjs`, the production preflight for `pnpm start`) |
 | Tests | `src/**/*.unit.test.ts` (Vitest), `test/protocol/` (dev-env PDS), `e2e/` (Playwright via `pnpm e2e`) |
 
-Record shapes are settled for v1 in [decisions.md](decisions.md) (D14, D18: six
+Record shapes are settled for v1 in [decisions/records.md](decisions/records.md) (D14, D18: six
 collections - `post`, `story`, `media`, `profile`, `member`, `storyComment` -
 each a typed plaintext envelope plus an opaque `payload` string, except the
 typed `member` roster record). The stories MVP lists stories and comments only:
 `post` and `media` stay in the lexicon and the space declaration, but no page
 writes or links to them yet. After v1 launch, new content means a new NSID,
 not a shape change (D8).
+
+## Component contracts
+
+The render-only layer. Props are the complete component input; pages and the
+pure view models own the data work. `now` is always an explicit `TimeInput`.
+
+| Component | Props | View-model field / data source | Unit / e2e coverage |
+|---|---|---|---|
+| `layouts/Base.astro` | `title` | config `origin` + `Astro.url` for canonical/social meta | `shell`, `social-meta`, `icons`, `view-transitions` units; `e2e/03-shell` |
+| `StoriesTopBar.astro` | `activeCount` (`null` while D37 feed pending), `closeHref`, `wordmarkHref`, `viewer` | `StoriesView` count + viewer profile; `null` is the pending state | `stories-rail`, `profile-hub`, `view-transitions`, `mobile-polish`; `e2e/04`, `05`, `09` |
+| `StoryRail.astro` | `items` (`StoryCardItem[]`), `now`, `hrefFor`, `imageFor`, `activeIndex`, `idPrefix` | `story-cards.ts` (`groupStoryCards` / `buildStoryCards`) over `getStoryFeed` items | `stories-rail`, `mobile-polish`; `e2e/05`, `09` |
+| `StoryCard.astro` | `story` (`StoryItem`), `variant`, `own`, `now`, `href`, `imageSrc`, `imageAlt`, `id` | `StoryItem` + `story-cards.ts` time/tone/initials helpers | `story-cards`, `stories-rail`, `tokens`, `mobile-polish`; `e2e/05`, `09` |
+| `StoryIndicator.astro` | `count`, `active` | rail card count / selected index | `e2e/09-stories-rail`; `tokens` |
+| `StoryDock.astro` | `idPrefix`, `formId`, `composerId`, `libraryHref`, `cameraHref` | static D35 controls; link mode on `/profile` | `stories-dock-composer`, `profile-hub`, `tokens`, `mobile-polish`; `e2e/06`, `04` |
+| `StoryComposer.astro` | `id`, `formId`, `action`, `cancelHref`, `headingId`, `imageId`, `captionId`, `submissionId`, `open`, `error`, `previewSrc`, `previewAlt`, `captionValue` | `StoriesView` composer fields + `parseStoriesPostForm` error | `stories-dock-composer`, `stories-rail`, `mobile-polish`; `e2e/05`, `06` |
+| `CommentBar.astro` | `action`, `storyUri`, `storyCid`, `inputId` | slide story strongRef | `mobile-polish`; `e2e/07`, `08`, `10` |
+| `StoriesComments.astro` | `comments`, `errors`, `empty`, `headingId`, `overlay`, `now`, `chatAnchorId`, `photoAnchorId` | `StoryCommentItem[]` + `ListError[]` per slide; `story-chat.ts` grouping/copy | `story-chat`, `stories-view`, `mobile-polish`, `tokens`; `e2e/05`, `07`, `08`, `10`, `11` |
+| `StoriesEmptyState.astro` | `title`, `body`, `ctaLabel`, `ctaHref`, `variant` (`empty`/`no-mutuals`/`expired`), `headingId` | `StoriesView` empty / no-mutuals / expired branches | `e2e/05`, `09`; `stories.spec.ts` screenshots |
+| `StoriesRailSkeleton.astro` | none | shell placeholder shown until the streamed `StoriesView` resolves | `stories-streaming`; `e2e/05` |
+| `StoryExpandedDesktop.astro` | `story`, `comments`, `commentErrors`, `now`, `commentAction`, `storyUri`, `storyCid`, `ownStory`, `imageSrc`, `imageAlt`, ids/anchors, `closeHref`, `initialDetent` | one `StoriesView` expanded slide (+ comments) | `story-expanded-carousel`, `mobile-polish`; `e2e/07`, `08`, `10` |
+| `StoryExpandedCarousel.astro` | `slides` (`ExpandedCarouselSlide[]`), `now`, `selectedIndex`, `idPrefix`, `commentInputId`, `commentsHeadingId`, `closeHref`, `initialDetent` | `StoriesView` expanded slides + selected index; DOM contract in `story-expanded-carousel.ts` | `story-expanded-carousel`, `mobile-polish`; `e2e/07`, `08`, `10` |
+| `ProfileButton.astro` | `viewer`, `current`, `class` | viewer `did` + `PublicProfile` avatar/initials | `profile-hub`, `mobile-polish`; `e2e/04`, `05` |
+| `ProfileIdentity.astro` | `identity` (`ProfileIdentityView`) | `ProfileView` identity (avatar, name, `@handle`, short DID) | `profile-hub`, `tokens`; `e2e/04`, `11` |
+| `ProfileFriendsIntro.astro` | `mutualLabel` | `ProfileView` mutual count label + native invite form | `profile-hub`, `shell`, `mobile-polish`, `tokens`; `e2e/04`, `11` |
+| `ProfileCircleLists.astro` | `incoming`, `outgoing`, `mutuals`, `showEmpty` | `ProfileView` invite/mutual rows and empty-circle card | `profile-hub`, `tokens`; `e2e/04`, `11` |
+| `ProfileSettings.astro` | none | `ProfileView` settings (`Sign out` POST `/logout`) | `profile-hub`, `tokens`; `e2e/04` |
+| `Alert.astro` | `message` | server action error / fixed notice copy | `e2e/01`, `04`, `05` |
+| `ErrorScreen.astro` | `statusCode`, `title`, `body`, `ctaLabel`, `ctaHref`, `signedIn`, `wordmarkHref`, `headingId` | 404/500 page props + viewer sign-in flag | `shell`, `view-transitions`, `mobile-polish`; `e2e/03-shell` |
+| `SparkleGroup.astro` | `variant` (`wordmark`/`empty`/`cluster`), `tone`, `class`, `framed` | decorative D28 motif; never rendered alone | `profile-hub`; `e2e/03`, `04` |
+| `DidBadge.astro` | `did`, `truncate` | literal DID (dev gallery primitive) | `e2e/03`; `tokens` |
+| `EmptyState.astro` | `title`, `body`, `ctaLabel`, `ctaHref` | legacy shared primitive (dev gallery; `/profile` has its own card) | `tokens` |
 
 ## Flows
 
@@ -279,7 +346,12 @@ Stories (`/stories`): the signed-in viewer's personal space
 (`at:space/<did>/space.chatmo.community/self`) is created lazily on first load
 (`createCommunitySpace`), their own stories and friends' stories are listed,
 and each story's comments load from the commenters' repos inside the owner's
-space.
+space. D37 streams the shell before those reads resolve: `stories.astro`
+computes `StoriesView` in `src/server/views/stories-view.ts` (pure, explicit
+`now`, discriminated union), validates the composer/comment POST once with
+`parseStoriesPostForm`, flushes Base/top bar/skeleton/dock/composer first, and
+streams the rail/slides, top-bar count and profile button in when the promise
+reads settle; no-JS and `/dev/stories` keep working unchanged.
 
 Profile hub (`/profile`): mutual reads (feed, comments, avatars, blobs, friend
 list) verify both authority roster halves through `mutual-rules.ts` and
