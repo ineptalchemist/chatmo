@@ -47,6 +47,12 @@ chatmo/
 │   │   │                    compact time-left labels, slide flattening/anchors
 │   │   │                    (slide/photo/chat), canonical expanded URL,
 │   │   │                    chat-anchor comment-landing URL and stable ids
+│   │   ├── views/stories-view.ts  pure D37 /stories view-model union
+│   │   │                    (feed/expanded/empty/no-mutuals/expired/error,
+│   │   │                    explicit `now`, explicit target helpers) +
+│   │   │                    parseStoriesPostForm ok/error POST boundary
+│   │   │                    validation (unit tests beside it; streaming
+│   │   │                    regression in src/pages/stories-streaming.unit.test.ts)
 │   │   ├── story-chat.ts    pure story-chat room helpers: deterministic sort,
 │   │   │                    10-min same-author grouping, counts/copy/handles,
 │   │   │                    relative times and display-name/DID fallback (D18)
@@ -91,7 +97,9 @@ chatmo/
 │   │                    StoriesEmptyState, StoryExpandedDesktop (D18 mobile
 │   │                    photo detent + 72% story-chat sheet over hidden top
 │   │                    bar, floating close/pill/handle/bar; unchanged v1.8
-│   │                    desktop overlay echo)
+│   │                    desktop overlay echo), StoriesRailSkeleton (D37
+│   │                    shell-first rail skeleton using existing card/token
+│   │                    sizes, hidden by the page's :has() rule)
 │   │                    and StoryExpandedCarousel (browser-native expanded
 │   │                    scroll-snap carousel, one slide per active story;
 │   │                    continuous desktop track with scroll-focus + clamped
@@ -137,14 +145,24 @@ chatmo/
 │       │                stories / top-right Sign out, signed-out Sign in to /
 │       ├── 500.astro    static session-free styled error page (status 500) for
 │       │                unhandled server errors; Back to chatmo (/)
-│       ├── stories.astro  rail-first stories home, bare .app-shell full-screen shell
-│       │                (top bar with wordmark sparkles + D35 profile button
-│       │                from getMemberProfile, centered story rail,
-│       │                StoryExpandedCarousel of StoryExpandedDesktop slides
-│       │                for the expanded v1.7 mobile/v1.8 desktop overlay +
-│       │                J11 continuous desktop track, D35 in-page composer
-│       │                popup with no-JS ?compose=1 fallback, empty states
-│       │                with invite CTA → /profile; no Base Nav)
+│       ├── stories.astro  D37 streaming shell: flushes Base head, top bar
+│       │                (pending count skeleton), no-JS fallback,
+│       │                StoriesRailSkeleton, D35 dock and hidden composer
+│       │                first, then switches on the streamed StoriesView
+│       │                union to render rail/carousel/empty/expired/error,
+│       │                count and viewer profile; slow PDS reads
+│       │                (getStoryFeed, comments, friends state, profile)
+│       │                are promise expressions after the shell. Also:
+│       │                bare .app-shell full-screen shell, top bar with
+│       │                wordmark sparkles + D35 profile button, centered
+│       │                story rail, StoryExpandedCarousel of
+│       │                StoryExpandedDesktop slides for the expanded
+│       │                v1.7 mobile/v1.8 desktop overlay + J11 continuous
+│       │                desktop track, D35 in-page composer popup with
+│       │                no-JS ?compose=1 fallback, empty states with invite
+│       │                CTA → /profile; no Base Nav)
+│       │                (stories-streaming.unit.test.ts asserts the shell
+│       │                flushes before a delayed feed resolves)
 │       ├── profile.astro  bare .app-shell signed-in profile hub at `/profile`
 │       │                (scrolling .page, own top bar with wordmark sparkle
 │       │                group + ProfileButton current, read-only identity
@@ -279,7 +297,12 @@ Stories (`/stories`): the signed-in viewer's personal space
 (`at:space/<did>/space.chatmo.community/self`) is created lazily on first load
 (`createCommunitySpace`), their own stories and friends' stories are listed,
 and each story's comments load from the commenters' repos inside the owner's
-space.
+space. D37 streams the shell before those reads resolve: `stories.astro`
+computes `StoriesView` in `src/server/views/stories-view.ts` (pure, explicit
+`now`, discriminated union), validates the composer/comment POST once with
+`parseStoriesPostForm`, flushes Base/top bar/skeleton/dock/composer first, and
+streams the rail/slides, top-bar count and profile button in when the promise
+reads settle; no-JS and `/dev/stories` keep working unchanged.
 
 Profile hub (`/profile`): mutual reads (feed, comments, avatars, blobs, friend
 list) verify both authority roster halves through `mutual-rules.ts` and

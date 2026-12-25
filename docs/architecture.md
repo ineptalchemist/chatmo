@@ -235,6 +235,29 @@ rolled back on cancel/expire.
   (including `frame-ancestors 'none'` and `X-Frame-Options: DENY`) to every
   response; HTML is `private, no-store` (`src/server/security-headers.ts`).
 
+## Presentation layer and streaming (D37)
+
+Pages render from a pure, explicit-`now` view model instead of ad-hoc template
+state. The first module is `src/server/views/stories-view.ts`: it returns a
+discriminated union of the `/stories` states (`feed`, `expanded`, `empty`,
+`no-mutuals`, `expired`, `error`) carrying only their data and validates the
+composer/comment POST once (`parseStoriesPostForm`) with an `ok`/`error` union
+and fixed error copy. `stories.astro` switches on `view.kind`; read helpers
+stay pure and unit-tested beside their modules.
+
+The `/stories` response is a streaming shell: frontmatter awaits only the
+session restore and any POST mutation, while the feed, per-slide comments,
+friends-state probe and viewer profile are started without blocking and
+resolved by promise expressions in the template after the first flush. The
+`Base` head, top bar (count skeleton), no-JS fallback, `StoriesRailSkeleton`,
+dock and hidden composer flush first; the rail/expanded carousel or empty/
+expired/error body then streams in, and CSS `:has()` swaps the skeleton and
+applies the expanded layout once the carousel arrives. No client framework,
+ClientRouter, server islands or speculation/prefetch are added: navigation
+stays native links/forms, HTML remains `private, no-store`, `/dev/stories`
+previews stay deterministic, and the no-JS path still renders the rail/slides,
+expanded states, `?compose=1` popup and comment forms.
+
 ## Profiles, handles and avatars
 
 Member handles and public Bluesky profiles are read on demand from public

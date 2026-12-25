@@ -54,11 +54,13 @@ describe('D35 profile hub and top-bar profile button (#101)', () => {
     expect(topbar).toContain('margin-block: -7.6px;');
   });
 
-  it('stories page wires the viewer profile and points the no-mutuals CTA at /profile', async () => {
+  it('stories page streams the viewer profile and points the no-mutuals CTA at /profile', async () => {
     const stories = await read('src/pages/stories.astro');
-    expect(stories).toContain('viewerProfile = await view.getMemberProfile(did);');
-    expect(stories).toContain('const viewer = { did, profile: viewerProfile };');
-    expect(stories).toContain('viewer={viewer}');
+    expect(stories).toContain('view.getMemberProfile(did)');
+    expect(stories).toContain('viewerProfilePromise');
+    expect(stories).toContain('<ProfileButton viewer={{ did, profile }} />');
+    expect(stories).toContain('stories-profile-stream');
+    expect(stories).toContain('storyTarget === null &&');
     expect(stories).toContain('ctaHref="/profile"');
     expect(stories).not.toContain('ctaHref="/friends"');
 

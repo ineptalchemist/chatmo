@@ -95,8 +95,9 @@ describe('D35 stories dock native capture/gallery + composer popup contract', ()
     expect(composer).toContain('var(--typography-size-input)');
   });
 
-  it('stories page retires the separate compose body and keeps a no-JS fallback + multi-input image handling', async () => {
+  it('stories page retires the separate compose body and keeps a no-JS fallback + validated multi-input image handling', async () => {
     const stories = await read('src/pages/stories.astro');
+    const viewModel = await read('src/server/views/stories-view.ts');
 
     expect(stories).not.toContain('.compose-body');
     expect(stories).not.toContain('compose-back');
@@ -105,7 +106,9 @@ describe('D35 stories dock native capture/gallery + composer popup contract', ()
     expect(stories).toContain('open={composeOpen}');
     expect(stories).toContain('error={composeError ?? undefined}');
     expect(stories).toContain('submissionId={postedSubmissionId ?? newStorySubmissionId()}');
-    expect(stories).toContain('getAll(\'image\')');
+    expect(stories).not.toContain("getAll('image')");
+    expect(stories).toContain('parseStoriesPostForm(form)');
+    expect(viewModel).toContain("getAll('image')");
     expect(stories).toContain('stories-noscript');
     expect(stories).toContain('href="/stories?compose=1"');
     expect(stories).toContain('action={composeAction}');

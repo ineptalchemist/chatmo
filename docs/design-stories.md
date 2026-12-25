@@ -95,6 +95,49 @@ every story as a temporary chat room on mobile and in the desktop echo
   selector. The separate `?compose=1` page state is retired; keep a no-JS
   fallback.
 
+### Presentation layer and streaming boundary (D37)
+
+`src/server/views/stories-view.ts` owns the `/stories` presentation contract:
+it is pure, takes an explicit `now` and returns a discriminated union
+`StoriesView` over `feed` (rail `cards`), `expanded` (`slides`, `selectedIndex`),
+`empty`, `no-mutuals`, `expired` and `error`. Every variant carries only its
+own data plus the shell facts it needs (`activeMutualCount`, fixed user-facing
+`alerts`). `selectStories` performs the story-card grouping/slide selection,
+`storiesTargetFromRequest` suppresses `?story=` while the composer is open, and
+`parseStoryTargetParam` accepts only a well-formed `repo/rkey` clean GET target.
+`stories.astro` switches on `view.kind`; the composer/comment POST boundary is
+validated once by `parseStoriesPostForm(form)` (async, Node/DOM `FormData`):
+intent, D32 `submissionId` (valid TID or ignored), non-empty comment fields,
+the first non-empty `image` File across the native camera/library and popup
+inputs, the 10 MiB blob limit and JPEG/PNG/WebP magic bytes, returning an
+`ok`/`error` union with fixed `ERROR_COPY` copy and the preserved submission id.
+
+The streaming boundary in `stories.astro` is deliberate:
+
+- Frontmatter awaits only the session restore and any POST mutation/redirect.
+  A clean GET `/stories?story=<repo>/<rkey>` redirects once from the parameter
+  shape before the feed starts; malformed values are not rewritten and land on
+  the expired state. Card grouping/slides and every `?story=` check use the
+  same captured `now`.
+- Slow PDS reads start without blocking frontmatter: `getStoryFeed`, the
+  per-slide `listStoryComments` loads (after the feed selects the expanded
+  slides), the empty-state `getFriendsState` probe (only when the feed
+  succeeded, no `?story=` target and no cards) and the viewer
+  `getMemberProfile`. They resolve inside template promise expressions after
+  the shell markup.
+- The first flushed response contains the `Base` head, the top bar (pending
+  active-count skeleton), the no-JS `<noscript>` link (when no `?story=`
+  target), `StoriesRailSkeleton` (existing token card size/colors), the dock
+  and the hidden composer popup. When the view model resolves, the streamed
+  chunk renders the top-bar count, alerts and the `view.kind` body (rail,
+  expanded carousel, empty/no-mutuals/expired card, or error alerts), then the
+  streamed profile button; `:has()` hides the skeleton and only applies the
+  expanded grid/mobile top-bar hiding once `.expanded-carousel` exists. Flex
+  `order` keeps the visual order (top bar, alerts, rail/slides, dock) while the
+  DOM keeps the shell first, so the no-JS path (plain links/forms) and the
+  deterministic `/dev/stories` previews are unchanged. HTML stays
+  `private, no-store`; comments/lexicons and D29/D31/D35 are untouched.
+
 ## 2. Mobile layout (390×844)
 
 ```text
@@ -756,9 +799,11 @@ redirects to it.
 
 | Path | Props | Responsibility |
 |---|---|---|
-| `src/pages/stories.astro` (J4/J5/J8/D32/D35) | viewer did; `rail: StoryListItem[]`; `ownStory: StoryListItem \| null`; `expandedSlides`; `selectedIndex`; `composeOpen` popup state + validation `composeError`; generated/preserved `submissionId` | resolve state (section 1), fetch rail data and every slide's comments in the expanded state, redirect clean `?story=` GETs to the canonical centered URL, choose bodies; read the first non-empty `image` File across the dock's camera/library inputs and the popup selector (JPEG/PNG/WebP magic bytes, 10 MiB), render the in-page `StoryComposer` popup over the rail with a fresh D32 submission id (preserving a valid posted id across error re-renders) and the `role="alert"` error inside it; `?compose=1` stays only as the no-JS fallback (`<noscript>` link and empty-state CTA) and not as a separate page body; expanded state renders `StoryExpandedCarousel` and a desktop grid cell for the top bar + carousel |
+| `src/pages/stories.astro` (J4/J5/J8/D32/D35/D37) | viewer did; `viewPromise: Promise<StoriesView>`; `now`; shell `closeHref`; composer popup state + validation `composeError`; generated/preserved `submissionId` | resolve session, parse the POST with `parseStoriesPostForm(form)`, redirect clean `?story=` GETs from the param shape, start the feed/comments/friends/profile reads without awaiting them in frontmatter, flush the shell (Base head, top bar count skeleton, `noscript`, `StoriesRailSkeleton`, dock, hidden composer), then switch on the streamed `view.kind` (`feed` rail / `expanded` carousel / `empty` / `no-mutuals` / `expired` / `error` alerts), stream the top-bar count and viewer profile, hide the skeleton with CSS `:has()`, preserve the D32 submission id and `?compose=1` no-JS fallback; expanded state renders `StoryExpandedCarousel` and a desktop grid cell for the top bar + carousel |
+| `src/server/views/stories-view.ts` (D37 pure helper) | `StoriesView` union (`feed`/`expanded`/`empty`/`no-mutuals`/`expired`/`error`), `selectStories`, `storyKey`, `storiesTargetFromRequest`, `parseStoryTargetParam`, `buildStoriesView`, `parseStoriesPostForm` | pure explicit-`now` page view model carrying only each state's data + shell facts (`activeMutualCount`, fixed alert copy); composer/comment POST `ok`/`error` validation once (intent, D32 id, comment fields, first non-empty image, 10 MiB cap, JPEG/PNG/WebP magic bytes) with fixed `ERROR_COPY`; unit tests in `stories-view.unit.test.ts` |
+| `src/components/StoriesRailSkeleton.astro` (D37) | none | shell-first rail placeholder using the existing mobile 306×480 / desktop 360×560 token sizes, surface/hairline/radius tokens and `elevation-dock`/`elevation-desktop-card`, `role="status"` + visually-hidden loading copy; hidden by the page's `:has()` rule once streamed content is present |
 | `src/pages/dev/stories.astro` | `?screen=<key>`; fixed `NOW`, fixture cast/scenes (maya/theo/omar/jules/noor/ines/priya, 7 mutuals; own optional) | deterministic 390/1440 frames + state gallery; `mobile-expanded`, `mobile-expanded-chat`, `mobile-expanded-empty-chat`, `desktop-expanded` and `desktop-expanded-empty` render the shared `StoryExpandedCarousel` (maya first with 8 fixture comments including two same-author continuation groups, ALT text, prefixed unique ids) and the D18 photo detent / 72% chat sheet / desktop echo, solo mobile keeps its 390px pin; D35 adds `mobile-composer` and `desktop-composer` popup frames plus state-gallery cards for popup preview, validation error, desktop file selector and the 224×64 gallery/camera dock; both themes via `colorScheme` |
-| `src/components/StoriesTopBar.astro` | `activeCount: number`, `closeHref?: string`, `wordmarkHref?: string` (default `/stories`), `viewer?: { did: string; profile?: PublicProfile \| null }` (D35 profile button) | wordmark + two-sparkle group, `ACTIVE NOW` row, D35 `ProfileButton` on the normal top bar (avatar/initials circle framed by the three-sparkle empty motif, 44px hit target → `/profile`, negative block margins keep the row height), optional inline-SVG close link in the expanded view (visual 32/36px in a padded 44px hit box); desktop 56px horizontal gutter (`size.gutterDesktop`) and `elevation.desktop.close` |
+| `src/components/StoriesTopBar.astro` | `activeCount: number \| null`, `closeHref?: string`, `wordmarkHref?: string` (default `/stories`), `viewer?: { did: string; profile?: PublicProfile \| null }` (D35 profile button) | wordmark + two-sparkle group, `ACTIVE NOW` row, D35 `ProfileButton` on the normal top bar (avatar/initials circle framed by the three-sparkle empty motif, 44px hit target → `/profile`, negative block margins keep the row height), optional inline-SVG close link in the expanded view (visual 32/36px in a padded 44px hit box); D37 `activeCount={null}` renders the pending hairline bar while the streamed count arrives (hidden via `:has()`); desktop 56px horizontal gutter (`size.gutterDesktop`) and `elevation.desktop.close` |
 | `src/components/ProfileButton.astro` (D35) | `viewer: { did, profile? }`, `current?: boolean`, `class?: string` | top-bar profile link: `href="/profile"`, `aria-label="Your profile"`, optional `aria-current="page"`; 32px avatar circle (`size.profileAvatar`) from proxied `/avatar/<did>` with deterministic initials-chip fallback (`profileInitial`/`avatarTint`), framed by `<SparkleGroup variant="empty" framed>` (3 decorative sparkles: 16/9/6px, `--size-profile-sparkle-*`), 44px hit target, `:active` 0.94; no script, no text label |
 | `src/components/StoryRail.astro` | `items: StoryCardItem[]`, `now: TimeInput`, `hrefFor?: (item) => string`, `imageFor?: (item) => {src, alt?}`, `activeIndex?: number` (default 0), `idPrefix?: string` | centered scroll-snap track (symmetric `--rail-pad`, centered items/cards), card anchors, inline-SVG prev/next arrows at the 48px viewport edges (desktop shadow token); default card links use the canonical expanded URL; no `desktop` prop — CSS breakpoint only |
 | `src/components/StoryExpandedCarousel.astro` (J8/J11/D18) | `slides: ExpandedCarouselSlide[]` (`story`, `own?`, `comments?`, `commentErrors?`, `imageSrc?`, `imageAlt?`), `now: TimeInput`, `selectedIndex?: number` (default 0), `idPrefix?: string`, `commentInputId?` (`comment-text`), `commentsHeadingId?` (`comments-heading`), `closeHref?` (`/stories`), `initialDetent?: 'photo' \| 'comments'` (default `photo`) | browser-native expanded carousel: labelled region (`Expanded stories`) + focusable `x mandatory` track; one slide per active story with `id="<prefix>story-slide-<slug>"`, per-slide photo/chat anchors, `aria-roledescription="slide"` and `Story N of M: <author>` label; mobile slides are full-width, desktop slides are continuous `min(920px, 100% - 224px)` cards with 28px gap and symmetric padding; scroll auto-focus (`data-active`/`data-selected`, active chrome vs recessed neighbors), carousel-level clamped `a.expanded-arrow--prev/next` anchors (24px viewport edges, hidden/`aria-disabled` at ends), click inactive neighbor to center, click active card to near-fullscreen (`data-fullscreen`, matching-width comment bar visible, 44px `Exit fullscreen` collapse button, Escape/backdrop/collapse restore), plus one tiny inline progressive-enhancement script (no deps/network, live `/stories` hash only) that resolves all three anchor kinds, manages the D18 sheet detent/inert/focus/gestures and posts-landing; composes `StoryExpandedDesktop` per slide with unique input/heading/photo/chat ids; no `.expanded-peeks` |
