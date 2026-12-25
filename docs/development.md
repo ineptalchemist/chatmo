@@ -214,9 +214,17 @@ production:
   never reads or generates `.dev-keys/client-key.json`.
 - `pnpm start` runs `scripts/start.mjs`, which validates the config before the
   server listens and exits 1 with a clear message (printing no key material) if
-  it is invalid. Starting `node dist/server/entry.mjs` directly skips that
-  up-front preflight; the same validation runs when config is first read, so
+  it is invalid. It also attaches the public-asset cache policy
+  (`src/server/static-assets.ts`): static extensions under `public/` and hashed
+  `/_astro/` output get `public, max-age=31536000, immutable`; HTML stays
+  `private, no-store` and member `/media` + `/avatar` stay `private, no-cache`
+  with ETag/304. Starting `node dist/server/entry.mjs` directly skips that
+  up-front preflight and leaves public assets on the adapter default
+  (`public, max-age=0`); the same validation runs when config is first read, so
   prefer `pnpm start` for a fail-fast boot.
+- Public asset names are fixed (no content hashes yet), so replacing a file at
+  the same path will not revalidate already-cached clients for up to a year
+  (#108).
 - Development (`astro dev`, `pnpm dev`, `pnpm e2e`, the cloudflared smoke run)
   keeps the dev default origin and may generate/read `.dev-keys/client-key.json`.
 

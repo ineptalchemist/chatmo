@@ -71,6 +71,11 @@ chatmo/
 │   │   │                shared deterministic avatar tint/initial helpers (D35)
 │   │   ├── avatar-handler.ts  `/avatar/[did]` BFF proxy handler: auth, DID-only
 │   │   │                scope, magic-byte/size validation, ETag/304, no-cache
+│   │   ├── media-handler.ts  `/media/[repo]/[cid]` BFF blob proxy handler: CID
+│   │   │                check, auth, private no-cache + ETag/304 (#107)
+│   │   ├── static-assets.ts  public-asset cache policy (`public,
+│   │   │                max-age=31536000, immutable` for static extensions)
+│   │   │                attached to the server by scripts/start.mjs (#107)
 │   │   ├── image-type.ts  accepted image MIME list + magic-byte sniffing shared
 │   │   │                by upload validation, `/media` and `/avatar`
 │   │   ├── fake-blobs.ts   deterministic fixture PNGs with real CIDv1 CIDs (dev only)
@@ -193,7 +198,8 @@ chatmo/
 │                        is the source for the stories screenshot suite
 │                        (container-query driven expanded stage; fixture scene
 │                        PNGs in public/dev/story-scenes/)
-├── public/              static assets served at the root
+├── public/              static assets served at the root (immutable cache
+│                        attached by scripts/start.mjs; fixed names, #108)
 │   ├── fonts/           self-hosted OFL fonts (Space Mono 700, DM Mono 400/500),
 │   │                    licences and the weight notes
 │   ├── icons/           app icon and favicon (issue #61): icon.svg and
