@@ -111,6 +111,64 @@ with recovery caveat. Findings folded into D34/docs/friends.md:
 5. Later: optional unfriend notice, content-blind push relay, operator-blind
    invite payloads.
 
+## Post-landing audit (#98/#99, 2026-12-25)
+
+A focused read-only audit of the landed #98/#99 code and production config
+found five defects, fixed with regression tests, plus residuals recorded for
+follow-up.
+
+Fixed:
+
+- Service-auth DID fetch policy treated IPv4-mapped/compatible/NAT64/6to4 IPv6
+  forms (`::ffff:7f00:1`, expanded variants, `::7f00:1`) as public, bypassing
+  the SSRF filter (`src/server/service-auth.ts`). `isPublicIp` now uses
+  `net.BlockList` ranges with a separate mapped-IPv6 check (Node matches IPv4
+  lookups against mapped IPv6 rules).
+- The D34 own-half repair pass was documented but not implemented; partial
+  `putMembers`/record writes or removals stayed divergent forever.
+  `repairOwnHalf` in `reconcileOwnFriendChanges` (`src/server/space.ts`) now
+  completes an interrupted add (member without roster record -> DID-keyed
+  record), completes a removal (roster record without membership -> delete),
+  and collapses duplicate legacy records to the DID-keyed one.
+- Accept crash/lease recovery was missing: a crash between the own-half write
+  and confirm left an uncleaned half with no local evidence. `acceptInvite`
+  now records a pending-half marker expiring with the claim lease before the
+  write, moves it to the invite TTL after confirm, keeps an accepted invite's
+  half while the accepted row exists, and lets cleanup roll back an
+  unconfirmed half once the lease has expired. Rollback now skips when a
+  concurrent accept already confirmed the invite, and clears the marker on a
+  successful rollback.
+- Verified-mutual evidence and grace/TTL cleanup ran only on `getFriendsState`;
+  feed-only users never recorded `previously_verified_at` and never cleaned up
+  stale halves. `getStoryFeed` now records verified mutuals and runs
+  `maybeCleanupOwnHalf` for unverified candidates.
+- The web invite route never supplied a client IP, so the documented per-IP
+  create cap only applied to XRPC creates. Both routes now share
+  `rendezvousClientIp` (`CF-Connecting-IP` literal-IP check, socket fallback).
+
+Verified read-only in production: `chatmo` unit runs as user `chatmo` with
+`ProtectSystem=strict` and `ReadWritePaths=/var/lib/chatmo`; data dir 0700 and
+all SQLite files (including WAL/SHM) 0600; the rendezvous DB is separate with
+only its three tables; legacy `friend_invite`/`pending_membership` are dropped
+and `friend_local_state` exists; the daily backup copies only `chatmo.sqlite`
+(14-day retention); live `did.json`, XRPC 401 with CORS/no-store, web invite
+401, and `/invite/<id>` with `no-referrer`, nonce CSP and HTML no-store all
+match the docs.
+
+Residual findings (not changed here): docs still describe the legacy SQLite
+friend tables as pending the production drain check although they were dropped
+(docs/trust.md, friends.md, architecture.md, concepts.md, development.md,
+shape.md, decisions.md and this note); cleanup requires a signed-in sync
+(Friends page or story feed; no background job); service-auth DID resolution
+and list endpoints have no per-IP rate limit or concurrency cap; the replay
+cache caps at 100k entries and then answers 503 Busy for everyone; DID
+documents are cached for 1h without refresh-on-signature-failure; the
+`/invite/<id>` landing's sign-in link goes to `/` (the user returns in the
+same tab); open capability-link creation is XRPC-only (no web UI); the
+profile-copy success cache is set even when the best-effort copy failed (retry
+after 24h); `safeFetch` checks DNS then calls `fetch`, leaving a narrow
+DNS-rebinding window until the connection pins the validated address.
+
 ## Sources
 
 - AT Protocol Permissions: https://atproto.com/specs/permission (checked

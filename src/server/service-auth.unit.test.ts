@@ -188,10 +188,37 @@ describe('ServiceAuthVerifier', () => {
   });
 
   it('blocks non-public addresses in the DID resolver fetch policy', () => {
-    for (const address of ['127.0.0.1', '10.0.0.1', '172.16.0.1', '192.168.1.1', '169.254.1.1', '100.64.0.1', '203.0.113.5', '224.0.0.1', '::1', 'fc00::1', 'fe80::1', 'ff02::1', '2001:db8::1']) {
+    for (const address of [
+      '127.0.0.1',
+      '10.0.0.1',
+      '172.16.0.1',
+      '192.168.1.1',
+      '169.254.1.1',
+      '100.64.0.1',
+      '203.0.113.5',
+      '224.0.0.1',
+      '::1',
+      'fc00::1',
+      'fe80::1',
+      'fe80::1%eth0',
+      'ff02::1',
+      '2001:db8::1',
+      // IPv4-mapped, IPv4-compatible, NAT64 and 6to4 forms must not pass as
+      // public just because the embedded IPv4 address is not dotted.
+      '::ffff:127.0.0.1',
+      '::ffff:7f00:1',
+      '0:0:0:0:0:ffff:7f00:1',
+      '::127.0.0.1',
+      '::7f00:1',
+      '::ffff:10.0.0.1',
+      '64:ff9b::7f00:1',
+      '2002:7f00:1::',
+    ]) {
       expect(isPublicIp(address), address).toBe(false);
     }
     expect(isPublicIp('8.8.8.8')).toBe(true);
     expect(isPublicIp('2001:4860:4860::8888')).toBe(true);
+    expect(isPublicIp('2606:4700:4700::1111')).toBe(true);
+    expect(isPublicIp('not-an-ip')).toBe(false);
   });
 });

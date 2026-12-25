@@ -28,7 +28,7 @@ import {
   story,
   storyComment,
 } from '../../src/server/lexicons';
-import { RendezvousStore } from '../../src/server/rendezvous';
+import { RendezvousError, RendezvousStore } from '../../src/server/rendezvous';
 import { FriendLocalStateStore } from '../../src/server/friend-local-state';
 import { LegacyFriendsStore } from '../../src/server/legacy-friends';
 import { NOT_ALLOWLISTED_ERROR } from '../../src/server/members';
@@ -1495,5 +1495,218 @@ describe('real space service against the dev-env PDS', () => {
     expect((await fresh.getFriendsState(alice.did)).friends.map((f) => f.did)).toEqual([bob.did]);
     expect((await fresh.getStoryFeed(carol.did)).mutuals).toEqual([]);
     await expect(fresh.listStoryComments(carol.did, aliceRef)).rejects.toThrow('not a mutual');
+  });
+
+  it('D34 repair pass completes interrupted own halves, removes stale records and dedupes', async () => {
+    const { service, people, spaceUris } = await setupPersonal(['alice', 'bob', 'carol']);
+    const { alice, bob, carol } = people;
+    const aliceUri = spaceUris.get(alice.did)!;
+    const bobUri = spaceUris.get(bob.did)!;
+
+    // Bob's half for Alice is complete.
+    await putMembers(bob, bobUri, [alice]);
+    await openRawSpace(bob, bobUri).put(
+      member.build({
+        subject: alice.did as never,
+        role: 'friend',
+        addedAt: MEMBER_ADDED_AT as never,
+      }),
+      { rkey: alice.did as never },
+    );
+
+    // Alice's add was interrupted after putMembers: the member record is
+    // missing. The next sync completes her half and the edge verifies.
+    await putMembers(alice, aliceUri, [bob]);
+    const aliceState = await service.getFriendsState(alice.did);
+    expect(aliceState.friends.map((f) => f.did)).toEqual([bob.did]);
+    const aliceRecords: { rkey: string; subject: string }[] = [];
+    for await (const r of openRawSpace(alice, aliceUri).listAll(member.$type, {
+      repo: alice.did,
+    })) {
+      if (r.valid) aliceRecords.push({ rkey: r.rkey, subject: r.value.subject });
+    }
+    expect(aliceRecords).toEqual([{ rkey: bob.did, subject: bob.did }]);
+
+    // Carol's remove was interrupted after removeMembers: the stale roster
+    // record is deleted on the next sync and Carol is not a friend.
+    await openRawSpace(alice, aliceUri).put(
+      member.build({
+        subject: carol.did as never,
+        role: 'friend',
+        addedAt: MEMBER_ADDED_AT as never,
+      }),
+      { rkey: carol.did as never },
+    );
+    await service.getFriendsState(alice.did);
+    const afterStale: string[] = [];
+    for await (const r of openRawSpace(alice, aliceUri).listAll(member.$type, {
+      repo: alice.did,
+    })) {
+      if (r.valid) afterStale.push(r.value.subject);
+    }
+    expect(afterStale).toEqual([bob.did]);
+
+    // A duplicate legacy TID-keyed record collapses to the DID-keyed record.
+    await openRawSpace(alice, aliceUri).put(
+      member.build({
+        subject: bob.did as never,
+        role: 'friend',
+        addedAt: MEMBER_ADDED_AT as never,
+      }),
+      { rkey: 'legacyTidKey' as never },
+    );
+    await service.getFriendsState(alice.did);
+    const keys: string[] = [];
+    for await (const r of openRawSpace(alice, aliceUri).listAll(member.$type, {
+      repo: alice.did,
+    })) {
+      keys.push(r.rkey);
+    }
+    expect(keys).toEqual([bob.did]);
+  });
+
+  it('D34 accept crash recovery rolls back unconfirmed halves after the lease and keeps accepted halves', async () => {
+    const { service, rendezvous, localState, clock, people, spaceUris } = await setupPersonal([
+      'alice',
+      'bob',
+      'carol',
+    ]);
+    const { alice, bob, carol } = people;
+    const bobUri = spaceUris.get(bob.did)!;
+    const carolUri = spaceUris.get(carol.did)!;
+
+    async function writeOwnHalf(account: TestAccount, uri: SpaceRefString, friend: TestAccount) {
+      await putMembers(account, uri, [friend]);
+      await openRawSpace(account, uri).put(
+        member.build({
+          subject: friend.did as never,
+          role: 'friend',
+          addedAt: MEMBER_ADDED_AT as never,
+        }),
+        { rkey: friend.did as never },
+      );
+    }
+
+    // Simulated crash before confirm: Bob claimed, wrote his own half and the
+    // lease-expiring pending marker, then vanished. While the lease is live the
+    // sync keeps the half; after lease expiry it rolls the half back.
+    await service.inviteFriend(alice.did, bob.did);
+    const bobInvite = rendezvous.listInvites({ did: bob.did, direction: 'incoming' }).invites[0]!;
+    rendezvous.claimInvite({ id: bobInvite.id, did: bob.did });
+    await writeOwnHalf(bob, bobUri, alice);
+    localState.markAcceptedPending(bob.did, alice.did, clock.now + rendezvous.claimLeaseMs);
+    expect((await service.getFriendsState(bob.did)).incoming.map((i) => i.did)).toEqual([alice.did]);
+    expect((await service.listMembers(bob.did)).map((m) => m.did)).toEqual([alice.did]);
+    clock.now += rendezvous.claimLeaseMs + 1;
+    expect((await service.getFriendsState(bob.did)).friends).toEqual([]);
+    expect(await service.listMembers(bob.did)).toEqual([]);
+    expect((await service.listMembers(bob.did)).map((m) => m.did)).toEqual([]);
+    expect((await service.getFriendsState(bob.did)).incoming.map((i) => i.did)).toEqual([alice.did]);
+    // The pending invite remains usable: Bob accepts again normally.
+    await service.acceptInvite(bob.did, alice.did);
+    expect((await service.getFriendsState(alice.did)).friends.map((f) => f.did)).toContain(bob.did);
+
+    // Simulated crash after confirm (only the pre-confirm lease marker left):
+    // the accepted invite keeps Carol's half past the lease and the edge
+    // verifies when Alice applies her own half.
+    await service.inviteFriend(alice.did, carol.did);
+    const carolInvite = rendezvous.listInvites({ did: carol.did, direction: 'incoming' }).invites[0]!;
+    rendezvous.claimInvite({ id: carolInvite.id, did: carol.did });
+    await writeOwnHalf(carol, carolUri, alice);
+    localState.markAcceptedPending(carol.did, alice.did, clock.now + rendezvous.claimLeaseMs);
+    rendezvous.confirmInvite({ id: carolInvite.id, did: carol.did });
+    clock.now += rendezvous.claimLeaseMs + 1;
+    expect((await service.getFriendsState(carol.did)).friends).toEqual([]);
+    expect((await service.listMembers(carol.did)).map((m) => m.did)).toEqual([alice.did]);
+    expect((await service.getFriendsState(alice.did)).friends.map((f) => f.did)).toContain(
+      carol.did,
+    );
+    expect((await service.getFriendsState(carol.did)).friends.map((f) => f.did)).toEqual([
+      alice.did,
+    ]);
+  });
+
+  it('D34 accept rollback clears its marker on failure and skips rollback once accepted', async () => {
+    const { service, env, localState, people, spaceUris } = await setupPersonal([
+      'alice',
+      'bob',
+      'carol',
+    ]);
+    const { alice, bob, carol } = people;
+    const originalConfirm = env.rendezvous.confirmInvite.bind(env.rendezvous);
+    let failMode: 'conflict' | 'after-accept' | 'none' = 'conflict';
+    env.rendezvous.confirmInvite = ((input: { id: string; did: string }) => {
+      if (failMode === 'conflict') {
+        failMode = 'none';
+        throw new RendezvousError('Conflict');
+      }
+      const view = originalConfirm(input);
+      if (failMode === 'after-accept') {
+        failMode = 'none';
+        throw new Error('simulated confirm failure after accept');
+      }
+      return view;
+    }) as typeof env.rendezvous.confirmInvite;
+
+    // Confirmation rejected before acceptance: own half is rolled back, the
+    // marker cleared, and the invite returns to pending so accept can retry.
+    await service.inviteFriend(alice.did, bob.did);
+    await expect(service.acceptInvite(bob.did, alice.did)).rejects.toThrow(
+      /invitation not found or already answered/,
+    );
+    expect(await service.listMembers(bob.did)).toEqual([]);
+    expect(localState.get(bob.did, alice.did)).toBeNull();
+    expect((await service.getFriendsState(bob.did)).incoming.map((i) => i.did)).toEqual([alice.did]);
+    await service.acceptInvite(bob.did, alice.did);
+    expect((await service.getFriendsState(alice.did)).friends.map((f) => f.did)).toContain(bob.did);
+
+    // Confirmation accepted the invite but the caller saw an error: the own
+    // half must not be rolled back because the invite is already accepted.
+    failMode = 'after-accept';
+    await service.inviteFriend(alice.did, carol.did);
+    await expect(service.acceptInvite(carol.did, alice.did)).rejects.toThrow(
+      /simulated confirm failure after accept/,
+    );
+    expect((await service.listMembers(carol.did)).map((m) => m.did)).toEqual([alice.did]);
+    const carolUri = spaceUris.get(carol.did)!;
+    const carolRoster: string[] = [];
+    for await (const r of openRawSpace(carol, carolUri).listAll(member.$type, {
+      repo: carol.did,
+    })) {
+      if (r.valid) carolRoster.push(r.value.subject);
+    }
+    expect(carolRoster).toEqual([alice.did]);
+    expect((await service.getFriendsState(alice.did)).friends.map((f) => f.did)).toContain(
+      carol.did,
+    );
+    expect((await service.getFriendsState(carol.did)).friends.map((f) => f.did)).toEqual([
+      alice.did,
+    ]);
+  });
+
+  it('D34 records verified mutuals and runs grace cleanup from the story feed', async () => {
+    const { service, clock, localState, people } = await setupPersonal(['alice', 'bob']);
+    const { alice, bob } = people;
+    await service.inviteFriend(alice.did, bob.did);
+    await service.acceptInvite(bob.did, alice.did);
+
+    // Alice only opens the story feed (never the Friends page): her accepted
+    // outgoing invite is applied there and the verified edge is recorded.
+    const feed = await service.getStoryFeed(alice.did);
+    expect(feed.errors).toEqual([]);
+    expect((await service.listMembers(alice.did)).map((m) => m.did)).toEqual([bob.did]);
+    expect(localState.get(alice.did, bob.did)?.previouslyVerifiedAt).not.toBeNull();
+
+    // Bob unfriends on his side. Alice hides Bob immediately on her next feed
+    // load but keeps her own half through the grace period.
+    await service.unfriend(bob.did, alice.did);
+    await service.getStoryFeed(alice.did);
+    expect((await service.listMembers(alice.did)).map((m) => m.did)).toEqual([bob.did]);
+
+    // A second sync at least 24 hours later removes Alice's stale own half.
+    clock.now += 24 * 60 * 60 * 1000 + 1;
+    await service.getStoryFeed(alice.did);
+    expect(await service.listMembers(alice.did)).toEqual([]);
+    expect((await service.getFriendsState(alice.did)).friends).toEqual([]);
   });
 });

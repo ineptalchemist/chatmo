@@ -53,7 +53,11 @@ not something the host enforces.
   friend, and run a repair pass on sync if membership and roster disagree.
 - Write order: `putMembers` first, then the member record; removal:
   `removeMembers` first, then delete the member record(s). A partial failure
-  is repaired on the next sync/probe; no server queue stores it.
+  is repaired on the next signed-in sync: a member without a valid roster
+  record completes the add (DID-keyed record), a roster record without
+  membership is deleted (completes the removal), and duplicate records for a
+  friend collapse to the DID-keyed record. No server queue stores it; the web
+  BFF runs the repair pass in `reconcileOwnFriendChanges` (`space.ts`).
 - The owner's half is verified from the owner's own membership list
   (`MemberspacePolicyManager.listMembers()`/`members()` in `@atproto/lex-space`)
   plus the authority roster record. For the counterpart's half, a non-authority
@@ -133,7 +137,8 @@ mutual(viewer, other):
   definitively denied, B hides A immediately. B removes A from B's own
   space/roster only when the edge was **previously verified mutual** and the
   denial persists across at least two syncs separated by a grace period (at
-  least 24 hours); never during a pending or in-flight acceptance. (A single
+  least 24 hours; syncs run on Friends page loads and story feed loads);
+  never during a pending or in-flight acceptance. (A single
   denial is ambiguous during the accept window and for transient errors, so
   destructive cleanup requires the grace confirmation.)
 - Until B applies its half, A may still technically hold membership in B's
@@ -332,10 +337,13 @@ native metadata (removed after the probe).
    - if the space write fails or confirmation is rejected, the invitee calls
      `inviteAbort(id)` (returns to `pending` or cancels as appropriate) and
      rolls back its own half (removeMembers + delete member record,
-     idempotent). Lease expiry without confirm returns the invite to
-     `pending`; the invitee's next sync reconciles: retry claim/confirm if
-     still pending, keep its half if accepted, or roll back its half if
-     cancelled/expired/declined.
+     idempotent), unless the invite was accepted by a concurrent attempt.
+     Lease expiry without confirm returns the invite to `pending`. Before
+     writing its half the invitee records a pending-half marker expiring with
+     the claim lease; after a crash the next signed-in sync keeps the half if
+     an accepted invite exists (the marker moves to the invite TTL) and
+     otherwise rolls the unconfirmed half back once the lease has expired
+     (the invite itself stays pending so accept can be retried).
    - the inviter's client learns of acceptance from `inviteList` (or by
      probing the invitee's space roster for a pending target) and applies the
      inviter's own half; then the mutual check passes both ways.

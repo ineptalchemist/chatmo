@@ -165,4 +165,16 @@ describe('handleRendezvousWebRequest', () => {
     expect(notFound.response.status).toBe(404);
     expect(notFound.json?.error).toBe('NotFound');
   });
+
+  it('applies the per-IP create limit when the route supplies a client IP', async () => {
+    const { call } = setup(
+      { createsPerDay: 10, createsPerIpPerDay: 1, pendingOutgoingMax: 10 },
+      { clientIp: '198.51.100.7' },
+    );
+    const first = await call('POST', 'create', { sid: 'sid-alice', body: { inviteeDid: BOB } });
+    expect(first.response.status).toBe(200);
+    const second = await call('POST', 'create', { sid: 'sid-bob', body: { inviteeDid: CAROL } });
+    expect(second.response.status).toBe(429);
+    expect(second.json?.error).toBe('RateLimited');
+  });
 });

@@ -6,7 +6,7 @@
 import { parseMultikey, verifySignatureUtf8 } from '@atproto/crypto';
 import { createDidResolver } from '@atproto-labs/did-resolver';
 import { lookup } from 'node:dns/promises';
-import { isIP } from 'node:net';
+import { BlockList, isIP } from 'node:net';
 import { CHATMO_SERVICE_AUDIENCE } from './well-known';
 import { isRendezvousDid } from './rendezvous';
 
@@ -78,41 +78,57 @@ function decodeJsonSegment(segment: string): Record<string, unknown> {
   return parsed as Record<string, unknown>;
 }
 
-function isPublicIpv4(address: string): boolean {
-  const parts = address.split('.').map((part) => Number(part));
-  if (parts.length !== 4 || parts.some((part) => !Number.isInteger(part) || part < 0 || part > 255)) {
-    return false;
-  }
-  const [a, b] = parts;
-  if (a === 0 || a === 10 || a === 127 || a >= 224) return false;
-  if (a === 100 && b >= 64 && b <= 127) return false;
-  if (a === 169 && b === 254) return false;
-  if (a === 172 && b >= 16 && b <= 31) return false;
-  if (a === 192 && b === 0 && (parts[2] === 0 || parts[2] === 2)) return false;
-  if (a === 192 && b === 168) return false;
-  if (a === 198 && (b === 18 || b === 19)) return false;
-  if (a === 198 && b === 51 && parts[2] === 100) return false;
-  if (a === 203 && b === 0 && parts[2] === 113) return false;
-  return true;
+// Non-public IPv4 ranges: loopback, private, CGNAT, link-local, documentation,
+// benchmarking and multicast/reserved space.
+const BLOCKED_IPS = new BlockList();
+for (const [network, prefix] of [
+  ['0.0.0.0', 8],
+  ['10.0.0.0', 8],
+  ['100.64.0.0', 10],
+  ['127.0.0.0', 8],
+  ['169.254.0.0', 16],
+  ['172.16.0.0', 12],
+  ['192.0.0.0', 24],
+  ['192.0.2.0', 24],
+  ['192.168.0.0', 16],
+  ['198.18.0.0', 15],
+  ['198.51.100.0', 24],
+  ['203.0.113.0', 24],
+  ['224.0.0.0', 4],
+  ['240.0.0.0', 4],
+] as const) {
+  BLOCKED_IPS.addSubnet(network, prefix, 'ipv4');
 }
-
-function isPublicIpv6(input: string): boolean {
-  const address = input.toLowerCase().split('%')[0];
-  if (address === '::' || address === '::1') return false;
-  const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(address);
-  if (mapped) return isPublicIpv4(mapped[1]);
-  if (/^(fc|fd)/.test(address)) return false;
-  if (/^fe[89ab]/.test(address)) return false;
-  if (/^ff/.test(address)) return false;
-  if (/^2001:db8:/.test(address)) return false;
-  if (/^100::/.test(address)) return false;
-  return true;
+// Non-public IPv6 ranges. IPv4-compatible (::/96), NAT64 (64:ff9b::/96) and
+// 6to4 (2002::/16) can embed an IPv4 address in hex or expanded form; block
+// the whole prefix rather than matching only dotted IPv4-mapped strings.
+for (const [network, prefix] of [
+  ['::', 96],
+  ['64:ff9b::', 96],
+  ['100::', 64],
+  ['2001:db8::', 32],
+  ['2002::', 16],
+  ['fc00::', 7],
+  ['fe80::', 10],
+  ['ff00::', 8],
+] as const) {
+  BLOCKED_IPS.addSubnet(network, prefix, 'ipv6');
 }
+// IPv4-mapped IPv6 (::ffff:0:0/96) is checked on its own: Node's BlockList
+// matches IPv4 lookups against mapped IPv6 rules, so adding it to BLOCKED_IPS
+// would block every IPv4 address. Fail closed on all mapped forms instead of
+// matching only dotted ones.
+const MAPPED_IPV6 = new BlockList();
+MAPPED_IPV6.addSubnet('::ffff:0:0', 96, 'ipv6');
 
 export function isPublicIp(address: string): boolean {
-  const family = isIP(address);
-  if (family === 4) return isPublicIpv4(address);
-  if (family === 6) return isPublicIpv6(address);
+  const bare = address.includes('%') ? address.slice(0, address.indexOf('%')) : address;
+  const family = isIP(bare);
+  if (family === 4) return !BLOCKED_IPS.check(bare, 'ipv4');
+  if (family === 6) {
+    if (MAPPED_IPV6.check(bare, 'ipv6')) return false;
+    return !BLOCKED_IPS.check(bare, 'ipv6');
+  }
   return false;
 }
 

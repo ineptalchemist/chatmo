@@ -1293,7 +1293,15 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
           evaluation,
           evaluation.mutual ? 30_000 : 5_000,
         );
-        if (!evaluation.mutual) continue;
+        if (!evaluation.mutual) {
+          await maybeCleanupOwnHalf(did, mutualDid, restored, clock()).catch((error: unknown) => {
+            console.warn('chatmo: could not evaluate unfriend cleanup:', error);
+          });
+          continue;
+        }
+        if (!deps.mutualVerifier) {
+          getFriendState().recordVerified(did, mutualDid, clock());
+        }
         const raw = await collectOwnerStories(space, mutualDid, now);
         const authors = await authorsForRepository(space, mutualDid);
         mutuals.push(
@@ -1768,8 +1776,91 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
     }
   }
 
-  // Signed-in friend reconciliation: legacy drain + accepted outgoing own-half
-  // writes. Never touches another member's session.
+  // D34 repair pass: complete an interrupted own-half write from the write
+  // order. Add order is putMembers then member record, so a member without a
+  // valid roster record completes the add; remove order is removeMembers then
+  // delete member records, so a roster record without membership completes
+  // the removal. Duplicate/legacy TID-keyed records for a friend collapse to
+  // the DID-keyed record. Best effort; failures retry on the next sync.
+  async function repairOwnHalf(did: string, restored: { lexClient: Client }): Promise<void> {
+    let own: OwnHalfEvidence;
+    try {
+      own = await readOwnHalf(restored, did);
+    } catch {
+      return;
+    }
+    if (!own.roster || !own.members) return;
+    const rosterFriends = own.roster.filter(isFriendMemberRecord);
+    const memberSet = new Set(own.members);
+    const rosterSubjects = new Set(rosterFriends.map((record) => record.subject));
+    const missingRecords = own.members.filter(
+      (memberDid) =>
+        memberDid !== did &&
+        !rosterSubjects.has(memberDid) &&
+        /^did:[a-z][a-z0-9]*:[A-Za-z0-9._:%-]+$/.test(memberDid) &&
+        memberDid.length <= 2048,
+    );
+    const staleSubjects = new Set(
+      rosterFriends
+        .filter((record) => !memberSet.has(record.subject))
+        .map((record) => record.subject),
+    );
+    const duplicateSubjects = new Set(
+      [...rosterSubjects].filter(
+        (subject) =>
+          memberSet.has(subject) &&
+          rosterFriends.filter((record) => record.subject === subject).length > 1,
+      ),
+    );
+    if (missingRecords.length === 0 && staleSubjects.size === 0 && duplicateSubjects.size === 0) {
+      return;
+    }
+    const space = spaceFromLexClient(restored.lexClient, did);
+    for (const memberDid of missingRecords) {
+      try {
+        await space.put(
+          member.build({
+            subject: memberDid as never,
+            role: 'friend',
+            addedAt: new Date().toISOString() as never,
+          }),
+          { rkey: memberDid as never },
+        );
+        invalidateMutualCache(did, memberDid);
+      } catch (error) {
+        console.warn('chatmo: could not repair missing friend roster record:', error);
+      }
+    }
+    if (staleSubjects.size > 0 || duplicateSubjects.size > 0) {
+      try {
+        const bySubject = new Map<string, { rkey: string; keyedByDid: boolean }[]>();
+        for await (const r of space.listAll(member.$type, { repo: did as Did })) {
+          if (!r.valid) continue;
+          const decoded = decodeMemberRecord(r.value);
+          if (!decoded) continue;
+          if (!staleSubjects.has(decoded.did) && !duplicateSubjects.has(decoded.did)) continue;
+          const entries = bySubject.get(decoded.did) ?? [];
+          entries.push({ rkey: r.rkey, keyedByDid: r.rkey === decoded.did });
+          bySubject.set(decoded.did, entries);
+        }
+        for (const [subject, entries] of bySubject) {
+          const keep = staleSubjects.has(subject)
+            ? null
+            : (entries.find((entry) => entry.keyedByDid) ?? entries[0] ?? null);
+          for (const entry of entries) {
+            if (keep && entry.rkey === keep.rkey) continue;
+            await space.delete(member.$type, { rkey: entry.rkey });
+          }
+          invalidateMutualCache(did, subject);
+        }
+      } catch (error) {
+        console.warn('chatmo: could not repair stale friend roster records:', error);
+      }
+    }
+  }
+
+  // Signed-in friend reconciliation: own-half repair, legacy drain, accepted
+  // outgoing own-half writes. Never touches another member's session.
   async function reconcileOwnFriendChanges(
     did: string,
   ): Promise<Awaited<ReturnType<typeof restoreSessionFor>>> {
@@ -1780,6 +1871,9 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
     });
     importLegacyPendingInvites(did, nowMs);
     if (restored) {
+      await repairOwnHalf(did, restored).catch((error: unknown) => {
+        console.warn('chatmo: could not repair friend half:', error);
+      });
       await drainLegacyPendingMembership(did, restored);
       await migrateLegacyAcceptedFriends(did, restored, nowMs);
       await processAcceptedOutgoingInvites(did, restored);
@@ -1805,9 +1899,22 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
     }
   }
 
+  function hasAcceptedInviteWith(did: string, otherDid: string): boolean {
+    const fromMe = listAllInvites(did, 'outgoing').some(
+      (invite) => invite.status === 'accepted' && invite.inviteeDid === otherDid,
+    );
+    if (fromMe) return true;
+    return listAllInvites(did, 'incoming').some(
+      (invite) => invite.status === 'accepted' && invite.inviterDid === otherDid,
+    );
+  }
+
   // D34 destructive cleanup: only after a previously verified mutual sees a
   // definitive denial across >=2 syncs and >=24h; accepted-but-never-mutual own
-  // halves roll back once the invite TTL has passed with no other half.
+  // halves roll back once the invite TTL has passed with no other half. A
+  // pending-half marker set at accept time expires with the claim lease unless
+  // acceptance was confirmed; an accepted invite keeps the half until its own
+  // retention ends.
   async function maybeCleanupOwnHalf(
     did: string,
     otherDid: string,
@@ -1820,6 +1927,7 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
     const hasPendingEvidence =
       obs.pendingHalfExpiresAt !== null && nowMs >= obs.pendingHalfExpiresAt;
     if (!hasGraceEvidence && !hasPendingEvidence) return;
+    if (!hasGraceEvidence && hasAcceptedInviteWith(did, otherDid)) return;
     const other = await readOtherHalfDetailed(restored, otherDid);
     if (other.readable && rosterHasSubject(other.roster, did)) return;
     const denialKind: SpaceAccessErrorKind = other.readable
@@ -2034,6 +2142,10 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
     let hadHalf = false;
     let ownWriteStarted = false;
     let confirmed = view.status === 'accepted';
+    const inviteExpiresMs = Date.parse(view.expiresAt);
+    const acceptedExpiresAt = Number.isFinite(inviteExpiresMs)
+      ? inviteExpiresMs
+      : nowMs + getRendezvous().ttlMs;
     try {
       try {
         hadHalf = await ownHalfHas(restored, did, view.inviterDid);
@@ -2041,6 +2153,14 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
         hadHalf = false;
       }
       if (!hadHalf) {
+        // Record a pending-half marker that expires with the claim lease before
+        // writing: a crash before confirm leaves cleanup evidence, and a later
+        // sync rolls the unconfirmed half back once the lease has expired.
+        getFriendState().markAcceptedPending(
+          did,
+          view.inviterDid,
+          nowMs + getRendezvous().claimLeaseMs,
+        );
         ownWriteStarted = true;
         await addMemberInOwnSpace(did, restored.lexClient, view.inviterDid);
         await syncOwnProfileCopy(did, restored, view.inviterDid);
@@ -2049,15 +2169,26 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
         getRendezvous().confirmInvite({ id: view.id, did });
         confirmed = true;
       }
+      if (!hadHalf) {
+        // Confirmed: keep the half for the full invite TTL while waiting for
+        // the inviter's own half.
+        getFriendState().markAcceptedPending(did, view.inviterDid, acceptedExpiresAt);
+      }
     } catch (error) {
-      if (ownWriteStarted) {
+      const acceptedConcurrently = getRendezvous().isAcceptedFor(view.id, did);
+      let rolledBack = false;
+      if (ownWriteStarted && !acceptedConcurrently) {
         try {
           await removeMemberFromOwnSpace(did, restored.lexClient, view.inviterDid);
+          rolledBack = true;
         } catch (cleanupError) {
           console.warn('chatmo: could not roll back own friend half after accept failure:', cleanupError);
         }
       }
-      if (!confirmed) {
+      if (rolledBack) {
+        getFriendState().clearAfterOwnHalfRemoved(did, view.inviterDid);
+      }
+      if (!confirmed && !acceptedConcurrently) {
         try {
           getRendezvous().abortInvite({ id: view.id, did, secret: options.secret ?? null });
         } catch {

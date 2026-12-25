@@ -269,6 +269,18 @@ export class RendezvousStore {
     return this.policy.ttlMs;
   }
 
+  get claimLeaseMs(): number {
+    return this.policy.claimLeaseMs;
+  }
+
+  // Whether the invite has already been accepted for this DID (used so an
+  // accept failure never rolls back a half a concurrent accept confirmed).
+  isAcceptedFor(id: string, did: string): boolean {
+    if (!validId(id) || !isRendezvousDid(did)) return false;
+    const row = this.rowById(id);
+    return Boolean(row && row.status === 'accepted' && row.responder_did === did);
+  }
+
   private rowById(id: string): InviteRow | null {
     const row = this.db.prepare('SELECT * FROM rendezvous_invite WHERE id = ?').get(id) as
       | InviteRow

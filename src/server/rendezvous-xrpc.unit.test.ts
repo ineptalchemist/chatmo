@@ -1,6 +1,6 @@
 import { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
-import { INVITE_NSIDS, handleRendezvousXrpc, XRPC_BODY_LIMIT } from './rendezvous-xrpc';
+import { INVITE_NSIDS, handleRendezvousXrpc, rendezvousClientIp, XRPC_BODY_LIMIT } from './rendezvous-xrpc';
 import { RendezvousStore, initializeRendezvousSchema, type RendezvousPolicy } from './rendezvous';
 import { ServiceAuthError } from './service-auth';
 
@@ -225,5 +225,22 @@ describe('handleRendezvousXrpc', () => {
     const stateConflict = await call('POST', INVITE_NSIDS.cancel, { did: ALICE, body: { id: firstId } });
     expect(stateConflict.response.status).toBe(409);
     expect(stateConflict.json?.error).toBe('Conflict');
+  });
+});
+
+describe('rendezvousClientIp', () => {
+  it('prefers a literal CF-Connecting-IP and falls back to the socket address', () => {
+    expect(rendezvousClientIp(new Headers({ 'cf-connecting-ip': '198.51.100.7' }), '127.0.0.1')).toBe(
+      '198.51.100.7',
+    );
+    expect(rendezvousClientIp(new Headers({ 'cf-connecting-ip': '2001:db8::7' }), '127.0.0.1')).toBe(
+      '2001:db8::7',
+    );
+    expect(rendezvousClientIp(new Headers({ 'cf-connecting-ip': 'not-an-ip' }), '127.0.0.1')).toBe(
+      '127.0.0.1',
+    );
+    expect(rendezvousClientIp(new Headers(), '::1')).toBe('::1');
+    expect(rendezvousClientIp(new Headers(), '')).toBeNull();
+    expect(rendezvousClientIp(new Headers(), undefined)).toBeNull();
   });
 });
