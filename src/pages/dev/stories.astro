@@ -31,6 +31,13 @@ const OMAR_REPO = 'did:plc:omaromaromaromaromaromar';
 const PRIYA_REPO = 'did:plc:priyapriyapriyapriyapriya';
 const YOU_REPO = 'did:plc:youyouyouyouyouyouyouyou';
 
+// D35 top-bar profile button preview identity (initials-chip fallback; the
+// preview has no /avatar route).
+const previewViewer = {
+  did: YOU_REPO,
+  profile: { displayName: 'you', handle: 'you.bsky.social' },
+};
+
 const BLOB = {
   cid: 'bafkreihdwdcefgh4dqkjv67uzcmw7ojee6xedzdetojuzjevtenxquvyku',
   mimeType: 'image/png',
@@ -440,7 +447,7 @@ const hrefForDesktop = () => '#screen-desktop-expanded';
           >
             {screen.key === 'mobile-rail' && (
               <div class="screen screen--rail">
-                <StoriesTopBar activeCount={activeMutuals} />
+                <StoriesTopBar activeCount={activeMutuals} viewer={previewViewer} />
                 <div class="screen-rail">
                   <StoryRail
                     items={base.cards}
@@ -461,7 +468,7 @@ const hrefForDesktop = () => '#screen-desktop-expanded';
 
             {screen.key === 'mobile-composer' && (
               <div class="screen screen--rail">
-                <StoriesTopBar activeCount={activeMutuals} />
+                <StoriesTopBar activeCount={activeMutuals} viewer={previewViewer} />
                 <div class="screen-rail">
                   <StoryRail
                     items={base.cards}
@@ -495,7 +502,7 @@ const hrefForDesktop = () => '#screen-desktop-expanded';
 
             {screen.key === 'mobile-expanded' && (
               <div class="screen screen--expanded">
-                <StoriesTopBar activeCount={activeMutuals} closeHref="/dev/stories" />
+                <StoriesTopBar activeCount={activeMutuals} closeHref="/dev/stories" viewer={previewViewer} />
                 <StoryExpandedCarousel
                   slides={mobileExpandedSlides}
                   now={NOW}
@@ -510,7 +517,7 @@ const hrefForDesktop = () => '#screen-desktop-expanded';
 
             {screen.key === 'mobile-expanded-chat' && (
               <div class="screen screen--expanded">
-                <StoriesTopBar activeCount={activeMutuals} closeHref="/dev/stories" />
+                <StoriesTopBar activeCount={activeMutuals} closeHref="/dev/stories" viewer={previewViewer} />
                 <StoryExpandedCarousel
                   slides={mobileExpandedSlides}
                   now={NOW}
@@ -526,7 +533,7 @@ const hrefForDesktop = () => '#screen-desktop-expanded';
 
             {screen.key === 'mobile-expanded-empty-chat' && (
               <div class="screen screen--expanded">
-                <StoriesTopBar activeCount={activeMutuals} closeHref="/dev/stories" />
+                <StoriesTopBar activeCount={activeMutuals} closeHref="/dev/stories" viewer={previewViewer} />
                 <StoryExpandedCarousel
                   slides={mobileExpandedSlides}
                   now={NOW}
@@ -542,7 +549,7 @@ const hrefForDesktop = () => '#screen-desktop-expanded';
 
             {screen.key === 'empty' && (
               <div class="screen screen--empty">
-                <StoriesTopBar activeCount={0} />
+                <StoriesTopBar activeCount={0} viewer={previewViewer} />
                 <div class="screen-empty-body">
                   <StoriesEmptyState
                     title="Nothing in the circle right now"
@@ -560,7 +567,7 @@ const hrefForDesktop = () => '#screen-desktop-expanded';
 
             {screen.key === 'own-story' && (
               <div class="screen screen--rail">
-                <StoriesTopBar activeCount={activeMutuals} />
+                <StoriesTopBar activeCount={activeMutuals} viewer={previewViewer} />
                 <div class="screen-rail">
                   <StoryRail
                     items={ownResult.cards}
@@ -581,7 +588,7 @@ const hrefForDesktop = () => '#screen-desktop-expanded';
 
             {screen.key === 'desktop-carousel' && (
               <div class="screen screen--carousel">
-                <StoriesTopBar activeCount={activeMutuals} />
+                <StoriesTopBar activeCount={activeMutuals} viewer={previewViewer} />
                 <div class="screen-rail">
                   <StoryRail
                     items={base.cards}
@@ -603,7 +610,7 @@ const hrefForDesktop = () => '#screen-desktop-expanded';
 
             {screen.key === 'desktop-composer' && (
               <div class="screen screen--carousel">
-                <StoriesTopBar activeCount={activeMutuals} />
+                <StoriesTopBar activeCount={activeMutuals} viewer={previewViewer} />
                 <div class="screen-rail">
                   <StoryRail
                     items={base.cards}
@@ -636,7 +643,7 @@ const hrefForDesktop = () => '#screen-desktop-expanded';
 
             {screen.key === 'desktop-expanded' && (
               <div class="screen screen--expanded">
-                <StoriesTopBar activeCount={activeMutuals} closeHref="/dev/stories" />
+                <StoriesTopBar activeCount={activeMutuals} closeHref="/dev/stories" viewer={previewViewer} />
                 <StoryExpandedCarousel
                   slides={desktopExpandedSlides}
                   now={NOW}
@@ -651,7 +658,7 @@ const hrefForDesktop = () => '#screen-desktop-expanded';
 
             {screen.key === 'desktop-expanded-empty' && (
               <div class="screen screen--expanded">
-                <StoriesTopBar activeCount={activeMutuals} closeHref="/dev/stories" />
+                <StoriesTopBar activeCount={activeMutuals} closeHref="/dev/stories" viewer={previewViewer} />
                 <StoryExpandedCarousel
                   slides={desktopExpandedSlides}
                   now={NOW}
@@ -771,7 +778,7 @@ const hrefForDesktop = () => '#screen-desktop-expanded';
                 title="Your circle is empty"
                 body="Invite a friend to start sharing stories."
                 ctaLabel="Invite friends"
-                ctaHref="/friends"
+                ctaHref="/profile"
                 variant="no-mutuals"
                 headingId="empty-no-mutuals"
               />

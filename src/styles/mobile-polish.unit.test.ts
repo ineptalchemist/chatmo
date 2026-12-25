@@ -169,7 +169,8 @@ describe('mobile polish contract (#85, docs/design.md section 12.4)', () => {
       ['src/components/StoryRail.astro', '.rail-arrow:active', 'brightness(0.95)'],
       ['src/components/StoryExpandedCarousel.astro', '.expanded-arrow:active', 'brightness(0.95)'],
       ['src/components/ErrorScreen.astro', '.error-cta:active', 'brightness(0.95)'],
-      ['src/pages/friends.astro', '.invite-form__submit:active', 'brightness(0.95)'],
+      ['src/components/ProfileButton.astro', '.profile-button:active', 'brightness(0.94)'],
+      ['src/pages/profile.astro', '.invite-form__submit:active', 'brightness(0.95)'],
     ];
     for (const [file, selector, value] of componentActive) {
       const rules = scan(styleBlocks(await read(file), file)).rules;
@@ -245,7 +246,7 @@ describe('mobile polish contract (#85, docs/design.md section 12.4)', () => {
     for (const file of [
       'src/components/StoryComposer.astro',
       'src/components/CommentBar.astro',
-      'src/pages/friends.astro',
+      'src/pages/profile.astro',
       'src/pages/index.astro',
     ]) {
       const source = await read(file);
@@ -267,8 +268,8 @@ describe('mobile polish contract (#85, docs/design.md section 12.4)', () => {
     expect(commentInput).toContain('autocapitalize="sentences"');
     expect(commentInput).toContain('autocomplete="off"');
 
-    const friends = await read('src/pages/friends.astro');
-    const invite = friends.slice(friends.indexOf('id="invite-handle"'), friends.indexOf('/>', friends.indexOf('id="invite-handle"')));
+    const profilePage = await read('src/pages/profile.astro');
+    const invite = profilePage.slice(profilePage.indexOf('id="invite-handle"'), profilePage.indexOf('/>', profilePage.indexOf('id="invite-handle"')));
     expect(invite).toContain('autocorrect="off"');
     expect(invite).toContain('enterkeyhint="send"');
 
@@ -294,7 +295,7 @@ describe('mobile polish contract (#85, docs/design.md section 12.4)', () => {
     const scrollers: [string, string][] = [
       ['src/pages/stories.astro', '.stories-empty-wrap'],
       ['src/components/StoryComposer.astro', '.composer-scroll'],
-      ['src/pages/friends.astro', '.page'],
+      ['src/pages/profile.astro', '.page'],
       ['src/pages/index.astro', '.page'],
       ['src/components/ErrorScreen.astro', '.error-stage'],
       ['src/components/StoriesComments.astro', '.chat-scroll'],

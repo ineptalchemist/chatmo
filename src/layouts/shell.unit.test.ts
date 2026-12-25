@@ -69,17 +69,21 @@ describe('mobile app shell foundation (#81, docs/design.md section 12)', () => {
   it('wraps every route root in .app-shell and keeps inner scrollers', async () => {
     const files = {
       stories: await read('src/pages/stories.astro'),
+      profile: await read('src/pages/profile.astro'),
       friends: await read('src/pages/friends.astro'),
       index: await read('src/pages/index.astro'),
       errors: await read('src/components/ErrorScreen.astro'),
     };
 
     expect(files.stories).toContain("class:list={['app-shell', 'stories-screen'");
-    expect(files.friends).toMatch(/<div class="app-shell">\s*<div class="page">/);
+    expect(files.profile).toMatch(/<div class="app-shell">\s*<div class="page">/);
+    expect(files.friends).toContain("Astro.redirect('/profile')");
     expect(files.index).toMatch(/<div class="app-shell">\s*<div class="page">/);
     expect(files.errors).toContain('class="app-shell error-screen"');
 
-    for (const [name, source] of Object.entries(files)) {
+    // /friends is now a redirect; the profile hub owns the scrolling shell.
+    const scrolled = { stories: files.stories, profile: files.profile, index: files.index, errors: files.errors };
+    for (const [name, source] of Object.entries(scrolled)) {
       expect(source, `${name} has an inner scroller`).toContain('overflow-y: auto');
       expect(source, `${name} contains overscroll`).toContain('overscroll-behavior: contain');
       expect(source, `${name} has no page min-height lock`).not.toMatch(
@@ -90,10 +94,10 @@ describe('mobile app shell foundation (#81, docs/design.md section 12)', () => {
 });
 
 describe('secondary screens inner scrolls, dock footer and safe areas (#84)', () => {
-  it('friends page scrolls inside the shell and moves the dock into a footer row', async () => {
-    const friends = await read('src/pages/friends.astro');
+  it('profile page scrolls inside the shell and moves the dock into a footer row', async () => {
+    const profile = await read('src/pages/profile.astro');
 
-    const pageRule = friends.match(/\n  \.page\s*\{([^}]+)\}/)?.[1] ?? '';
+    const pageRule = profile.match(/\n  \.page\s*\{([^}]+)\}/)?.[1] ?? '';
     for (const declaration of [
       'flex: 1 1 auto;',
       'min-height: 0;',
@@ -109,7 +113,7 @@ describe('secondary screens inner scrolls, dock footer and safe areas (#84)', ()
     }
     expect(pageRule).not.toContain('112px');
 
-    const dockRule = friends.match(/\n  \.friends-dock\s*\{([^}]+)\}/)?.[1] ?? '';
+    const dockRule = profile.match(/\n  \.friends-dock\s*\{([^}]+)\}/)?.[1] ?? '';
     for (const declaration of [
       'flex: none;',
       'display: flex;',
@@ -121,10 +125,10 @@ describe('secondary screens inner scrolls, dock footer and safe areas (#84)', ()
     expect(dockRule).not.toContain('position: fixed');
     expect(dockRule).not.toContain('bottom: 23px');
 
-    expect(friends).not.toMatch(/padding:\s*22px\s+20px\s+112px/);
-    expect(friends).not.toContain('padding: 32px 56px 132px');
-    expect(friends).toContain('autocorrect="off"');
-    expect(friends).toContain('enterkeyhint="send"');
+    expect(profile).not.toMatch(/padding:\s*22px\s+20px\s+112px/);
+    expect(profile).not.toContain('padding: 32px 56px 132px');
+    expect(profile).toContain('autocorrect="off"');
+    expect(profile).toContain('enterkeyhint="send"');
   });
 
   it('login page scrolls inside the shell with safe-area padding and keyboard hints', async () => {

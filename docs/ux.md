@@ -74,7 +74,8 @@ out." The visual contract, geometry, tokens and contrast ratios are in
   button at the right of the top bar (the viewer's own avatar circle framed by
   the three-sparkle group). Shows a read-only identity header (avatar, display
   name, `@handle`, short DID), then the circle screen content moved from
-  `/friends`: the `your circle` heading, real mutual count, ledger copy and
+  `/friends`: the `your circle` heading (now an `<h2>` under the identity
+  `<h1>`), real mutual count, ledger copy and
   invite card (`handle or DID` field, `Send invite`), then `Invitations for
   you`, `Pending invites` and `Mutuals` cards — each group hidden when empty — with `accept`/`decline`,
   `cancel` and `remove` actions. Each row shows the member's display name

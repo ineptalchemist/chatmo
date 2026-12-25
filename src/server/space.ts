@@ -773,6 +773,31 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
     return readProfile(opened.space, (subject ?? did) as Did);
   }
 
+  // D35: resolved member identity for the profile hub and the top-bar profile
+  // button. Same sources and merge order as the friends rows: the public DID
+  // document handle plus the Bluesky displayName/avatar win; the space profile
+  // supplies the fallback and bio. Failures degrade to whatever resolved.
+  async function getMemberProfile(
+    did: string,
+    subject?: string,
+  ): Promise<PublicProfile | null> {
+    const targetDid = subject ?? did;
+    let spaceProfile: PublicProfile | undefined;
+    try {
+      const opened = await openCommunitySpace(did);
+      if (opened) {
+        const item = await readProfile(opened.space, targetDid as Did);
+        if (item) spaceProfile = profileToPublicProfile(item);
+      }
+    } catch {
+      /* the public identity can still resolve without the space profile */
+    }
+    const identities = await getPublicProfiles()
+      .lookupMany([targetDid])
+      .catch(() => new Map());
+    return mergePublicProfile(spaceProfile, identities.get(targetDid)) ?? null;
+  }
+
   async function listProfiles(did: string): Promise<ProfileItem[]> {
     const { opened } = await openForList(did);
     if (!opened) return [];
@@ -2293,6 +2318,7 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
     putProfile,
     getProfile,
     listProfiles,
+    getMemberProfile,
     createCommunitySpace,
     listMembers,
     getBlob,

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  avatarTint,
   handleLabel,
   profileHandleOrDid,
   profileInitial,
@@ -46,5 +47,17 @@ describe('profile display helpers', () => {
     expect(profileInitial({ handle: 'bob.test' }, DID)).toBe('B');
     expect(profileInitial(undefined, DID)).toBe('D');
     expect(profileInitial({ displayName: '✨' }, DID)).toBe('D');
+  });
+
+  it('assigns the same fixed-pastel avatar tint for the same DID (D35 shared chips)', () => {
+    const tints = ['gold', 'foam', 'rose', 'iris'] as const;
+    for (const did of [DID, 'did:plc:someoneelse', 'did:plc:anothermember']) {
+      expect(tints).toContain(avatarTint(did));
+      expect(avatarTint(did)).toBe(avatarTint(did));
+    }
+    // Known fixture values shared by the profile button, identity header and
+    // friends rows (hash * 31 + charCode mod 4 over ['rose','iris','foam','gold']).
+    expect(avatarTint(DID)).toBe('rose');
+    expect(avatarTint('did:plc:p4n7w3x2q6z5v4b3m2k7r6yf')).toBe('foam');
   });
 });

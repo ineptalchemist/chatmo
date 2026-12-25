@@ -314,7 +314,7 @@ native metadata (removed after the probe).
   only the signed-in visitor's own half, confirms (or aborts and rolls the
   half back) and rolls back if confirmation is rejected. A 401 asks the
   visitor to sign in and return in the same tab; a successful accept shows a
-  Go to Friends link. `/friends` posts use the same server-side accept path
+  Go to profile link (`/profile`, D35). `/profile` posts use the same server-side accept path
   with the targeted invite id.
 
 ### States and flows

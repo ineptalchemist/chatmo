@@ -3,14 +3,14 @@ import DidBadge from './DidBadge.astro';
 
 interface Props {
   did?: string;
-  activeNav?: 'stories' | 'friends';
+  activeNav?: 'stories' | 'profile';
 }
 
 const { did, activeNav } = Astro.props;
 
 const links = [
   { key: 'stories', href: '/stories', label: 'Stories' },
-  { key: 'friends', href: '/friends', label: 'Friends' },
+  { key: 'profile', href: '/profile', label: 'Profile' },
 ] as const;
 ---
 

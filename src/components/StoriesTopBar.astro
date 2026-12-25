@@ -1,13 +1,17 @@
 ---
 import SparkleGroup from './SparkleGroup.astro';
+import ProfileButton from './ProfileButton.astro';
+import type { PublicProfile } from '../server/space-view';
 
 interface Props {
   activeCount: number;
   closeHref?: string;
   wordmarkHref?: string;
+  /** D35: viewer identity for the top-bar profile button. */
+  viewer?: { did: string; profile?: PublicProfile | null };
 }
 
-const { activeCount, closeHref, wordmarkHref = '/stories' } = Astro.props;
+const { activeCount, closeHref, wordmarkHref = '/stories', viewer } = Astro.props;
 const safeCount =
   Number.isFinite(activeCount) && activeCount > 0 ? Math.floor(activeCount) : 0;
 ---
@@ -30,22 +34,11 @@ const safeCount =
           />
         </svg>
       </a>
-    ) : (
-      <span class="sparkle-cluster" aria-hidden="true">
-        <svg class="sparkle-main" viewBox="0 0 24 24">
-          <path
-            d="M12 0c.4 6.6 5.4 11.6 12 12-6.6.4-11.6 5.4-12 12-.4-6.6-5.4-11.6-12-12C6.6 11.6 11.6 6.6 12 0Z"
-            fill="currentColor"
-          />
-        </svg>
-        <svg class="sparkle-small" viewBox="0 0 24 24">
-          <path
-            d="M12 0c.4 6.6 5.4 11.6 12 12-6.6.4-11.6 5.4-12 12-.4-6.6-5.4-11.6-12-12C6.6 11.6 11.6 6.6 12 0Z"
-            fill="currentColor"
-          />
-        </svg>
+    ) : viewer ? (
+      <span class="profile-slot">
+        <ProfileButton viewer={viewer} />
       </span>
-    )}
+    ) : null}
   </div>
 
   <div class="active-row">
@@ -74,6 +67,16 @@ const safeCount =
     gap: var(--space-4);
   }
 
+  /* 44px profile button sits in the 24px wordmark row without growing it
+     (negative block margins keep the rail/_active row at the same y). */
+  .profile-slot {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    margin-block: -10px;
+  }
+
   .wordmark {
     position: relative;
     display: inline-flex;
@@ -86,27 +89,6 @@ const safeCount =
     line-height: var(--typography-line-height-tight);
     text-decoration: none;
     letter-spacing: -0.01em;
-  }
-
-  .sparkle-cluster {
-    display: inline-flex;
-    align-items: flex-end;
-    justify-content: flex-end;
-    gap: 1px;
-    min-width: var(--size-close-button);
-    color: var(--color-iris);
-  }
-
-  .sparkle-main {
-    width: 15px;
-    height: 15px;
-  }
-
-  .sparkle-small {
-    width: 7px;
-    height: 7px;
-    color: var(--color-gold);
-    transform: translateY(4px);
   }
 
   .close-link {
@@ -205,6 +187,10 @@ const safeCount =
       font-size: var(--typography-size-wordmark);
     }
 
+    .profile-slot {
+      margin-block: -7.6px;
+    }
+
     .close-link {
       --close-visual: var(--size-close-button);
     }
@@ -229,6 +215,10 @@ const safeCount =
     font-size: var(--typography-size-wordmark);
   }
 
+  :global([data-frame='desktop']) .profile-slot {
+    margin-block: -7.6px;
+  }
+
   :global([data-frame='desktop']) .close-link {
     --close-visual: var(--size-close-button);
   }
@@ -248,6 +238,10 @@ const safeCount =
 
   :global([data-frame='mobile']) .wordmark {
     font-size: var(--typography-size-wordmark-mobile);
+  }
+
+  :global([data-frame='mobile']) .profile-slot {
+    margin-block: -10px;
   }
 
   :global([data-frame='mobile']) .close-link {

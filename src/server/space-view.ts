@@ -231,6 +231,10 @@ export interface SpaceView {
   ): Promise<SpaceWriteOutput>;
   getProfile(did: string, subject?: string): Promise<ProfileItem | null>;
   listProfiles(did: string): Promise<ProfileItem[]>;
+  // Resolved member identity for display (D35): public handle + Bluesky
+  // displayName/avatar with the space profile fallback, merged per field; no
+  // profile editor and never throws into page rendering.
+  getMemberProfile(did: string, subject?: string): Promise<PublicProfile | null>;
   createCommunitySpace(did: string): Promise<string>;
   listMembers(did: string): Promise<SpaceMember[]>;
   getBlob(

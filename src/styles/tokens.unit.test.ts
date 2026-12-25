@@ -178,6 +178,11 @@ describe('design token source', () => {
       '0 12px 30px rgba(7, 6, 12, 0.4)',
     );
     expect(tokens.size.friendAvatarSmall.$value).toBe('32px');
+    expect(tokens.size.profileAvatar.$value).toBe('32px');
+    expect(tokens.size.profileIdentityAvatar.$value).toBe('64px');
+    expect(tokens.size.profileSparkleLarge.$value).toBe('16px');
+    expect(tokens.size.profileSparkleMedium.$value).toBe('9px');
+    expect(tokens.size.profileSparkleSmall.$value).toBe('6px');
     expect(tokens.size.friendAvatar.$value).toBe('40px');
     expect(tokens.elevation.login?.hero.$value).toBe('0 18px 40px rgba(87, 82, 121, 0.16)');
     expect(tokens.elevation.login?.card.$value).toBe('0 16px 40px rgba(87, 82, 121, 0.13)');
@@ -719,8 +724,8 @@ describe('friends page AA guards (docs/design.md section 10)', () => {
     }
   });
 
-  it('friends page uses the semantic tokens, native forms, top-right sign-out and shared dock', async () => {
-    const page = await readFile(path.join(ROOT, 'src', 'pages', 'friends.astro'), 'utf8');
+  it('profile hub uses the semantic tokens, native forms, settings sign-out and shared dock', async () => {
+    const page = await readFile(path.join(ROOT, 'src', 'pages', 'profile.astro'), 'utf8');
     for (const token of [
       'var(--gradient-camera)',
       'var(--color-ink)',
@@ -739,13 +744,14 @@ describe('friends page AA guards (docs/design.md section 10)', () => {
       'var(--typography-size-input)',
       'var(--size-friend-avatar)',
       'var(--size-friend-avatar-small)',
+      'var(--size-profile-identity-avatar)',
     ]) {
       expect(page, token).toContain(token);
     }
     for (const intent of ['invite', 'accept', 'decline', 'cancel', 'unfriend']) {
       expect(page, intent).toContain(`value="${intent}"`);
     }
-    expect(page).toContain('action="/friends"');
+    expect(page).toContain('action="/profile"');
     expect(page).toContain('action="/logout"');
     expect(page).toContain('StoryDock libraryHref="/stories" cameraHref="/stories?compose=1"');
     expect(page).toContain('role="alert"');
@@ -755,6 +761,9 @@ describe('friends page AA guards (docs/design.md section 10)', () => {
     expect(page).toContain('Invitations for you');
     expect(page).toContain('Pending invites');
     expect(page).toContain('Mutuals');
+    expect(page).toContain('Settings');
+    expect(page).toContain('identity__name');
+    expect(page).toContain('identity__did');
     expect(page).not.toContain('<script');
     expect(page).not.toMatch(/fonts\.googleapis|fonts\.gstatic/i);
     expect(page).not.toMatch(/https?:\/\//i);
@@ -1018,6 +1027,11 @@ describe('generated tokens.css', () => {
       '--size-close-button-mobile: 32px;',
       '--size-friend-avatar-small: 32px;',
       '--size-friend-avatar: 40px;',
+      '--size-profile-avatar: 32px;',
+      '--size-profile-identity-avatar: 64px;',
+      '--size-profile-sparkle-large: 16px;',
+      '--size-profile-sparkle-medium: 9px;',
+      '--size-profile-sparkle-small: 6px;',
       '--size-card-expanded-track-desktop-w: 920px;',
       '--size-card-expanded-track-desktop-h: 584px;',
       '--size-expanded-track-gutter-desktop: 224px;',

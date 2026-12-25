@@ -37,12 +37,13 @@ describe('request body limits', () => {
 
   it('caps only the small form routes at 64 KiB', () => {
     expect(SMALL_BODY_LIMIT).toBe(64 * 1024);
-    expect(SMALL_BODY_PATHS).toEqual(['/login', '/logout', '/friends']);
+    expect(SMALL_BODY_PATHS).toEqual(['/login', '/logout', '/profile']);
     for (const path of SMALL_BODY_PATHS) {
       expect(smallBodyLimitFor(path)).toBe(SMALL_BODY_LIMIT);
       expect(smallBodyLimitFor(`${path}/`)).toBe(SMALL_BODY_LIMIT);
     }
     expect(smallBodyLimitFor('/stories')).toBeNull();
+    expect(smallBodyLimitFor('/friends')).toBeNull();
     expect(smallBodyLimitFor('/media/did:plc:x/bafk')).toBeNull();
     expect(smallBodyLimitFor('/login-other')).toBeNull();
   });
@@ -94,7 +95,7 @@ describe('request body limits', () => {
         controller.close();
       },
     });
-    const request = new Request('https://chatmo.test/friends', {
+    const request = new Request('https://chatmo.test/profile', {
       method: 'POST',
       headers: { 'content-type': 'application/x-www-form-urlencoded' },
       body,
@@ -107,7 +108,7 @@ describe('request body limits', () => {
 
     // A body buffered by middleware is parsed without touching the original
     // (already-consumed) stream again.
-    const bufferedOriginal = new Request('https://chatmo.test/friends', {
+    const bufferedOriginal = new Request('https://chatmo.test/profile', {
       method: 'POST',
       headers: { 'content-type': 'application/x-www-form-urlencoded' },
       body: 'intent=invite',
@@ -118,7 +119,7 @@ describe('request body limits', () => {
     const rememberedForm = await readFormDataWithLimit(bufferedOriginal);
     expect(rememberedForm?.get('intent')).toBe('invite');
 
-    const tooBig = new Request('https://chatmo.test/friends', {
+    const tooBig = new Request('https://chatmo.test/profile', {
       method: 'POST',
       headers: { 'content-type': 'application/x-www-form-urlencoded' },
       body: new ReadableStream<Uint8Array>({

@@ -67,7 +67,8 @@ chatmo/
 │   │   ├── public-profiles.ts  public handle (DID document alsoKnownAs) and
 │   │   │                Bluesky profile/avatar lookup with a bounded TTL cache
 │   │   │                (no OAuth scopes; failures fall back)
-│   │   ├── profile-display.ts  displayName > @handle > short DID formatting
+│   │   ├── profile-display.ts  displayName > @handle > short DID formatting and
+│   │   │                shared deterministic avatar tint/initial helpers (D35)
 │   │   ├── avatar-handler.ts  `/avatar/[did]` BFF proxy handler: auth, DID-only
 │   │   │                scope, magic-byte/size validation, ETag/304, no-cache
 │   │   ├── image-type.ts  accepted image MIME list + magic-byte sniffing shared
@@ -100,11 +101,14 @@ chatmo/
 │   │                    the J10 neighbor peeks; story card/chat helpers in
 │   │                    src/server/story-cards.ts and story-chat.ts.
 │   │                    Shared: Alert, DidBadge, EmptyState (legacy primitive;
-│   │                    `/friends` now renders its own empty card),
+│   │                    `/profile` renders its own empty card), ProfileButton
+│   │                    (D35 top-bar avatar/initials circle framed by the
+│   │                    three-sparkle empty motif → `/profile`, 44px hit),
 │   │                    ErrorScreen (shared 404/500 card and top bar, .app-shell locked),
-│   │                    SparkleGroup (grouped decorative sparkles, D28), Nav
+│   │                    SparkleGroup (grouped decorative sparkles, D28; the
+│   │                    empty motif can frame the profile button), Nav
 │   │                    (used by Base for non-bare pages; no page uses it
-│   │                    after `/friends` became bare).
+│   │                    after the profile screen became bare).
 │   ├── layouts/Base.astro  HTML shell: mobile-native viewport meta +
 │   │                    light/dark theme-color, inline visualViewport
 │   │                    sync script, nav (skipped with bare), skip link,
@@ -113,7 +117,7 @@ chatmo/
 │   │                    scripts/build-tokens.mjs, D19), global.css
 │   │                    (viewport/safe-area vars, html/body lock, .app-shell)
 │   ├── middleware.ts    gates /dev/* to dev builds (plain-text 404 in production);
-│   │                    caps POST bodies on /login, /logout, /friends at 64 KiB
+│   │                    caps POST bodies on /login, /logout, /profile at 64 KiB
 │   │                    (plain-text 413, including chunked requests); applies
 │   │                    security headers (frame-ancestors/XFO, nosniff,
 │   │                    same-origin referrer, private/no-store HTML)
@@ -129,22 +133,29 @@ chatmo/
 │       ├── 500.astro    static session-free styled error page (status 500) for
 │       │                unhandled server errors; Back to chatmo (/)
 │       ├── stories.astro  rail-first stories home, bare .app-shell full-screen shell
-│       │                (top bar, centered story rail, StoryExpandedCarousel
-│       │                of StoryExpandedDesktop slides for the expanded
-│       │                v1.7 mobile/v1.8 desktop overlay + J11 continuous
-│       │                desktop track, D35 in-page composer popup with
-│       │                no-JS ?compose=1 fallback, empty states; no Base Nav)
-│       ├── friends.astro  bare .app-shell circle screen at `/friends` (scrolling .page, own top bar
-│       │                with wordmark sparkle group + sparkle cluster +
-│       │                top-right Sign out POST /logout, invite card,
-│       │                Invitations for you / Pending invites / Mutuals
-│       │                groups, empty card, error alert, fixed
-│       │                StoryDock link mode (gallery/camera → /stories, no
-│       │                friends label, D35); POST intents
-│       │                invite/accept/decline/cancel/unfriend plus hidden
-│       │                rendezvous invite ids; pending/accepting/declined
-│       │                copy); displayName/@handle/truncated-DID mapping and
-│       │                proxied avatars, docs/design.md section 10
+│       │                (top bar with wordmark sparkles + D35 profile button
+│       │                from getMemberProfile, centered story rail,
+│       │                StoryExpandedCarousel of StoryExpandedDesktop slides
+│       │                for the expanded v1.7 mobile/v1.8 desktop overlay +
+│       │                J11 continuous desktop track, D35 in-page composer
+│       │                popup with no-JS ?compose=1 fallback, empty states
+│       │                with invite CTA → /profile; no Base Nav)
+│       ├── profile.astro  bare .app-shell signed-in profile hub at `/profile`
+│       │                (scrolling .page, own top bar with wordmark sparkle
+│       │                group + ProfileButton current, read-only identity
+│       │                header from getMemberProfile: avatar/initials, name,
+│       │                @handle, short DID, invite card, Invitations for you /
+│       │                Pending invites / Mutuals groups, empty card, error
+│       │                alert, Settings section with Sign out POST /logout,
+│       │                fixed StoryDock link mode (gallery/camera → /stories,
+│       │                no friends label, D35); POST intents
+│       │                invite/accept/decline/cancel/unfriend to /profile
+│       │                plus hidden rendezvous invite ids;
+│       │                pending/accepting/declined copy); displayName/@handle/
+│       │                truncated-DID mapping and proxied avatars,
+│       │                docs/design.md section 10
+│       ├── friends.astro  retired `/friends` route: 302 redirect to /profile
+│       │                (D35, #101) with a plain fallback link
 │       ├── invite/[id].astro  capability-link landing (nonce CSP, no-referrer,
 │       │                fragment secret kept in sessionStorage, POST accept)
 │       ├── api/invites/[action].ts, api/invites/accept.ts  app-session invite
@@ -260,9 +271,11 @@ Stories (`/stories`): the signed-in viewer's personal space
 and each story's comments load from the commenters' repos inside the owner's
 space.
 
-Friends (`/friends`): mutual reads (feed, comments, avatars, blobs, friend
+Profile hub (`/profile`): mutual reads (feed, comments, avatars, blobs, friend
 list) verify both authority roster halves through `mutual-rules.ts` and
-`space.ts`. Inviting by handle (resolved through
+`space.ts`. `/friends` redirects here (D35); signed-out `/profile` redirects
+to `/`. The read-only identity header and top-bar profile button read
+`getMemberProfile`, which merges the same public/profile sources as the rows. Inviting by handle (resolved through
 `com.atproto.identity.resolveHandle`) or DID creates a directed invite in the
 thin rendezvous. Accepting claims the invite with a lease, writes only the
 invitee's own half (`putMembers` + member record), confirms (abort/rollback on

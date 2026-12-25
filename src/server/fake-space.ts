@@ -536,6 +536,11 @@ export const fakeSpaceView: SpaceView = {
       .map(cloneProfile);
   },
 
+  async getMemberProfile(_did, subject) {
+    const profile = profiles.find((p) => p.did === (subject ?? _did));
+    return publicProfileFor(profile) ?? null;
+  },
+
   async createCommunitySpace(did) {
     if (!communitySpace) {
       communitySpace = `at:space/${did}/space.chatmo.community/self`;

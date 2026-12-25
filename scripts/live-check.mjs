@@ -366,7 +366,7 @@ async function checkPublic(opts, record) {
     return `200 text/html; ${headerCheck.evidence}`;
   });
 
-  for (const path of ['/stories', '/friends']) {
+  for (const path of ['/stories', '/profile']) {
     await record('public', `anonymous ${path} redirects to /`, async () => {
       const res = await fetchPath(opts, path);
       await res.text();
@@ -420,7 +420,7 @@ async function checkPublic(opts, record) {
 
   await record('public', 'oversized small-form POST -> 413', async () => {
     const body = 'handle='.padEnd(SMALL_FORM_LIMIT + 6 * 1024, 'a');
-    for (const path of ['/login', '/logout', '/friends']) {
+    for (const path of ['/login', '/logout', '/profile']) {
       const res = await fetchPath(opts, path, {
         method: 'POST',
         headers: { 'content-type': 'application/x-www-form-urlencoded' },
@@ -433,7 +433,7 @@ async function checkPublic(opts, record) {
         throw new Error(`${path}: unexpected 413 body ${JSON.stringify(text)}`);
       }
     }
-    return '413 "payload too large" on /login, /logout, /friends';
+    return '413 "payload too large" on /login, /logout, /profile';
   });
 
   await record('public', 'origin-based auth redirects', async () => {
@@ -487,17 +487,17 @@ async function checkSignedInReadOnly(context, label, opts, record) {
       return `200 /stories; heading "Stories"; ${headerCheck.evidence}`;
     });
 
-    await record('account', `${label} /friends signed in`, async () => {
-      const res = await page.goto('/friends', { waitUntil: 'domcontentloaded' });
+    await record('account', `${label} /profile signed in`, async () => {
+      const res = await page.goto('/profile', { waitUntil: 'domcontentloaded' });
       if (!res) throw new Error('no response');
-      expectStatus(res, 200, `${label} /friends`);
-      if (new URL(page.url()).pathname !== '/friends') {
+      expectStatus(res, 200, `${label} /profile`);
+      if (new URL(page.url()).pathname !== '/profile') {
         throw new Error(`ended at ${new URL(page.url()).pathname}; state may be expired`);
       }
-      await visible(page.getByRole('heading', { name: 'your circle', level: 1 }));
+      await visible(page.getByRole('heading', { name: 'your circle', level: 2 }));
       const headerCheck = inspectSecurityHeaders(res.headers(), { expectHtmlCache: true });
       if (headerCheck.errors.length > 0) throw new Error(headerCheck.errors.join('; '));
-      return `200 /friends; heading "your circle"; ${headerCheck.evidence}`;
+      return `200 /profile; heading "your circle"; ${headerCheck.evidence}`;
     });
 
     await record('account', `${label} feed media via /media`, async () => {
@@ -589,14 +589,14 @@ async function openStory(page, storyKey, timeoutMs) {
 async function clearPairState(page, otherDid, timeoutMs) {
   // Cancel/decline any pending invite and unfriend any existing edge between
   // the two test accounts, so a previous failed run does not poison this one.
-  await page.goto('/friends', { waitUntil: 'domcontentloaded' });
+  await page.goto('/profile', { waitUntil: 'domcontentloaded' });
   let changed = false;
   for (let i = 0; i < 4; i += 1) {
     const outgoing = page
       .locator('.person-row--pending')
       .filter({ has: page.locator(`.person__did[title="${otherDid}"]`) });
     if ((await outgoing.count()) > 0) {
-      await submitForm(page, outgoing.getByRole('button', { name: 'cancel' }), '/friends', timeoutMs);
+      await submitForm(page, outgoing.getByRole('button', { name: 'cancel' }), '/profile', timeoutMs);
       changed = true;
       continue;
     }
@@ -604,7 +604,7 @@ async function clearPairState(page, otherDid, timeoutMs) {
       .locator('.person-row--invite')
       .filter({ has: page.locator(`.person__handle[title="${otherDid}"]`) });
     if ((await incoming.count()) > 0) {
-      await submitForm(page, incoming.getByRole('button', { name: 'decline' }), '/friends', timeoutMs);
+      await submitForm(page, incoming.getByRole('button', { name: 'decline' }), '/profile', timeoutMs);
       changed = true;
       continue;
     }
@@ -612,7 +612,7 @@ async function clearPairState(page, otherDid, timeoutMs) {
       .locator('.person-row--mutual')
       .filter({ has: page.locator(`.person__handle[title="${otherDid}"]`) });
     if ((await mutual.count()) > 0) {
-      await submitForm(page, mutual.getByRole('button', { name: 'remove' }), '/friends', timeoutMs);
+      await submitForm(page, mutual.getByRole('button', { name: 'remove' }), '/profile', timeoutMs);
       changed = true;
       continue;
     }
@@ -706,9 +706,9 @@ async function checkMutating(contextA, contextB, opts, record) {
     });
 
     await record('mutating', `A invites B by ${isDid(opts.inviteB) ? 'DID' : 'handle'}`, async () => {
-      await pageA.goto('/friends', { waitUntil: 'domcontentloaded' });
+      await pageA.goto('/profile', { waitUntil: 'domcontentloaded' });
       await pageA.locator('#invite-handle').fill(opts.inviteB.trim());
-      await submitForm(pageA, pageA.getByRole('button', { name: 'Send invite' }), '/friends', timeoutMs);
+      await submitForm(pageA, pageA.getByRole('button', { name: 'Send invite' }), '/profile', timeoutMs);
       await pageA.getByRole('heading', { name: 'Pending invites', level: 2 }).waitFor({
         state: 'visible',
       });
@@ -719,18 +719,18 @@ async function checkMutating(contextA, contextB, opts, record) {
     });
 
     await record('mutating', 'B accepts; B roster includes A', async () => {
-      await pageB.goto('/friends', { waitUntil: 'domcontentloaded' });
+      await pageB.goto('/profile', { waitUntil: 'domcontentloaded' });
       const incoming = pageB
         .locator('.person-row--invite')
         .filter({ has: pageB.locator(`.person__handle[title="${aDid}"]`) });
       if ((await incoming.count()) === 0) throw new Error('A invite not in B incoming list');
-      await submitForm(pageB, incoming.getByRole('button', { name: 'accept' }), '/friends', timeoutMs);
+      await submitForm(pageB, incoming.getByRole('button', { name: 'accept' }), '/profile', timeoutMs);
       await visible(pageB.locator(`.person-row--mutual .person__handle[title="${aDid}"]`));
       return 'B mutual row includes A';
     });
 
     await record('mutating', 'A next visit shows B mutual (queued half applied if any)', async () => {
-      await pageA.goto('/friends', { waitUntil: 'domcontentloaded' });
+      await pageA.goto('/profile', { waitUntil: 'domcontentloaded' });
       await visible(pageA.locator(`.person-row--mutual .person__handle[title="${bDid}"]`));
       return 'A mutual row includes B';
     });
@@ -778,12 +778,12 @@ async function checkMutating(contextA, contextB, opts, record) {
     });
 
     await record('mutating', 'A unfriends B: own roster and feed clear, comment hidden', async () => {
-      await pageA.goto('/friends', { waitUntil: 'domcontentloaded' });
+      await pageA.goto('/profile', { waitUntil: 'domcontentloaded' });
       const row = pageA
         .locator('.person-row--mutual')
         .filter({ has: pageA.locator(`.person__handle[title="${bDid}"]`) });
       if ((await row.count()) === 0) throw new Error('B mutual row missing before unfriend');
-      await submitForm(pageA, row.getByRole('button', { name: 'remove' }), '/friends', timeoutMs);
+      await submitForm(pageA, row.getByRole('button', { name: 'remove' }), '/profile', timeoutMs);
       if ((await pageA.locator(`.person-row--mutual .person__handle[title="${bDid}"]`).count()) > 0) {
         throw new Error('B still listed in A mutuals immediately after remove');
       }
@@ -799,7 +799,7 @@ async function checkMutating(contextA, contextB, opts, record) {
     });
 
     await record('mutating', 'B next visit clears roster and feed; media denied', async () => {
-      await pageB.goto('/friends', { waitUntil: 'domcontentloaded' });
+      await pageB.goto('/profile', { waitUntil: 'domcontentloaded' });
       if ((await pageB.locator(`.person-row--mutual .person__handle[title="${aDid}"]`).count()) > 0) {
         throw new Error('A still listed in B mutuals after next visit');
       }

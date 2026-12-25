@@ -176,5 +176,19 @@ describe('fake personal story space methods (D17/D18)', () => {
       'hello',
       'Bike repair co-op finished the last crate',
     ]);
+
+    // D35 read-only identity sources: the same fixture profile supplies the
+    // profile button/identity header (with initials fallback when no avatar).
+    expect(await fakeSpaceView.getMemberProfile(bob)).toMatchObject({
+      displayName: 'Bob',
+      handle: 'bob.test',
+      avatar: { cid: 'bafkreice2bokqon6tx72jqknkfoixrkmolucmx5o5wv2rnay7qxjq43wyi' },
+    });
+    expect(await fakeSpaceView.getMemberProfile(dave)).toMatchObject({
+      displayName: 'Dave',
+      handle: 'dave.test',
+    });
+    expect((await fakeSpaceView.getMemberProfile(dave))?.avatar).toBeUndefined();
+    expect(await fakeSpaceView.getMemberProfile('did:plc:not-in-fixture')).toBeNull();
   });
 });

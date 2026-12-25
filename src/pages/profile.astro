@@ -1,0 +1,1522 @@
+---
+import Base from '../layouts/Base.astro';
+import StoryDock from '../components/StoryDock.astro';
+import SparkleGroup from '../components/SparkleGroup.astro';
+import ProfileButton from '../components/ProfileButton.astro';
+import {
+  avatarUrl,
+  resolveViewer,
+  type FriendsState,
+  type PublicProfile,
+} from '../server/space-view';
+import {
+  avatarTint,
+  handleLabel,
+  profileInitial,
+  profileName,
+  shortDid,
+} from '../server/profile-display';
+import { readFormDataWithLimit } from '../server/request-limits';
+import {
+  ERROR_COPY,
+  friendsActionErrorMessage,
+  logServerError,
+} from '../server/user-errors';
+
+const session = await resolveViewer(Astro.cookies.get('sid')?.value);
+if (!session) return Astro.redirect('/');
+const { did, view } = session;
+let error: string | null = null;
+
+if (Astro.request.method === 'POST') {
+  const form = await readFormDataWithLimit(Astro.request);
+  if (!form) {
+    return new Response('payload too large', {
+      status: 413,
+      headers: { 'content-type': 'text/plain; charset=utf-8' },
+    });
+  }
+  const intent = String(form.get('intent') ?? '');
+  const target = String(form.get('did') ?? '');
+  const inviteId = String(form.get('id') ?? '');
+  try {
+    if (intent === 'invite') await view.inviteFriend(did, String(form.get('handle') ?? ''));
+    else if (intent === 'accept')
+      await view.acceptInvite(did, target, inviteId ? { inviteId } : undefined);
+    else if (intent === 'decline') await view.declineInvite(did, target, inviteId || undefined);
+    else if (intent === 'cancel') await view.cancelInvite(did, target, inviteId || undefined);
+    else if (intent === 'unfriend') await view.unfriend(did, target);
+    else throw new Error('Unknown action.');
+    return Astro.redirect('/profile');
+  } catch (e) {
+    logServerError('could not apply a friends action', e);
+    error = friendsActionErrorMessage(e);
+  }
+}
+
+let state: FriendsState = { friends: [], incoming: [], outgoing: [] };
+let loadError: string | null = null;
+try {
+  state = await view.getFriendsState(did);
+} catch (e) {
+  logServerError('could not load friends', e);
+  loadError = ERROR_COPY.friendsLoadFailed;
+}
+
+// D35: read-only identity header and the top-bar profile button share the
+// viewer's resolved profile (public handle + Bluesky display name/avatar,
+// space profile fallback). Failures degrade to the DID fallback and an
+// initials chip; no profile editor.
+let viewerProfile: PublicProfile | null = null;
+try {
+  viewerProfile = await view.getMemberProfile(did);
+} catch {
+  viewerProfile = null;
+}
+const viewerName = profileName(viewerProfile ?? undefined, did);
+const viewerHandle = handleLabel(viewerProfile ?? undefined);
+const viewerShortDid = shortDid(did);
+const viewerTint = avatarTint(did);
+const viewerInitials = profileInitial(viewerProfile ?? undefined, did);
+
+// Friend rows carry the member's handle plus displayName/avatar (Bluesky
+// profile first, space profile fallback). The visible name is the display
+// name, then @handle, then the shortened DID; the meta line prefers @handle
+// and keeps the full DID in the title/tooltip.
+function personName(
+  displayName: string | undefined,
+  value: string,
+  handle?: string,
+): string {
+  const trimmed = displayName?.trim();
+  if (trimmed) return trimmed;
+  const handleValue = handle?.trim();
+  if (handleValue) return `@${handleValue}`;
+  return shortDid(value);
+}
+
+function personMeta(handle: string | undefined, value: string): string {
+  const handleValue = handle?.trim();
+  return handleValue ? `@${handleValue}` : shortDid(value);
+}
+
+function initialOf(name: string, value: string): string {
+  const source = name.trim() || value.trim();
+  const letter = source.replace(/^@/, '').replace(/[^A-Za-z0-9]/g, '').charAt(0);
+  return (letter || '?').toUpperCase();
+}
+
+function dateLabel(stamp: string): string {
+  const date = new Date(stamp);
+  if (Number.isNaN(date.valueOf())) return stamp;
+  return new Intl.DateTimeFormat('en-US', {
+    month: 'short',
+    day: 'numeric',
+    timeZone: 'UTC',
+  })
+    .format(date)
+    .toLowerCase();
+}
+
+const mutualCount = state.friends.length;
+const mutualLabel = `${mutualCount} ${mutualCount === 1 ? 'mutual' : 'mutuals'}`;
+const hasCircle = mutualCount > 0 || state.incoming.length > 0 || state.outgoing.length > 0;
+const showEmpty = !loadError && !hasCircle;
+---
+
+<Base title="chatmo — profile" bare>
+  <div class="app-shell">
+    <div class="page">
+    <header class="topbar">
+      <a class="brand" href="/stories" aria-label="chatmo stories">
+        chatmo
+        <SparkleGroup variant="wordmark" />
+      </a>
+      <ProfileButton viewer={{ did, profile: viewerProfile }} current />
+    </header>
+
+    {(error || loadError) && (
+      <div class="friends-alerts">
+        {error && (
+          <p class="friends-alert" role="alert">
+            {error}
+          </p>
+        )}
+        {loadError && (
+          <p class="friends-alert" role="alert">
+            {loadError}
+          </p>
+        )}
+      </div>
+    )}
+
+    <div class="friends-layout">
+      <div class="intro-col">
+      <section class="identity" aria-label="Your profile">
+        {viewerProfile?.avatar ? (
+          <img
+            class="identity__avatar identity__avatar--img"
+            src={avatarUrl(did)}
+            alt=""
+            width="64"
+            height="64"
+          />
+        ) : (
+          <span
+            class:list={['identity__avatar', `identity__avatar--${viewerTint}`]}
+            aria-hidden="true"
+          >
+            {viewerInitials}
+          </span>
+        )}
+        <div class="identity__text">
+          <h1 class="identity__name" id="profile-name">{viewerName}</h1>
+          {viewerHandle && <p class="identity__handle">{viewerHandle}</p>}
+          <p class="identity__did" title={did}>{viewerShortDid}</p>
+        </div>
+      </section>
+
+      <section class="intro" aria-labelledby="friends-title">
+        <div class="eyebrow-row">
+          <p class="eyebrow">
+            <span class="eyebrow__dot" aria-hidden="true"></span>
+            friends
+          </p>
+          <p class="friends-count">{mutualLabel}</p>
+        </div>
+
+        <h2 class="page-title" id="friends-title">your circle</h2>
+        <p class="page-lede">
+          invite friends by handle or DID. when you both accept, you're mutuals.
+        </p>
+
+        <section class="invite-card" aria-labelledby="invite-title">
+          <div class="invite-card__head">
+            <h2 class="invite-card__label" id="invite-title">Invite a friend</h2>
+            <span class="invite-card__hint" id="invite-hint">handle or DID</span>
+          </div>
+          <form class="invite-form" method="post" action="/profile">
+            <input type="hidden" name="intent" value="invite" />
+            <label class="sr-only" for="invite-handle">Handle or DID</label>
+            <input
+              class="invite-form__input"
+              id="invite-handle"
+              name="handle"
+              type="text"
+              placeholder="friend.bsky.social"
+              autocomplete="off"
+              autocapitalize="none"
+              autocorrect="off"
+              spellcheck="false"
+              enterkeyhint="send"
+              aria-describedby="invite-hint invite-note"
+              required
+            />
+            <button class="invite-form__submit" type="submit" aria-label="Send invite">
+              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <path
+                  d="M5 12h13M12.5 5.5 19 12l-6.5 6.5"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2.2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+              </svg>
+            </button>
+          </form>
+          <p class="invite-card__note" id="invite-note">
+            no one sees your stories until you're mutuals.
+          </p>
+        </section>
+
+        <p class="brand-note">no feed · no strangers · just your circle</p>
+      </section>
+      </div>
+
+      <div class="circle-lists">
+        {state.incoming.length > 0 && (
+          <section class="group" aria-labelledby="incoming-heading">
+            <div class="group__head">
+              <h2 class="group__title group__title--active" id="incoming-heading">
+                Invitations for you
+              </h2>
+              <span class="group__count group__count--active">{state.incoming.length}</span>
+            </div>
+            <ul class="rows-card">
+              {state.incoming.map((invite) => {
+                const name = personName(invite.displayName, invite.did, invite.handle);
+                return (
+                  <li class="person-row person-row--invite">
+                    {invite.avatar ? (
+                      <img
+                        class="avatar avatar--lg avatar--img"
+                        src={avatarUrl(invite.did)}
+                        alt=""
+                        width="40"
+                        height="40"
+                      />
+                    ) : (
+                      <span
+                        class:list={['avatar', 'avatar--lg', `avatar--${avatarTint(invite.did)}`]}
+                        aria-hidden="true"
+                      >
+                        {initialOf(name, invite.did)}
+                      </span>
+                    )}
+                    <div class="person">
+                      <p class="person__name">{name}</p>
+                      <p class="person__meta">
+                        <span class="person__handle" title={invite.did}>
+                          {personMeta(invite.handle, invite.did)}
+                        </span>
+                        <span class="person__date"> · invited {dateLabel(invite.createdAt)}</span>
+                        {invite.status === 'accepting' && (
+                          <span class="person__date"> · accepting…</span>
+                        )}
+                      </p>
+                    </div>
+                    <div class="row-actions">
+                      <form method="post" action="/profile">
+                        <input type="hidden" name="intent" value="accept" />
+                        <input type="hidden" name="did" value={invite.did} />
+                        {invite.id && <input type="hidden" name="id" value={invite.id} />}
+                        <button class="button button--gradient button--accept" type="submit">
+                          {invite.status === 'accepting' ? 'continue' : 'accept'}
+                        </button>
+                      </form>
+                      <form method="post" action="/profile">
+                        <input type="hidden" name="intent" value="decline" />
+                        <input type="hidden" name="did" value={invite.did} />
+                        {invite.id && <input type="hidden" name="id" value={invite.id} />}
+                        <button class="text-button text-button--decline" type="submit">
+                          decline
+                        </button>
+                      </form>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        )}
+
+        {state.outgoing.length > 0 && (
+          <section class="group" aria-labelledby="pending-heading">
+            <div class="group__head">
+              <h2 class="group__title" id="pending-heading">Pending invites</h2>
+              <span class="group__count">{state.outgoing.length}</span>
+            </div>
+            <ul class="rows-card">
+              {state.outgoing.map((invite) => {
+                const name = personName(invite.displayName, invite.did, invite.handle);
+                return (
+                  <li class="person-row person-row--pending">
+                    {invite.avatar ? (
+                      <img
+                        class="avatar avatar--sm avatar--img"
+                        src={avatarUrl(invite.did)}
+                        alt=""
+                        width="32"
+                        height="32"
+                      />
+                    ) : (
+                      <span
+                        class:list={['avatar', 'avatar--sm', `avatar--${avatarTint(invite.did)}`]}
+                        aria-hidden="true"
+                      >
+                        {initialOf(name, invite.did)}
+                      </span>
+                    )}
+                    <div class="person person--inline">
+                      <p class="person__name">{name}</p>
+                      <p class="person__handle">
+                        <span class="person__did" title={invite.did}>
+                          {personMeta(invite.handle, invite.did)}
+                        </span>
+                        <span class="person__date"> · sent {dateLabel(invite.createdAt)}</span>
+                        {invite.status === 'accepting' && (
+                          <span class="person__date"> · accepting…</span>
+                        )}
+                        {invite.status === 'declined' && (
+                          <span class="person__date"> · declined</span>
+                        )}
+                      </p>
+                    </div>
+                    <div class="row-actions">
+                      {(invite.status === undefined || invite.status === 'pending') && (
+                        <form method="post" action="/profile">
+                          <input type="hidden" name="intent" value="cancel" />
+                          <input type="hidden" name="did" value={invite.did} />
+                          {invite.id && <input type="hidden" name="id" value={invite.id} />}
+                          <button class="text-button text-button--cancel" type="submit">
+                            cancel
+                          </button>
+                        </form>
+                      )}
+                      {invite.status === 'declined' && (
+                        <form method="post" action="/profile">
+                          <input type="hidden" name="intent" value="cancel" />
+                          <input type="hidden" name="did" value={invite.did} />
+                          {invite.id && <input type="hidden" name="id" value={invite.id} />}
+                          <button class="text-button text-button--cancel" type="submit">
+                            dismiss
+                          </button>
+                        </form>
+                      )}
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        )}
+
+        {state.friends.length > 0 && (
+          <section class="group" aria-labelledby="mutuals-heading">
+            <div class="group__head">
+              <h2 class="group__title" id="mutuals-heading">Mutuals</h2>
+              <span class="group__count">{state.friends.length}</span>
+            </div>
+            <ul class="rows-card rows-card--mutuals">
+              {state.friends.map((friend) => {
+                const name = personName(friend.displayName, friend.did, friend.handle);
+                return (
+                  <li class="person-row person-row--mutual">
+                    {friend.avatar ? (
+                      <img
+                        class="avatar avatar--lg avatar--img"
+                        src={avatarUrl(friend.did)}
+                        alt=""
+                        width="40"
+                        height="40"
+                      />
+                    ) : (
+                      <span
+                        class:list={['avatar', 'avatar--lg', `avatar--${avatarTint(friend.did)}`]}
+                        aria-hidden="true"
+                      >
+                        {initialOf(name, friend.did)}
+                      </span>
+                    )}
+                    <div class="person">
+                      <p class="person__name">{name}</p>
+                      <p class="person__meta">
+                        <span class="person__handle" title={friend.did}>
+                          {personMeta(friend.handle, friend.did)}
+                        </span>
+                      </p>
+                    </div>
+                    <div class="row-actions">
+                      <form method="post" action="/profile">
+                        <input type="hidden" name="intent" value="unfriend" />
+                        <input type="hidden" name="did" value={friend.did} />
+                        <button class="text-button text-button--remove" type="submit">
+                          remove
+                        </button>
+                      </form>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        )}
+
+        {showEmpty && (
+          <section class="empty-card" aria-labelledby="friends-empty-heading">
+            <SparkleGroup variant="empty" tone="rose" />
+            <h2 id="friends-empty-heading">no mutuals yet</h2>
+            <p class="empty-copy">
+              invite a friend by handle or DID. once they accept, their stories appear on your
+              home feed.
+            </p>
+            <a class="empty-cta" href="#invite-handle">invite a friend</a>
+          </section>
+        )}
+      </div>
+    </div>
+
+    <section class="settings" aria-labelledby="settings-heading">
+      <div class="group__head">
+        <h2 class="group__title" id="settings-heading">Settings</h2>
+      </div>
+      <ul class="rows-card settings-card">
+        <li class="settings-row">
+          <div class="setting__copy">
+            <p class="setting__title">Session</p>
+            <p class="setting__meta">End this session on this device.</p>
+          </div>
+          <form method="POST" action="/logout" class="sign-out-form">
+            <button type="submit" class="sign-out">Sign out</button>
+          </form>
+        </li>
+      </ul>
+    </section>
+  </div>
+
+    <div class="friends-dock">
+      <StoryDock libraryHref="/stories" cameraHref="/stories?compose=1" />
+    </div>
+  </div>
+</Base>
+
+<style>
+  .page {
+    flex: 1 1 auto;
+    min-height: 0;
+    width: 100%;
+    max-width: var(--size-viewport-desktop);
+    margin: 0 auto;
+    padding: calc(22px + var(--safe-top)) var(--space-5) var(--space-6);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+    scroll-padding-bottom: var(--space-6);
+    font-family: var(--typography-family-ui);
+  }
+
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  /* Top bar */
+  .topbar {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-4);
+    height: 23px;
+  }
+
+  .brand {
+    display: inline-flex;
+    align-items: flex-start;
+    gap: 5px;
+    color: var(--color-text);
+    font-family: var(--typography-family-wordmark);
+    font-size: var(--typography-size-wordmark-mobile);
+    font-weight: var(--typography-weight-bold);
+    line-height: 1.1;
+    letter-spacing: -0.02em;
+    text-decoration: none;
+  }
+
+  .sign-out-form {
+    margin: 0;
+  }
+
+  .sign-out {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: var(--size-hit-target);
+    padding: 0 var(--space-4);
+    border: var(--border-width) solid var(--glass-border);
+    border-radius: var(--radius-pill);
+    background: var(--glass-fill);
+    color: var(--color-text);
+    font-family: var(--typography-family-ui);
+    font-size: var(--typography-size-caption);
+    font-weight: var(--typography-weight-bold);
+    line-height: var(--typography-line-height-tight);
+    box-shadow: var(--elevation-dock);
+    backdrop-filter: blur(var(--glass-blur));
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .sign-out:hover {
+      border-color: var(--color-boundary);
+      filter: none;
+    }
+  }
+
+  .sign-out:active {
+    filter: brightness(0.95);
+  }
+
+  /* Alerts in the new look (role="alert" stays for assistive tech) */
+  .friends-alerts {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    width: 100%;
+    max-width: 350px;
+    margin: 12px auto 0;
+  }
+
+  .friends-alerts .friends-alert {
+    margin: 0;
+    padding: var(--space-3) var(--space-4);
+    border: var(--border-width) solid var(--color-danger);
+    border-radius: var(--radius-control);
+    background: var(--color-danger-bg);
+    color: var(--color-danger);
+    font-size: var(--typography-size-body);
+    line-height: var(--typography-line-height-body);
+  }
+
+  /* Page body */
+  .friends-layout {
+    width: 100%;
+    max-width: 350px;
+    margin: 32px auto 0;
+  }
+
+  .intro-col {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  /* D35 read-only identity header (avatar, name, @handle, short DID; no
+     editor). Sits at the top of the left column; the friends intro follows. */
+  .identity {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 16px;
+    border-radius: var(--radius-card);
+    background: var(--color-surface);
+    box-shadow:
+      inset 0 0 0 var(--border-width) var(--color-hairline),
+      var(--elevation-friends-row);
+  }
+
+  .identity__avatar {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: var(--size-profile-identity-avatar);
+    height: var(--size-profile-identity-avatar);
+    overflow: hidden;
+    border-radius: var(--radius-pill);
+    color: var(--palette-light-ink);
+    font-size: 24px;
+    font-weight: var(--typography-weight-bold);
+    line-height: 1;
+  }
+
+  .identity__avatar--img {
+    display: block;
+    object-fit: cover;
+  }
+
+  .identity__avatar--gold {
+    background: var(--palette-dark-gold);
+  }
+
+  .identity__avatar--foam {
+    background: var(--palette-dark-foam);
+  }
+
+  .identity__avatar--rose {
+    background: var(--palette-dark-rose);
+  }
+
+  .identity__avatar--iris {
+    background: var(--palette-dark-iris);
+  }
+
+  .identity__text {
+    min-width: 0;
+  }
+
+  .identity__name {
+    margin: 0;
+    color: var(--color-text);
+    font-family: var(--typography-family-wordmark);
+    font-size: var(--typography-size-nameplate);
+    font-weight: var(--typography-weight-bold);
+    line-height: var(--typography-line-height-tight);
+    overflow-wrap: anywhere;
+  }
+
+  .identity__handle {
+    margin: 4px 0 0;
+    color: var(--color-muted);
+    font-size: var(--typography-size-caption);
+    line-height: var(--typography-line-height-tight);
+    overflow-wrap: anywhere;
+  }
+
+  .identity__did {
+    margin: 2px 0 0;
+    color: var(--color-muted);
+    font-size: var(--typography-size-hint);
+    line-height: var(--typography-line-height-tight);
+    overflow-wrap: anywhere;
+  }
+
+  .intro {
+    margin-top: 24px;
+  }
+
+  .eyebrow-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 12px;
+  }
+
+  .eyebrow {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0;
+    color: var(--color-berry);
+    font-size: var(--typography-size-eyebrow);
+    font-weight: 500;
+    line-height: var(--typography-line-height-tight);
+    letter-spacing: var(--typography-letter-spacing-eyebrow);
+    text-transform: uppercase;
+  }
+
+  .eyebrow__dot {
+    width: 6px;
+    height: 6px;
+    border-radius: var(--radius-pill);
+    background: var(--color-berry);
+  }
+
+  .friends-count {
+    margin: 0;
+    color: var(--color-muted);
+    font-size: var(--typography-size-hint);
+    line-height: var(--typography-line-height-tight);
+  }
+
+  .page-title {
+    margin: 7px 0 0;
+    color: var(--color-text);
+    font-family: var(--typography-family-wordmark);
+    font-size: var(--typography-size-display);
+    font-weight: var(--typography-weight-bold);
+    line-height: var(--typography-line-height-display);
+    letter-spacing: -0.028em;
+  }
+
+  .page-lede {
+    margin: 10px 0 0;
+    color: var(--color-muted);
+    font-size: var(--typography-size-caption);
+    line-height: 1.4;
+  }
+
+  .intro {
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* Invite card */
+  .invite-card {
+    margin-top: 14px;
+    padding: 16px 16px 12px;
+    border-radius: var(--radius-card);
+    background: var(--color-surface);
+    box-shadow:
+      inset 0 0 0 var(--border-width) var(--color-hairline),
+      var(--elevation-login-card);
+  }
+
+  .invite-card__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    height: 11px;
+  }
+
+  .invite-card__label {
+    margin: 0;
+    color: var(--color-berry);
+    font-size: var(--typography-size-eyebrow);
+    font-weight: 500;
+    line-height: var(--typography-line-height-tight);
+    letter-spacing: var(--typography-letter-spacing-eyebrow);
+    text-transform: uppercase;
+  }
+
+  .invite-card__hint {
+    color: var(--color-muted);
+    font-size: var(--typography-size-hint);
+    line-height: var(--typography-line-height-tight);
+    letter-spacing: 0.02em;
+    white-space: nowrap;
+  }
+
+  .invite-form {
+    position: relative;
+    height: 52px;
+    margin-top: 7px;
+  }
+
+  .invite-form__input {
+    width: 100%;
+    height: 52px;
+    min-height: 0;
+    padding: 0 58px 0 18px;
+    border: var(--border-width) solid var(--color-boundary);
+    border-radius: var(--radius-card);
+    background: var(--color-bg);
+    color: var(--color-text);
+    font-family: var(--typography-family-ui);
+    font-size: var(--typography-size-input);
+    line-height: var(--typography-line-height-tight);
+  }
+
+  .invite-form__input::placeholder {
+    color: var(--color-muted);
+    opacity: 1;
+  }
+
+  .invite-form__input:focus {
+    border-color: var(--color-focus);
+  }
+
+  .invite-form__submit {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    min-height: 44px;
+    padding: 0;
+    border: 1.2px solid var(--glass-scrim-overlay-hairline);
+    border-radius: var(--radius-pill);
+    background: var(--gradient-camera);
+    box-shadow: var(--elevation-login-button);
+    color: var(--color-ink);
+    cursor: pointer;
+  }
+
+  .invite-form__submit svg {
+    display: block;
+    width: 15px;
+    height: 15px;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .invite-form__submit:hover {
+      filter: brightness(1.03);
+    }
+  }
+
+  .invite-form__submit:active {
+    filter: brightness(0.95);
+  }
+
+  .invite-card__note {
+    margin: 10px 0 0;
+    color: var(--color-muted);
+    font-size: var(--typography-size-hint);
+    line-height: var(--typography-line-height-tight);
+    text-align: center;
+  }
+
+  .brand-note {
+    display: none;
+  }
+
+  /* Circle groups */
+  .circle-lists {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .group {
+    margin-top: 18px;
+  }
+
+  .group__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 11px;
+    margin-bottom: 9px;
+  }
+
+  .group__title {
+    margin: 0;
+    color: var(--color-muted);
+    font-size: var(--typography-size-eyebrow);
+    font-weight: 500;
+    line-height: var(--typography-line-height-tight);
+    letter-spacing: var(--typography-letter-spacing-eyebrow);
+    text-transform: uppercase;
+  }
+
+  .group__title--active {
+    color: var(--color-berry);
+  }
+
+  .group__count {
+    color: var(--color-muted);
+    font-size: var(--typography-size-eyebrow);
+    font-weight: 500;
+    line-height: var(--typography-line-height-tight);
+  }
+
+  .group__count--active {
+    color: var(--color-berry);
+  }
+
+  .rows-card {
+    margin: 0;
+    padding: 0;
+    border-radius: var(--radius-card);
+    background: var(--color-surface);
+    box-shadow:
+      inset 0 0 0 var(--border-width) var(--color-hairline),
+      var(--elevation-friends-row);
+    list-style: none;
+  }
+
+  .rows-card--mutuals {
+    padding: 4px 0;
+  }
+
+  .person-row {
+    display: flex;
+    align-items: center;
+  }
+
+  .person-row + .person-row {
+    position: relative;
+  }
+
+  .person-row + .person-row::before {
+    position: absolute;
+    top: 0;
+    right: 16px;
+    left: 16px;
+    height: 1px;
+    background: var(--color-hairline);
+    content: '';
+  }
+
+  .person-row--invite {
+    min-height: 68px;
+    gap: 10px;
+    padding: 14px 16px;
+  }
+
+  .person-row--pending {
+    min-height: 54px;
+    gap: 10px;
+    padding: 7px 16px;
+  }
+
+  .person-row--mutual {
+    height: 52px;
+    gap: 10px;
+    padding: 0 16px;
+  }
+
+  .avatar {
+    display: grid;
+    place-items: center;
+    flex: none;
+    overflow: hidden;
+    border-radius: var(--radius-pill);
+    color: var(--palette-light-ink);
+    font-weight: 500;
+    line-height: 1;
+  }
+
+  .avatar--lg {
+    width: var(--size-friend-avatar);
+    height: var(--size-friend-avatar);
+    font-size: 15px;
+  }
+
+  .avatar--sm {
+    width: var(--size-friend-avatar-small);
+    height: var(--size-friend-avatar-small);
+    font-size: 12px;
+  }
+
+  .avatar--img {
+    display: block;
+    object-fit: cover;
+  }
+
+  .avatar--gold {
+    background: var(--palette-dark-gold);
+  }
+
+  .avatar--foam {
+    background: var(--palette-dark-foam);
+  }
+
+  .avatar--rose {
+    background: var(--palette-dark-rose);
+  }
+
+  .avatar--iris {
+    background: var(--palette-dark-iris);
+  }
+
+  .person {
+    min-width: 0;
+    flex: 1;
+  }
+
+  .person__name,
+  .person__meta,
+  .person__handle {
+    margin: 0;
+  }
+
+  .person__name {
+    overflow: hidden;
+    color: var(--color-text);
+    font-size: var(--typography-size-body);
+    font-weight: 500;
+    line-height: var(--typography-line-height-tight);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .person__meta {
+    margin-top: 3px;
+    overflow: hidden;
+    color: var(--color-muted);
+    font-size: var(--typography-size-hint);
+    line-height: var(--typography-line-height-tight);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .person__handle {
+    color: var(--color-muted);
+    font-size: var(--typography-size-hint);
+    line-height: var(--typography-line-height-tight);
+  }
+
+  .person__date {
+    display: none;
+  }
+
+  .person--inline {
+    display: flex;
+    align-items: baseline;
+    gap: 15px;
+  }
+
+  .person--inline .person__name {
+    flex: none;
+    font-size: var(--typography-size-caption);
+  }
+
+  .person--inline .person__handle {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .row-actions {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .row-actions form {
+    margin: 0;
+  }
+
+  .button {
+    display: grid;
+    place-items: center;
+    padding: 0;
+    border: 0;
+    cursor: pointer;
+  }
+
+  .button--gradient {
+    border: 1px solid var(--glass-scrim-overlay-hairline);
+    border-radius: var(--radius-pill);
+    background: var(--gradient-camera);
+    box-shadow: var(--elevation-login-button);
+    color: var(--color-ink);
+    font-weight: 500;
+    line-height: var(--typography-line-height-tight);
+    letter-spacing: 0.02em;
+  }
+
+  .button--accept {
+    position: relative;
+    width: 68px;
+    height: 36px;
+    min-height: 36px;
+    font-size: var(--typography-size-hint);
+  }
+
+  .button--accept::after,
+  .text-button::after {
+    position: absolute;
+    inset: -4px 0;
+    content: '';
+  }
+
+  .text-button {
+    position: relative;
+    display: grid;
+    place-items: center;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--color-muted);
+    font-size: var(--typography-size-hint);
+    font-weight: 500;
+    line-height: var(--typography-line-height-tight);
+    letter-spacing: 0.02em;
+    cursor: pointer;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .text-button:hover {
+      color: var(--color-text);
+      filter: none;
+    }
+  }
+
+  .text-button:active {
+    color: var(--color-text);
+    filter: brightness(0.95);
+  }
+
+  .text-button--decline {
+    width: 58px;
+    height: 40px;
+    min-height: 40px;
+  }
+
+  .text-button--cancel {
+    width: 62px;
+    height: 40px;
+    min-height: 40px;
+  }
+
+  .text-button--remove {
+    width: 64px;
+    height: 40px;
+    min-height: 40px;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .button--gradient:hover {
+      filter: brightness(1.03);
+    }
+  }
+
+  .button--gradient:active {
+    filter: brightness(0.95);
+  }
+
+  /* D35 Settings: the home for Sign out, with room for later session
+     management (#86) and account deletion (#97); those rows are not built. */
+  .settings {
+    width: 100%;
+    max-width: 350px;
+    margin: 28px auto 0;
+  }
+
+  .settings-card {
+    list-style: none;
+    margin: 0;
+    padding: 4px 0;
+  }
+
+  .settings-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 64px;
+    padding: 10px 16px;
+  }
+
+  .setting__copy {
+    min-width: 0;
+  }
+
+  .setting__title {
+    margin: 0;
+    color: var(--color-text);
+    font-size: var(--typography-size-body);
+    font-weight: 500;
+    line-height: var(--typography-line-height-tight);
+  }
+
+  .setting__meta {
+    margin: 3px 0 0;
+    color: var(--color-muted);
+    font-size: var(--typography-size-hint);
+    line-height: var(--typography-line-height-tight);
+  }
+
+  /* Empty state */
+  .empty-card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    margin-top: 18px;
+    padding: 26px 20px;
+    border-radius: var(--radius-card);
+    background: var(--color-surface);
+    box-shadow:
+      inset 0 0 0 var(--border-width) var(--color-hairline),
+      var(--elevation-friends-row);
+    text-align: center;
+  }
+
+  .empty-card h2 {
+    margin: var(--space-2) 0 0;
+    color: var(--color-text);
+    font-family: var(--typography-family-wordmark);
+    font-size: var(--typography-size-author);
+    font-weight: var(--typography-weight-bold);
+    line-height: var(--typography-line-height-tight);
+  }
+
+  .empty-copy {
+    max-width: 34ch;
+    margin: var(--space-2) 0 0;
+    color: var(--color-muted);
+    font-size: var(--typography-size-caption);
+    line-height: var(--typography-line-height-body);
+  }
+
+  .empty-cta {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: var(--size-hit-target);
+    margin-top: var(--space-4);
+    padding: 0 var(--space-5);
+    border-radius: var(--radius-pill);
+    background: var(--color-berry);
+    color: var(--color-accent-ink);
+    font-size: var(--typography-size-body);
+    font-weight: var(--typography-weight-bold);
+    line-height: var(--typography-line-height-tight);
+    text-decoration: none;
+    transition: filter var(--motion-hover) var(--motion-ease-out);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .empty-cta:hover {
+      filter: brightness(1.06);
+    }
+  }
+
+  .empty-cta:active {
+    filter: brightness(0.95);
+  }
+
+  /* Footer row: the shell owns the viewport lock, so the dock sits in flow
+     below the inner-scrolling page (wrapper bottom 23px + hint 13.2px + 8px
+     gap = 44.2px above the bottom) and clears the home indicator. */
+  .friends-dock {
+    flex: none;
+    display: flex;
+    justify-content: center;
+    padding: 0 var(--space-5) calc(23px + var(--safe-bottom));
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .invite-form__submit,
+    .button--gradient,
+    .text-button {
+      transition:
+        filter var(--motion-hover) var(--motion-ease-out),
+        color var(--motion-hover) var(--motion-ease-out),
+        transform var(--motion-hover) var(--motion-ease-out);
+    }
+
+    .invite-form__submit:active,
+    .button--gradient:active {
+      transform: translateY(1px);
+    }
+  }
+
+  @media (min-width: 1100px) {
+    .page {
+      padding: calc(var(--space-8) + var(--safe-top)) var(--size-gutter-desktop)
+        calc(var(--space-12) + var(--safe-bottom));
+    }
+
+    .topbar {
+      height: 26px;
+    }
+
+    .brand {
+      gap: 10px;
+      font-size: var(--typography-size-wordmark);
+    }
+
+    .sign-out {
+      box-shadow: var(--elevation-desktop-close);
+    }
+
+    .friends-alerts {
+      max-width: 1208px;
+      margin: var(--space-4) 0 0;
+    }
+
+    .friends-layout {
+      display: grid;
+      grid-template-columns: minmax(0, 384fr) minmax(0, 760fr);
+      column-gap: clamp(40px, 5.56vw, 64px);
+      align-items: start;
+      max-width: 1208px;
+      margin: 54px 0 0;
+    }
+
+    .identity {
+      padding: 20px;
+      gap: 16px;
+      border-radius: var(--radius-card-desktop);
+    }
+
+    .identity__name {
+      font-size: var(--typography-size-wordmark);
+    }
+
+    .identity__handle {
+      font-size: var(--typography-size-body);
+    }
+
+    .intro {
+      margin-top: 32px;
+    }
+
+    .settings {
+      max-width: 1208px;
+      margin: 40px 0 0;
+    }
+
+    .settings-card {
+      border-radius: var(--radius-card-desktop);
+    }
+
+    .settings-row {
+      min-height: 72px;
+      padding: 12px 20px;
+    }
+
+    .setting__title {
+      font-size: var(--typography-size-author);
+    }
+
+    .eyebrow-row {
+      height: 14px;
+    }
+
+    .eyebrow {
+      gap: 10px;
+      font-size: var(--typography-size-hint);
+    }
+
+    .eyebrow__dot {
+      width: 7px;
+      height: 7px;
+    }
+
+    .friends-count {
+      font-size: var(--typography-size-hint);
+    }
+
+    .page-title {
+      margin-top: 10px;
+      font-size: var(--typography-size-friends-title-desktop);
+      letter-spacing: -0.026em;
+    }
+
+    .page-lede {
+      max-width: 360px;
+      margin-top: 18.5px;
+      font-size: var(--typography-size-body);
+      line-height: var(--typography-line-height-body);
+    }
+
+    .invite-card {
+      margin-top: 38px;
+      padding: 24px 24px 27px;
+      border-radius: var(--radius-card-desktop);
+    }
+
+    .invite-card__head {
+      height: 12px;
+    }
+
+    .invite-card__label,
+    .invite-card__hint {
+      font-size: var(--typography-size-hint);
+    }
+
+    .invite-form {
+      height: 60px;
+      margin-top: 10px;
+    }
+
+    .invite-form__input {
+      height: 60px;
+      padding: 0 66px 0 22px;
+      border-radius: var(--radius-card-desktop);
+      font-size: var(--typography-size-body);
+    }
+
+    .invite-form__submit {
+      top: 6px;
+      right: 6px;
+      width: 48px;
+      height: 48px;
+      min-height: 48px;
+    }
+
+    .invite-form__submit svg {
+      width: 16px;
+      height: 16px;
+    }
+
+    .invite-card__note {
+      margin-top: 12px;
+    }
+
+    .brand-note {
+      display: block;
+      margin: 30px 0 0;
+      color: var(--color-muted);
+      font-size: var(--typography-size-hint);
+      line-height: var(--typography-line-height-tight);
+      text-align: center;
+    }
+
+    .circle-lists {
+      padding-top: 4px;
+    }
+
+    .group {
+      margin-top: 24px;
+    }
+
+    .group:first-child {
+      margin-top: 0;
+    }
+
+    .group__head {
+      height: 12px;
+      margin-bottom: 10px;
+    }
+
+    .group__title,
+    .group__count {
+      font-size: var(--typography-size-hint);
+    }
+
+    .rows-card {
+      border-radius: var(--radius-card-desktop);
+    }
+
+    .person-row--invite {
+      min-height: 84px;
+      gap: 14px;
+      padding: 20px;
+    }
+
+    .person-row--pending {
+      min-height: 68px;
+      gap: 12px;
+      padding: 12px 20px;
+    }
+
+    .person-row--mutual {
+      height: 72px;
+      gap: 14px;
+      padding: 0 20px;
+    }
+
+    .person-row + .person-row::before {
+      right: 20px;
+      left: 20px;
+    }
+
+    .avatar--lg {
+      width: var(--size-nameplate-avatar);
+      height: var(--size-nameplate-avatar);
+      font-size: 17px;
+    }
+
+    .avatar--sm {
+      width: var(--size-avatar);
+      height: var(--size-avatar);
+      font-size: 14px;
+    }
+
+    .person__name {
+      font-size: var(--typography-size-author);
+    }
+
+    .person__meta,
+    .person__handle {
+      margin-top: 4px;
+      font-size: var(--typography-size-hint);
+    }
+
+    .person__date {
+      display: inline;
+    }
+
+    .person--inline {
+      gap: 18px;
+    }
+
+    .person--inline .person__name {
+      font-size: var(--typography-size-body);
+    }
+
+    .row-actions {
+      gap: 12px;
+    }
+
+    .button--accept {
+      width: 88px;
+      height: 42px;
+      min-height: 42px;
+      border-radius: 21px;
+      font-size: var(--typography-size-meta);
+    }
+
+    .text-button {
+      font-size: var(--typography-size-hint);
+    }
+
+    .text-button--decline,
+    .text-button--cancel,
+    .text-button--remove {
+      width: 70px;
+      height: 44px;
+      min-height: 44px;
+    }
+
+    .empty-card {
+      margin-top: 0;
+      padding: 34px 32px;
+      border-radius: var(--radius-card-desktop);
+    }
+  }
+</style>

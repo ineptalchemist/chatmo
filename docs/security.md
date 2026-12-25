@@ -155,7 +155,7 @@ therefore cannot be signed into the attacker's account.
 
 The standalone adapter sets `bodySizeLimit` to 12 MiB (a 10 MiB image plus
 multipart overhead; the 10 MiB limit lives once in
-`src/server/media-limits.ts`). `POST /login`, `/logout` and `/friends` are
+`src/server/media-limits.ts`). `POST /login`, `/logout` and `/profile` are
 capped at 64 KiB in middleware, checked from `Content-Length` and by a capped
 stream read when no length is sent; over-limit requests get a plain-text `413`.
 A `/stories` upload that exceeds the adapter limit also answers a plain-text

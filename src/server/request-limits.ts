@@ -7,7 +7,7 @@ import { MAX_MEDIA_BLOB_BYTES } from './media-limits';
 export { MAX_MEDIA_BLOB_BYTES } from './media-limits';
 export const ADAPTER_BODY_SIZE_LIMIT = MAX_MEDIA_BLOB_BYTES + 2 * 1024 * 1024;
 export const SMALL_BODY_LIMIT = 64 * 1024;
-export const SMALL_BODY_PATHS = ['/login', '/logout', '/friends'] as const;
+export const SMALL_BODY_PATHS = ['/login', '/logout', '/profile'] as const;
 
 const smallBodyPathSet = new Set<string>(SMALL_BODY_PATHS);
 

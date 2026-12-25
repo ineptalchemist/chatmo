@@ -6,15 +6,28 @@ interface Props {
   variant?: 'wordmark' | 'empty' | 'cluster';
   tone?: 'rose' | 'iris' | 'gold' | 'berry';
   class?: string;
+  /** D35: frame a 44px profile button around its avatar (empty motif only). */
+  framed?: boolean;
 }
 
-const { variant = 'wordmark', tone = 'rose', class: className } = Astro.props;
+const {
+  variant = 'wordmark',
+  tone = 'rose',
+  class: className,
+  framed = false,
+} = Astro.props;
 const sparkPath =
   'M12 0c.4 6.6 5.4 11.6 12 12-6.6.4-11.6 5.4-12 12-.4-6.6-5.4-11.6-12-12C6.6 11.6 11.6 6.6 12 0Z';
 ---
 
 <span
-  class:list={['sparkle-group', `sparkle-group--${variant}`, `sparkle-group--${tone}`, className]}
+  class:list={[
+    'sparkle-group',
+    `sparkle-group--${variant}`,
+    `sparkle-group--${tone}`,
+    { 'sparkle-group--framed': framed && variant === 'empty' },
+    className,
+  ]}
   aria-hidden="true"
 >
   {variant === 'empty' ? (
@@ -119,6 +132,44 @@ const sparkPath =
   .sparkle-group--empty .sparkle-group__xs {
     width: 7px;
     height: 7px;
+    color: var(--color-gold);
+  }
+
+  /* D35 profile button: the same three twinkles frame the 44px hit box
+     around the viewer's avatar circle (large top-left, iris medium top-right,
+     gold small bottom-right). Layout only; the motif and colours are the
+     empty variant. */
+  .sparkle-group--empty.sparkle-group--framed {
+    position: absolute;
+    inset: 0;
+    display: block;
+    pointer-events: none;
+  }
+
+  .sparkle-group--framed .sparkle-group__lg {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: var(--size-profile-sparkle-large);
+    height: var(--size-profile-sparkle-large);
+  }
+
+  .sparkle-group--framed .sparkle-group__md {
+    position: absolute;
+    top: 1px;
+    right: 0;
+    width: var(--size-profile-sparkle-medium);
+    height: var(--size-profile-sparkle-medium);
+    color: var(--color-iris);
+    transform: none;
+  }
+
+  .sparkle-group--framed .sparkle-group__xs {
+    position: absolute;
+    right: 2px;
+    bottom: 2px;
+    width: var(--size-profile-sparkle-small);
+    height: var(--size-profile-sparkle-small);
     color: var(--color-gold);
   }
 </style>

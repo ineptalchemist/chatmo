@@ -281,11 +281,11 @@ async function expectDocumentLocked(page: Page, label: string): Promise<void> {
 
 async function signOut(page: Page) {
   // /stories has no sign-out control and D35 hides the dock's friends label;
-  // /friends still holds the sign-out button until #101 moves it to /profile.
-  if (new URL(page.url()).pathname !== '/friends') {
-    await page.goto('/friends');
+  // Sign out lives in the /profile settings section (#101).
+  if (new URL(page.url()).pathname !== '/profile') {
+    await page.goto('/profile');
   }
-  await expect(page.getByRole('heading', { name: 'your circle', level: 1 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'your circle', level: 2 })).toBeVisible();
   await page.getByRole('button', { name: 'Sign out' }).click();
   await expect(page).toHaveURL(`${ORIGIN}/?signedout=1`);
   await expect(page.getByRole('heading', { name: 'come on in' })).toBeVisible();
@@ -375,10 +375,12 @@ test('signed-out visit redirects to /', async ({ page }) => {
   await expect(page.locator('form[action="/login"]')).toBeVisible();
   await expect(page.getByRole('navigation', { name: 'Primary' })).toHaveCount(0);
 
-  // /friends is signed-in only too.
-  await page.goto('/friends');
-  await expect(page).toHaveURL(`${ORIGIN}/`);
-  await expect(page.getByRole('heading', { name: 'come on in', level: 1 })).toBeVisible();
+  // The profile hub is signed-in only too; /friends retires to /profile.
+  for (const path of ['/profile', '/friends']) {
+    await page.goto(path);
+    await expect(page).toHaveURL(`${ORIGIN}/`);
+    await expect(page.getByRole('heading', { name: 'come on in', level: 1 })).toBeVisible();
+  }
 });
 
 test('mobile app shell locks the document and tracks the viewport on every route', async ({
@@ -472,8 +474,8 @@ test('mobile app shell locks the document and tracks the viewport on every route
     await page.goto('/stories');
     await chooseStoryFile(page);
     await expectLocked(`composer ${viewport.width}x${viewport.height}`);
-    await page.goto('/friends');
-    await expectLocked(`friends ${viewport.width}x${viewport.height}`);
+    await page.goto('/profile');
+    await expectLocked(`profile ${viewport.width}x${viewport.height}`);
     await page.goto('/this-page-does-not-exist');
     await expectLocked(`404 signed in ${viewport.width}x${viewport.height}`);
     await page.goto('/500');
@@ -762,10 +764,10 @@ test('friends, login and error screens keep geometry, inner scroll and safe-area
   ).toBeGreaterThan(0);
   expect(await locked()).toEqual({ doc: 420, body: 420, inner: 420 });
 
-  // Friends: dave starts empty, then has a pending invite.
+  // Profile hub: dave starts empty, then has a pending invite.
   await page.setViewportSize({ width: 390, height: 844 });
   await signIn(page, 'dave');
-  await page.goto('/friends');
+  await page.goto('/profile');
   await expect(page.getByRole('heading', { name: 'no mutuals yet' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Mutuals', level: 2, exact: true })).toHaveCount(0);
   let dock = await page.locator('.friends-dock .dock').boundingBox();
@@ -788,7 +790,7 @@ test('friends, login and error screens keep geometry, inner scroll and safe-area
 
   await page.locator('#invite-handle').fill('bob.test');
   await page.getByRole('button', { name: 'Send invite' }).click();
-  await expect(page).toHaveURL(`${ORIGIN}/friends`);
+  await expect(page).toHaveURL(`${ORIGIN}/profile`);
   await expect(page.getByRole('heading', { name: 'Pending invites', level: 2 })).toBeVisible();
   await expect(page.locator('.person-row--pending')).toHaveCount(1);
   // Pending invite rows show @handle with the full DID in the title; no
@@ -801,11 +803,13 @@ test('friends, login and error screens keep geometry, inner scroll and safe-area
   await expect(pendingRow.locator('img.avatar')).toHaveCount(0);
   await expect(pendingRow.locator('.avatar')).toHaveText('B');
   // A long pending list overflows inside .page while the dock footer stays put.
-  await page.locator('.rows-card').evaluate((el) => {
-    const row = el.querySelector('li');
-    if (!row) return;
-    for (let i = 0; i < 20; i += 1) el.append(row.cloneNode(true));
-  });
+  await page
+    .locator('.rows-card:not(.settings-card)')
+    .evaluate((el) => {
+      const row = el.querySelector('li');
+      if (!row) return;
+      for (let i = 0; i < 20; i += 1) el.append(row.cloneNode(true));
+    });
   friendsPage = await innerScroller('.page');
   expect(friendsPage.scrollHeight).toBeGreaterThan(friendsPage.clientHeight);
   expect(
@@ -824,7 +828,7 @@ test('friends, login and error screens keep geometry, inner scroll and safe-area
   // Bob: incoming invite + mutuals, then decline to restore state. (Using
   // Bob here keeps the 24h decline cooldown away from the Dave/Alice flow.)
   await signIn(page, 'bob');
-  await page.goto('/friends');
+  await page.goto('/profile');
   await expect(page.getByRole('heading', { name: 'Invitations for you', level: 2 })).toBeVisible();
   await expect(page.locator('.person-row--invite')).toHaveCount(1);
   await expect(page.getByRole('heading', { name: 'Mutuals', level: 2, exact: true })).toBeVisible();
@@ -852,7 +856,7 @@ test('friends, login and error screens keep geometry, inner scroll and safe-area
   await expect(carolRow.locator('.person__handle')).toHaveText('@carol.test');
   await expect(carolRow.locator('img.avatar')).toHaveAttribute('src', `/avatar/${members.carol.did}`);
   await inviteRow.getByRole('button', { name: 'decline' }).click();
-  await expect(page).toHaveURL(`${ORIGIN}/friends`);
+  await expect(page).toHaveURL(`${ORIGIN}/profile`);
   await expect(page.getByRole('heading', { name: 'Invitations for you', level: 2 })).toHaveCount(0);
   await expect(page.locator('.person-row--mutual')).toHaveCount(2);
   let layoutBox = await page.locator('.friends-layout').boundingBox();
@@ -881,7 +885,7 @@ test('friends, login and error screens keep geometry, inner scroll and safe-area
 
   // Desktop friends 1440x900 geometry (dock 224px D35, y=792, 2 columns).
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto('/friends');
+  await page.goto('/profile');
   dock = await page.locator('.friends-dock .dock').boundingBox();
   expect(dock).not.toBeNull();
   if (dock) {
@@ -1125,7 +1129,7 @@ test('oversized form posts are rejected with a plain 413, including chunked bodi
   page,
 }) => {
   const tooBig = 'handle='.padEnd(70 * 1024, 'a');
-  for (const path of ['/login', '/logout', '/friends']) {
+  for (const path of ['/login', '/logout', '/profile']) {
     const declared = await page.request.post(path, {
       data: tooBig,
       headers: { 'content-type': 'application/x-www-form-urlencoded' },
@@ -1177,7 +1181,7 @@ test('security headers cover pages, redirects, errors and keep media caching', a
   expectBaseline(redirect.headers(), "frame-ancestors 'none'");
 
   await signIn(page, 'alice');
-  for (const path of ['/stories', '/friends']) {
+  for (const path of ['/stories', '/profile']) {
     const response = await page.goto(path);
     expect(response?.status()).toBe(200);
     expectBaseline(response?.headers() ?? {}, "frame-ancestors 'none'");
@@ -1253,6 +1257,108 @@ test('decorative sparkles render as groups, never a lone sparkle', async ({ page
   await expect(page.locator('.stories-empty svg')).toHaveCount(3);
 });
 
+test('D35 profile button shows avatar or initials, links to /profile and retires /friends', async ({
+  page,
+}) => {
+  const members = fixtureMembers();
+
+  // Alice has a seeded space avatar; the button frame is the three-sparkle
+  // empty motif in a 44px hit target on the normal stories top bar.
+  await signIn(page, 'alice');
+  await page.goto('/stories');
+  const profileLink = page.getByRole('link', { name: 'Your profile' });
+  await expect(profileLink).toHaveAttribute('href', '/profile');
+  const profileBox = await profileLink.boundingBox();
+  expect(profileBox).not.toBeNull();
+  if (profileBox) {
+    expect(Math.round(profileBox.width)).toBe(44);
+    expect(Math.round(profileBox.height)).toBe(44);
+  }
+  await expect(profileLink.locator('.sparkle-group--empty svg')).toHaveCount(3);
+  await expect(page.locator('.topbar .wordmark svg')).toHaveCount(2);
+  const profileAvatar = profileLink.locator('img.profile-button__avatar');
+  await expect(profileAvatar).toHaveAttribute('src', `/avatar/${members.alice.did}`);
+  await expect(profileAvatar).toHaveAttribute('alt', '');
+  await expect
+    .poll(() => profileAvatar.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0))
+    .toBe(true);
+  // The expanded view keeps its close link instead of the profile button.
+  const memberStoryKey = `${members.bob.did}/3n4tvsdxz2222`;
+  const shortDid = (did: string) =>
+    did.length > 16 ? `${did.slice(0, 12)}…${did.slice(-4)}` : did;
+  await page.goto(`/stories?story=${encodeURIComponent(memberStoryKey)}`);
+  await expect(page.locator('.expanded-slide--selected')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Close story' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Your profile' })).toHaveCount(0);
+
+  // The profile button lands on the read-only identity hub.
+  await page.goto('/stories');
+  await page.getByRole('link', { name: 'Your profile' }).click();
+  await expect(page).toHaveURL(`${ORIGIN}/profile`);
+  await expect(page.getByRole('heading', { name: 'Alice', level: 1 })).toBeVisible();
+  await expect(page.locator('.identity__handle')).toHaveText('@alice.test');
+  await expect(page.locator('.identity__did')).toHaveText(shortDid(members.alice.did));
+  await expect(page.locator('.identity__did')).toHaveAttribute('title', members.alice.did);
+  const identityAvatar = page.locator('img.identity__avatar');
+  await expect(identityAvatar).toHaveAttribute('src', `/avatar/${members.alice.did}`);
+  await expect
+    .poll(() => identityAvatar.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0))
+    .toBe(true);
+  await expect(page.locator('.identity input, .identity textarea, .identity button')).toHaveCount(0);
+  await expect(page.locator('.identity .profile-button')).toHaveCount(0);
+  // The profile page's own top-bar button is current and framed by 3 sparkles.
+  const hubProfileLink = page.locator('header .profile-button');
+  await expect(hubProfileLink).toHaveAttribute('aria-current', 'page');
+  await expect(hubProfileLink.locator('.sparkle-group--empty svg')).toHaveCount(3);
+  // Settings holds Sign out as a native POST /logout form.
+  await expect(page.getByRole('heading', { name: 'Settings', level: 2 })).toBeVisible();
+  const settingsSignOut = page.locator('.settings .sign-out-form');
+  await expect(settingsSignOut).toHaveAttribute('method', /post/i);
+  await expect(settingsSignOut).toHaveAttribute('action', '/logout');
+  await expect(settingsSignOut.getByRole('button', { name: 'Sign out' })).toBeVisible();
+  // /friends retires to /profile (raw 302 plus browser landing).
+  const friendsRedirect = await page.request.get('/friends', { maxRedirects: 0 });
+  expect(friendsRedirect.status()).toBe(302);
+  expect(friendsRedirect.headers().location ?? '').toMatch(/\/profile$/);
+  await page.goto('/friends');
+  await expect(page).toHaveURL(`${ORIGIN}/profile`);
+  await signOut(page);
+
+  // Dave has no avatar: initials-chip fallback on the top bar and identity.
+  await signIn(page, 'dave');
+  await page.goto('/stories');
+  const daveLink = page.getByRole('link', { name: 'Your profile' });
+  await expect(daveLink.locator('img.profile-button__avatar')).toHaveCount(0);
+  await expect(daveLink.locator('.profile-button__avatar')).toHaveText('D');
+  await expect(daveLink.locator('.sparkle-group--empty svg')).toHaveCount(3);
+  await daveLink.click();
+  await expect(page).toHaveURL(`${ORIGIN}/profile`);
+  await expect(page.getByRole('heading', { name: 'Dave', level: 1 })).toBeVisible();
+  await expect(page.locator('.identity__handle')).toHaveText('@dave.test');
+  await expect(page.locator('.identity__did')).toHaveText(shortDid(members.dave.did));
+  await expect(page.locator('img.identity__avatar')).toHaveCount(0);
+  await expect(page.locator('.identity__avatar')).toHaveText('D');
+  // Earlier flows may leave a declined outgoing invite notice; dismiss it so
+  // the empty state is visible, then assert the calm empty card.
+  const declinedDismiss = page.getByRole('button', { name: 'dismiss' });
+  if ((await declinedDismiss.count()) > 0) {
+    await declinedDismiss.first().click();
+    await expect(page).toHaveURL(`${ORIGIN}/profile`);
+  }
+  await expect(page.getByRole('heading', { name: 'no mutuals yet' })).toBeVisible();
+  await signOut(page);
+});
+
+test('invite landing continues to the profile hub', async ({ page }) => {
+  await page.goto('/invite/abcdefghijklmnop');
+  await expect(page.getByRole('heading', { name: 'chatmo invite', level: 1 })).toBeVisible();
+  const continueLink = page.locator('#continue');
+  await expect(continueLink).toHaveAttribute('href', '/profile');
+  await expect(continueLink).toHaveText('Go to profile');
+  await expect(continueLink).toBeHidden();
+  expect((await page.request.get('/invite/bad')).status()).toBe(404);
+});
+
 test('sign-out ends the session and an old sid cannot be replayed', async ({ page, context }) => {
   const members = fixtureMembers();
   const validCid = 'bafkreihdwdcefgh4dqkjv67uzcmw7ojee6xedzdetojuzjevtenxquvyku';
@@ -1263,9 +1369,9 @@ test('sign-out ends the session and an old sid cannot be replayed', async ({ pag
   // /stories renders its own full-screen shell: no Base Nav or Sign out here.
   await expect(page.getByRole('button', { name: 'Sign out' })).toHaveCount(0);
   await expect(page.getByRole('navigation', { name: 'Primary' })).toHaveCount(0);
-  // D35 hides the dock's friends label; /friends is still reachable until #101.
-  await page.goto('/friends');
-  await expect(page).toHaveURL(`${ORIGIN}/friends`);
+  // D35 hides the dock's friends label; the profile hub holds Sign out.
+  await page.goto('/profile');
+  await expect(page).toHaveURL(`${ORIGIN}/profile`);
   await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
   await signOut(page);
   const cookies = await context.cookies();
@@ -1376,6 +1482,7 @@ test('stories no-mutuals state stays inside the locked shell at target sizes', a
     await page.setViewportSize(size);
     await page.goto('/stories');
     await expect(page.getByRole('heading', { name: 'Your circle is empty' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Invite friends' })).toHaveAttribute('href', '/profile');
     await expect(page.locator('.stories-empty-wrap')).toBeVisible();
     await expectDocumentLocked(page, `no-mutuals ${label}`);
     await expect(page.getByRole('navigation', { name: 'Stories navigation' })).toBeVisible();
@@ -1703,10 +1810,10 @@ test('story composer locks submit and replays one submission id across duplicate
 
 test('friend action validation errors use fixed copy', async ({ page }) => {
   await signIn(page, 'alice');
-  await page.goto('/friends');
+  await page.goto('/profile');
   await page.locator('#invite-handle').fill('not a valid handle');
   await page.getByRole('button', { name: 'Send invite' }).click();
-  await expect(page).toHaveURL(`${ORIGIN}/friends`);
+  await expect(page).toHaveURL(`${ORIGIN}/profile`);
   await expect(page.getByRole('alert')).toHaveText('enter a valid handle or DID.');
 });
 
@@ -3198,17 +3305,18 @@ test('invite by handle, accepted-outgoing handshake, mutual stories, comments an
   await page.goto('/stories');
   const daveStoryKey = await ownStoryKey(page);
   const daveDid = daveStoryKey.split('/')[0];
-  await page.goto('/friends');
-  await expect(page.getByRole('heading', { name: 'your circle', level: 1 })).toBeVisible();
+  await page.goto('/profile');
+  await expect(page.getByRole('heading', { name: 'your circle', level: 2 })).toBeVisible();
   // Clear any earlier declined-invite notice (the geometry test declines an
   // invite from Dave) so this flow starts with no outgoing rows.
   const declinedDismiss = page.getByRole('button', { name: 'dismiss' });
   if ((await declinedDismiss.count()) > 0) {
     await declinedDismiss.first().click();
-    await expect(page).toHaveURL(`${ORIGIN}/friends`);
+    await expect(page).toHaveURL(`${ORIGIN}/profile`);
   }
-  // Top-right sign-out and the D35 shared dock (gallery/camera, no friends label).
-  const signOutForm = page.locator('header .sign-out-form');
+  // Settings sign-out (moved out of the top bar) and the D35 shared dock
+  // (gallery/camera links, no friends label).
+  const signOutForm = page.locator('.settings .sign-out-form');
   await expect(signOutForm).toHaveAttribute('method', /post/i);
   await expect(signOutForm).toHaveAttribute('action', '/logout');
   await expect(signOutForm.getByRole('button', { name: 'Sign out' })).toBeVisible();
@@ -3222,7 +3330,7 @@ test('invite by handle, accepted-outgoing handshake, mutual stories, comments an
   await expect(page.getByLabel('Handle or DID')).toHaveAttribute('id', 'invite-handle');
   await page.locator('#invite-handle').fill('alice.test');
   await page.getByRole('button', { name: 'Send invite' }).click();
-  await expect(page).toHaveURL(`${ORIGIN}/friends`);
+  await expect(page).toHaveURL(`${ORIGIN}/profile`);
   await expect(page.getByRole('heading', { name: 'Pending invites', level: 2 })).toBeVisible();
   await expect(page.locator(`.person-row--pending .person__did[title="${aliceDid}"]`)).toBeVisible();
 
@@ -3232,14 +3340,14 @@ test('invite by handle, accepted-outgoing handshake, mutual stories, comments an
   await signOut(page);
 
   await signIn(page, 'alice');
-  await page.goto('/friends');
+  await page.goto('/profile');
   await expect(page.getByRole('heading', { name: 'Invitations for you', level: 2 })).toBeVisible();
   const inviteRow = page
     .locator('.person-row--invite')
     .filter({ has: page.locator(`.person__handle[title="${daveDid}"]`) });
   await expect(inviteRow).toBeVisible();
   await inviteRow.getByRole('button', { name: 'accept' }).click();
-  await expect(page).toHaveURL(`${ORIGIN}/friends`);
+  await expect(page).toHaveURL(`${ORIGIN}/profile`);
   await expect(page.getByRole('heading', { name: 'Mutuals', level: 2 })).toBeVisible();
   // Alice's half is applied but Dave's half is not; under D34 a one-sided
   // edge is pending, never mutual, so Dave is not listed yet.
@@ -3256,7 +3364,7 @@ test('invite by handle, accepted-outgoing handshake, mutual stories, comments an
   // Dave's next signed-in visit applies his own half from the accepted
   // outgoing invite, then both feeds show the other account's story.
   await signIn(page, 'dave');
-  await page.goto('/friends');
+  await page.goto('/profile');
   await expect(
     page
       .locator('.person-row--mutual')
@@ -3268,7 +3376,7 @@ test('invite by handle, accepted-outgoing handshake, mutual stories, comments an
 
   // Alice sees Dave's story, its media loads, and she comments in his space.
   await signIn(page, 'alice');
-  await page.goto('/friends');
+  await page.goto('/profile');
   await expect(
     page
       .locator('.person-row--mutual')
@@ -3334,13 +3442,13 @@ test('invite by handle, accepted-outgoing handshake, mutual stories, comments an
   await expect(
     page.locator('.expanded-slide--selected .stories-comments').getByText(daveCommentText),
   ).toBeVisible();
-  await page.goto('/friends');
+  await page.goto('/profile');
   const daveRow = page
     .locator('.person-row--mutual')
     .filter({ has: page.locator(`.person__handle[title="${daveDid}"]`) });
   await expect(daveRow).toBeVisible();
   await daveRow.getByRole('button', { name: 'remove' }).click();
-  await expect(page).toHaveURL(`${ORIGIN}/friends`);
+  await expect(page).toHaveURL(`${ORIGIN}/profile`);
   await expect(
     page.locator('.person-row--mutual').filter({ has: page.locator(`.person__handle[title="${daveDid}"]`) }),
   ).toHaveCount(0);
@@ -3356,8 +3464,8 @@ test('invite by handle, accepted-outgoing handshake, mutual stories, comments an
   // own stale half is only removed after the 24h/two-sync grace): his feed is
   // own-only and Alice's blob is denied to the non-mutual.
   await signIn(page, 'dave');
-  await page.goto('/friends');
-  await expect(page.getByRole('heading', { name: 'your circle', level: 1 })).toBeVisible();
+  await page.goto('/profile');
+  await expect(page.getByRole('heading', { name: 'your circle', level: 2 })).toBeVisible();
   await expect(
     page.locator('.person-row--mutual').filter({ has: page.locator(`.person__handle[title="${aliceDid}"]`) }),
   ).toHaveCount(0);

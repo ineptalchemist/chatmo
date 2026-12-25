@@ -13,6 +13,7 @@ import {
   detectImageMimeType,
   resolveViewer,
   type ListError,
+  type PublicProfile,
   type StoryCommentItem,
   type StoryFeedResult,
   type StoryItem,
@@ -215,6 +216,19 @@ const hasAlerts = Boolean(
   commentError || feedError || (!feedError && feed.errors.length > 0),
 );
 const expandedState = storyTarget !== null && Boolean(selected);
+
+// D35: the profile button shows the viewer's own avatar circle (or initials
+// chip) from the same profile sources as the profile hub; failures degrade to
+// the initials chip and never block the rail.
+let viewerProfile: PublicProfile | null = null;
+if (!expandedState) {
+  try {
+    viewerProfile = await view.getMemberProfile(did);
+  } catch {
+    viewerProfile = null;
+  }
+}
+const viewer = { did, profile: viewerProfile };
 ---
 
 <Base title="chatmo - stories" bare>
@@ -222,7 +236,7 @@ const expandedState = storyTarget !== null && Boolean(selected);
   <div
     class:list={['app-shell', 'stories-screen', { 'stories-screen--expanded': expandedState }]}
   >
-    <StoriesTopBar activeCount={cards.activeMutualCount} closeHref={closeHref} />
+    <StoriesTopBar activeCount={cards.activeMutualCount} closeHref={closeHref} viewer={viewer} />
 
     {hasAlerts && (
       <div class="stories-alerts">
@@ -287,7 +301,7 @@ const expandedState = storyTarget !== null && Boolean(selected);
               title="Your circle is empty"
               body="Invite a friend to start sharing stories."
               ctaLabel="Invite friends"
-              ctaHref="/friends"
+              ctaHref="/profile"
               headingId="stories-no-mutuals-heading"
             />
           ) : (

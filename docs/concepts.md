@@ -85,7 +85,8 @@ there.
   short name a PDS shows on the OAuth consent screen in place of the raw NSID
   (https://atproto.com/specs/lexicon, checked 2026-12-23).
 - **Friends**: a friendship is mutual and starts with an invitation
-  (`/friends`), made by handle (resolved through
+  (`/profile`, D35; the retired `/friends` redirects there), made by handle
+  (resolved through
   `com.atproto.identity.resolveHandle`) or DID. The invite is a short-lived
   directed row in the thin rendezvous (D34); accepting claims it with a lease,
   writes only the invitee's own `space.chatmo.member` record + memberspace

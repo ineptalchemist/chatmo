@@ -99,7 +99,7 @@ in `design/tokens.json` (`typography.*`).
 | `sizeDisplay` | 28px | 1.12 (`lineHeightDisplay`) | 700 (Space Mono Bold) | Sign-in / landing title (`come on in`) on mobile |
 | `sizeDisplayDesktop` | 36px | 1.12 (`lineHeightDisplay`) | 700 (Space Mono Bold) | Sign-in / landing title on desktop (≥1100px) |
 | `sizePostcardHeadline` | 46px | 1.12 (`lineHeightDisplay`) | 700 (Space Mono Bold) | Desktop landing postcard hero headline |
-| `sizeFriendsTitleDesktop` | 46px | 1.12 (`lineHeightDisplay`) | 700 (Space Mono Bold) | Friends page (`your circle`) title on desktop (≥1100px); mobile reuses `sizeDisplay` 28px |
+| `sizeFriendsTitleDesktop` | 46px | 1.12 (`lineHeightDisplay`) | 700 (Space Mono Bold) | Profile hub (`your circle`) title on desktop (≥1100px); mobile reuses `sizeDisplay` 28px |
 
 ## 3. Colour
 
@@ -313,7 +313,7 @@ properties into `src/styles/tokens.css`.
   `rgba(7,6,12,0.5)`, `card` `0 16px 40px rgba(87,82,121,0.13)` / dark
   `rgba(7,6,12,0.45)`, `button` `0 8px 22px rgba(144,122,169,0.32)` / dark
   `rgba(196,167,231,0.32)`.
-- **Friends (`elevation.friends.row`, `/friends`):** `row`
+- **Friends (`elevation.friends.row`, `/profile`):** `row`
   `0 12px 30px rgba(87,82,121,0.11)` / dark `rgba(7,6,12,0.4)` for the list
   cards (handoff `--shadow-small`, which differs from the sign-in card
   shadow); the invite card reuses `elevation.login.card` and the gradient
@@ -453,10 +453,9 @@ scene gradients in dev mode) is theme-independent by design.
   top bar, card corner and eyebrow; and the `empty` variant is the
   three-sparkle group (tone large + iris medium + gold small) used by
   `StoriesEmptyState` and, framing the avatar circle, the top-bar profile
-  button (D35). `/friends` predates the component with the same two-sparkle
-  wordmark group, two-sparkle top-right cluster and three-sparkle empty card;
-  D35 moves that screen to `/profile` and replaces its top-right cluster with
-  the profile button.
+  button (D35). The profile screen predates the component with the same two-sparkle
+  wordmark group; D35 moves it to `/profile`, replaces its top-right cluster
+  with the profile button and reuses the shared empty group for the empty card.
 - **App icon and favicon (issue #61, draft):** one mark at every size — a
   cluster of three top-bar sparkles in ink `#191724` on a rounded tile
   filled with the light camera-button gradient
@@ -729,27 +728,138 @@ client script and no external request.
 
 ## 10. Profile hub and friends (formerly Friends)
 
-`src/pages/friends.astro` is the signed-in circle screen, built from the
-approved `09 Friends` handoff in `chatmo-design` commit
+`src/pages/profile.astro` is the signed-in profile hub at `/profile`, built
+from the approved `09 Friends` handoff in `chatmo-design` commit
 [`fa76bbc`](https://github.com/ineptalchemist/chatmo-design/commit/fa76bbc)
-(`design/exports/html/friends/`, read-only). It is a bare `Base` shell (its own
-top bar, no `Nav`) wrapped in `.app-shell` with the shared `StoryDock` in link
-mode (`libraryHref="/stories"`, `cameraHref="/stories?compose=1"`; no
-`friends` label, D35) in a shell footer row below the inner-scrolling `.page` —
-mobile-first for the 390×844 frame with desktop composed from the
-same CSS at ≥1100px, light/dark by `prefers-color-scheme`, self-hosted fonts,
-inline SVG sparkles/arrow and native form POSTs only (no script, no external
-request).
+(`design/exports/html/friends/`, read-only) and extended by D35 (#101,
+2026-12-25). It is a bare `Base` shell (its own top bar with the wordmark
+`SparkleGroup` and the D35 profile button, no `Nav`) wrapped in `.app-shell`
+with the shared `StoryDock` in link mode (`libraryHref="/stories"`,
+`cameraHref="/stories?compose=1"`; no `friends` label, D35) in a shell footer
+row below the inner-scrolling `.page` — mobile-first for the 390×844 frame
+with desktop composed from the same CSS at ≥1100px, light/dark by
+`prefers-color-scheme`, self-hosted fonts, native form POSTs only (no script,
+no external request).
 
-D35 (2026-12-25) moves this circle screen to `/profile` as the signed-in
-profile hub: the top bar's right side becomes the profile button (the viewer's
-own avatar circle framed by the three-sparkle group, 44px hit target, links to
-`/profile`), a read-only identity header (avatar, display name, `@handle`,
-short DID) sits above the friends content, and a settings section holds
-`Sign out` (moved from the top-right pill); `/friends` redirects to `/profile`
-and the dock `friends` label is hidden. The profile-page and profile-button
-geometry/tokens are added by #101; everything below remains the friends-list
-contract.
+D35 (2026-12-25) makes this the profile hub: a read-only identity header
+(avatar, display name, `@handle`, short DID) sits above the friends content,
+`Sign out` moves into a Settings section, the top-right decorative sparkle
+cluster is replaced by the profile button, the body limit and every friends
+form post to `/profile`, and `/friends` retires to a redirect to `/profile`.
+
+### 10.1 Profile hub spec and geometry (D35, #101)
+
+- **Route and auth:** signed-in `GET /profile` renders the hub; signed-out
+  visitors redirect to `/` (302). `/friends` returns 302 → `/profile` (signed
+  out, the browser then lands on `/`). All friends POSTs target `/profile`
+  (body cap 64 KiB via `SMALL_BODY_PATHS`) and redirect back to `/profile` on
+  success; the invite landing's `#continue` link points to `/profile` with the
+  copy `Go to profile`. The dock keeps no `friends` label and no active page
+  state.
+- **Identity header (`identity`):** surface card (`color.surface`, decorative
+  `color.hairline` inset edge, `elevation.friends.row`, `radius.card` 26px
+  mobile / `radius.cardDesktop` 30px desktop), flex row with 14px gap (16px
+  desktop) and 16px padding (20px desktop) at the top of the left column,
+  above the friends intro. Avatar is 64px (`size.profileIdentityAvatar`) in a
+  pill clip (`overflow: hidden`): proxied `/avatar/<did>` image (`object-fit:
+  cover`) when
+  the viewer has an avatar, otherwise the deterministic rose/iris/foam/gold
+  initials chip (ink `#191724` initials, 24px bold) from the shared
+  `profile-display` helpers. Text stack: display name in Space Mono Bold
+  `sizeNameplate` 20px mobile / `sizeWordmark` 24px desktop (`color.text`,
+  wraps anywhere), `@handle` line `sizeCaption` 13px mobile / `sizeBody` 14px
+  desktop (`color.muted`), short DID `did:plc:xxxx…last4` `sizeHint` 11px
+  (`color.muted`, full DID in `title`). Read-only: no inputs, buttons, links or
+  editor in the identity section; the visible name is displayName → `@handle`
+  → short DID, handle comes from the DID document and display name/avatar from
+  the Bluesky profile merged over the space profile (section 3 / architecture
+  "Profiles, handles and avatars"). Avatar images are decorative (`alt=""`,
+  name is adjacent text). On ≥1100px the card stays in the 384px left column
+  (384px wide) at the top; the intro follows after 32px (24px mobile).
+- **Friends content:** the contract in the bullets below (copy, groups, POST
+  intents, states, errors, long-list scroll, avatars/handles, desktop grid)
+  is unchanged from the approved handoff; the old `.friends-layout`,
+  `.friends-dock`, `.friends-alerts` classes are kept. The friends title is
+  now `<h2>` (`your circle`) under the identity `<h1>`; the grid itself stays
+  at y=112 desktop / y=77 mobile and the right-hand `.circle-lists` column at
+  x=504 (760px wide) desktop.
+- **Settings section:** after the friends grid, full content width
+  (`max-width 350px` centered mobile; `1208px` aligned left desktop, 28px top
+  margin mobile / 40px desktop): muted uppercase group heading `Settings`, a
+  `.rows-card.settings-card` row (surface, hairline, `radius.card` /
+  `radius.cardDesktop`, 4px vertical padding) with a 64px minimum row height
+  mobile / 72px desktop (`padding 10px 16px` / `12px 20px`), text stack
+  `Session` (`sizeBody` 14px mobile / `sizeAuthor` 16px desktop, `color.text`)
+  + `End this session on this device.` (`sizeHint` 11px, `color.muted`), and
+  the moved glass `Sign out` pill on the right (native `POST /logout`, 44px
+  hit target, `glass.fill`/`glass.border`, `elevation.dock` / desktop
+  `elevation.desktop.close`, `color.text` caption bold). The section is the
+  reserved home for later session management (#86) and account deletion
+  (#97); those rows are not built.
+- **Profile button (`ProfileButton`, top bar right):** a 44×44px
+  (`size.hitTarget`) anchor linking to `/profile`, accessible name
+  `Your profile` (`aria-label`; `aria-current="page"` on `/profile`), no
+  visible label. Centered inside is the viewer's 32px avatar circle
+  (`size.profileAvatar`, 1px `glass.border`, pill clip): proxied
+  `/avatar/<did>` image when available, otherwise the deterministic initials
+  chip (`sizeCaption` bold ink on the fixed dark pastel). The three-sparkle
+  `SparkleGroup` `empty` motif frames it (`framed` layout, `tone="rose"`,
+  `aria-hidden`): large rose sparkle 16px (`size.profileSparkleLarge`) at
+  top-left `(0,0)`, iris medium 9px (`size.profileSparkleMedium`) at top-right
+  `(35,1)`, gold small 6px (`size.profileSparkleSmall`) at bottom-right
+  `(36..42, 36..42)`; pointer-events none, decorative. Pressed state
+  brightens/dims via `filter: brightness(0.94)`; the global 2px berry
+  `:focus-visible` ring draws around the 44px hit box; fine-pointer hover
+  strengthens the avatar ring to `color.boundary`. On `/stories` the normal
+  top bar (not expanded) renders the button at the right end in place of the
+  old two-sparkle cluster; the profile hub's own top bar renders it with
+  `aria-current="page"`. The expanded story top bar keeps its close link, and
+  the wordmark's two-sparkle group is unchanged (sparkles never ship alone,
+  D28). Geometry (measured in Chromium at 390×844 and 1440×900): the button's
+  44px hit box sits at x=326..370 y=14..58 on `/stories` mobile and
+  x=1340..1384 y=24.4..68.4 desktop (32px avatar at +6,+6), centered on the
+  wordmark row via negative block margins (−10px mobile / −7.6px desktop) so
+  the 24px/28.8px row height, active row and rail positions do not move; the
+  sparkles render at 16×16 (+0,+0), 9×9 (+35,+1) and 6×6 (+36,+36). On the
+  profile page the 23px/26px top bar centers the same 44px button at the right
+  (y=11.5..55.5 mobile, 23..67 desktop; row layout `space-between`), and the
+  identity card is 384×104.8 at (56,112) desktop; Settings sits at y=664.2
+  desktop / y=606.9 mobile with the 44px Sign out pill at x=1147.6..1244
+  desktop, and the friends grid stays at y=77 mobile / 112 desktop
+  (`circle-lists` x=504, w=760 desktop).
+- **Focus, hit targets, AA:** profile button 44×44; sign-out pill 44px tall;
+  all existing friends controls keep their 44px hit areas and
+  `:focus-visible` rings. Text on the identity/settings cards uses existing AA
+  pairs: primary `color.text` on `color.surface` 7.00:1 light / 12.50:1 dark;
+  `@handle`, DID, `Session` meta and group headings `color.muted` on surface
+  4.96:1 / 5.12:1 (on bg 4.72:1 / 5.48:1); settings heading same muted pair;
+  sign-out text `color.text` on the glass fill 6.94:1 / 12.66:1 (documented
+  glass ratios); initials ink `#191724` on the four fixed pastels 8.43–10.77:1;
+  inputs keep `color.boundary` 3.53:1 / 4.03:1 and focus `color.focus`; danger
+  alerts 5.71:1 / 5.52:1. Sparkles are decorative; the avatar ring/border is
+  decorative. All ≥ 4.5:1 normal text and ≥ 3:1 controls.
+- **Tokens added:** `size.profileAvatar` 32px, `size.profileIdentityAvatar`
+  64px, `size.profileSparkleLarge` 16px, `size.profileSparkleMedium` 9px,
+  `size.profileSparkleSmall` 6px (generated into `src/styles/tokens.css`).
+  No new colour, radius or elevation tokens; identity/settings reuse
+  `radius.card`/`radius.cardDesktop`, `elevation.friends.row`,
+  `elevation.dock`/`elevation.desktop.close`.
+- **Verification:** `src/components/profile-hub.unit.test.ts` guards the
+  ProfileButton/StoriesTopBar/profile/friends-redirect/invite/body-path
+  contract; `src/components/stories-rail.unit.test.ts`, `shell.unit.test.ts`,
+  `mobile-polish.unit.test.ts`, `tokens.unit.test.ts`,
+  `profile-display.unit.test.ts` and `server/fake-social.unit.test.ts` cover
+  the framed sparkle tokens, profile-page shell/dock, shared chips, and
+  `getMemberProfile`. `e2e/chatmo.spec.ts` covers avatar vs initials profile
+  buttons and their 44px hit target, the 3-sparkle frame and 2-sparkle
+  wordmark, the expanded close link, landing on `/profile`, read-only identity
+  (name/@handle/short DID, no editor), Settings sign-out, `/friends` 302 →
+  `/profile`, signed-out `/profile` → `/`, the invite landing link, the
+  profile lock/viewport matrix, friends flows and long-list scroll. The
+  profile button changes the top-bar right side in the stories screenshot
+  frames that show the normal top bar (`stories-mobile-rail-{light,dark}`,
+  `stories-mobile-empty-{light,dark}`, `stories-desktop-carousel-{light,dark}`);
+  the expanded frames keep the close link / hidden mobile top bar.
 
 - **Route and forms:** signed-in `GET /profile` (signed-out visitors redirect
   to `/`); `/friends` redirects here (D35). Every action posts to `/profile`
@@ -782,7 +892,7 @@ contract.
     meta adds ` · sent <date>`
   - `Mutuals` (one card, one row per mutual), quiet `remove`
   - desktop footnote: `no feed · no strangers · just your circle`
-  - shared `StoryDock` in link mode on `/friends` (D35 hides the `friends`
+  - shared `StoryDock` in link mode on `/profile` (D35 hides the `friends`
     label): `gallery` link → `/stories`, camera cradle link →
     `/stories?compose=1`; `/stories` itself uses the file-control dock (below,
     section 12.6); hint `tap to share` on mobile and `click to share` on
@@ -900,10 +1010,12 @@ contract.
     wordmark is a small two-sparkle group (rose main + iris small) and the
     top-right cluster is a two-sparkle group (iris main + gold small), both
     using the top-bar four-point path; a later sweep aligns stories/login/404.
-  - **Sign out top-right:** a quiet glass pill `Sign out` (POST `/logout`,
-    same recipe as the 404 screen) sits in the top-right corner beside the
-    sparkle cluster (cluster left, pill rightmost). The reference only had the
-    cluster there.
+  - **Sign out moves to Settings (D35, #101):** the approved handoff put a
+    quiet glass pill `Sign out` (POST `/logout`, same recipe as the 404
+    screen) in the top-right beside the sparkle cluster. D35 replaces the
+    top-right cluster/pill with the profile button and moves `Sign out` into
+    the Settings section (section 10.1); the 404 page keeps its own top-right
+    sign-out pill.
   - **Profile/handle fallback:** displayName → `@handle` → short-DID name,
     `@handle` or truncated-DID meta, desktop dates and avatar-image/initial-chip
     fallback as described above (no profile editor; public Bluesky profile data
@@ -936,8 +1048,8 @@ contract.
 - **Verification:** `src/styles/tokens.unit.test.ts` guards the new token
   values, muted/berry/boundary/danger/glass ratios, ink on the camera gradient
   both stops both themes, ink on all four avatar pastels (gold 10.77, foam
-  10.37, rose 10.45, iris 8.43) and the friends page structure (no script, no
-  external request, tokens/forms/sign-out/dock); `src/layouts/shell.unit.test.ts`
+  10.37, rose 10.45, iris 8.43) and the profile hub structure (no script, no
+  external request, tokens/forms/settings sign-out/dock); `src/layouts/shell.unit.test.ts`
   guards the app-shell wrapper, inner-scroll/safe-area rules, footer dock and
   keyboard hints; `e2e/chatmo.spec.ts` covers the copy/roles, the full invite →
   accept → mutuals → remove flow, empty/incoming/pending/mutuals states and
@@ -989,11 +1101,11 @@ and 10.
   `background: var(--color-bg)` and inline safe-area padding
   `padding-inline: var(--safe-left) var(--safe-right)`. The background paints
   edge to edge; the document never scrolls. Every route root uses it:
-  `/stories` (`.stories-screen`), `/friends` and `/` (`.page` inside the
-  shell), and `ErrorScreen` (404/500).
+  `/stories` (`.stories-screen`), `/profile` and `/` (`.page` inside the
+  shell), and `ErrorScreen` (404/500). `/friends` only redirects to `/profile`.
 - **Inner scrollers:** because the root is locked, inner regions own vertical
   scrolling with `overflow-y: auto; overscroll-behavior: contain;
-  -webkit-overflow-scrolling: touch` (login and friends `.page`, the error
+  -webkit-overflow-scrolling: touch` (login and profile `.page`, the error
   stage, and on `/stories` the `.stories-empty-wrap`, the composer popup's
   `.composer-scroll` and short-height `.rail-body`). The `.stories-screen` shell itself is no longer a
   scroller; slice 3 refines the expanded-story `.expanded-inner` scroller and
@@ -1159,18 +1271,18 @@ block; overflow: hidden; isolation: isolate`) carries `data-detent="photo|commen
   sheet 390×360 at y=140, bar y=406..470). The [data-frame='mobile'] preview
   pin keeps the exact 390×844 frame.
 
-### 12.3 Friends, login and errors (slice 4, #84)
+### 12.3 Profile hub (formerly friends), login and errors (slice 4, #84)
 
-- **Friends / login:** `.page` is the flex inner scroll row
-  (`flex: 1 1 auto; min-height: 0`) with safe-area padding: friends
+- **Profile / login:** `.page` is the flex inner scroll row
+  (`flex: 1 1 auto; min-height: 0`) with safe-area padding: profile
   `calc(22px + var(--safe-top)) var(--space-5) var(--space-6)` plus
   `scroll-padding-bottom: var(--space-6)`; login `calc(22px + var(--safe-top))
   var(--space-5) calc(50px + var(--safe-bottom))`. Desktop padding is the
   same layout with safe-area terms (`32px/56px/48px` at zero insets).
-  Keyboard hints: login `autocorrect="off"` + `enterkeyhint="go"`; friends
+  Keyboard hints: login `autocorrect="off"` + `enterkeyhint="go"`; profile
   invite `autocorrect="off"` + `enterkeyhint="send"` (existing
   autocomplete/autocapitalize/spellcheck kept).
-- **Friends dock footer:** `.friends-dock` is out of `position: fixed` and
+- **Profile dock footer (`.friends-dock`):** out of `position: fixed` and
   sits in the shell footer row (`flex: none; display: flex;
   justify-content: center; padding: 0 var(--space-5) calc(23px +
   var(--safe-bottom))`), preserving dock top `y=736` at 390×844 and `y=792`
@@ -1188,8 +1300,7 @@ block; overflow: hidden; isolation: isolate`) carries `data-detent="photo|commen
   browser tabs) the approved 390×844 geometry and the 1440×900 desktop layouts
   are unchanged. Slice 1 covers the shared foundation; slice 2 adds top-bar
   and dock safe-area padding and the rail's container sizing; slice 3 adds the
-  mobile expanded scrollport/sticky bar; slice 4 covers the friends/login/
-  error inner scrolls, footer dock and safe padding; slice 5 (#85) adds the
+  mobile expanded scrollport/sticky bar; slice 4 covers the profile/login/error inner scrolls, footer dock and safe padding; slice 5 (#85) adds the
   touch, keyboard and native-feel polish and responsive verification in
   section 12.4.
 - **Verification:** `src/layouts/shell.unit.test.ts` guards the viewport meta,
@@ -1210,10 +1321,11 @@ block; overflow: hidden; isolation: isolate`) carries `data-detent="photo|commen
   `.expanded-inner` scrolls and zero/many comments and long captions covered;
   desktop expanded geometry and screenshot geometry are unchanged. Remaining
   viewport-matrix checks cover `/` (including alert/notice markers), 404
-  (signed in and out), 500, `/stories`, the composer and `/friends` at
-  390×844, 375×667, 360×640, 320×568, 844×390 and 1440×900, plus friends
+  (signed in and out), 500, `/stories`, the composer and `/profile` (the
+  former `/friends` hub, D35) at 390×844, 375×667, 360×640, 320×568,
+  844×390 and 1440×900, plus friends
   states/long-list overflow, dock footer geometry (y=736 / y=792), inner-scroll
-  padding/overscroll and desktop 1440×900 login/friends geometry.
+  padding/overscroll and desktop 1440×900 login/profile geometry.
 
 ### 12.4 Mobile polish and responsive verification (slice 5, #85)
 
@@ -1285,7 +1397,7 @@ block; overflow: hidden; isolation: isolate`) carries `data-detent="photo|commen
   and `src/components/stories-rail.unit.test.ts` keep the shell and rail
   contracts. `e2e/chatmo.spec.ts` checks `/`, 404 and 500 (signed in/out),
   `/stories` (rail, empty/no-mutuals, expired, composer and expanded
-  `?story=`) and `/friends` at 390×844, 375×667, 360×640, 320×568, 844×390
+  `?story=`) and `/profile` at 390×844, 375×667, 360×640, 320×568, 844×390
   and 1440×900 for document/body scroll lock, root/body/shell
   `overscroll-behavior: none`, fixed shell height/overflow, exact 390×844
   geometry, computed touch/selection styles, and continuous card/bar scaling
@@ -1340,7 +1452,7 @@ existing kit (no separate handoff). Text/geometry below measured on the
   gallery = photo library; camera adds `capture="environment"` so mobile
   opens the device camera. Desktop `(hover: hover) and (pointer: fine)` keeps
   the normal file dialog: the trigger opens the popup and clicks the popup's
-  `#story-image` selector. `/friends` (until #101) uses command/link mode
+  `#story-image` selector. `/profile` (D35) uses command/link mode
   (`libraryHref="/stories"`, `cameraHref="/stories?compose=1"`) and keeps
   the same 224×64 pill; its desktop dock x=608 (y=792) replaces 577.
 - **Composer popup (`StoryComposer`):** in-page `role="dialog"`
@@ -1394,7 +1506,7 @@ existing kit (no separate handoff). Text/geometry below measured on the
 - **Verification:** `src/components/stories-dock-composer.unit.test.ts`
   guards the dock/input/popup/state contract; `stories-rail.unit.test.ts`,
   `mobile-polish.unit.test.ts`, `tokens.unit.test.ts` and
-  `shell.unit.test.ts` are updated for the popup scroller/token/friends dock;
+  `shell.unit.test.ts` are updated for the popup scroller/token/profile dock;
   `e2e/chatmo.spec.ts` covers touch and desktop dock activation (camera
   `capture` + `accept`, gallery native library input, no `/stories` gallery
   link or friends label, 224×64 pill), file-pick preview popup over the

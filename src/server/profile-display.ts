@@ -55,3 +55,13 @@ export function profileInitial(profile: PublicProfile | undefined, repo: string)
   }
   return '?';
 }
+
+export type AvatarTint = 'gold' | 'foam' | 'rose' | 'iris';
+
+// Deterministic fixed-pastel avatar fill for a DID (same hash as the friends
+// rows): the same member gets the same chip everywhere in the UI.
+export function avatarTint(value: string): AvatarTint {
+  let hash = 0;
+  for (const char of value) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
+  return (['rose', 'iris', 'foam', 'gold'] as const)[hash % 4];
+}

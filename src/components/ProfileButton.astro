@@ -1,0 +1,109 @@
+---
+// D35 top-bar profile button: the viewer's own avatar circle (proxied
+// /avatar/<did>, initials-chip fallback) framed by the three-sparkle empty
+// motif, inside a 44px hit target linking to /profile.
+import SparkleGroup from './SparkleGroup.astro';
+import { avatarUrl, type PublicProfile } from '../server/space-view';
+import { avatarTint, profileInitial } from '../server/profile-display';
+
+interface Props {
+  viewer: { did: string; profile?: PublicProfile | null };
+  current?: boolean;
+  class?: string;
+}
+
+const { viewer, current = false, class: className } = Astro.props;
+const profile = viewer.profile ?? undefined;
+const hasAvatar = Boolean(profile?.avatar);
+---
+
+<a
+  class:list={['profile-button', className]}
+  href="/profile"
+  aria-label="Your profile"
+  aria-current={current ? 'page' : undefined}
+>
+  {hasAvatar ? (
+    <img
+      class="profile-button__avatar profile-button__avatar--img"
+      src={avatarUrl(viewer.did)}
+      alt=""
+      width="32"
+      height="32"
+    />
+  ) : (
+    <span
+      class:list={[
+        'profile-button__avatar',
+        `profile-button__avatar--${avatarTint(viewer.did)}`,
+      ]}
+      aria-hidden="true"
+    >
+      {profileInitial(profile, viewer.did)}
+    </span>
+  )}
+  <SparkleGroup variant="empty" tone="rose" framed class="profile-button__sparkles" />
+</a>
+
+<style>
+  .profile-button {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    width: var(--size-hit-target);
+    height: var(--size-hit-target);
+    border-radius: var(--radius-pill);
+    color: var(--color-text);
+    text-decoration: none;
+  }
+
+  .profile-button__avatar {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    place-items: center;
+    width: var(--size-profile-avatar);
+    height: var(--size-profile-avatar);
+    overflow: hidden;
+    border: var(--border-width) solid var(--glass-border);
+    border-radius: var(--radius-pill);
+    color: var(--palette-light-ink);
+    font-size: var(--typography-size-caption);
+    font-weight: var(--typography-weight-bold);
+    line-height: 1;
+  }
+
+  .profile-button__avatar--img {
+    display: block;
+    object-fit: cover;
+    background: var(--color-surface);
+  }
+
+  .profile-button__avatar--gold {
+    background: var(--palette-dark-gold);
+  }
+
+  .profile-button__avatar--foam {
+    background: var(--palette-dark-foam);
+  }
+
+  .profile-button__avatar--rose {
+    background: var(--palette-dark-rose);
+  }
+
+  .profile-button__avatar--iris {
+    background: var(--palette-dark-iris);
+  }
+
+  .profile-button:active {
+    filter: brightness(0.94);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .profile-button:hover .profile-button__avatar {
+      border-color: var(--color-boundary);
+    }
+  }
+</style>

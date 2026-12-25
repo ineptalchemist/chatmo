@@ -74,10 +74,11 @@ back through `listStoryComments` and the expanded page; unfriend, where the
 unfriending account's roster cleared immediately, the other half queued and
 applied on the other account's next sign-in, both feeds went back to own
 stories only, and the unfriended account's comments were no longer listed
-(their records remain in the owner's space). `/stories` and `/friends`
-signed-in; anonymous `/stories` and `/friends` redirect to `/`, `/media`
-returns 401; styled 404; security headers and `Cache-Control: private,
-no-store` on signed-in pages.
+(their records remain in the owner's space). `/stories` and `/profile`
+signed-in; anonymous `/stories`, `/profile` and `/friends` redirect to `/`,
+`/friends` redirects to `/profile` when signed in, `/media` returns 401;
+styled 404; security headers and `Cache-Control: private, no-store` on
+signed-in pages.
 
 Not verified in this run: the quick-tunnel steps 1-4 and `astro dev` were not
 used; the consent screen wording was not recorded; declined/cancelled invites
@@ -186,11 +187,12 @@ build described above, so steps 1-4 below are still unverified.)
 
    | Do | Pass when |
    |---|---|
-   | `/stories` - first signed-in load | the page renders (friends ring empty, compose form available, no own story yet); no space-creation error |
+   | `/stories` - first signed-in load | the page renders (empty state with Invite friends CTA → `/profile`, gallery/camera dock available, no own story yet); no space-creation error |
    | `/stories` - upload one image with a caption | the story appears under Your story and in the viewer, served through `/media/...` |
-   | `/friends` - invite a second test account by handle | the invite is pending in the rendezvous only (no space write yet) |
-   | Second account: sign in, `/friends`, accept | the invitee's own half is written; the invite is accepted in the rendezvous |
-   | First account: `/friends` (or `/stories`) | the inviter's own half is applied; both `/friends` pages list the pair as mutuals |
+   | `/profile` - see read-only identity (name, handle, short DID), the stories top-bar profile button (avatar circle framed by three sparkles) and Settings `Sign out`; `/friends` redirects to `/profile` | identity and profile button render; friends list and sign-out live on `/profile`; `/friends` lands on `/profile` |
+   | `/profile` - invite a second test account by handle | the invite is pending in the rendezvous only (no space write yet) |
+   | Second account: sign in, `/profile`, accept | the invitee's own half is written; the invite is accepted in the rendezvous |
+   | First account: `/profile` (or `/stories`) | the inviter's own half is applied; both `/profile` pages list the pair as mutuals |
    | Second account: `/stories` - view the first account's story and comment on it | the story renders with its image; the comment is accepted |
    | First account: `/stories` | the comment is listed with the second account's display name |
 

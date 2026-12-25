@@ -261,6 +261,11 @@
   --size-avatar: 36px;
   --size-friend-avatar-small: 32px;
   --size-friend-avatar: 40px;
+  --size-profile-avatar: 32px;
+  --size-profile-identity-avatar: 64px;
+  --size-profile-sparkle-large: 16px;
+  --size-profile-sparkle-medium: 9px;
+  --size-profile-sparkle-small: 6px;
   --size-unread-dot: 8px;
   --size-hit-target: 44px;
   --size-rail-step: 320px;

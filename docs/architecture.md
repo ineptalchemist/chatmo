@@ -264,6 +264,21 @@ members' repos (`src/server/public-profiles.ts`, issue #76).
   `lookupMany` capped at 6 concurrent lookups). Avatar bytes are cached in
   memory separately (32 entries, 8 MiB total, 5 minutes). Nothing is persisted
   to the app database or written to a PDS.
+- **Profile hub and identity source (D35, #101):** `SpaceView.getMemberProfile(did, subject?)`
+  (`src/server/space.ts`, fake `src/server/fake-space.ts`) reuses the same
+  sources and merge for the signed-in viewer and members: it reads the
+  member's `space.chatmo.profile` from their personal space (fallback
+  displayName/avatar/bio) and merges the public DID-document handle plus the
+  Bluesky displayName/avatar over it, returning the fields that resolved or
+  `null` (never throwing into page rendering). `/profile` renders the
+  read-only identity header (avatar via `/avatar/<did>` or initials chip,
+  display name, `@handle`, short DID), the friends list/invites (the former
+  `/friends` screen) and Settings with `Sign out` (POST `/logout`); the
+  top-bar `ProfileButton` on `/stories` and `/profile` uses the same source.
+  `/friends` redirects to `/profile`, signed-out `/profile` redirects to `/`;
+  the invite landing's `#continue` link and the 64 KiB body cap list point at
+  `/profile`. No profile editor exists yet; the Settings section reserves room
+  for later session management (#86) and account deletion (#97).
 - **Avatar proxy:** the browser only requests `/avatar/{did}`
   (`src/pages/avatar/[did].ts`, `src/server/avatar-handler.ts`). The route
   requires a signed-in viewer, accepts only a DID path parameter (any query
@@ -297,7 +312,7 @@ members' repos (`src/server/public-profiles.ts`, issue #76).
   members' PDSes and space hosts, plus the client private key and a persistent
   data directory. Its request body limits are 12 MiB globally (a 10 MiB story
   image plus multipart overhead) and 64 KiB on `/login`, `/logout` and
-  `/friends` (`src/server/request-limits.ts`, `src/middleware.ts`).
+  `/profile` (`src/server/request-limits.ts`, `src/middleware.ts`).
 - Development substitutes a local PDS fixture and mkcert certificates inside a
   private network namespace (`docs/development.md`); `CHATMO_DATA=fake` renders
   fixtures with no PDS.
