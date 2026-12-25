@@ -225,8 +225,9 @@ async function startSignIn(): Promise<void> {
   try {
     metadataUrl = new URL(requestedUrl).href;
     const authService = getService(metadataUrl);
-    appendLog('Sign-in started; pending state persisted');
+    appendLog('Sign-in started');
     const url = await authService.startSignIn(handle);
+    appendLog('Pending sign-in state persisted');
     await openBrowser(url);
   } catch (err) {
     appendLog(`Sign-in failed (${errorCode(err)}): ${errorMessage(err)}`);

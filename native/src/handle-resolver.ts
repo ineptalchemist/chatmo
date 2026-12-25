@@ -124,7 +124,9 @@ export class DeviceHandleResolverImpl implements DeviceHandleResolver {
       throw new TypeError('DoH endpoint must use https');
     }
     this.config = {
-      fetch: fetchFn,
+      // Invoke detached so browser fetch never receives the config object as
+      // its `this` (Chrome throws Illegal invocation for a non-Window receiver).
+      fetch: (input, init) => fetchFn(input, init),
       dohEndpoint: parsed.href,
       timeoutMs: options.timeoutMs ?? DEFAULT_HANDLE_TIMEOUT_MS,
       cacheTtlMs: options.cacheTtlMs ?? DEFAULT_HANDLE_CACHE_TTL_MS,

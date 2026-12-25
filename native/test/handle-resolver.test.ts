@@ -47,6 +47,21 @@ function dohTxt(records: string[], status = 0) {
   };
 }
 
+/**
+ * Models browser native fetch, which throws Illegal invocation when called with
+ * an arbitrary object as `this` (as happens when a plain config object holds it).
+ */
+function makeBrowserLikeFetch(handler: (url: string, init?: RequestInit) => Promise<Response>): FetchLike {
+  const browserFetch: FetchLike = async function (this: unknown, input, init) {
+    if (this !== undefined && this !== globalThis) {
+      throw new TypeError("Failed to execute 'fetch' on 'Window': Illegal invocation");
+    }
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+    return handler(url, init);
+  };
+  return browserFetch;
+}
+
 function makeResolver(handler: (url: string, init?: RequestInit) => Promise<Response>, opts: Record<string, unknown> = {}) {
   const calls: FetchCall[] = [];
   const fetch: FetchLike = async (input, init) => {
@@ -282,6 +297,34 @@ describe('DNS TXT over DoH', () => {
     nullNow += 101;
     await expect(negative.resolver.resolve('alice.bsky.social')).resolves.toBeNull();
     expect(dohCalls).toBe(2);
+  });
+});
+
+describe('browser fetch this-binding', () => {
+  it('resolves via well-known without invoking fetch with the config object as this', async () => {
+    const calls: FetchCall[] = [];
+    const fetch = makeBrowserLikeFetch(async (url) => {
+      calls.push({ url });
+      if (url.startsWith('https://alice.bsky.social/.well-known/atproto-did')) {
+        return textResponse(DID, { url });
+      }
+      throw new Error('should not fall back to DNS');
+    });
+    const resolver = new DeviceHandleResolverImpl({ fetch });
+    await expect(resolver.resolve('alice.bsky.social')).resolves.toBe(DID);
+    expect(calls.map((call) => call.url)).toEqual(['https://alice.bsky.social/.well-known/atproto-did']);
+  });
+
+  it('resolves via DoH fallback without invoking fetch with the config object as this', async () => {
+    const calls: FetchCall[] = [];
+    const fetch = makeBrowserLikeFetch(async (url) => {
+      calls.push({ url });
+      if (url.includes('/.well-known/atproto-did')) return textResponse('', { status: 404 });
+      return jsonResponse(dohTxt([`\"did=${DID}\"`]));
+    });
+    const resolver = new DeviceHandleResolverImpl({ fetch });
+    await expect(resolver.resolve('alice.bsky.social')).resolves.toBe(DID);
+    expect(calls).toHaveLength(2);
   });
 });
 
