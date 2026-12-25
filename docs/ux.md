@@ -75,8 +75,12 @@ out." The visual contract, geometry, tokens and contrast ratios are in
   `/avatar/{did}` proxy, with the initials chip when no image is available.
   Invite by handle or DID, accept/decline incoming invites, cancel outgoing
   ones, and unfriend (which immediately hides that person's stories and
-  comments). When there are no mutuals and no invites, a calm `no mutuals
-  yet` card links back to the handle field. Signed-out visits redirect to
+  comments; the counterpart hides at once too and cleans its stale half after
+  the grace period). Outgoing rows show awaiting, `accepting…` or `declined`
+  (with dismiss); expired/missing invites and invite rate/cooldown limits use
+  fixed copy ("that invitation is no longer available", "that's too many
+  invite changes for now — try again later."). When there are no mutuals and
+  no invites, a calm `no mutuals yet` card links back to the handle field. Signed-out visits redirect to
   `/`. `Sign out` (POST `/logout`) sits in the top-right corner beside the
   sparkle cluster (D28); the visual contract, geometry, tokens and contrast
   ratios are in `docs/design.md` section 10.

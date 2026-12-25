@@ -59,7 +59,7 @@ Astro.response.headers.set(
     <main>
       <h1>chatmo invite</h1>
       <p id="status" role="status" aria-live="polite">Reading your invite link…</p>
-      <a id="continue" href="/friends" hidden>Continue to Friends</a>
+      <a id="continue" href="/friends" hidden>Go to Friends</a>
       <a id="signin" href="/" hidden>Sign in to chatmo</a>
     </main>
     <script is:inline nonce={nonce}>
@@ -95,34 +95,28 @@ Astro.response.headers.set(
         try {
           history.replaceState(null, '', window.location.pathname);
         } catch (e) {}
-        setStatus('Checking your invite…');
+        setStatus('Accepting your invite…');
         if (signInEl) signInEl.hidden = false;
         (async function () {
           var res;
-          var data = {};
           try {
-            res = await fetch('/api/invites/claim', {
+            res = await fetch('/api/invites/accept', {
               method: 'POST',
               headers: { 'content-type': 'application/json' },
               credentials: 'same-origin',
               body: JSON.stringify({ id: id, secret: secret }),
             });
-            try {
-              data = await res.json();
-            } catch (e) {
-              data = {};
-            }
           } catch (e) {
             setStatus('Could not reach chatmo. Check your connection and try again.');
             return;
           }
-          if (res.ok && data.invite) {
+          if (res.ok) {
             try {
               sessionStorage.removeItem(key);
             } catch (e) {}
             if (signInEl) signInEl.hidden = true;
             if (continueEl) continueEl.hidden = false;
-            setStatus('Invite claimed. Finish accepting it in Friends before the claim expires.');
+            setStatus('Invite accepted.');
             return;
           }
           if (res.status === 401) {
@@ -136,7 +130,11 @@ Astro.response.headers.set(
             setStatus('This invite is no longer available.');
             return;
           }
-          setStatus('Could not claim this invite right now. Reload this page to try again.');
+          if (res.status === 429) {
+            setStatus('Too many invite attempts right now. Try again later.');
+            return;
+          }
+          setStatus('Could not accept this invite right now. Reload this page to try again.');
         })();
       })();
     </script>

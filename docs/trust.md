@@ -1,9 +1,9 @@
 # Trust model: what chatmo can access
 
 Status: current for the hybrid model (2026-12-25): the web app runs the
-confidential-client BFF (D9); native apps are planned as direct public OAuth
-clients with device-held credentials (D33) and per-member PDS-backed friend
-state with an ephemeral invite rendezvous (D34), neither built yet. This is
+confidential-client BFF (D9) and its D34 PDS-backed friend flow (invite
+rendezvous + own-half writes, #99); native apps are planned as direct public
+OAuth clients with device-held credentials (D33), not built yet. This is
 the plain-language version of the trust boundaries in
 [architecture.md](architecture.md) and the settled choices D9, D10, D16, D33
 and D34 in [decisions.md](decisions.md) (friend mechanics in
@@ -55,14 +55,14 @@ There is no separate chatmo password. Your identity is your AT Protocol DID.
 | Party | What they can do / see | What they cannot do |
 |---|---|---|
 | **You (your PDS)** | Hold your repo, blobs and personal space; approve or revoke OAuth grants; delete your records/space data | — |
-| **Web app server / operator (D9 BFF)** | Hold web OAuth sessions while granted; read and write chatmo space content for web users in the approved scopes; upload web image blobs; drive the web UI and friend handshake; read the web app database (`oauth_session`, `friend_invite`, `pending_membership`); read public profile data (DID document handle/PDS, public `app.bsky.actor.profile/self` record and avatar blob) through public endpoints | See your AT Protocol password; post to your Bluesky feed or read feed/DMs; change your handle or password; act as a native app user (D33); read non-chatmo data through chatmo |
+| **Web app server / operator (D9 BFF)** | Hold web OAuth sessions while granted; read and write chatmo space content for web users in the approved scopes; upload web image blobs; drive the web UI and, per signed-in member, that member's own friend half; read the web app database (`oauth_session`, `app_session`, `friend_local_state` cleanup observations; legacy `friend_invite`/`pending_membership` rows until drained and dropped); read public profile data (DID document handle/PDS, public `app.bsky.actor.profile/self` record and avatar blob) through public endpoints | See your AT Protocol password; post to your Bluesky feed or read feed/DMs; change your handle or password; act as a native app user (D33); apply another member's friend half or read non-chatmo data through chatmo |
 | **chatmo thin helpers (D33/D34)** | Serve `did:web:chatmo.space` and the invite rendezvous for web and native users (minimal invite metadata: DIDs, status, timestamps, responder DID, capability-secret hash, hashed IP rate bucket; no content); later public native metadata/App Links and content-blind push; host the lexicon authority; serve the web BFF | Hold native OAuth tokens or space credentials; read native stories/comments/images; own the authoritative friend graph; keep native sessions alive without the PDS |
 | **Native app on your device (D33, planned)** | Hold your OAuth session and DPoP key (Keystore/Keychain); call your PDS and space hosts directly; render your stories, comments and media | Act outside the granted scopes; read spaces where you are not a member through the app |
 | **Other members** | Read content shared in spaces they are members of (mutuals); see your rows in their friend lists; as space members, read the owner's roster records (allowed by the space model) | Read spaces they are not a member of through the app |
 | **PDS / space host** | Store and read your plaintext records and blobs; issue delegation tokens and space credentials | — |
 | **Hosting providers** | Linode runs the VPS (disk encryption at rest) and Cloudflare terminates TLS and proxies chatmo.space; either can observe what the app server handles | — |
 | **Someone who steals a device or its backups** | Use the device-held OAuth session within its scopes until the grant is revoked; read locally cached content | See your AT Protocol password; use tokens outside the granted scopes unless the PDS enforces a gap |
-| **Someone who steals the web database or server** | Use the stored web OAuth sessions within their scopes until grants are revoked; read the web friend graph/session state and rendezvous invite metadata (D34) | See passwords (none stored); use tokens outside the granted scopes unless the PDS enforces a gap; act as native users (D33) |
+| **Someone who steals the web database or server** | Use the stored web OAuth sessions within their scopes until grants are revoked; read web session state, ephemeral friend-local cleanup observations, legacy friend rows until dropped, and rendezvous invite metadata (D34) | See passwords (none stored); use tokens outside the granted scopes unless the PDS enforces a gap; act as native users (D33); change authoritative friendships without a member's PDS/space credentials |
 
 ## What chatmo stores
 
@@ -73,8 +73,9 @@ There is no separate chatmo password. Your identity is your AT Protocol DID.
 | `oauth_session` | Web BFF only (no native sessions under D33): the delegated OAuth session as JSON, including access/refresh tokens | No application-level encryption; readable by the server user/root |
 | `app_session` | SHA-256 hashes of browser `sid` cookies (30-day sessions) | Opaque hashes only |
 | `oauth_state` | Short-lived OAuth request state (expires after 60 minutes, usually minutes) | No application-level encryption |
-| `friend_invite` | Web BFF transitional invitations by DID, status, timestamps (D34 replaces these with PDS roster halves + rendezvous; dropped after migration) | Plain rows |
-| `pending_membership` | Web BFF transitional queued cross-space roster changes waiting for the owner's next signed-in request (dropped after D34 migration) | Plain rows |
+| `friend_local_state` | Ephemeral per-viewer web-local evidence for D34 cleanup: whether an edge was previously verified, first-denial time + sync count, accepted-pending-half expiry, and a legacy-migration marker; not authoritative friendship state; cleared on own-half removal and pruned with rows | Plain rows | 
+| `friend_invite` (legacy) | Old web BFF invite rows by DID, status, timestamps; read-only migration input after #99, no new writes, deleted on drain; table dropped after production drain check | Plain rows |
+| `pending_membership` (legacy) | Old queued cross-space roster changes; drained through the owner's own signed-in session, no new writes; table dropped after production drain check | Plain rows |
 | `data/chatmo-rendezvous.sqlite` (D34, separate DB, mode 0600, WAL) | `rendezvous_invite` (invite id, inviter/invitee DID or open link, status, timestamps, responder DID, capability-secret hash), `rendezvous_rate` (per-DID and hashed per-IP create buckets, 24 h), `rendezvous_cooldown` (pair, 24 h); no content/tokens; 7-day pending TTL, 2-minute claim lease, terminal retention 7 days or inviter ack, cancelled deleted immediately, lazy + 10-minute scheduled prune; scoped backups and account deletion #97 still pending | Plain rows while retained; readable by operator/root and backups |
 
 The rendezvous database is kept separate from `data/chatmo.sqlite` so its
@@ -88,8 +89,11 @@ body, handle, content, secret plaintext or token is stored or logged. Rate and
 cooldown rows survive at most their 24-hour windows.
 
 No story, comment, profile copy or media blob is stored in the app database;
-those are on members' PDSes. Web page views fetch them through the chatmo
-server; native clients fetch them directly from PDSes/space hosts (D33)
+those are on members' PDSes. Authoritative friendship halves are on members'
+PDSes/space rosters; the app database keeps only web sessions and ephemeral
+sync observations (plus legacy rows until dropped). Web page views fetch
+content through the chatmo server; native clients fetch it directly from
+PDSes/space hosts (D33)
 (`docs/architecture.md`, `src/server/db.ts`, `src/server/stores.ts`). Resolved
 public handles/profiles and avatar bytes are held only in the server's bounded
 in-memory TTL cache, never persisted in `data/chatmo.sqlite`. The web browser
@@ -168,7 +172,7 @@ device holds the OAuth grant; on the web BFF the server does.
   release logs must exclude tokens and callback URLs (#93); the custom URL
   scheme can be claimed by another app until App Links / Universal Links are
   deployed (#96).
-- **Rendezvous metadata (D34, planned).** The invite rendezvous temporarily
+- **Rendezvous metadata (D34, implemented).** The invite rendezvous temporarily
   stores inviter/invitee DIDs, status/timestamps and a capability-secret hash
   (7-day TTL; responses until ack or <=7 days; cancelled deleted immediately;
   scheduled prune; separate storage with scoped backups). Operators, VPS
@@ -183,11 +187,11 @@ device holds the OAuth grant; on the web BFF the server does.
   (>=24 h) - until then the former friend can still technically read that
   space via their lingering membership. Roster records are readable by all
   space members, and deleted records may persist in PDS/space sync history.
-- **No promise that chatmo is always available.** The web app database holds
-  transitional friend invitations and pending membership changes until the
-  D34 migration; accepted friendships then live in member PDSes and pending
-  invites in the rendezvous. Check #75 for the ongoing backups/monitoring
-  work.
+- **No promise that chatmo is always available.** Accepted friendships live
+  in member PDSes; pending invites live in the rendezvous. The web app
+  database still holds web sessions, ephemeral friend-local cleanup
+  observations, and legacy friend rows until dropped. Check #75 for the
+  ongoing backups/monitoring work.
 
 ## How to reduce what you trust chatmo with
 

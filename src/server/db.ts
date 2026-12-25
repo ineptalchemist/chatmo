@@ -21,24 +21,6 @@ const SCHEMA = `
     sub TEXT PRIMARY KEY,
     value TEXT NOT NULL
   );
-  CREATE TABLE IF NOT EXISTS friend_invite (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    pair_low TEXT NOT NULL,
-    pair_high TEXT NOT NULL,
-    inviter_did TEXT NOT NULL,
-    invitee_did TEXT NOT NULL,
-    status TEXT NOT NULL,
-    created_at INTEGER NOT NULL,
-    updated_at INTEGER NOT NULL,
-    UNIQUE(pair_low, pair_high)
-  );
-  CREATE TABLE IF NOT EXISTS pending_membership (
-    owner_did TEXT NOT NULL,
-    friend_did TEXT NOT NULL,
-    action TEXT NOT NULL CHECK(action IN ('add', 'remove')),
-    created_at INTEGER NOT NULL,
-    PRIMARY KEY(owner_did, friend_did)
-  );
 `;
 
 export function dataDir(env: NodeJS.ProcessEnv = process.env): string {

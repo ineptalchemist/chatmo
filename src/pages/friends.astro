@@ -28,11 +28,13 @@ if (Astro.request.method === 'POST') {
   }
   const intent = String(form.get('intent') ?? '');
   const target = String(form.get('did') ?? '');
+  const inviteId = String(form.get('id') ?? '');
   try {
     if (intent === 'invite') await view.inviteFriend(did, String(form.get('handle') ?? ''));
-    else if (intent === 'accept') await view.acceptInvite(did, target);
-    else if (intent === 'decline') await view.declineInvite(did, target);
-    else if (intent === 'cancel') await view.cancelInvite(did, target);
+    else if (intent === 'accept')
+      await view.acceptInvite(did, target, inviteId ? { inviteId } : undefined);
+    else if (intent === 'decline') await view.declineInvite(did, target, inviteId || undefined);
+    else if (intent === 'cancel') await view.cancelInvite(did, target, inviteId || undefined);
     else if (intent === 'unfriend') await view.unfriend(did, target);
     else throw new Error('Unknown action.');
     return Astro.redirect('/friends');
@@ -252,19 +254,24 @@ const showEmpty = !loadError && !hasCircle;
                           {personMeta(invite.handle, invite.did)}
                         </span>
                         <span class="person__date"> · invited {dateLabel(invite.createdAt)}</span>
+                        {invite.status === 'accepting' && (
+                          <span class="person__date"> · accepting…</span>
+                        )}
                       </p>
                     </div>
                     <div class="row-actions">
                       <form method="post" action="/friends">
                         <input type="hidden" name="intent" value="accept" />
                         <input type="hidden" name="did" value={invite.did} />
+                        {invite.id && <input type="hidden" name="id" value={invite.id} />}
                         <button class="button button--gradient button--accept" type="submit">
-                          accept
+                          {invite.status === 'accepting' ? 'continue' : 'accept'}
                         </button>
                       </form>
                       <form method="post" action="/friends">
                         <input type="hidden" name="intent" value="decline" />
                         <input type="hidden" name="did" value={invite.did} />
+                        {invite.id && <input type="hidden" name="id" value={invite.id} />}
                         <button class="text-button text-button--decline" type="submit">
                           decline
                         </button>
@@ -311,16 +318,35 @@ const showEmpty = !loadError && !hasCircle;
                           {personMeta(invite.handle, invite.did)}
                         </span>
                         <span class="person__date"> · sent {dateLabel(invite.createdAt)}</span>
+                        {invite.status === 'accepting' && (
+                          <span class="person__date"> · accepting…</span>
+                        )}
+                        {invite.status === 'declined' && (
+                          <span class="person__date"> · declined</span>
+                        )}
                       </p>
                     </div>
                     <div class="row-actions">
-                      <form method="post" action="/friends">
-                        <input type="hidden" name="intent" value="cancel" />
-                        <input type="hidden" name="did" value={invite.did} />
-                        <button class="text-button text-button--cancel" type="submit">
-                          cancel
-                        </button>
-                      </form>
+                      {(invite.status === undefined || invite.status === 'pending') && (
+                        <form method="post" action="/friends">
+                          <input type="hidden" name="intent" value="cancel" />
+                          <input type="hidden" name="did" value={invite.did} />
+                          {invite.id && <input type="hidden" name="id" value={invite.id} />}
+                          <button class="text-button text-button--cancel" type="submit">
+                            cancel
+                          </button>
+                        </form>
+                      )}
+                      {invite.status === 'declined' && (
+                        <form method="post" action="/friends">
+                          <input type="hidden" name="intent" value="cancel" />
+                          <input type="hidden" name="did" value={invite.did} />
+                          {invite.id && <input type="hidden" name="id" value={invite.id} />}
+                          <button class="text-button text-button--cancel" type="submit">
+                            dismiss
+                          </button>
+                        </form>
+                      )}
                     </div>
                   </li>
                 );

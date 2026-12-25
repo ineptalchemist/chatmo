@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createSpaceService } from './space';
-import type { FriendStore } from './friends';
 import { evaluateMutual } from './mutual-rules';
 
 const OWNER = 'did:plc:blobowner0000000000000000';
@@ -39,7 +38,6 @@ function serviceWith(options: {
           return options.restore(did);
         },
       }) as never,
-    friendStore: { isMutual: () => options.isMutual ?? false } as unknown as FriendStore,
     mutualVerifier: async (viewerDid, otherDid) => {
       const record = (subject: string) => ({
         subject,

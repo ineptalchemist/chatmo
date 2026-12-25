@@ -86,15 +86,16 @@ there.
   (https://atproto.com/specs/lexicon, checked 2026-12-23).
 - **Friends**: a friendship is mutual and starts with an invitation
   (`/friends`), made by handle (resolved through
-  `com.atproto.identity.resolveHandle`) or DID. The invite writes only app
-  database rows (`friend_invite`, `pending_membership`) - the consent is
-  explicit (D33/#89 target: signed PDS/space records; these SQLite tables are
-  transitional web-BFF state). Accepting an invite creates an accepted `friend_invite` row - the
-  authoritative edge - and adds each side to the other's space; a side whose
-  OAuth session is unavailable or revoked gets its change queued and applied
-  when its session next loads `/friends` or `/stories`. Unfriending removes
-  the edge, applies the removals (same queue fallback) and hides stories and
-  comments immediately.
+  `com.atproto.identity.resolveHandle`) or DID. The invite is a short-lived
+  directed row in the thin rendezvous (D34); accepting claims it with a lease,
+  writes only the invitee's own `space.chatmo.member` record + memberspace
+  entry in their personal space, and confirms. The inviter applies their own
+  half on their next signed-in sync; a mutual edge exists only when both
+  authoritative roster halves verify. Unfriending removes the actor's own half
+  immediately and hides stories/comments; the counterpart hides at once and
+  removes its stale half only after the 24h/two-sync grace rule. Legacy
+  `friend_invite`/`pending_membership` SQLite rows are read-only migration
+  input until drained and dropped.
 - **Roster**: within a space, membership is the friend relation. Accepting an
   invite adds a `space.chatmo.member` record (`role: friend`) in the space
   authority's repo; the roster is enforced on writes, so only the owner and

@@ -131,6 +131,10 @@ export interface FriendInfo {
 export interface FriendInviteInfo {
   did: string;
   createdAt: string;
+  /** Rendezvous invite id (targeted invites; absent only in fixtures). */
+  id?: string;
+  status?: 'pending' | 'accepting' | 'declined';
+  expiresAt?: string;
   displayName?: string;
   avatar?: BlobRefView;
   handle?: string;
@@ -145,6 +149,13 @@ export interface FriendsState {
 export interface InviteResult {
   status: 'pending' | 'accepted' | 'already_mutual';
   did: string;
+}
+
+export interface AcceptInviteOptions {
+  /** Targeted invite id from the Friends UI, or the id from a link landing. */
+  inviteId?: string;
+  /** Open-link capability secret from the URL fragment (never logged). */
+  secret?: string;
 }
 
 export interface MediaUpload {
@@ -241,9 +252,9 @@ export interface SpaceView {
   createStoryComment(did: string, story: StrongRef, text: string): Promise<SpaceWriteOutput>;
   getFriendsState(did: string): Promise<FriendsState>;
   inviteFriend(did: string, handleOrDid: string): Promise<InviteResult>;
-  acceptInvite(did: string, inviterDid: string): Promise<void>;
-  declineInvite(did: string, inviterDid: string): Promise<void>;
-  cancelInvite(did: string, inviteeDid: string): Promise<void>;
+  acceptInvite(did: string, inviterDid: string, options?: AcceptInviteOptions): Promise<void>;
+  declineInvite(did: string, inviterDid: string, inviteId?: string): Promise<void>;
+  cancelInvite(did: string, inviteeDid: string, inviteId?: string): Promise<void>;
   unfriend(did: string, friendDid: string): Promise<void>;
 }
 

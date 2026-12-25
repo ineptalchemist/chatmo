@@ -771,20 +771,20 @@ test('friends, login and error screens keep geometry, inner scroll and safe-area
   await expect(page.locator('#invite-handle')).toHaveAttribute('autocorrect', 'off');
   await expect(page.locator('#invite-handle')).toHaveAttribute('enterkeyhint', 'send');
 
-  await page.locator('#invite-handle').fill('alice.test');
+  await page.locator('#invite-handle').fill('bob.test');
   await page.getByRole('button', { name: 'Send invite' }).click();
   await expect(page).toHaveURL(`${ORIGIN}/friends`);
   await expect(page.getByRole('heading', { name: 'Pending invites', level: 2 })).toBeVisible();
   await expect(page.locator('.person-row--pending')).toHaveCount(1);
   // Pending invite rows show @handle with the full DID in the title; no
-  // public avatar exists for Alice (Dave is not mutual yet), so the initial
+  // public avatar exists for Bob (Dave is not mutual yet), so the initial
   // chip fallback remains.
   const pendingRow = page.locator('.person-row--pending');
-  const pendingAlice = fixtureMembers().alice;
-  await expect(pendingRow.locator('.person__did')).toHaveText('@alice.test');
-  await expect(pendingRow.locator('.person__did')).toHaveAttribute('title', pendingAlice.did);
+  const pendingBob = fixtureMembers().bob;
+  await expect(pendingRow.locator('.person__did')).toHaveText('@bob.test');
+  await expect(pendingRow.locator('.person__did')).toHaveAttribute('title', pendingBob.did);
   await expect(pendingRow.locator('img.avatar')).toHaveCount(0);
-  await expect(pendingRow.locator('.avatar')).toHaveText('A');
+  await expect(pendingRow.locator('.avatar')).toHaveText('B');
   // A long pending list overflows inside .page while the dock footer stays put.
   await page.locator('.rows-card').evaluate((el) => {
     const row = el.querySelector('li');
@@ -806,8 +806,9 @@ test('friends, login and error screens keep geometry, inner scroll and safe-area
   await expect(page).toHaveURL(`${ORIGIN}/?signedout=1`);
   await expect(page.getByRole('status')).toHaveText("you've been signed out.");
 
-  // Alice: incoming invite + mutuals, then decline to restore state.
-  await signIn(page, 'alice');
+  // Bob: incoming invite + mutuals, then decline to restore state. (Using
+  // Bob here keeps the 24h decline cooldown away from the Dave/Alice flow.)
+  await signIn(page, 'bob');
   await page.goto('/friends');
   await expect(page.getByRole('heading', { name: 'Invitations for you', level: 2 })).toBeVisible();
   await expect(page.locator('.person-row--invite')).toHaveCount(1);
@@ -821,14 +822,14 @@ test('friends, login and error screens keep geometry, inner scroll and safe-area
   await expect(inviteRow.locator('img.avatar')).toHaveCount(0);
   await expect(inviteRow.locator('.avatar')).toHaveText('D');
   // Mutuals show @handle plus proxied avatar images from the seeded profiles.
-  const bobRow = page
+  const aliceRow = page
     .locator('.person-row--mutual')
-    .filter({ has: page.locator(`.person__handle[title="${members.bob.did}"]`) });
-  const bobAvatar = bobRow.locator('img.avatar');
-  await expect(bobRow.locator('.person__handle')).toHaveText('@bob.test');
-  await expect(bobAvatar).toHaveAttribute('src', `/avatar/${members.bob.did}`);
+    .filter({ has: page.locator(`.person__handle[title="${members.alice.did}"]`) });
+  const aliceAvatar = aliceRow.locator('img.avatar');
+  await expect(aliceRow.locator('.person__handle')).toHaveText('@alice.test');
+  await expect(aliceAvatar).toHaveAttribute('src', `/avatar/${members.alice.did}`);
   await expect
-    .poll(() => bobAvatar.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0))
+    .poll(() => aliceAvatar.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0))
     .toBe(true);
   const carolRow = page
     .locator('.person-row--mutual')
@@ -2991,13 +2992,13 @@ test('a mutual can comment on a story', async ({ page }) => {
   await expectSlideCentered(page, slide);
 });
 
-test('invite by handle, queued handshake, mutual stories, comments and unfriend both sides', async ({
+test('invite by handle, accepted-outgoing handshake, mutual stories, comments and unfriend grace', async ({
   page,
 }) => {
   // Capture Alice's current own story, then leave her page so Dave can invite
   // her. The story-upload test signs Dave out, so his only app session is the
-  // one below; signing out revokes his OAuth grant and forces his half of the
-  // membership handshake to queue when Alice accepts.
+  // one below; signing out revokes his OAuth grant, so Alice's accept works on
+  // her own half and Dave's half is applied only on his next signed-in visit.
   await signIn(page, 'alice');
   await page.goto('/stories');
   const aliceStoryKey = await ownStoryKey(page);
@@ -3010,6 +3011,13 @@ test('invite by handle, queued handshake, mutual stories, comments and unfriend 
   const daveDid = daveStoryKey.split('/')[0];
   await page.goto('/friends');
   await expect(page.getByRole('heading', { name: 'your circle', level: 1 })).toBeVisible();
+  // Clear any earlier declined-invite notice (the geometry test declines an
+  // invite from Dave) so this flow starts with no outgoing rows.
+  const declinedDismiss = page.getByRole('button', { name: 'dismiss' });
+  if ((await declinedDismiss.count()) > 0) {
+    await declinedDismiss.first().click();
+    await expect(page).toHaveURL(`${ORIGIN}/friends`);
+  }
   // Top-right sign-out and the shared dock's active friends link.
   const signOutForm = page.locator('header .sign-out-form');
   await expect(signOutForm).toHaveAttribute('method', /post/i);
@@ -3032,7 +3040,8 @@ test('invite by handle, queued handshake, mutual stories, comments and unfriend 
   await expect(page.locator(`.person-row--pending .person__did[title="${aliceDid}"]`)).toBeVisible();
 
   // Dave signs out (revoking his stored OAuth session) before Alice accepts,
-  // so acceptance applies Alice's half and queues Dave's half.
+  // so acceptance writes only Alice's own half; the accepted rendezvous invite
+  // remains for Dave to apply his half when he next signs in.
   await signOut(page);
 
   await signIn(page, 'alice');
@@ -3045,20 +3054,20 @@ test('invite by handle, queued handshake, mutual stories, comments and unfriend 
   await inviteRow.getByRole('button', { name: 'accept' }).click();
   await expect(page).toHaveURL(`${ORIGIN}/friends`);
   await expect(page.getByRole('heading', { name: 'Mutuals', level: 2 })).toBeVisible();
-  // Alice's half is applied but Dave's half is still queued; under D34 a
-  // one-sided edge is pending, never mutual, so Dave is not listed yet.
+  // Alice's half is applied but Dave's half is not; under D34 a one-sided
+  // edge is pending, never mutual, so Dave is not listed yet.
   const aliceMutuals = page
     .locator('.person-row--mutual')
     .filter({ has: page.locator(`.person__handle[title="${daveDid}"]`) });
   await expect(aliceMutuals).toHaveCount(0);
 
-  // Dave's queued half means Alice cannot see his story yet.
+  // Without Dave's half Alice cannot see his story yet.
   await page.goto('/stories');
   expect(await railStoryKeys(page)).not.toContain(daveStoryKey);
   await signOut(page);
 
-  // Dave's next signed-in visit applies his queued membership half, then both
-  // feeds show the other account's story.
+  // Dave's next signed-in visit applies his own half from the accepted
+  // outgoing invite, then both feeds show the other account's story.
   await signIn(page, 'dave');
   await page.goto('/friends');
   await expect(
@@ -3131,7 +3140,7 @@ test('invite by handle, queued handshake, mutual stories, comments and unfriend 
 
   // Alice sees Dave's comment on her own story, then unfriends Dave. Her own
   // roster clears immediately, her feed drops Dave's story and his comment is
-  // no longer listed; Dave's removal half is queued because he signed out.
+  // no longer listed; Dave's stale half waits for D34 grace cleanup.
   await signIn(page, 'alice');
   await page.goto('/stories');
   await openStory(page, aliceStoryKey);
@@ -3156,7 +3165,8 @@ test('invite by handle, queued handshake, mutual stories, comments and unfriend 
   ).toHaveCount(0);
   await signOut(page);
 
-  // Dave's next visit clears the queued removal: his roster and feed are
+  // Dave's next visit hides Alice immediately under the mutual check (his
+  // own stale half is only removed after the 24h/two-sync grace): his feed is
   // own-only and Alice's blob is denied to the non-mutual.
   await signIn(page, 'dave');
   await page.goto('/friends');

@@ -28,7 +28,9 @@ import {
   story,
   storyComment,
 } from '../../src/server/lexicons';
-import { FriendStore, initFriendsSchema } from '../../src/server/friends';
+import { RendezvousStore } from '../../src/server/rendezvous';
+import { FriendLocalStateStore } from '../../src/server/friend-local-state';
+import { LegacyFriendsStore } from '../../src/server/legacy-friends';
 import { NOT_ALLOWLISTED_ERROR } from '../../src/server/members';
 import {
   encodeMediaPayload,
@@ -117,14 +119,30 @@ async function createAccount(label: string): Promise<TestAccount> {
 // The only production seam needed for tests: restore returns a session-like
 // value. `Client` treats a test agent exactly like an OAuthSession because
 // both expose `did` + `fetchHandler`.
-function createFriendStore(): FriendStore {
-  const db = new DatabaseSync(':memory:');
-  initFriendsSchema(db);
-  return new FriendStore({ db });
+interface FriendEnv {
+  rendezvous: RendezvousStore;
+  rendezvousDb: DatabaseSync;
+  local: FriendLocalStateStore;
+  localDb: DatabaseSync;
+  legacy: LegacyFriendsStore;
+  legacyDb: DatabaseSync;
+  clock: { now: number };
+}
+
+function createFriendEnv(initialNow: number = Date.now()): FriendEnv {
+  const clock = { now: initialNow };
+  const clockNow = () => clock.now;
+  const rendezvousDb = new DatabaseSync(':memory:');
+  const rendezvous = new RendezvousStore({ db: rendezvousDb, now: clockNow });
+  const localDb = new DatabaseSync(':memory:');
+  const local = new FriendLocalStateStore({ db: localDb });
+  const legacyDb = new DatabaseSync(':memory:');
+  const legacy = new LegacyFriendsStore({ db: legacyDb });
+  return { rendezvous, rendezvousDb, local, localDb, legacy, legacyDb, clock };
 }
 
 function createTestService(
-  friendStore: FriendStore = createFriendStore(),
+  friendEnv: FriendEnv = createFriendEnv(),
   unavailableDids: Set<string> = new Set(),
 ): SpaceView {
   const getOAuthClient = async () => ({
@@ -138,7 +156,10 @@ function createTestService(
   return createSpaceService({
     getOAuthClient: getOAuthClient as never,
     devPlcUrl: network.plc.url,
-    friendStore,
+    rendezvousStore: friendEnv.rendezvous,
+    friendLocalState: friendEnv.local,
+    legacyFriends: friendEnv.legacy,
+    now: () => friendEnv.clock.now,
   });
 }
 
@@ -667,8 +688,8 @@ describe('real space service against the dev-env PDS', () => {
 
   async function setupPersonal(names: string[]) {
     const unavailable = new Set<string>();
-    const friends = createFriendStore();
-    const service = createTestService(friends, unavailable);
+    const env = createFriendEnv();
+    const service = createTestService(env, unavailable);
     const people: Record<string, TestAccount> = {};
     const spaceUris = new Map<string, SpaceRefString>();
     for (const name of names) {
@@ -679,7 +700,17 @@ describe('real space service against the dev-env PDS', () => {
       spaceUris.set(account.did, uri);
       await service.putProfile(account.did, name[0].toUpperCase() + name.slice(1), `${name} bio`);
     }
-    return { service, friends, unavailable, people, spaceUris };
+    return {
+      service,
+      env,
+      rendezvous: env.rendezvous,
+      localState: env.local,
+      legacy: env.legacy,
+      clock: env.clock,
+      unavailable,
+      people,
+      spaceUris,
+    };
   }
 
   async function makeMutuals(
@@ -693,6 +724,10 @@ describe('real space service against the dev-env PDS', () => {
     expect(result.did).toBe(b.did);
     expect(result.status).toBe('pending');
     await service.acceptInvite(b.did, a.did);
+    // The inviter's next signed-in visit applies their own half from the
+    // accepted outgoing invite; the invitee sync records the verified edge.
+    expect((await service.getFriendsState(a.did)).friends.map((f) => f.did)).toContain(b.did);
+    await service.getFriendsState(b.did);
   }
 
   it('D18 invitations are consent-first, resolve handles, and apply both personal spaces on accept', async () => {
@@ -779,7 +814,12 @@ describe('real space service against the dev-env PDS', () => {
     const pendingFromCarol = await service.getFriendsState(alice.did);
     expect(pendingFromCarol.incoming.map((i) => i.did)).toEqual([carol.did]);
     await service.declineInvite(alice.did, carol.did);
-    expect((await service.getFriendsState(carol.did)).outgoing).toEqual([]);
+    const carolAfterDecline = await service.getFriendsState(carol.did);
+    expect(carolAfterDecline.outgoing).toHaveLength(1);
+    expect(carolAfterDecline.outgoing[0]).toMatchObject({
+      did: alice.did,
+      status: 'declined',
+    });
     const ref = { uri: feed.mutuals[0]!.uri!, cid: feed.mutuals[0]!.cid! };
     await expect(service.createStoryComment(carol.did, ref, 'not a mutual')).rejects.toThrow(
       'only mutuals can comment',
@@ -868,20 +908,25 @@ describe('real space service against the dev-env PDS', () => {
     }
     expect(remainingComments).not.toContain(oldRkey);
 
-    // Unfriend removes both memberships/rosters immediately and hides each
-    // side's stories and comments from the other.
+    // Unfriend removes Bob's own half immediately: both sides hide their
+    // stories at once; Alice's own half is cleaned only after the grace rule.
     await service.unfriend(bob.did, alice.did);
     expect((await service.getFriendsState(bob.did)).friends.map((f) => f.did)).toEqual([carol.did]);
     expect((await service.getFriendsState(alice.did)).friends).toEqual([]);
     expect((await service.getStoryFeed(bob.did)).mutuals.map((s) => s.repo)).toEqual([carol.did]);
     expect((await service.getStoryFeed(alice.did)).mutuals).toEqual([]);
     await expect(service.listStoryComments(bob.did, ref)).rejects.toThrow('not a mutual');
-    expect((await service.listStoryComments(alice.did, ref)).items).toEqual([]);
+    // The comment record is still in Alice's space until the owner's roster is
+    // cleaned up; the owner cannot delete another repo's record.
+    expect((await service.listStoryComments(alice.did, ref)).items.map((c) => c.text)).toEqual([
+      'great shot',
+    ]);
     const aliceAfter: string[] = [];
     for await (const r of openRawSpace(alice, spaceUris.get(alice.did)!).listAll(member.$type, { repo: alice.did })) {
       if (r.valid) aliceAfter.push(r.value.subject);
     }
-    expect(aliceAfter).toEqual([]);
+    // Alice's stale own half remains until repeated definitive denial + grace.
+    expect(aliceAfter).toEqual([bob.did]);
     const bobAfter: string[] = [];
     for await (const r of openRawSpace(bob, spaceUris.get(bob.did)!).listAll(member.$type, { repo: bob.did })) {
       if (r.valid) bobAfter.push(r.value.subject);
@@ -940,8 +985,11 @@ describe('real space service against the dev-env PDS', () => {
     expect(stored.sort()).toEqual([submissionId, concurrentId].sort());
   });
 
-  it('D18 queues the inviter half when their stored session is unavailable and retries on next visit', async () => {
-    const { service, friends, unavailable, people, spaceUris } = await setupPersonal(['alice', 'bob']);
+  it('D34 applies the accepted inviter half on the inviter next signed-in sync', async () => {
+    const { service, rendezvous, unavailable, people, spaceUris } = await setupPersonal([
+      'alice',
+      'bob',
+    ]);
     const { alice, bob } = people;
     await service.createOwnStory(alice.did, PNG_BYTES, 'image/png', 'alice queued story');
     const bobStory = await service.createOwnStory(
@@ -956,8 +1004,9 @@ describe('real space service against the dev-env PDS', () => {
     unavailable.add(alice.did);
     await service.acceptInvite(bob.did, alice.did);
 
-    // Bob's side applied immediately (Alice added to Bob's space); Alice's
-    // stored session is unavailable, so her half is queued.
+    // Bob's half applied immediately (Alice added to Bob's space); the invite
+    // remains accepted for Alice (the inviter), whose stored session is
+    // unavailable, until her next signed-in sync applies her own half.
     expect((await service.listMembers(bob.did)).map((m) => m.did)).toEqual([alice.did]);
     const aliceRosterDuring: string[] = [];
     for await (const r of openRawSpace(alice, spaceUris.get(alice.did)!).listAll(member.$type, {
@@ -966,18 +1015,21 @@ describe('real space service against the dev-env PDS', () => {
       if (r.valid) aliceRosterDuring.push(r.value.subject);
     }
     expect(aliceRosterDuring).toEqual([]);
-    expect(friends.listPendingChanges(alice.did).map((c) => [c.friendDid, c.action])).toEqual([
-      [bob.did, 'add'],
-    ]);
+    const outgoingDuring = rendezvous.listInvites({ did: alice.did, direction: 'outgoing' }).invites;
+    expect(outgoingDuring.filter((i) => i.status === 'accepted')).toHaveLength(1);
+    expect((await service.getFriendsState(bob.did)).friends).toEqual([]);
     expect((await service.getStoryFeed(bob.did)).mutuals).toEqual([]);
 
-    // Alice's next visit processes the queue with her stored session; then
-    // both feeds show the other account's story and comments work through the
-    // story owner's space.
+    // Alice's next visit applies her own half from the accepted outgoing
+    // invite, acknowledges it, and both feeds show the other account's story.
     unavailable.delete(alice.did);
     const aliceState = await service.getFriendsState(alice.did);
     expect(aliceState.friends.map((f) => f.did)).toEqual([bob.did]);
-    expect(friends.listPendingChanges(alice.did)).toEqual([]);
+    expect(
+      rendezvous
+        .listInvites({ did: alice.did, direction: 'outgoing' })
+        .invites.filter((i) => i.status === 'accepted'),
+    ).toEqual([]);
     expect((await service.listMembers(alice.did)).map((m) => m.did)).toEqual([bob.did]);
     const aliceFeed = await service.getStoryFeed(alice.did);
     expect(aliceFeed.errors).toEqual([]);
@@ -999,8 +1051,8 @@ describe('real space service against the dev-env PDS', () => {
     });
   });
 
-  it('D18 declined and cancelled invitations update only the invite row and write nothing to either space', async () => {
-    const { service, friends, people, spaceUris } = await setupPersonal(['alice', 'bob']);
+  it('D34 declined and cancelled invitations use the rendezvous and write nothing to either space', async () => {
+    const { service, rendezvous, clock, people, spaceUris } = await setupPersonal(['alice', 'bob']);
     const { alice, bob } = people;
     const aliceUri = spaceUris.get(alice.did)!;
     const bobUri = spaceUris.get(bob.did)!;
@@ -1020,23 +1072,26 @@ describe('real space service against the dev-env PDS', () => {
       expect(await memberRecords(bob, bobUri)).toEqual([]);
       expect(await service.listMembers(alice.did)).toEqual([]);
       expect(await service.listMembers(bob.did)).toEqual([]);
-      expect(friends.listPendingChanges(alice.did)).toEqual([]);
-      expect(friends.listPendingChanges(bob.did)).toEqual([]);
       expect((await service.getStoryFeed(alice.did)).mutuals).toEqual([]);
       expect((await service.getStoryFeed(bob.did)).mutuals).toEqual([]);
     }
 
+    const outgoingInvites = (did: string) =>
+      rendezvous.listInvites({ did, direction: 'outgoing' }).invites;
+
     const invite = await service.inviteFriend(alice.did, bob.handle);
     expect(invite).toEqual({ status: 'pending', did: bob.did });
-    expect(friends.findBetween(alice.did, bob.did)?.status).toBe('pending');
+    expect(outgoingInvites(alice.did).map((i) => i.status)).toEqual(['pending']);
     await expectNoSpaceWrites();
 
-    // The invitee declines: the row becomes declined and both rosters/queues
-    // stay empty. A stale accept or second decline is rejected.
+    // The invitee declines: no space writes; the inviter sees the declined
+    // state until dismissing it, and stale accept/decline are rejected.
     await service.declineInvite(bob.did, alice.did);
-    expect(friends.findBetween(alice.did, bob.did)?.status).toBe('declined');
+    expect(outgoingInvites(alice.did).map((i) => i.status)).toEqual(['declined']);
     expect((await service.getFriendsState(bob.did)).incoming).toEqual([]);
-    expect((await service.getFriendsState(alice.did)).outgoing).toEqual([]);
+    expect((await service.getFriendsState(alice.did)).outgoing).toMatchObject([
+      { did: bob.did, status: 'declined' },
+    ]);
     expect((await service.getFriendsState(alice.did)).friends).toEqual([]);
     await expectNoSpaceWrites();
     await expect(service.acceptInvite(bob.did, alice.did)).rejects.toThrow(
@@ -1045,14 +1100,17 @@ describe('real space service against the dev-env PDS', () => {
     await expect(service.declineInvite(bob.did, alice.did)).rejects.toThrow(
       /invitation not found or already answered/,
     );
+    await service.cancelInvite(alice.did, bob.did); // dismisses the declined row
+    expect(outgoingInvites(alice.did)).toEqual([]);
 
-    // The inviter can invite again after a decline, then cancels: the row
-    // becomes cancelled and again nothing is written to either space.
+    // After the decline cooldown the inviter can invite again, then cancel;
+    // cancel is an immediate delete and writes nothing to either space.
+    clock.now += 24 * 60 * 60 * 1000 + 1;
     const retry = await service.inviteFriend(alice.did, bob.did);
     expect(retry).toEqual({ status: 'pending', did: bob.did });
-    expect(friends.findBetween(alice.did, bob.did)?.status).toBe('pending');
+    expect(outgoingInvites(alice.did).map((i) => i.status)).toEqual(['pending']);
     await service.cancelInvite(alice.did, bob.did);
-    expect(friends.findBetween(alice.did, bob.did)?.status).toBe('cancelled');
+    expect(outgoingInvites(alice.did)).toEqual([]);
     expect((await service.getFriendsState(alice.did)).outgoing).toEqual([]);
     expect((await service.getFriendsState(bob.did)).incoming).toEqual([]);
     await expectNoSpaceWrites();
@@ -1064,8 +1122,8 @@ describe('real space service against the dev-env PDS', () => {
     );
   });
 
-  it('D18 unfriend removes the own roster immediately, queues the other half and hides comments until their visit', async () => {
-    const { service, friends, unavailable, people, spaceUris } = await setupPersonal([
+  it('D34 unfriend removes the own half immediately and cleans the counterpart only after grace', async () => {
+    const { service, clock, people, spaceUris } = await setupPersonal([
       'alice',
       'bob',
       'carol',
@@ -1104,7 +1162,7 @@ describe('real space service against the dev-env PDS', () => {
       service.createStoryComment(carol.did, aliceRef, 'not allowed'),
     ).rejects.toThrow('only mutuals can comment');
 
-    // Bob comments in Alice's space, then signs out (session unavailable).
+    // Bob comments in Alice's space.
     const comment = await service.createStoryComment(bob.did, aliceRef, 'stays on the pds');
     expect(comment.uri).toContain(`at:space/${alice.did}/`);
     const aliceComments = await service.listStoryComments(alice.did, aliceRef);
@@ -1115,17 +1173,12 @@ describe('real space service against the dev-env PDS', () => {
       author: { displayName: 'Bob' },
     });
 
-    unavailable.add(bob.did);
     await service.unfriend(alice.did, bob.did);
 
-    // Alice's side applied immediately: own roster, feed and comments hide Bob,
-    // while Bob's removal is queued and his raw roster is still stale.
-    expect(friends.listState(alice.did).friends).toEqual([]);
+    // Alice's own half is removed immediately: her roster/feed/comments hide
+    // Bob. Bob still has his own half until the grace cleanup runs.
     expect(await service.listMembers(alice.did)).toEqual([]);
-    expect(friends.listPendingChanges(alice.did)).toEqual([]);
-    expect(friends.listPendingChanges(bob.did).map((c) => [c.friendDid, c.action])).toEqual([
-      [alice.did, 'remove'],
-    ]);
+    expect((await service.getFriendsState(alice.did)).friends).toEqual([]);
     expect((await service.getStoryFeed(alice.did)).mutuals).toEqual([]);
     expect((await service.listStoryComments(alice.did, aliceRef)).items).toEqual([]);
     const rawCommentRecords: string[] = [];
@@ -1140,20 +1193,31 @@ describe('real space service against the dev-env PDS', () => {
       if (r.valid) bobRosterDuring.push(r.value.subject);
     }
     expect(bobRosterDuring).toEqual([alice.did]);
-    expect(friends.listState(bob.did).friends).toEqual([]);
 
-    // Bob's next visit processes the queued removal: his roster clears, his
-    // feed shows only his own story, and Alice's story/comments are gone.
-    unavailable.delete(bob.did);
-    const bobState = await service.getFriendsState(bob.did);
-    expect(bobState.friends).toEqual([]);
-    expect(friends.listPendingChanges(bob.did)).toEqual([]);
-    expect(await service.listMembers(bob.did)).toEqual([]);
-    const bobRosterAfter: string[] = [];
+    // First definitive denial sync: Bob hides Alice immediately but keeps his
+    // own half (the grace rule requires a second sync >=24h later).
+    const bobFirst = await service.getFriendsState(bob.did);
+    expect(bobFirst.friends).toEqual([]);
+    expect(await service.listMembers(bob.did)).toHaveLength(1);
+    expect((await service.getStoryFeed(bob.did)).mutuals).toEqual([]);
+    await expect(service.listStoryComments(bob.did, aliceRef)).rejects.toThrow('not a mutual');
+    expect(await service.getBlob(bob.did, alice.did, aliceBlobCid)).toBeNull();
+    const bobRosterAfterFirst: string[] = [];
     for await (const r of openRawSpace(bob, bobUri).listAll(member.$type, { repo: bob.did })) {
-      if (r.valid) bobRosterAfter.push(r.value.subject);
+      if (r.valid) bobRosterAfterFirst.push(r.value.subject);
     }
-    expect(bobRosterAfter).toEqual([]);
+    expect(bobRosterAfterFirst).toEqual([alice.did]);
+
+    // Second sync after the 24h grace removes Bob's stale own half.
+    clock.now += 24 * 60 * 60 * 1000 + 1;
+    const bobSecond = await service.getFriendsState(bob.did);
+    expect(bobSecond.friends).toEqual([]);
+    expect(await service.listMembers(bob.did)).toEqual([]);
+    const bobRosterAfterSecond: string[] = [];
+    for await (const r of openRawSpace(bob, bobUri).listAll(member.$type, { repo: bob.did })) {
+      if (r.valid) bobRosterAfterSecond.push(r.value.subject);
+    }
+    expect(bobRosterAfterSecond).toEqual([]);
     const bobFeedAfter = await service.getStoryFeed(bob.did);
     expect(bobFeedAfter.errors).toEqual([]);
     expect(bobFeedAfter.own.map((s) => s.uri)).toEqual([bobStory.uri]);
@@ -1161,26 +1225,187 @@ describe('real space service against the dev-env PDS', () => {
     await expect(service.listStoryComments(bob.did, aliceRef)).rejects.toThrow('not a mutual');
     expect(await service.getBlob(bob.did, alice.did, aliceBlobCid)).toBeNull();
     expect(await service.getBlob(alice.did, bob.did, bobBlobCid)).toBeNull();
-    expect((await service.listStoryComments(alice.did, aliceRef)).items).toEqual([]);
   });
 
-  it('D18 collapses simultaneous cross-invites into one mutual edge', async () => {
-    const { service, people } = await setupPersonal(['alice', 'bob']);
+  it('D34 simultaneous directional cross-invites are two consents and converge to one mutual edge', async () => {
+    const { service, people, spaceUris } = await setupPersonal(['alice', 'bob']);
     const { alice, bob } = people;
     const [first, second] = await Promise.all([
       service.inviteFriend(alice.did, bob.did),
       service.inviteFriend(bob.did, alice.did),
     ]);
-    const statuses = [first.status, second.status].sort();
-    expect(statuses).toEqual(['accepted', 'pending']);
+    expect([first.status, second.status]).toEqual(['pending', 'pending']);
+    await service.acceptInvite(bob.did, alice.did);
+    const aliceState = await service.getFriendsState(alice.did);
+    const bobState = await service.getFriendsState(bob.did);
+    expect(aliceState.friends.map((f) => f.did)).toEqual([bob.did]);
+    expect(bobState.friends.map((f) => f.did)).toEqual([alice.did]);
+    expect(aliceState.outgoing).toEqual([]);
+    expect(aliceState.incoming).toEqual([]);
+    expect(bobState.incoming).toEqual([]);
+    expect(bobState.outgoing).toEqual([]);
+    expect((await service.listMembers(alice.did)).map((m) => m.did)).toEqual([bob.did]);
+    expect((await service.listMembers(bob.did)).map((m) => m.did)).toEqual([alice.did]);
+    // Member records are keyed by the friend DID in both authority repos.
+    for (const [owner, friend] of [
+      [alice, bob],
+      [bob, alice],
+    ] as const) {
+      const keys: string[] = [];
+      const uri = spaceUris.get(owner.did)!;
+      for await (const r of openRawSpace(owner, uri).listAll(member.$type, { repo: owner.did })) {
+        if (r.valid) keys.push(r.rkey);
+      }
+      expect(keys).toEqual([friend.did]);
+    }
+  });
+
+  it('D34 #99 migrates legacy accepted rows, pending invites and queued membership without loss', async () => {
+    const { service, env, people, spaceUris } = await setupPersonal([
+      'alice',
+      'bob',
+      'carol',
+      'dave',
+    ]);
+    const { alice, bob, carol, dave } = people;
+    const db = env.legacyDb;
+    db.exec(`
+      CREATE TABLE friend_invite (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        pair_low TEXT NOT NULL,
+        pair_high TEXT NOT NULL,
+        inviter_did TEXT NOT NULL,
+        invitee_did TEXT NOT NULL,
+        status TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        UNIQUE(pair_low, pair_high)
+      );
+      CREATE TABLE pending_membership (
+        owner_did TEXT NOT NULL,
+        friend_did TEXT NOT NULL,
+        action TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        PRIMARY KEY(owner_did, friend_did)
+      );
+    `);
+    const now = env.clock.now;
+    const insertInvite = db.prepare(
+      `INSERT INTO friend_invite
+         (pair_low, pair_high, inviter_did, invitee_did, status, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    );
+    const insertPair = (
+      inviter: string,
+      invitee: string,
+      status: string,
+      at: number = now,
+    ) => {
+      const low = inviter < invitee ? inviter : invitee;
+      const high = inviter < invitee ? invitee : inviter;
+      insertInvite.run(low, high, inviter, invitee, status, at, at);
+    };
+    insertPair(alice.did, bob.did, 'accepted');
+    insertPair(alice.did, carol.did, 'accepted');
+    insertPair(dave.did, bob.did, 'pending');
+    insertPair(bob.did, carol.did, 'declined');
+    db.prepare(
+      `INSERT INTO pending_membership (owner_did, friend_did, action, created_at)
+       VALUES (?, ?, 'add', ?)`,
+    ).run(alice.did, bob.did, now);
+
+    // Bob's half for Alice exists; Alice's own half will be drained from the
+    // legacy pending-membership queue during her visit.
+    await putMembers(bob, spaceUris.get(bob.did)!, [alice]);
+    await openRawSpace(bob, spaceUris.get(bob.did)!).put(
+      member.build({
+        subject: alice.did as never,
+        role: 'friend',
+        addedAt: MEMBER_ADDED_AT as never,
+      }),
+      { rkey: alice.did as never },
+    );
+
+    const aliceState = await service.getFriendsState(alice.did);
+    expect(aliceState.friends.map((f) => f.did)).toEqual([bob.did]);
+    expect((await service.listMembers(alice.did)).map((m) => m.did).sort()).toEqual(
+      [bob.did, carol.did].sort(),
+    );
+    expect(
+      db.prepare('SELECT COUNT(*) AS c FROM pending_membership').get(),
+    ).toMatchObject({ c: 0 });
+    // Alice-Bob is mutually verified (accepted row drained); Alice-Carol has
+    // only Alice's migrated half so its accepted row remains until Carol visits.
+    expect(
+      db.prepare("SELECT inviter_did, invitee_did FROM friend_invite WHERE status = 'accepted'").all(),
+    ).toEqual([{ inviter_did: alice.did, invitee_did: carol.did }]);
+
+    const carolState = await service.getFriendsState(carol.did);
+    expect(carolState.friends.map((f) => f.did)).toEqual([alice.did]);
+    expect(
+      db.prepare("SELECT COUNT(*) AS c FROM friend_invite WHERE status = 'accepted'").get(),
+    ).toMatchObject({ c: 0 });
+
+    // Bob's visit imports the legacy pending Dave invite into the rendezvous
+    // and deletes the terminal declined row.
+    const bobState = await service.getFriendsState(bob.did);
+    expect(bobState.incoming.map((i) => i.did)).toEqual([dave.did]);
+    expect(bobState.incoming[0]).toMatchObject({ status: 'pending' });
+    expect(db.prepare('SELECT COUNT(*) AS c FROM friend_invite').get()).toMatchObject({ c: 0 });
+    const rendezvousIncoming = env.rendezvous.listInvites({
+      did: bob.did,
+      direction: 'incoming',
+    }).invites;
+    expect(rendezvousIncoming.map((i) => i.inviterDid)).toEqual([dave.did]);
+  });
+
+  it('D34 accepts an open capability invite with its secret and converges via accepted outgoing sync', async () => {
+    const { service, rendezvous, clock, people } = await setupPersonal(['alice', 'bob', 'carol']);
+    const { alice, bob, carol } = people;
+    const created = rendezvous.createInvite({ inviterDid: alice.did, inviteeDid: null });
+    expect(created.secret).toEqual(expect.any(String));
+    expect(created.invite.inviteeDid).toBeNull();
+    expect((await service.getFriendsState(bob.did)).incoming).toEqual([]);
+
+    await expect(
+      service.acceptInvite(bob.did, '', { inviteId: created.invite.id, secret: 'wrong-secret-wrong-secret-wrong-secret' }),
+    ).rejects.toThrow(/invitation not found or already answered/);
+    expect((await service.listMembers(bob.did)).map((m) => m.did)).toEqual([]);
+    await expect(
+      service.acceptInvite(carol.did, '', { inviteId: created.invite.id }),
+    ).rejects.toThrow(/invitation not found or already answered/);
+
+    await service.acceptInvite(bob.did, '', {
+      inviteId: created.invite.id,
+      secret: created.secret ?? undefined,
+    });
+    expect((await service.listMembers(bob.did)).map((m) => m.did)).toEqual([alice.did]);
+    const acceptedView = rendezvous.listInvites({ did: alice.did, direction: 'outgoing' }).invites[0];
+    expect(acceptedView).toMatchObject({
+      id: created.invite.id,
+      inviterDid: alice.did,
+      inviteeDid: bob.did,
+      status: 'accepted',
+    });
     expect((await service.getFriendsState(alice.did)).friends.map((f) => f.did)).toEqual([bob.did]);
     expect((await service.getFriendsState(bob.did)).friends.map((f) => f.did)).toEqual([alice.did]);
     expect((await service.listMembers(alice.did)).map((m) => m.did)).toEqual([bob.did]);
-    expect((await service.listMembers(bob.did)).map((m) => m.did)).toEqual([alice.did]);
+
+    // Accepted-but-never-mutual: Carol accepts Alice's invite while Alice never
+    // applies her half; Carol hides Alice and rolls back her own half once the
+    // invite TTL has passed.
+    const pending = await service.inviteFriend(alice.did, carol.did);
+    expect(pending).toEqual({ status: 'pending', did: carol.did });
+    await service.acceptInvite(carol.did, alice.did);
+    expect((await service.listMembers(carol.did)).map((m) => m.did)).toEqual([alice.did]);
+    expect((await service.getFriendsState(carol.did)).friends).toEqual([]);
+    clock.now += rendezvous.ttlMs + 1;
+    expect((await service.getFriendsState(carol.did)).friends).toEqual([]);
+    expect((await service.listMembers(carol.did)).map((m) => m.did)).toEqual([]);
   });
 
   it('D34 requires both roster halves, keys member records by DID, and ignores non-authority member records', async () => {
-    const { service, friends, unavailable, people, spaceUris } = await setupPersonal([
+    const { service, env, unavailable, people, spaceUris } = await setupPersonal([
       'alice',
       'bob',
       'carol',
@@ -1237,7 +1462,7 @@ describe('real space service against the dev-env PDS', () => {
       }),
       { rkey: alice.did as never },
     );
-    const fresh = createTestService(friends, unavailable);
+    const fresh = createTestService(env, unavailable);
     const aliceFeed = await fresh.getStoryFeed(alice.did);
     expect(aliceFeed.errors).toEqual([]);
     expect(aliceFeed.mutuals.map((s) => s.text)).toEqual(['bob half only']);

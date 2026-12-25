@@ -65,12 +65,16 @@ import { MAX_AVATAR_BYTES } from './media-limits';
 import { isStorySubmissionId } from './story-submission';
 import {
   candidateMutualDids,
+  classifySpaceAccessError,
   evaluateMutual,
+  evaluateOwnHalfCleanup,
   isFriendMemberRecord,
+  rosterHasSubject,
   type MemberRecordView,
   type MutualEvaluation,
   type OtherHalfEvidence,
   type OwnHalfEvidence,
+  type SpaceAccessErrorKind,
 } from './mutual-rules';
 import {
   decodeMediaPayload,
@@ -83,7 +87,13 @@ import {
   encodeProfilePayload,
   encodeStoryCommentPayload,
 } from './payload';
-import { FriendStore, friendStore } from './friends';
+import { RendezvousError, type InviteView, type RendezvousStore } from './rendezvous';
+import { getRendezvousStore } from './rendezvous-runtime';
+import {
+  FriendLocalStateStore,
+  getFriendLocalStateStore,
+} from './friend-local-state';
+import { LegacyFriendsStore, getLegacyFriendsStore } from './legacy-friends';
 import {
   buildReplyRef,
   storyRecordUri,
@@ -93,6 +103,7 @@ import {
   type AvatarResult,
   type BlobRefView,
   type Did,
+  type AcceptInviteOptions,
   type FeedItem,
   type FriendInfo,
   type FriendInviteInfo,
@@ -135,7 +146,11 @@ export interface SpaceServiceDeps {
   devPlcUrl?: string;
   didResolver?: AtprotoDidResolver;
   publicProfiles?: PublicProfileService;
-  friendStore?: FriendStore;
+  rendezvousStore?: RendezvousStore;
+  friendLocalState?: FriendLocalStateStore;
+  legacyFriends?: LegacyFriendsStore;
+  // Clock injection for protocol tests of invite expiry and unfriend grace.
+  now?: () => number;
   // Test seam: open the legacy shared community space for a non-mutual blob.
   openLegacyBlobSpace?: (
     lexClient: Client,
@@ -226,7 +241,15 @@ function blobErrorTag(error: unknown): string {
 
 export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
   const getOAuthClient = deps.getOAuthClient ?? oauthClient;
-  const friends = deps.friendStore ?? friendStore();
+  let rendezvousStore = deps.rendezvousStore;
+  const getRendezvous = (): RendezvousStore => (rendezvousStore ??= getRendezvousStore());
+  let friendLocalState = deps.friendLocalState;
+  const getFriendState = (): FriendLocalStateStore =>
+    (friendLocalState ??= getFriendLocalStateStore());
+  let legacyFriendsStore = deps.legacyFriends;
+  const getLegacyFriends = (): LegacyFriendsStore =>
+    (legacyFriendsStore ??= getLegacyFriendsStore());
+  const clock = deps.now ?? Date.now;
   let didResolver: AtprotoDidResolver | undefined;
   function getDidResolver(): AtprotoDidResolver | undefined {
     if (deps.didResolver) return deps.didResolver;
@@ -255,6 +278,7 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
 
   const avatarResultCache = new BoundedTtlCache<AvatarResult>(32, () => Date.now());
   const mutualVerificationCache = new BoundedTtlCache<MutualEvaluation>(512, () => Date.now());
+  const profileCopySynced = new BoundedTtlCache<boolean>(512, () => Date.now());
 
   async function openCommunitySpace(did: string) {
     const client = await getOAuthClient();
@@ -1061,8 +1085,14 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
       });
     }
     const key = `${viewerDid}\0${otherDid}`;
+    const rememberVerified = (result: MutualEvaluation): MutualEvaluation => {
+      if (result.mutual && !deps.mutualVerifier) {
+        getFriendState().recordVerified(viewerDid, otherDid, clock());
+      }
+      return result;
+    };
     const cached = mutualVerificationCache.get(key);
-    if (cached) return cached;
+    if (cached) return rememberVerified(cached);
     const restored =
       restoredInput === undefined ? await restoreSessionFor(viewerDid) : restoredInput;
     let result: MutualEvaluation;
@@ -1081,7 +1111,7 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
       result = evaluateMutual({ viewerDid, otherDid, own, other });
     }
     mutualVerificationCache.set(key, result, result.mutual ? 30_000 : 5_000);
-    return result;
+    return rememberVerified(result);
   }
 
   // Find the caller's own personal space (filtering by authority, paginating
@@ -1135,31 +1165,6 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
     if (candidate.status === 404) return true;
     const code = typeof candidate.error === 'string' ? candidate.error : '';
     return ['SpaceNotFound', 'RepoNotFound', 'NotFound'].includes(code);
-  }
-
-  function isAuthUnavailableError(error: unknown): boolean {
-    if (!error || typeof error !== 'object') return false;
-    const candidate = error as { status?: unknown; error?: unknown; message?: unknown };
-    // PDS ScopeMissingError is an HTTP 403 ("Missing required scope ..."), and
-    // 401 covers expired/revoked tokens. Either means the stored session lacks
-    // current grants and the change should queue until re-consent.
-    if (candidate.status === 401 || candidate.status === 403) return true;
-    const code = typeof candidate.error === 'string' ? candidate.error.toLowerCase() : '';
-    const message = typeof candidate.message === 'string' ? candidate.message : '';
-    return (
-      [
-        'authenticationrequired',
-        'expiredtoken',
-        'invalidtoken',
-        'tokenrevoked',
-        'insufficient_scope',
-        'insufficientscope',
-        'scopemissing',
-        'missing_scope',
-        'credentialrevoked',
-        'invalidcredential',
-      ].includes(code) || /missing required scope|insufficient scope|token .*revoked/i.test(message)
-    );
   }
 
   function parseStoryRecordUri(uri: string): { owner: string; rkey: string } {
@@ -1229,11 +1234,14 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
   }
 
   async function getStoryFeed(did: string): Promise<StoryFeedResult> {
-    await processPendingFriendChanges(did).catch((error: unknown) => {
-      console.warn('chatmo: could not process pending friend changes:', error);
-    });
     const errors: ListError[] = [];
-    const restored = await restoreSessionFor(did);
+    let restored: Awaited<ReturnType<typeof restoreSessionFor>> = null;
+    try {
+      restored = await reconcileOwnFriendChanges(did);
+    } catch (error) {
+      console.warn('chatmo: could not reconcile friend changes:', error);
+      restored = await restoreSessionFor(did).catch(() => null);
+    }
     if (!restored) {
       return { own: [], mutuals: [], errors: [{ message: 'sign-in session unavailable' }] };
     }
@@ -1582,120 +1590,267 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
     }
   }
 
-  // D18: when a mutual connection is applied, make sure each member's current
-  // profile/self record exists in their repo inside the other's space (text
-  // fields only; avatars are not copied). Failures are best-effort so a
-  // missing membership (e.g. the other half is queued) does not fail the add.
-  async function syncProfilesForMembership(
-    ownerDid: string,
-    ownerLexClient: Client,
+  // Copy the signed-in member's own profile text into the friend's space
+  // (best effort, once membership allows). Never uses another user's session;
+  // failures never fail a friend action (D18/D34).
+  async function syncOwnProfileCopy(
+    viewerDid: string,
+    restored: { lexClient: Client },
     friendDid: string,
   ): Promise<void> {
+    const key = `${viewerDid}\0${friendDid}`;
+    if (profileCopySynced.get(key)) return;
     try {
       await ensureProfileInSpace(
-        ownerLexClient,
-        ownerDid,
-        spaceFromLexClient(ownerLexClient, friendDid),
+        restored.lexClient,
+        viewerDid,
+        spaceFromLexClient(restored.lexClient, friendDid),
       );
+      profileCopySynced.set(key, true, 24 * 60 * 60 * 1000);
     } catch (error) {
-      console.warn('chatmo: could not sync owner profile into friend space:', error);
-    }
-    try {
-      const friendRestored = await restoreSessionFor(friendDid);
-      if (!friendRestored) return;
-      await ensureProfileInSpace(
-        friendRestored.lexClient,
-        friendDid,
-        spaceFromLexClient(friendRestored.lexClient, ownerDid),
-      );
-    } catch (error) {
-      console.warn('chatmo: could not sync friend profile into owner space:', error);
+      console.warn('chatmo: could not copy own profile into friend space:', error);
     }
   }
 
-  // Apply the desired membership state in `ownerDid`'s personal space: add
-  // `friendDid` (putMembers + member roster record) or remove them. Returns
-  // 'queued' when the owner's session is unavailable/revoked and the caller
-  // allowed queueing; otherwise throws (including unsupported PDS errors).
-  async function applyDirection(
+  // Apply only the signed-in member's own half (memberspace entry + roster
+  // record in their own space). No other member's session is touched.
+  async function applyOwnHalf(
     ownerDid: string,
+    restored: { lexClient: Client },
     friendDid: string,
     action: 'add' | 'remove',
-    options: { allowQueue: boolean; fromQueue?: boolean },
-  ): Promise<'applied' | 'queued'> {
-    const queue = (): 'queued' => {
-      if (!options.fromQueue) friends.queueMembershipChange(ownerDid, friendDid, action);
-      return 'queued';
-    };
-    let restored: Awaited<ReturnType<typeof restoreSessionFor>>;
-    try {
-      restored = await restoreSessionFor(ownerDid);
-    } catch (error) {
-      if (options.allowQueue) return queue();
-      throw error;
+  ): Promise<void> {
+    if (action === 'add') {
+      await addMemberInOwnSpace(ownerDid, restored.lexClient, friendDid);
+      await syncOwnProfileCopy(ownerDid, restored, friendDid);
+    } else {
+      await removeMemberFromOwnSpace(ownerDid, restored.lexClient, friendDid);
+      profileCopySynced.delete(`${ownerDid}\0${friendDid}`);
     }
-    if (!restored) {
-      if (options.allowQueue) return queue();
-      throw new Error('sign-in session unavailable');
-    }
-    try {
-      if (action === 'add') {
-        await addMemberInOwnSpace(ownerDid, restored.lexClient, friendDid);
-        await syncProfilesForMembership(ownerDid, restored.lexClient, friendDid);
-      } else {
-        await removeMemberFromOwnSpace(ownerDid, restored.lexClient, friendDid);
-      }
-      invalidateMutualCache(ownerDid, friendDid);
-      friends.clearMembershipChange(ownerDid, friendDid);
-      return 'applied';
-    } catch (error) {
-      if (options.allowQueue && isAuthUnavailableError(error)) return queue();
-      throw error;
-    }
+    invalidateMutualCache(ownerDid, friendDid);
   }
 
-  async function completeAcceptedPair(inviteeDid: string, inviterDid: string): Promise<void> {
-    // Pre-queue both desired membership adds before any write. If the process
-    // dies (or a write throws unexpectedly) after the DB transition, the queue
-    // still carries the accepted edge's membership work for the next visit.
-    friends.queueMembershipChange(inviteeDid, inviterDid, 'add');
-    friends.queueMembershipChange(inviterDid, inviteeDid, 'add');
-    try {
-      // Invitee (acting now) adds inviter to the invitee's personal space;
-      // inviter's stored session adds invitee to the inviter's space.
-      await applyDirection(inviteeDid, inviterDid, 'add', { allowQueue: true, fromQueue: true });
-      await applyDirection(inviterDid, inviteeDid, 'add', { allowQueue: true, fromQueue: true });
-    } catch (error) {
-      // Best-effort rollback so a friend whose PDS does not support spaces or
-      // memberspaces gets a clear error instead of a half-applied handshake.
-      // Only thrown errors reach here (unavailable sessions queue and return).
-      await applyDirection(inviteeDid, inviterDid, 'remove', { allowQueue: false }).catch(
-        (cleanupError: unknown) => {
-          console.warn('chatmo: could not roll back invitee membership after accept failure:', cleanupError);
-        },
-      );
-      await applyDirection(inviterDid, inviteeDid, 'remove', { allowQueue: false }).catch(
-        (cleanupError: unknown) => {
-          console.warn('chatmo: could not roll back inviter membership after accept failure:', cleanupError);
-        },
-      );
-      friends.clearMembershipChange(inviteeDid, inviterDid);
-      friends.clearMembershipChange(inviterDid, inviteeDid);
-      friends.revertAccept(inviteeDid, inviterDid);
-      throw error;
-    }
+  async function ownHalfHas(
+    restored: { lexClient: Client },
+    viewerDid: string,
+    otherDid: string,
+  ): Promise<boolean> {
+    const own = await readOwnHalf(restored, viewerDid);
+    return Boolean(
+      own.roster &&
+        own.members &&
+        rosterHasSubject(own.roster, otherDid) &&
+        own.members.includes(otherDid),
+    );
   }
 
-  async function processPendingFriendChanges(ownerDid: string): Promise<void> {
-    for (const change of friends.listPendingChanges(ownerDid)) {
+  function listAllInvites(did: string, direction: 'incoming' | 'outgoing'): InviteView[] {
+    const all: InviteView[] = [];
+    let cursor: string | undefined;
+    for (let page = 0; page < 20; page += 1) {
+      const result = getRendezvous().listInvites({
+        did,
+        direction,
+        limit: 100,
+        ...(cursor ? { cursor } : {}),
+      });
+      all.push(...result.invites);
+      if (!result.nextCursor) break;
+      cursor = result.nextCursor;
+    }
+    return all;
+  }
+
+  function friendActionError(error: unknown): Error {
+    if (error instanceof RendezvousError) {
+      if (error.code === 'RateLimited') return new Error('rate limit exceeded');
+      if (error.code === 'InvalidRequest') return new Error('invalid friend request');
+      return new Error('invitation not found or already answered');
+    }
+    return error instanceof Error ? error : new Error('could not update friend state');
+  }
+
+  // Legacy migration (#99): drain the old desired-state membership queue using
+  // only the owner's signed-in session.
+  async function drainLegacyPendingMembership(
+    did: string,
+    restored: { lexClient: Client },
+  ): Promise<void> {
+    for (const change of getLegacyFriends().listPendingMembership(did)) {
       try {
-        await applyDirection(ownerDid, change.friendDid, change.action, {
-          allowQueue: true,
-          fromQueue: true,
-        });
+        await applyOwnHalf(did, restored, change.friendDid, change.action);
+        if (change.action === 'add') {
+          const obs = getFriendState().get(did, change.friendDid);
+          if (!obs || (obs.previouslyVerifiedAt === null && obs.pendingHalfExpiresAt === null)) {
+            getFriendState().markAcceptedPending(
+              did,
+              change.friendDid,
+              clock() + getRendezvous().ttlMs,
+            );
+          }
+        }
+        getLegacyFriends().deletePendingMembership(did, change.friendDid);
       } catch (error) {
-        console.warn('chatmo: could not apply queued membership change:', error);
+        console.warn('chatmo: could not drain legacy friend membership change:', error);
       }
+    }
+  }
+
+  // Legacy migration (#99): import old pending invite rows into the rendezvous
+  // (keeping their original invite TTL), and drop terminal old rows.
+  function importLegacyPendingInvites(did: string, nowMs: number): void {
+    for (const row of getLegacyFriends().listPendingInvitesFor(did)) {
+      if (row.createdAt + getRendezvous().ttlMs <= nowMs) {
+        getLegacyFriends().deleteInvite(row.id);
+        continue;
+      }
+      try {
+        getRendezvous().createInvite({ inviterDid: row.inviterDid, inviteeDid: row.inviteeDid });
+        getLegacyFriends().deleteInvite(row.id);
+      } catch (error) {
+        if (error instanceof RendezvousError && error.code === 'RateLimited') continue;
+        console.warn('chatmo: could not import legacy pending invite:', error);
+      }
+    }
+    for (const id of getLegacyFriends().listTerminalInviteIdsFor(did)) {
+      getLegacyFriends().deleteInvite(id);
+    }
+  }
+
+  // Legacy migration (#99): accepted SQLite rows may have zero, one, or both
+  // halves applied. On each involved member's signed-in visit, apply that
+  // member's own half once (marker prevents re-adding after a later unfriend).
+  async function migrateLegacyAcceptedFriends(
+    did: string,
+    restored: { lexClient: Client },
+    nowMs: number,
+  ): Promise<void> {
+    for (const row of getLegacyFriends().listAcceptedFor(did)) {
+      const otherDid = row.inviterDid === did ? row.inviteeDid : row.inviterDid;
+      if (otherDid === did) continue;
+      const existing = getFriendState().get(did, otherDid);
+      if (existing && existing.legacyMigratedAt !== null) continue;
+      try {
+        const hadHalf = await ownHalfHas(restored, did, otherDid);
+        if (!hadHalf) {
+          await applyOwnHalf(did, restored, otherDid, 'add');
+        }
+        getFriendState().markLegacyMigrated(did, otherDid, nowMs);
+        const updated = getFriendState().get(did, otherDid);
+        if (
+          updated &&
+          updated.previouslyVerifiedAt === null &&
+          updated.pendingHalfExpiresAt === null
+        ) {
+          getFriendState().markAcceptedPending(did, otherDid, nowMs + getRendezvous().ttlMs);
+        }
+      } catch (error) {
+        console.warn('chatmo: could not migrate legacy accepted friend:', error);
+      }
+    }
+  }
+
+  // The inviter learns acceptance from inviteList and applies their own half.
+  // Accepted rows are acknowledged only after their own half is written.
+  async function processAcceptedOutgoingInvites(
+    did: string,
+    restored: { lexClient: Client },
+  ): Promise<void> {
+    for (const invite of listAllInvites(did, 'outgoing')) {
+      if (invite.status !== 'accepted' || !invite.inviteeDid) continue;
+      if (invite.inviterDid !== did) continue;
+      try {
+        await applyOwnHalf(did, restored, invite.inviteeDid, 'add');
+        getRendezvous().ackInvite({ id: invite.id, did });
+      } catch (error) {
+        console.warn('chatmo: could not apply accepted outgoing invite:', error);
+      }
+    }
+  }
+
+  // Signed-in friend reconciliation: legacy drain + accepted outgoing own-half
+  // writes. Never touches another member's session.
+  async function reconcileOwnFriendChanges(
+    did: string,
+  ): Promise<Awaited<ReturnType<typeof restoreSessionFor>>> {
+    const nowMs = clock();
+    const restored = await restoreSessionFor(did).catch((error: unknown) => {
+      console.warn('chatmo: could not restore friend session:', error);
+      return null;
+    });
+    importLegacyPendingInvites(did, nowMs);
+    if (restored) {
+      await drainLegacyPendingMembership(did, restored);
+      await migrateLegacyAcceptedFriends(did, restored, nowMs);
+      await processAcceptedOutgoingInvites(did, restored);
+    }
+    return restored;
+  }
+
+  async function readOtherHalfDetailed(
+    restored: { lexClient: Client },
+    otherDid: string,
+  ): Promise<{
+    readable: boolean;
+    roster: MemberRecordView[] | null;
+    denialKind: SpaceAccessErrorKind;
+  }> {
+    try {
+      const otherSpace = spaceFromLexClient(restored.lexClient, otherDid);
+      const roster = await readAuthorityRoster(otherSpace, otherDid);
+      return { readable: true, roster, denialKind: 'definitive-denial' };
+    } catch (error) {
+      const classification = classifySpaceAccessError(error);
+      return { readable: false, roster: null, denialKind: classification.kind };
+    }
+  }
+
+  // D34 destructive cleanup: only after a previously verified mutual sees a
+  // definitive denial across >=2 syncs and >=24h; accepted-but-never-mutual own
+  // halves roll back once the invite TTL has passed with no other half.
+  async function maybeCleanupOwnHalf(
+    did: string,
+    otherDid: string,
+    restored: { lexClient: Client },
+    nowMs: number,
+  ): Promise<void> {
+    const obs = getFriendState().get(did, otherDid);
+    if (!obs) return;
+    const hasGraceEvidence = obs.previouslyVerifiedAt !== null;
+    const hasPendingEvidence =
+      obs.pendingHalfExpiresAt !== null && nowMs >= obs.pendingHalfExpiresAt;
+    if (!hasGraceEvidence && !hasPendingEvidence) return;
+    const other = await readOtherHalfDetailed(restored, otherDid);
+    if (other.readable && rosterHasSubject(other.roster, did)) return;
+    const denialKind: SpaceAccessErrorKind = other.readable
+      ? 'definitive-denial'
+      : other.denialKind;
+    if (denialKind !== 'definitive-denial') return;
+    let shouldRemove = false;
+    if (hasGraceEvidence) {
+      const updated = getFriendState().recordDefinitiveDenial(did, otherDid, nowMs);
+      const decision = evaluateOwnHalfCleanup({
+        previouslyVerified: true,
+        denialKind: 'definitive',
+        denialSyncs: updated.denialSyncs,
+        firstDeniedAtMs: updated.firstDeniedAt ?? nowMs,
+        nowMs,
+      });
+      shouldRemove = decision.remove;
+    } else {
+      shouldRemove = true;
+    }
+    if (!shouldRemove) return;
+    try {
+      await removeMemberFromOwnSpace(did, restored.lexClient, otherDid);
+      // The edge is over from this side (or never became mutual); drop any
+      // legacy accepted row for the pair so it cannot resurrect a half.
+      getLegacyFriends().deleteAcceptedBetween(did, otherDid);
+      getFriendState().clearAfterOwnHalfRemoved(did, otherDid);
+      profileCopySynced.delete(`${did}\0${otherDid}`);
+      invalidateMutualCache(did, otherDid);
+    } catch (error) {
+      console.warn('chatmo: could not clean up stale own membership half:', error);
     }
   }
 
@@ -1715,33 +1870,61 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
   }
 
   async function getFriendsState(did: string): Promise<FriendsState> {
-    await processPendingFriendChanges(did).catch((error: unknown) => {
-      console.warn('chatmo: could not process pending friend changes:', error);
-    });
-    const rows = friends.listState(did);
-    const restored = await restoreSessionFor(did);
+    const nowMs = clock();
+    let restored: Awaited<ReturnType<typeof restoreSessionFor>> = null;
+    try {
+      restored = await reconcileOwnFriendChanges(did);
+    } catch (error) {
+      console.warn('chatmo: could not reconcile friend changes:', error);
+    }
+    const incomingAll = listAllInvites(did, 'incoming');
+    const outgoingAll = listAllInvites(did, 'outgoing');
     let verifiedFriendDids: string[] = [];
     if (restored) {
       const ownHalf = await readOwnHalf(restored, did);
       const candidates = candidateMutualDids(ownHalf, did);
-      const checks = await Promise.all(
-        candidates.map(async (otherDid) => {
-          try {
-            const result = await verifyMutual(did, otherDid, restored);
-            return result.mutual ? otherDid : null;
-          } catch (error) {
-            console.warn('chatmo: could not verify mutual roster:', error);
-            return null;
-          }
-        }),
-      );
-      verifiedFriendDids = checks.filter((otherDid): otherDid is string => otherDid !== null);
+      const verified: string[] = [];
+      for (const otherDid of candidates) {
+        let mutual = false;
+        try {
+          mutual = (await verifyMutual(did, otherDid, restored)).mutual;
+        } catch (error) {
+          console.warn('chatmo: could not verify mutual roster:', error);
+        }
+        if (mutual) {
+          verified.push(otherDid);
+          getLegacyFriends().deleteAcceptedBetween(did, otherDid);
+          await syncOwnProfileCopy(did, restored, otherDid);
+        } else {
+          await maybeCleanupOwnHalf(did, otherDid, restored, nowMs).catch((error: unknown) => {
+            console.warn('chatmo: could not evaluate unfriend cleanup:', error);
+          });
+        }
+      }
+      verifiedFriendDids = verified;
     }
+    const friendSet = new Set(verifiedFriendDids);
+    const incomingRows = incomingAll.filter(
+      (invite) =>
+        (invite.status === 'pending' || invite.status === 'accepting') &&
+        invite.inviteeDid === did &&
+        !friendSet.has(invite.inviterDid),
+    );
+    const outgoingRows = outgoingAll.filter(
+      (invite) =>
+        invite.inviterDid === did &&
+        (invite.status === 'pending' ||
+          invite.status === 'accepting' ||
+          invite.status === 'declined') &&
+        (!invite.inviteeDid || !friendSet.has(invite.inviteeDid)),
+    );
     const allDids = [
       ...new Set([
         ...verifiedFriendDids,
-        ...rows.incoming.map((edge) => edge.did),
-        ...rows.outgoing.map((edge) => edge.did),
+        ...incomingRows.map((invite) => invite.inviterDid),
+        ...outgoingRows
+          .map((invite) => invite.inviteeDid)
+          .filter((value): value is string => Boolean(value)),
       ]),
     ];
     const identities = await getPublicProfiles()
@@ -1774,15 +1957,26 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
     }
     const inviteFields = (otherDid: string): Partial<FriendInviteInfo> =>
       friendFields(mergePublicProfile(undefined, identities.get(otherDid)));
-    const incoming: FriendInviteInfo[] = rows.incoming.map((edge) => ({
-      did: edge.did,
-      createdAt: new Date(edge.createdAt).toISOString(),
-      ...inviteFields(edge.did),
+    const incoming: FriendInviteInfo[] = incomingRows.map((invite) => ({
+      did: invite.inviterDid,
+      id: invite.id,
+      status: invite.status === 'accepting' ? 'accepting' : 'pending',
+      createdAt: invite.createdAt,
+      expiresAt: invite.expiresAt,
+      ...inviteFields(invite.inviterDid),
     }));
-    const outgoing: FriendInviteInfo[] = rows.outgoing.map((edge) => ({
-      did: edge.did,
-      createdAt: new Date(edge.createdAt).toISOString(),
-      ...inviteFields(edge.did),
+    const outgoing: FriendInviteInfo[] = outgoingRows.map((invite) => ({
+      did: invite.inviteeDid ?? '',
+      id: invite.id,
+      status:
+        invite.status === 'accepting'
+          ? 'accepting'
+          : invite.status === 'declined'
+            ? 'declined'
+            : 'pending',
+      createdAt: invite.createdAt,
+      expiresAt: invite.expiresAt,
+      ...inviteFields(invite.inviteeDid ?? ''),
     }));
     return { friends: friendList, incoming, outgoing };
   }
@@ -1790,59 +1984,169 @@ export function createSpaceService(deps: SpaceServiceDeps = {}): SpaceView {
   async function inviteFriend(did: string, handleOrDid: string): Promise<InviteResult> {
     const target = await resolveInviteTarget(did, handleOrDid);
     if (target === did) throw new Error('cannot invite yourself');
-    const status = friends.invite(did, target);
-    if (status === 'accepted') {
-      // Cross-invite collapse: the existing pending invite was from `target`
-      // to `did`, now accepted by both sides agreeing.
-      await completeAcceptedPair(did, target);
-      return { status: 'accepted', did: target };
+    const restored = await reconcileOwnFriendChanges(did).catch(() => null);
+    if (restored) {
+      const existing = await verifyMutual(did, target, restored).catch(() => null);
+      if (existing?.mutual) return { status: 'already_mutual', did: target };
     }
-    return { status, did: target };
+    try {
+      getRendezvous().createInvite({ inviterDid: did, inviteeDid: target });
+    } catch (error) {
+      throw friendActionError(error);
+    }
+    return { status: 'pending', did: target };
   }
 
-  async function acceptInvite(did: string, inviterDid: string): Promise<void> {
-    if (did === inviterDid) throw new Error('cannot accept your own invitation');
-    const accepted = friends.accept(did, inviterDid);
-    if (!accepted) throw new Error('invitation not found or already answered');
-    await completeAcceptedPair(did, inviterDid);
-  }
-
-  async function declineInvite(did: string, inviterDid: string): Promise<void> {
-    if (!friends.decline(did, inviterDid)) {
+  async function acceptInvite(
+    did: string,
+    inviterDid: string,
+    options: AcceptInviteOptions = {},
+  ): Promise<void> {
+    const nowMs = clock();
+    const restored = await restoreSessionFor(did);
+    if (!restored) throw new Error('sign-in session unavailable');
+    let id = options.inviteId;
+    if (!id) {
+      if (!inviterDid) throw new Error('invitation not found or already answered');
+      const incoming = listAllInvites(did, 'incoming');
+      const found = incoming.find(
+        (invite) =>
+          invite.inviterDid === inviterDid &&
+          invite.inviteeDid === did &&
+          (invite.status === 'pending' || invite.status === 'accepting'),
+      );
+      if (!found) throw new Error('invitation not found or already answered');
+      id = found.id;
+    }
+    let view: InviteView;
+    try {
+      view = getRendezvous().claimInvite({ id, did, secret: options.secret ?? null });
+    } catch (error) {
+      throw friendActionError(error);
+    }
+    if (view.inviterDid === did) throw new Error('cannot accept your own invitation');
+    if (inviterDid && view.inviterDid !== inviterDid) {
       throw new Error('invitation not found or already answered');
     }
+    if (view.status === 'declined') {
+      throw new Error('invitation not found or already answered');
+    }
+    let hadHalf = false;
+    let ownWriteStarted = false;
+    let confirmed = view.status === 'accepted';
+    try {
+      try {
+        hadHalf = await ownHalfHas(restored, did, view.inviterDid);
+      } catch {
+        hadHalf = false;
+      }
+      if (!hadHalf) {
+        ownWriteStarted = true;
+        await addMemberInOwnSpace(did, restored.lexClient, view.inviterDid);
+        await syncOwnProfileCopy(did, restored, view.inviterDid);
+      }
+      if (!confirmed) {
+        getRendezvous().confirmInvite({ id: view.id, did });
+        confirmed = true;
+      }
+    } catch (error) {
+      if (ownWriteStarted) {
+        try {
+          await removeMemberFromOwnSpace(did, restored.lexClient, view.inviterDid);
+        } catch (cleanupError) {
+          console.warn('chatmo: could not roll back own friend half after accept failure:', cleanupError);
+        }
+      }
+      if (!confirmed) {
+        try {
+          getRendezvous().abortInvite({ id: view.id, did, secret: options.secret ?? null });
+        } catch {
+          /* claim may already have expired or been resolved */
+        }
+      }
+      invalidateMutualCache(did, view.inviterDid);
+      throw friendActionError(error);
+    }
+    invalidateMutualCache(did, view.inviterDid);
+    try {
+      const mutualNow = (await verifyMutual(did, view.inviterDid, restored)).mutual;
+      if (!mutualNow) {
+        const expires = Date.parse(view.expiresAt);
+        getFriendState().markAcceptedPending(
+          did,
+          view.inviterDid,
+          Number.isFinite(expires) ? expires : nowMs + getRendezvous().ttlMs,
+        );
+      }
+    } catch (error) {
+      console.warn('chatmo: could not record accepted invite state:', error);
+    }
   }
 
-  async function cancelInvite(did: string, inviteeDid: string): Promise<void> {
-    if (!friends.cancel(did, inviteeDid)) {
+  async function declineInvite(
+    did: string,
+    inviterDid: string,
+    inviteId?: string,
+  ): Promise<void> {
+    let id = inviteId;
+    if (!id) {
+      const incoming = listAllInvites(did, 'incoming');
+      const found = incoming.find(
+        (invite) =>
+          invite.inviterDid === inviterDid &&
+          invite.inviteeDid === did &&
+          (invite.status === 'pending' || invite.status === 'accepting'),
+      );
+      if (!found) throw new Error('invitation not found or already answered');
+      id = found.id;
+    }
+    try {
+      getRendezvous().declineInvite({ id, did });
+    } catch (error) {
+      throw friendActionError(error);
+    }
+  }
+
+  async function cancelInvite(
+    did: string,
+    inviteeDid: string,
+    inviteId?: string,
+  ): Promise<void> {
+    const outgoing = listAllInvites(did, 'outgoing');
+    const row = inviteId
+      ? outgoing.find((invite) => invite.id === inviteId)
+      : outgoing.find(
+          (invite) =>
+            invite.inviteeDid === inviteeDid &&
+            (invite.status === 'pending' ||
+              invite.status === 'accepting' ||
+              invite.status === 'declined'),
+        );
+    if (!row || row.inviterDid !== did) {
       throw new Error('invitation not found or already answered');
+    }
+    try {
+      if (row.status === 'declined') {
+        getRendezvous().ackInvite({ id: row.id, did });
+        return;
+      }
+      getRendezvous().cancelInvite({ id: row.id, did });
+    } catch (error) {
+      throw friendActionError(error);
     }
   }
 
   async function unfriend(did: string, friendDid: string): Promise<void> {
-    const removed = friends.removeFriend(did, friendDid);
-    if (!removed) throw new Error('not a mutual');
+    if (did === friendDid) throw new Error('not a mutual');
+    const restored = await restoreSessionFor(did);
+    if (!restored) throw new Error('sign-in session unavailable');
+    const hasOwn = await ownHalfHas(restored, did, friendDid).catch(() => false);
+    if (!hasOwn) throw new Error('not a mutual');
+    await removeMemberFromOwnSpace(did, restored.lexClient, friendDid);
     invalidateMutualCache(did, friendDid);
-    // Desired-state queue rows are written before either attempt, so a
-    // failure/crash on the first side cannot lose the second removal.
-    friends.queueMembershipChange(did, friendDid, 'remove');
-    friends.queueMembershipChange(friendDid, did, 'remove');
-    let firstError: unknown;
-    for (const [ownerDid, otherDid] of [
-      [did, friendDid],
-      [friendDid, did],
-    ] as const) {
-      try {
-        await applyDirection(ownerDid, otherDid, 'remove', {
-          allowQueue: true,
-          fromQueue: true,
-        });
-      } catch (error) {
-        if (firstError === undefined) firstError = error;
-        console.warn('chatmo: membership removal queued after unfriend error:', error);
-      }
-    }
-    if (firstError !== undefined) throw firstError;
+    profileCopySynced.delete(`${did}\0${friendDid}`);
+    getLegacyFriends().deleteAcceptedBetween(did, friendDid);
+    getFriendState().clearAfterOwnHalfRemoved(did, friendDid);
   }
 
   return {

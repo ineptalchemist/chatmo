@@ -1,8 +1,8 @@
 // Seeds the local PDS+PLC fixture with the D17 personal story spaces:
 //   accounts alice, bob, carol, dave; one personal space per account with a
-//   profile, accepted mutual edges in the app database (alice<->bob,
-//   alice<->carol, bob<->carol), mutual memberships/roster records, active
-//   stories for bob and carol, and comments on those stories.
+//   profile, mutual PDS roster halves (alice<->bob, alice<->carol,
+//   bob<->carol), active stories for bob and carol, and comments on those
+//   stories. Friendships live only in the PDS space halves (D34).
 // Deterministic: fixed content, timestamps and rkeys. Every dev start gets a
 // fresh in-memory PDS, so the fixture is reseeded each start.
 //
@@ -29,8 +29,6 @@ import {
   encodeStoryCommentPayload,
   encodeStoryPayload,
 } from '../src/server/payload.ts';
-import { getDatabase, closeDatabase } from '../src/server/db.ts';
-import { initFriendsSchema } from '../src/server/friends.ts';
 
 const rawFixture = process.argv[2] ?? process.env.CHATMO_FIXTURE;
 if (!rawFixture) {
@@ -266,29 +264,6 @@ try {
     );
   }
 
-  // 6. App database accepted mutual edges (authoritative for listSpaces-shy
-  //    personal spaces). Use upsert so a persistent dev database is idempotent.
-  const db = getDatabase();
-  initFriendsSchema(db);
-  const now = Date.now();
-  const upsertAccepted = db.prepare(
-    `INSERT INTO friend_invite
-       (pair_low, pair_high, inviter_did, invitee_did, status, created_at, updated_at)
-     VALUES (?, ?, ?, ?, 'accepted', ?, ?)
-     ON CONFLICT(pair_low, pair_high) DO UPDATE SET
-       inviter_did = excluded.inviter_did,
-       invitee_did = excluded.invitee_did,
-       status = 'accepted',
-       updated_at = excluded.updated_at`,
-  );
-  for (const [a, b] of MUTUAL_PAIRS) {
-    const da = members[a].did;
-    const db_ = members[b].did;
-    const low = da < db_ ? da : db_;
-    const high = da < db_ ? db_ : da;
-    upsertAccepted.run(low, high, da, db_, now, now);
-  }
-  closeDatabase();
 
   console.log('[seed] personal spaces:', Object.fromEntries(Object.entries(spaces).map(([k, v]) => [k, v.uri])));
   console.log('[seed] counts:', JSON.stringify({ spaces: 4, profiles: 4, mutuals: MUTUAL_PAIRS.length, stories: 2, comments: comments.length }));

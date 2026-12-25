@@ -265,6 +265,10 @@ export class RendezvousStore {
     initializeRendezvousSchema(this.db);
   }
 
+  get ttlMs(): number {
+    return this.policy.ttlMs;
+  }
+
   private rowById(id: string): InviteRow | null {
     const row = this.db.prepare('SELECT * FROM rendezvous_invite WHERE id = ?').get(id) as
       | InviteRow

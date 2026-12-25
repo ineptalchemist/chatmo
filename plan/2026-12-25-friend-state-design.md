@@ -2,13 +2,14 @@
 
 Status: settled design (D34 in [`docs/decisions.md`](../docs/decisions.md));
 the reference specification is [`docs/friends.md`](../docs/friends.md). Slice
-1 (contract/fixtures + web BFF roster-based reads) and slice 2 (#98: did:web,
+1 (contract/fixtures + web BFF roster-based reads), slice 2 (#98: did:web,
 live service-auth probe, thin rendezvous store, verifier, XRPC/web API,
-capability landing, limits/TTL/pruning, tests) have landed (2026-12-25). The
-web BFF still uses the transitional SQLite `friend_invite`/`pending_membership`
-tables for invites until #99, and lexicon publication (#32) / native
-integration remain. This note records the design work, the independent review
-and the slices.
+capability landing, limits/TTL/pruning, tests), #32 lexicon publication/scope
+narrowing, and slice 3 (#99: web BFF friend flow/UI migration, landing accept,
+local cleanup state, legacy migration) have landed (2026-12-25). Legacy
+SQLite friend tables are read-only migration input pending a production drain
+check; native integration remains. This note records the design work, the
+independent review and the slices.
 
 ## Outcome
 
@@ -96,14 +97,15 @@ with recovery caveat. Findings folded into D34/docs/friends.md:
 
 ## Implementation slices
 
-1. **#95 contract + fixtures:** shared mutual-rule fixtures and web BFF
-   roster-based verification (dual-read with the SQLite transition).
-2. **Probe + rendezvous:** DID document, probe, thin rendezvous service
-   (states, claim lease, rollback/reconciliation, capability links, limits,
-   retention/pruning, verifier), web routes, tests.
-3. **Web BFF friend-flow migration:** invites/friends/unfriend via rosters +
-   rendezvous, one-sided profile copy, drain and drop SQLite friend tables,
-   tests/e2e/docs.
+1. **#95 contract + fixtures (landed):** shared mutual-rule fixtures and web
+   BFF roster-based verification.
+2. **Probe + rendezvous (#98, landed):** DID document, live probe, thin
+   rendezvous service (states, claim lease, rollback/reconciliation,
+   capability links, limits, retention/pruning, verifier), web routes, tests.
+3. **Web BFF friend-flow migration (#99, landed; legacy tables pending
+   production drain drop):** invites/accept/decline/cancel/unfriend via rosters
+   + rendezvous, landing accept/rollback, one-sided profile copy, grace/TTL
+   cleanup with `friend_local_state`, legacy drain, tests/e2e/docs.
 4. **Native integration (with #93/#96):** shared fixtures + rendezvous via
    service-auth; invite links/App Links; per-PDS fallback.
 5. Later: optional unfriend notice, content-blind push relay, operator-blind

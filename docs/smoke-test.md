@@ -188,8 +188,9 @@ build described above, so steps 1-4 below are still unverified.)
    |---|---|
    | `/stories` - first signed-in load | the page renders (friends ring empty, compose form available, no own story yet); no space-creation error |
    | `/stories` - upload one image with a caption | the story appears under Your story and in the viewer, served through `/media/...` |
-   | `/friends` - invite a second test account by handle | the invite is pending in the app database only (no space write yet) |
-   | Second account: sign in, `/friends`, accept | both `/friends` pages list the pair as mutuals |
+   | `/friends` - invite a second test account by handle | the invite is pending in the rendezvous only (no space write yet) |
+   | Second account: sign in, `/friends`, accept | the invitee's own half is written; the invite is accepted in the rendezvous |
+   | First account: `/friends` (or `/stories`) | the inviter's own half is applied; both `/friends` pages list the pair as mutuals |
    | Second account: `/stories` - view the first account's story and comment on it | the story renders with its image; the comment is accepted |
    | First account: `/stories` | the comment is listed with the second account's display name |
 

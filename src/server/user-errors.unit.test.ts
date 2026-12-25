@@ -35,6 +35,12 @@ describe('fixed user-facing error copy (#67)', () => {
     expect(friendsActionErrorMessage(new Error('invitation not found or already answered'))).toBe(
       'that invitation is no longer available.',
     );
+    expect(friendsActionErrorMessage(new Error('invalid friend request'))).toBe(
+      "that invite couldn't be sent. Check the handle or DID and try again.",
+    );
+    expect(friendsActionErrorMessage(new Error('rate limit exceeded'))).toBe(
+      "that's too many invite changes for now — try again later.",
+    );
     const unknown = friendsActionErrorMessage(new Error('upstream token=SUPERSECRET'));
     expect(unknown).toBe(ERROR_COPY.friendsActionFailed);
     expect(unknown).not.toContain('SUPERSECRET');

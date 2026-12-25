@@ -31,8 +31,17 @@ chatmo/
 │   │   ├── members.ts   roster from space.chatmo.member records + allowlist rules
 │   │   ├── mutual-rules.ts  pure D34 mutual-rule contract: halves, story/
 │   │   │                comment visibility, cleanup grace, error classes
-│   │   ├── friends.ts   mutual invitations: friend_invite rows, accepted edges,
-│   │   │                queued membership changes (pending_membership)
+│   │   ├── rendezvous.ts  thin invite rendezvous store (separate SQLite DB,
+│   │   │                invite state machine, claim leases, rate/cooldown, prune)
+│   │   ├── rendezvous-xrpc.ts  native XRPC action dispatcher/body limits/CORS
+│   │   ├── rendezvous-web.ts  app-session JSON API for the web BFF/landing
+│   │   ├── rendezvous-runtime.ts  lazy rendezvous store + 10-minute prune timer
+│   │   ├── service-auth.ts  verified service-auth JWTs (did:web audience, lxm,
+│   │   │                #atproto key, replay, safe DID resolution)
+│   │   ├── friend-local-state.ts  web-local D34 cleanup observations (grace,
+│   │   │                pending-half expiry, legacy migration marker)
+│   │   ├── legacy-friends.ts  read-only migration access to old SQLite
+│   │   │                friend_invite/pending_membership rows
 │   │   ├── story-cleanup.ts   best-effort deletion of the author's own expired stories
 │   │   ├── story-cards.ts   pure story-card grouping, active mutual count,
 │   │   │                    compact time-left labels, slide flattening/anchors
@@ -127,10 +136,18 @@ chatmo/
 │       │                top-right Sign out POST /logout, invite card,
 │       │                Invitations for you / Pending invites / Mutuals
 │       │                groups, empty card, error alert, fixed
-│       │                StoryDock active="friends"; native POST intents
-│       │                invoke/accept/decline/cancel/unfriend); displayName/@handle/
-│       │                truncated-DID mapping and proxied avatars,
-│       │                docs/design.md section 10
+│       │                StoryDock active="friends"; POST intents
+│       │                invite/accept/decline/cancel/unfriend plus hidden
+│       │                rendezvous invite ids; pending/accepting/declined
+│       │                copy); displayName/@handle/truncated-DID mapping and
+│       │                proxied avatars, docs/design.md section 10
+│       ├── invite/[id].astro  capability-link landing (nonce CSP, no-referrer,
+│       │                fragment secret kept in sessionStorage, POST accept)
+│       ├── api/invites/[action].ts, api/invites/accept.ts  app-session invite
+│       │                actions and landing accept (claim + own half + confirm)
+│       ├── xrpc/[nsid].ts  native service-auth invite XRPC endpoints
+│       ├── client-metadata.json.ts, .well-known did.json in middleware  OAuth
+│       │                client metadata and did:web:chatmo.space document
 │       ├── media/[repo]/[cid].ts   BFF blob proxy for signed-in image views
 │       │                (personal-space read; known unavailable -> 404, other
 │       │                errors -> logged + plain 500, media CSP/cache kept)
@@ -240,16 +257,21 @@ space.
 Friends (`/friends`): mutual reads (feed, comments, avatars, blobs, friend
 list) verify both authority roster halves through `mutual-rules.ts` and
 `space.ts`. Inviting by handle (resolved through
-`com.atproto.identity.resolveHandle`) or DID still writes only transitional
-app-DB rows - `friend_invite` for the invite, `pending_membership` for space
-membership changes the other side's session applies - until #99 moves the
-flow to the rendezvous (D34). Accepting an invite adds
-both sides: the acting session does its own space write immediately and queues
-the counterpart's if that session is unavailable or revoked; queued changes
-are retried on the next `/friends` or `/stories` load. Friend rows, invite
-cards, story author rows and comments enrich their display from the public
-profile lookup (handle + Bluesky display name/avatar, space profile fallback)
-and render avatars only through `/avatar/{did}`.
+`com.atproto.identity.resolveHandle`) or DID creates a directed invite in the
+thin rendezvous. Accepting claims the invite with a lease, writes only the
+invitee's own half (`putMembers` + member record), confirms (abort/rollback on
+failure), and the inviter's next signed-in reconciliation applies their own
+half and acknowledges the accepted row; `/api/invites/accept` drives the same
+flow from the capability landing. Declining/cancelling are rendezvous
+transitions; unfriending removes the actor's own half immediately and hides
+the counterpart at once, while grace cleanup (`friend_local_state`) removes
+the counterpart's stale half only after repeated definitive denial across
+24h/two syncs. Accepted-but-never-mutual halves roll back after the invite TTL.
+Legacy `friend_invite`/`pending_membership` rows (`legacy-friends.ts`) are
+read-only migration input. Friend rows, invite cards, story author rows and
+comments enrich their display from the public profile lookup (handle + Bluesky
+display name/avatar, space profile fallback) and render avatars only through
+`/avatar/{did}`.
 
 A space action (stories, comments, friends):
 

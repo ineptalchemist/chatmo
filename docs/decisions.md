@@ -1569,6 +1569,14 @@ mutual rule is a shared client/reader contract. Full specification:
   sessions are live, drain `pending_membership`, then drop
   `friend_invite`/`pending_membership`. Directed invites replace the old
   one-row-per-pair cross-invite model.
+- **Implementation status (2026-12-25):** #95 landed the shared contract,
+  fixtures and roster-based web reads; #98 landed the rendezvous, service-auth
+  verifier, XRPC/web API and landing; #99 landed the web BFF flow/UI
+  (`space.ts`, `friend-local-state.ts`, `legacy-friends.ts`, friends page and
+  `/api/invites/accept`), with `friend_invite`/`pending_membership` read-only
+  migration input to drop after the production drain check. Local web
+  cleanup observations live in the ephemeral `friend_local_state` table (never
+  authoritative). Native integration remains with #93/#96.
 
 Because: D33 native clients cannot rely on a server-owned friend graph, the
 architecture-gate spike showed space hosts enforce only per-space access, and

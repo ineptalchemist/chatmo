@@ -20,6 +20,8 @@ const FRIENDS_ERROR_COPY: Record<string, string> = {
   'cannot invite yourself': "you can't invite yourself.",
   'cannot accept your own invitation': "you can't accept your own invitation.",
   'invitation not found or already answered': 'that invitation is no longer available.',
+  'invalid friend request': "that invite couldn't be sent. Check the handle or DID and try again.",
+  'rate limit exceeded': "that's too many invite changes for now — try again later.",
   'not a mutual': 'that person is no longer in your circle.',
   'sign-in session unavailable': 'your sign-in expired. Sign in again and retry.',
 };

@@ -1,16 +1,15 @@
 # Friends, invites and the mutual rule
 
-Status: settled (D34, 2026-12-25); implementation in progress. Web BFF reads
-now verify friendships from authority rosters + membership for the mutual
-rule (feed, comments, avatars, blobs, friend list; `src/server/mutual-rules.ts`
-and `space.ts`). The thin rendezvous service, service-auth verifier, native
-XRPC routes, web-session API and capability-link landing are implemented
-(#98, 2026-12-25; see the implementation notes below). Invitations, accept and
-unfriend in the web UI still use the transitional SQLite
-`friend_invite`/`pending_membership` tables until #99; the native app is not
-built yet.
+Status: settled and implemented for the web BFF (D34, 2026-12-25;
+#95/#98/#99). Web BFF reads verify friendships from authority rosters +
+membership for the mutual rule (feed, comments, avatars, blobs, friend list;
+`src/server/mutual-rules.ts` and `space.ts`). The thin rendezvous service,
+service-auth verifier, native XRPC routes, web-session API, capability-link
+landing and the web UI invite/accept/decline/cancel/unfriend flow are
+implemented; legacy SQLite friend rows are read-only migration input until
+drained and dropped. The native app is not built yet.
 Related: D33 (native direct clients), D17/D18 (personal story spaces and the
-original handshake), issues #89, #95, #77, #32, #93, #96, #97.
+original handshake), issues #89, #95, #98, #99, #77, #32, #93, #96, #97.
 
 ## Model
 
@@ -300,15 +299,18 @@ native metadata (removed after the probe).
   the `sid` app-session cookie resolved server-side (never a DID in the body).
   It is same-origin only (no CORS headers), requires `application/json` for
   POSTs, and returns the same JSON shapes/errors.
-- **Capability landing:** `src/pages/invite/[id].astro` is a self-contained
-  page (no third-party assets, nonce-based CSP for its single inline script and
-  style, `Referrer-Policy: no-referrer`, `Cache-Control: private, no-store`).
-  Its script reads the fragment into `sessionStorage` for the tab, removes the
-  fragment with `history.replaceState`, validates the secret, and POSTs
-  `{ id, secret }` to `/api/invites/claim`. A 401 asks the visitor to sign in
-  and return in the same tab; a successful claim shows a Continue to Friends
-  link. #99 wires the accept flow (apply own half, confirm or abort/rollback)
-  to this landing and the Friends UI.
+- **Capability landing and accept:** `src/pages/invite/[id].astro` is a
+  self-contained page (no third-party assets, nonce-based CSP for its single
+  inline script and style, `Referrer-Policy: no-referrer`, `Cache-Control:
+  private, no-store`). Its script keeps the fragment in `sessionStorage` for
+  the tab, removes it with `history.replaceState`, validates the secret, and
+  POSTs `{ id, secret }` to `/api/invites/accept`
+  (`src/pages/api/invites/accept.ts`). The endpoint claims the invite, writes
+  only the signed-in visitor's own half, confirms (or aborts and rolls the
+  half back) and rolls back if confirmation is rejected. A 401 asks the
+  visitor to sign in and return in the same tab; a successful accept shows a
+  Go to Friends link. `/friends` posts use the same server-side accept path
+  with the targeted invite id.
 
 ### States and flows
 
@@ -367,21 +369,35 @@ native metadata (removed after the probe).
 
 ## Web BFF transition
 
-- Read mutuals from verified rosters, not `friend_invite`. Landed for web
-  reads: `space.ts` verifies mutual edges from authority rosters + own
-  membership list (30 s positive / 5 s negative cache, invalidated on local
-  add/remove). SQLite still drives the transitional invite/accept/unfriend
-  flow until #99. Invite actions then use the rendezvous (web session) and
-  apply only the signed-in user's own half.
-- Existing SQLite accepted rows may have zero, one or both halves applied
-  (`completeAcceptedPair` queued both halves before writing and could return
-  with a half queued). Migration must dual-read/probe both halves, apply the
-  signed-in user's own half when they visit while web sessions are still
-  live, keep draining `pending_membership`, and only drop both SQLite tables
-  after reconciliation/expiry of unrecoverable rows. `friend_invite`'s
-  one-row-per-pair collapse and cross-invite semantics are replaced by
-  directed invites; update UI and tests.
-- Once drained, remove the SQLite friend module/tables; `app_session` and
+- Read mutuals from verified rosters, never SQLite. `space.ts` verifies
+  mutual edges from authority rosters + own membership list (30 s positive /
+  5 s negative cache, invalidated on local add/remove).
+- Invite actions use the rendezvous (web session) and apply only the
+  signed-in user's own half: invite/create writes a directed rendezvous row;
+  accept claims with a lease, writes `putMembers` + the member record in the
+  invitee's own space, confirms (abort/rollback on failure), and records the
+  accepted invite for the inviter; the inviter's next signed-in reconciliation
+  applies their own half and acknowledges the accepted row. Decline, cancel,
+  direct cross-invites (two consents), unfriend (own half immediately) and the
+  D34 grace/TTL cleanups follow the model above. UI states cover pending,
+  accepting, declined (dismiss) and expired/missing (fixed copy); invite
+  limits/cooldown map to a fixed rate-limit message.
+- Legacy migration (`src/server/legacy-friends.ts`): existing SQLite accepted
+  rows may have zero, one or both halves applied. On each involved member's
+  signed-in visit the server applies that member's own half (marked per viewer
+  so an unfriend cannot be undone), drains `pending_membership` through the
+  owner's own session, imports live pending invites into the rendezvous
+  keeping their original TTL, deletes terminal old rows, and removes an old
+  accepted row once the edge verifies mutually. The old tables are read-only
+  and can be dropped once production shows them drained; no new code writes
+  them and `src/server/friends.ts` is removed. Cross-invites are directed
+  (two consents) rather than one collapsed row.
+- Local observations for grace/TTL cleanup live in `data/chatmo.sqlite`'s
+  ephemeral `friend_local_state` table (`src/server/friend-local-state.ts`:
+  previously-verified timestamp, first-denial time + sync count, accepted
+  pending-half expiry, legacy migration marker). It is per-viewer local
+  evidence, never authoritative friendship state, cleared on own-half removal
+  and removed with the rest on deletion (#97). `app_session` and
   `oauth_session` stay for the web BFF.
 
 ## Implementation slices
@@ -393,13 +409,15 @@ native metadata (removed after the probe).
    only for the pending invite flow until #99.
 2. **Probe + rendezvous service (implemented 2026-12-25):**
    `did:web:chatmo.space` is published, the bsky.social `rpc`/service-auth
-   probe passed, and the thin rendezvous (`rendezvous.ts`), verifier
-   (`service-auth.ts`), XRPC routes, web-session API, capability landing,
-   limits/TTL/pruning and tests are in place. Lexicon publication (#32) and
-   wiring the landing/UI accept flow (#99) remain.
-3. **Web BFF friend flow migration:** invites/friends/unfriend via rendezvous
-   + rosters, one-sided profile copy, drain and drop SQLite friend tables,
-   tests/e2e/docs.
+   probe passed, lexicons were published (#32), and the thin rendezvous
+   (`rendezvous.ts`), verifier (`service-auth.ts`), XRPC routes, web-session
+   API, capability landing, limits/TTL/pruning and tests are in place.
+3. **Web BFF friend flow migration (implemented 2026-12-25, #99):**
+   invites/accept/decline/cancel/unfriend via rendezvous + rosters, one-sided
+   own profile copy, landing accept/rollback, grace/TTL cleanup and local
+   observations, legacy drain (`legacy-friends.ts`), tests/e2e/docs. Old
+   SQLite friend tables are read-only migration input and drop after the
+   production drain check.
 4. **Native integration (with #93/#96):** consume shared fixtures and
    rendezvous via service-auth; invite links/App Links; per-PDS fallback.
 5. Later: optional unfriend notice, content-blind push relay, operator-blind

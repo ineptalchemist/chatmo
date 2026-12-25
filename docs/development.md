@@ -67,7 +67,7 @@ against the fresh in-memory fixture before starting the app (D17 seed): alice,
 bob, carol and dave each get their own personal `space.chatmo.community` space
 and profile, with accepted mutual pairs alice-bob, alice-carol and bob-carol
 (spoken in both directions as space memberships, `role: friend` roster records
-and profile copies, plus `friend_invite` rows in the app database). Bob and
+and profile copies; the PDS roster halves are the only friendship authority). Bob and
 Carol each have one active story in their own space and three seeded comments
 sit on those stories. Dave has no mutuals and no stories, and the fake fixtures
 give him one incoming pending invite. Fixture accounts are alice, bob, carol
@@ -92,10 +92,11 @@ Notes:
 
 The deterministic **fixture tier** is what CI runs: `pnpm test` (unit,
 protocol, node) and `pnpm e2e` (Playwright against the seeded local PDS
-fixture). The two-account flows live there: invite/accept with the queued
-`pending_membership` half, mutual stories in both feeds, comments through the
-story owner's space, unfriend from both sides, declined/cancelled invite
-status transitions, non-mutual media denial, and the HTTP surface checks
+fixture). The two-account flows live there: invite/accept through the
+rendezvous (the invitee writes its own half; the inviter applies its own half
+on next signed-in sync), mutual stories in both feeds, comments through the
+story owner's space, decline/cancel status transitions, grace-based unfriend
+cleanup, non-mutual media denial, and the HTTP surface checks
 (security headers, anonymous redirects/401, body cap 413, styled 404,
 origin-based auth redirects, production `/dev/*` gate). The mobile-native
 responsive/touch matrix is in the same tier (`e2e/chatmo.spec.ts`,
@@ -129,18 +130,20 @@ values. Details, the full check list and verification notes are in
 
 ## State on disk
 
-App sessions, OAuth state/sessions, friend invitations and queued membership
-changes persist in SQLite through the built-in `node:sqlite` module
-(`src/server/db.ts`): `data/chatmo.sqlite` by default, with
-`CHATMO_DATA_DIR` overriding the directory. The database is opened
+App sessions and OAuth state/sessions persist in SQLite through the built-in
+`node:sqlite` module (`src/server/db.ts`): `data/chatmo.sqlite` by default,
+with `CHATMO_DATA_DIR` overriding the directory. The database is opened
 lazily - fake mode and routes that never touch auth leave no file behind - and
 is created 0600 with WAL. `src/server/session.ts` maps the browser's opaque
 `sid` cookie to a DID through a SHA-256 session id stored in the database; the
-cookie never carries a DID, and the browser sees no credential. The friend
-tables (`src/server/friends.ts`) are `friend_invite` (the pending/accepted
-invitation rows; an accepted row is the authoritative mutual edge) and
-`pending_membership` (desired-state add/remove entries per owner+friend that
-the app retries when the owner's session is next available).
+cookie never carries a DID, and the browser sees no credential. Friend state is
+PDS-backed: `friend_local_state` (`src/server/friend-local-state.ts`) holds
+only ephemeral per-viewer cleanup observations (previously verified, denial
+syncs/grace, accepted pending-half expiry, legacy migration marker), and
+`data/chatmo-rendezvous.sqlite` holds ephemeral invites plus rate/cooldown
+rows. Legacy `friend_invite`/`pending_membership` tables (`legacy-friends.ts`)
+are read-only migration input when present; new code never writes them and
+they drop after the production drain check.
 
 ## Fake data mode
 
