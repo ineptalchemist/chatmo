@@ -146,7 +146,7 @@ describe('well-known resolution', () => {
   it('treats malformed, oversized, non-https-redirect and failing well-known answers as fallback', async () => {
     const cases: Array<() => Promise<Response>> = [
       async () => textResponse('not-a-did'),
-      async () => textResponse('did:key:z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK'),
+      async () => textResponse('did:example:not-atproto'),
       async () => textResponse(DID, { contentLength: '9999' }),
       async () => textResponse(DID, { url: 'http://alice.bsky.social/.well-known/atproto-did' }),
       async () => Promise.reject(new TypeError('network down')),

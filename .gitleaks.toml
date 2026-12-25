@@ -31,3 +31,10 @@ regexTarget = "secret"
 regexes = [
   '''^[a-z0-9]{12}$''',
 ]
+
+[[rules.allowlists]]
+description = "synthetic did:key test fixture in native/test/handle-resolver.test.ts (history; replaced with did:example)"
+regexTarget = "secret"
+regexes = [
+  '''^z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK$''',
+]
