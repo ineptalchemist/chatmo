@@ -12,6 +12,9 @@ rendezvous calls via service-auth, targeted invites only in v1); the native
 app is not built yet.
 Related: D33 (native direct clients), D17/D18 (personal story spaces and the
 original handshake), issues #89, #95, #98, #99, #77, #32, #93, #96, #97.
+Direct messages (D39, [messages.md](messages.md)) are mutual-gated and live in
+separate per-author `space.chatmo.direct` outboxes; the friend lifecycle hooks
+below also maintain direct-space membership.
 
 ## Model
 
@@ -23,6 +26,12 @@ original handshake), issues #89, #95, #98, #99, #77, #32, #93, #96, #97.
   the memberspace entry granting that friend read + write
   (`putMembers`). It is durable in the member's PDS and survives losing or
   switching app instances.
+- **Direct-message spaces (D39):** a verified mutual writes
+  `space.chatmo.message` records in their own `space.chatmo.direct` outbox for
+  that pair; the peer is a read-only member. Accepting or re-friending also
+  adds the peer read-only to the actor's own direct outbox when it exists
+  (best effort, missing-space tolerant), and unfriend removes that membership
+  ([messages.md](messages.md)).
 - **Mutual edge:** a friendship exists only when both members' halves verify
   (see the contract below). One-sided state is pending, never mutual.
 - **Pending invites are delivery state, not friendship state.** They live in a
@@ -143,6 +152,19 @@ mutual(viewer, other):
   never during a pending or in-flight acceptance. (A single
   denial is ambiguous during the accept window and for transient errors, so
   destructive cleanup requires the grace confirmation.)
+- **Direct-message membership (D39):** `addMemberInOwnSpace` and
+  `removeMemberFromOwnSpace` also add/remove the friend in the actor's own
+  `space.chatmo.direct` outbox for that pair (best effort, missing-space
+  tolerant). Unfriend therefore removes the peer's read-only direct membership
+  on the actor's side immediately, covering accept, unfriend and the D34 grace
+  cleanup; sending, thread reads and inbox listing are gated on verified
+  mutuals, and the web UI hides the thread on both sides at once. New
+  credential mints for the removed peer are refused immediately, while an
+  already-issued credential (plus the BFF cache) can keep reading for up to
+  ~10 minutes; the counterpart's outbox membership ends at their grace cleanup
+  (>= 2 syncs + 24 h). Re-friending restores the peer's read-only membership in
+  the actor's own outbox on the friend-add path or when a thread is opened
+  ([trust.md](trust.md), [messages.md](messages.md)).
 - Until B applies its half, A may still technically hold membership in B's
   space; `docs/trust.md` states this and that deleted records may persist in
   PDS/space sync history.

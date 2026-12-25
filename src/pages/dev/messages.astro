@@ -1,0 +1,408 @@
+---
+// Deterministic /dev/messages previews (fixed instant, local fixture data, no network) for the inbox and thread screenshot baselines.
+// Uses the real D39 view models and components; never production data. Covered by e2e/messages.spec.ts screenshots and dev-gate.unit.test.ts.
+import '../../styles/tokens.css';
+import '../../styles/global.css';
+import MessagesTopBar from '../../components/MessagesTopBar.astro';
+import MessagesInbox from '../../components/MessagesInbox.astro';
+import MessagesThread from '../../components/MessagesThread.astro';
+import type {
+  DirectMessageItem,
+  DirectThreadItem,
+  PublicProfile,
+} from '../../server/space-view';
+import {
+  buildMessagesInboxView,
+  buildMessagesThreadView,
+} from '../../server/views/messages-view';
+
+const NOW = '2026-12-21T18:00:00.000Z';
+
+const YOU_DID = 'did:plc:youyouyouyouyouyouyouyou';
+const BOB_DID = 'did:plc:bobbobbobbobbobbobbobbobb';
+const CAROL_DID = 'did:plc:carolcarolcarolcarolcaro';
+
+const viewerProfile: PublicProfile = { displayName: 'you', handle: 'you.bsky.social' };
+const bobProfile: PublicProfile = { displayName: 'Bob', handle: 'bob.bsky.social' };
+const carolProfile: PublicProfile = { displayName: 'Carol', handle: 'carol.bsky.social' };
+const profiles = new Map<string, PublicProfile | null>([
+  [BOB_DID, bobProfile],
+  [CAROL_DID, carolProfile],
+]);
+
+// No avatar blobs in the preview: the real components render their
+// deterministic initials chips, so no /avatar request is needed.
+
+function message(
+  repo: string,
+  rkey: string,
+  minutesAgo: number,
+  text: string,
+): DirectMessageItem {
+  const createdAt = new Date(Date.parse(NOW) - minutesAgo * 60_000).toISOString();
+  const uri = `at:space/${repo}/space.chatmo.direct/dm-preview/${repo}/space.chatmo.message/${rkey}`;
+  return { repo, rkey, text, createdAt, uri, cid: 'bafkreipreview' };
+}
+
+function thread(peerDid: string, messages: DirectMessageItem[]): DirectThreadItem {
+  const lastMessage = messages[messages.length - 1] as DirectMessageItem;
+  return { peerDid, messages, lastMessage, lastMessageAt: lastMessage.createdAt };
+}
+
+// Alice/you <-> Bob demo thread with same-author grouping inside 10 minutes.
+const bobMessages = [
+  message(YOU_DID, 'preview-1', 14, 'Are you going to the Saturday market?'),
+  message(BOB_DID, 'preview-2', 8, 'Yes - bringing a pot of soup as usual.'),
+  message(BOB_DID, 'preview-3', 5, 'I will save you a loaf from the corner stall.'),
+  message(YOU_DID, 'preview-4', 3, 'Perfect, thank you!'),
+  message(YOU_DID, 'preview-5', 1, 'See you around ten.'),
+];
+const carolMessages = [
+  message(CAROL_DID, 'preview-6', 32, 'the repair club is on for sunday'),
+  message(YOU_DID, 'preview-7', 28, 'bring the green lamp?'),
+];
+
+const inboxView = buildMessagesInboxView({
+  now: NOW,
+  threads: [thread(BOB_DID, bobMessages), thread(CAROL_DID, carolMessages)],
+  hasMutuals: true,
+  mutualDids: [BOB_DID, CAROL_DID],
+  profiles,
+});
+
+const threadView = buildMessagesThreadView({
+  viewerDid: YOU_DID,
+  peerDid: BOB_DID,
+  now: NOW,
+  viewerProfile,
+  peerProfile: bobProfile,
+  messages: bobMessages,
+});
+
+interface PreviewScreen {
+  key: string;
+  frame: 'mobile' | 'desktop';
+  state: 'inbox' | 'thread';
+  title: string;
+  note: string;
+}
+
+const SCREENS: PreviewScreen[] = [
+  {
+    key: 'mobile-inbox',
+    frame: 'mobile',
+    state: 'inbox',
+    title: 'Mobile · inbox',
+    note: '390×844 · two conversations, newest last message first, initials chips, relative times',
+  },
+  {
+    key: 'mobile-thread',
+    frame: 'mobile',
+    state: 'thread',
+    title: 'Mobile · thread',
+    note: '390×844 · Alice/you ↔ Bob merged thread, 10-minute grouping, delete on own rows, glass composer',
+  },
+  {
+    key: 'desktop-inbox',
+    frame: 'desktop',
+    state: 'inbox',
+    title: 'Desktop · inbox',
+    note: '1440×900 · 720px centered column, desktop gutters and type scale',
+  },
+  {
+    key: 'desktop-thread',
+    frame: 'desktop',
+    state: 'thread',
+    title: 'Desktop · thread',
+    note: '1440×900 · 720px centered thread, desktop peer card, message log and composer',
+  },
+];
+
+const selectedKey = Astro.url.searchParams.get('screen');
+const selected = SCREENS.find((screen) => screen.key === selectedKey) ?? null;
+const solo = selected !== null;
+const shownScreens = selected ? [selected] : SCREENS;
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" href="data:," />
+    <title>chatmo - direct messages preview</title>
+    <link rel="preload" href="/fonts/SpaceMono-Bold.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/DMMono-Regular.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/DMMono-Medium.woff2" as="font" type="font/woff2" crossorigin />
+  </head>
+  <body class:list={['preview', { 'preview--solo': solo }]}>
+    {!solo && (
+      <header class="preview-head">
+        <p class="preview-kicker">Development preview · fixed now {NOW}</p>
+        <h1>Direct messages preview</h1>
+        <p class="preview-intro">
+          Deterministic D39 fixture cast: you with Bob and Carol. The real
+          <code>MessagesInbox</code> and <code>MessagesThread</code> components render the pure view
+          models against a fixed instant; no auth, no network, no avatar requests, both themes
+          follow <code>prefers-color-scheme</code>.
+        </p>
+        <p class="preview-links">
+          Single screens:
+          {SCREENS.map((screen, index) => (
+            <>
+              {index > 0 && <span aria-hidden="true"> · </span>}
+              <a href={`/dev/messages?screen=${screen.key}`}>{screen.key}</a>
+            </>
+          ))}
+        </p>
+      </header>
+    )}
+
+    <div class="screens">
+      {shownScreens.map((screen) => (
+        <section
+          class:list={['screen-block', `screen-block--${screen.frame}`]}
+          id={`screen-${screen.key}`}
+          aria-label={screen.title}
+        >
+          {!solo && (
+            <h2 class="screen-label">
+              {screen.title}
+              <span class="screen-note">{screen.note}</span>
+            </h2>
+          )}
+          <div
+            class:list={['frame', `frame--${screen.frame}`, { 'frame--solo': solo }]}
+            data-frame={screen.frame}
+          >
+            <div class="app-shell preview-shell">
+              <MessagesTopBar
+                viewerDid={YOU_DID}
+                viewerProfile={Promise.resolve(viewerProfile)}
+              />
+              {screen.state === 'inbox' ? (
+                <div class="messages-page">
+                  <div class="messages-inner">
+                    <div class="messages-stage" data-messages-stage={inboxView.kind}>
+                      <MessagesInbox view={inboxView} />
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <div class="preview-thread-page">
+                  <div class="thread-stage" data-thread-stage={threadView.kind}>
+                    <MessagesThread view={threadView} />
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        </section>
+      ))}
+    </div>
+  </body>
+</html>
+
+<style>
+  :global(html) {
+    background: var(--color-bg);
+  }
+
+  .preview {
+    min-height: 100vh;
+    background: var(--color-bg);
+    color: var(--color-text);
+    font-family: var(--typography-family-ui);
+  }
+
+  .preview-head {
+    max-width: 1440px;
+    margin: 0 auto;
+    padding: var(--space-8) var(--space-6) var(--space-6);
+  }
+
+  .preview-kicker {
+    margin: 0 0 var(--space-2);
+    color: var(--color-berry);
+    font-size: var(--typography-size-meta);
+    font-weight: var(--typography-weight-bold);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+
+  .preview-head h1 {
+    margin: 0 0 var(--space-2);
+    font-family: var(--typography-family-wordmark);
+    font-size: var(--typography-size-wordmark);
+    line-height: var(--typography-line-height-tight);
+  }
+
+  .preview-intro {
+    max-width: 52rem;
+    margin: 0 0 var(--space-3);
+    color: var(--color-muted);
+    font-size: var(--typography-size-body);
+    line-height: var(--typography-line-height-body);
+  }
+
+  .preview-intro code {
+    color: var(--color-text);
+  }
+
+  .preview-links {
+    margin: 0;
+    color: var(--color-muted);
+    font-size: var(--typography-size-caption);
+    line-height: var(--typography-line-height-body);
+  }
+
+  .screens {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: var(--space-8);
+  }
+
+  .screen-block {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+  }
+
+  .screen-block--mobile {
+    flex: 0 0 auto;
+  }
+
+  .screen-block--desktop {
+    flex: 0 0 100%;
+    max-width: 1440px;
+  }
+
+  .screen-label {
+    margin: 0;
+    padding: 0 var(--space-6);
+    color: var(--color-text);
+    font-size: var(--typography-size-body);
+    font-weight: var(--typography-weight-bold);
+    line-height: var(--typography-line-height-tight);
+  }
+
+  .screen-note {
+    display: block;
+    margin-top: 2px;
+    color: var(--color-muted);
+    font-size: var(--typography-size-caption);
+    font-weight: var(--typography-weight-regular);
+    line-height: var(--typography-line-height-body);
+  }
+
+  .frame {
+    position: relative;
+    overflow: hidden;
+    border: 0;
+    background: var(--color-bg);
+    box-shadow: 0 0 0 var(--border-width) var(--color-hairline);
+  }
+
+  .frame--mobile {
+    width: 390px;
+    height: 844px;
+  }
+
+  .frame--desktop {
+    width: min(1440px, 100%);
+    height: 900px;
+  }
+
+  .preview--solo {
+    min-height: 0;
+    height: 100vh;
+    overflow: hidden;
+  }
+
+  .preview--solo .screens {
+    display: block;
+  }
+
+  .preview--solo .screen-block {
+    width: 100%;
+    max-width: none;
+  }
+
+  .preview--solo .screen-block--mobile,
+  .preview--solo .screen-block--desktop {
+    flex: none;
+  }
+
+  .frame--solo {
+    box-shadow: none;
+  }
+
+  .frame--desktop.frame--solo {
+    width: 100vw;
+    height: 100vh;
+  }
+
+  .frame--mobile.frame--solo {
+    margin-inline: auto;
+  }
+
+  /* The live /messages pages use `.app-shell` fixed to the viewport; inside a
+     preview frame anchor the same shell to the frame instead. */
+  .preview-shell {
+    position: absolute;
+    inset: 0;
+    top: 0;
+    width: 100%;
+    height: 100%;
+    max-height: none;
+    min-height: 0;
+    overflow: hidden;
+    background: var(--color-bg);
+    font-family: var(--typography-family-ui);
+  }
+
+  .messages-page {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+    padding: var(--space-6) calc(var(--space-5) + var(--safe-right))
+      calc(var(--space-8) + var(--safe-bottom)) calc(var(--space-5) + var(--safe-left));
+  }
+
+  .messages-inner {
+    width: 100%;
+    max-width: 720px;
+    margin: 0 auto;
+  }
+
+  .messages-stage {
+    width: 100%;
+  }
+
+  .preview-thread-page {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    width: 100%;
+    min-height: 0;
+  }
+
+  .thread-stage {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    width: 100%;
+    min-height: 0;
+  }
+
+  @media (min-width: 1100px) {
+    .messages-page {
+      padding: var(--space-8) calc(var(--size-gutter-desktop) + var(--safe-right))
+        calc(var(--space-12) + var(--safe-bottom))
+        calc(var(--size-gutter-desktop) + var(--safe-left));
+    }
+  }
+</style>

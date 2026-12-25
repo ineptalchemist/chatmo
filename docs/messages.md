@@ -1,6 +1,8 @@
 # Direct messages
 
-Status: settled (D39, 2026-12-25); implementation tracked in #113-#117.
+Status: implemented (D39, 2026-12-25; #113-#117). The web app, lexicons,
+service and fixture tier have landed; the live two-account smoke is pending the
+owner/PM ([smoke-test.md](smoke-test.md#d39-direct-message-smoke-addendum-pending-ownerpm)).
 Related: D4 (amended), D14, D16, D17, D18, D34, [trust.md](trust.md),
 [friends.md](friends.md).
 
@@ -81,5 +83,12 @@ before the scopes are deployed; stale-scope web sessions sign in again.
 
 ## Verification
 
-- `nix develop -c pnpm check`, `pnpm test`, `pnpm e2e`; live two-account smoke
-  recorded in [smoke-test.md](smoke-test.md) (#117).
+- Fixture tier: `nix develop -c pnpm check`, `pnpm test` (unit view/streaming,
+  protocol direct-space and node lexicon/payload suites) and `pnpm e2e`
+  (`e2e/12-messages.spec.ts`: send/reply, delete own message, non-mutual denial
+  and unfriend hiding; `e2e/messages.spec.ts`: inbox/thread screenshot
+  baselines rendered on Linux CI from `/dev/messages`).
+- Live two-account smoke (scope consent, read-only member write refusal,
+  committed outbox type/`dm-<hex>` skey, computed-URI read, revocation timing
+  and inbox latency): runbook addendum in [smoke-test.md](smoke-test.md),
+  pending the owner/PM until the two new lexicons are published and deployed.

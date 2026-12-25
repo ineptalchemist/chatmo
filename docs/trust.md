@@ -26,15 +26,19 @@ and D34 in [decisions.md](decisions.md) / [decisions/foundations.md](decisions/f
   your PDS and space hosts directly. chatmo's server never sees them; it keeps
   only thin helpers (public client metadata/App Links, an invite
   rendezvous/mailbox, a later content-blind push relay) plus the web app.
-- **Your stories, comments and images live on your PDS, not in chatmo's
-  database.** Today the web BFF keeps sessions, the friend graph and queued
-  membership changes and reads content through the server to render pages and
-  proxy media; native clients read and write PDSes/spaces directly (D33).
-  Authoritative friend state moves to signed PDS/space records under #89.
+- **Your stories, comments, direct messages and images live on your PDS, not
+  in chatmo's database.** Direct messages live in the author's own
+  `space.chatmo.direct` outbox space on the author's PDS (the peer holds a
+  read-only membership). Today the web BFF keeps sessions, the friend graph and
+  queued membership changes and reads content through the server to render
+  pages and proxy media; native clients read and write PDSes/spaces directly
+  (D33). Authoritative friend state moves to signed PDS/space records under #89.
 - **Members-only is access control, not confidentiality.** v1 has no
   encryption (D16). Your PDS host, the space host and (on the web BFF) the
-  chatmo operator can read the content they serve. Do not use chatmo for
-  secrets.
+  chatmo operator can read the content they serve, including direct-message
+  plaintext: the author's PDS, the peer's PDS through a valid credential, the
+  space host and the web BFF operator can read message text (D39). Do not use
+  chatmo for secrets.
 - **Public profile data is read for display.** To show `@handle` and your
   Bluesky display name/avatar without a profile editor, the app reads your
   public DID document (handle + PDS endpoint), your public
@@ -58,11 +62,11 @@ There is no separate chatmo password. Your identity is your AT Protocol DID.
 | Party | What they can do / see | What they cannot do |
 |---|---|---|
 | **You (your PDS)** | Hold your repo, blobs and personal space; approve or revoke OAuth grants; delete your records/space data | — |
-| **Web app server / operator (D9 BFF)** | Hold web OAuth sessions while granted; read and write chatmo space content for web users in the approved scopes; upload web image blobs; drive the web UI and, per signed-in member, that member's own friend half; read the web app database (`oauth_session`, `app_session`, `friend_local_state` cleanup observations; legacy `friend_invite`/`pending_membership` rows until drained and dropped); read public profile data (DID document handle/PDS, public `app.bsky.actor.profile/self` record and avatar blob) through public endpoints | See your AT Protocol password; post to your Bluesky feed or read feed/DMs; change your handle or password; act as a native app user (D33); apply another member's friend half or read non-chatmo data through chatmo |
+| **Web app server / operator (D9 BFF)** | Hold web OAuth sessions while granted; read and write chatmo space content for web users in the approved scopes, including both sides of 1:1 direct-message threads in plaintext; upload web image blobs; drive the web UI and, per signed-in member, that member's own friend half; read the web app database (`oauth_session`, `app_session`, `friend_local_state` cleanup observations; legacy `friend_invite`/`pending_membership` rows until drained and dropped); read public profile data (DID document handle/PDS, public `app.bsky.actor.profile/self` record and avatar blob) through public endpoints | See your AT Protocol password; post to your Bluesky feed or read feed/DMs; change your handle or password; act as a native app user (D33); apply another member's friend half or read non-chatmo data through chatmo |
 | **chatmo thin helpers (D33/D34)** | Serve `did:web:chatmo.space` and the invite rendezvous for web and native users (minimal invite metadata: DIDs, status, timestamps, responder DID, capability-secret hash, hashed IP rate bucket; no content); later public native metadata/App Links and content-blind push; host the lexicon authority; serve the web BFF | Hold native OAuth tokens or space credentials; read native stories/comments/images; own the authoritative friend graph; keep native sessions alive without the PDS |
 | **Native app on your device (D33, planned)** | Hold your OAuth session and DPoP key (Keystore/Keychain); call your PDS and space hosts directly; render your stories, comments and media | Act outside the granted scopes; read spaces where you are not a member through the app |
-| **Other members** | Read content shared in spaces they are members of (mutuals); see your rows in their friend lists; as space members, read the owner's roster records (allowed by the space model) | Read spaces they are not a member of through the app |
-| **PDS / space host** | Store and read your plaintext records and blobs; issue delegation tokens and space credentials | — |
+| **Other members** | Read content shared in spaces they are members of (mutuals), including direct messages in either author's outbox while they are the read-only peer and still a verified mutual; see your rows in their friend lists; as space members, read the owner's roster records (allowed by the space model) | Read spaces they are not a member of through the app |
+| **PDS / space host** | Store and read your plaintext records and blobs (including direct-message outboxes); issue delegation tokens and space credentials; for direct messages the author's PDS is the outbox's space host and the peer's PDS can read the author's outbox through the peer's credential | — |
 | **Hosting providers** | Linode runs the VPS (disk encryption at rest) and Cloudflare terminates TLS and proxies chatmo.space; either can observe what the app server handles | — |
 | **Someone who steals a device or its backups** | Use the device-held OAuth session within its scopes until the grant is revoked; read locally cached content | See your AT Protocol password; use tokens outside the granted scopes unless the PDS enforces a gap |
 | **Someone who steals the web database or server** | Use the stored web OAuth sessions within their scopes until grants are revoked; read web session state, ephemeral friend-local cleanup observations, legacy friend rows until dropped, and rendezvous invite metadata (D34) | See passwords (none stored); use tokens outside the granted scopes unless the PDS enforces a gap; act as native users (D33); change authoritative friendships without a member's PDS/space credentials |
@@ -91,8 +95,9 @@ acked rows are pruned by the 10-minute timer in
 body, handle, content, secret plaintext or token is stored or logged. Rate and
 cooldown rows survive at most their 24-hour windows.
 
-No story, comment, profile copy or media blob is stored in the app database;
-those are on members' PDSes. Authoritative friendship halves are on members'
+No story, comment, direct message, profile copy or media blob is stored in the app database;
+those are on members' PDSes (direct messages in each author's
+`space.chatmo.direct` outbox on their PDS). Authoritative friendship halves are on members'
 PDSes/space rosters; the app database keeps only web sessions and ephemeral
 sync observations (plus legacy rows until dropped). Web page views fetch
 content through the chatmo server; native clients fetch it directly from
@@ -173,7 +178,17 @@ device holds the OAuth grant; on the web BFF the server does.
   payload field reserved for future encryption (D11/D14). Members-only is an
   access-control policy enforced by the space host and app, not a
   confidentiality guarantee. The PDS host, space host and chatmo operator can
-  read it.
+  read it, including direct-message plaintext.
+- **Direct-message plaintext visibility (D39).** Each `space.chatmo.message`
+  record is plaintext in the author's own repo in the author's
+  `space.chatmo.direct` outbox space. The author's PDS stores it and is the
+  outbox's space host; the peer is a read-only member, so the peer's PDS can
+  read the record through a valid space credential (it issues the peer's
+  delegation token, and the author's PDS issues the credential); the web BFF
+  reads both outboxes with space credentials and renders the thread
+  server-side. The author PDS, the peer PDS via a valid credential, the space
+  host and the web BFF operator can therefore read message text while access
+  is granted. Messages are members-only, not confidential (D16).
 - **No protection from a compromised server operator on the web BFF.** The web
   app server is the trusted client (D9): it holds your web OAuth session and
   serves the JavaScript you use, so it can act in your scopes and choose what

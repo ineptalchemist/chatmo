@@ -5,7 +5,8 @@ https://chatmo.space (production build behind a Cloudflare named tunnel, two
 bsky.social accounts): sign-in, personal-space creation, stories, media,
 mutuals, comments and unfriend worked; declined invites, expiry cleanup and
 the quick-tunnel steps remain unverified. See "First real run - 2026-12-23"
-below.
+below. The D39 direct-message smoke addendum is pending the owner/PM (needs the
+published lexicons and a deploy).
 
 ## Why
 
@@ -88,6 +89,31 @@ account's story - the same code path serves both); sign-out on the live origin
 and a full devtools leak check remain open. The first sign-in attempt failed
 at the callback with no server log and the immediate retry succeeded - the
 logging follow-up is #71.
+
+## D39 direct-message smoke addendum (pending owner/PM)
+
+Status: **pending owner/PM, not run.** The fixture tier covers the flow
+(`e2e/12-messages.spec.ts`, protocol suites), but the live two-account smoke
+needs two owner steps before it can run: publish the two new lexicons
+(`space.chatmo.direct`, `space.chatmo.message`) from the publisher account
+([development.md](development.md) "Publishing lexicons") and deploy #113-#117
+so the published declarations expand the five `space:space.chatmo.direct`
+grants. Use throwaway accounts A and B accepted as verified mutuals, plus a
+third account C that is not mutual with A; record evidence and timings in
+`plan/`.
+
+| # | Check | How | Pass when |
+|---|---|---|---|
+| 1 | **Consent shows the scopes** | Fresh sign-in as A; inspect the PDS consent screen and `GET /client-metadata.json` scope. | Scope lists `atproto`, the three image blob grants, 12 `space:space.chatmo.community` grants and the 5 `space:space.chatmo.direct` grants (own-space `read_self` + `manage=create`, own-space `read_self` + `manage=update`, `space.chatmo.message` create, `space.chatmo.message` delete, and `authority=*` read); wording says direct messages / members-only, never "private" or "encrypted". Stale-scope web sessions sign in again. |
+| 2 | **New space type and `dm-<hex>` skey** | A opens `/messages/<B-did>` via B's `Message` link on `/profile` and sends the first message; inspect `listSpaces({ spaceType: "space.chatmo.direct" })` and the created record. | A's outbox is `at:space/<A-did>/space.chatmo.direct/dm-<32 lowercase hex>` (sha256 of the sorted DIDs, each followed by a NUL byte, then `space.chatmo.direct`; first 16 bytes lowercase hex); authority A; members A read+write and B read-only; record is `space.chatmo.message` (key `tid`) with payload `{"v":1,"text":"..."}` in A's repo; nothing is written to `space.chatmo.community`. |
+| 3 | **Read-only member accepted, write refused** | B signs in and opens `/messages/<A-did>`; then run an authenticated probe as B against A's outbox. | B's thread lists A's message through the read-only membership; a B credential can `space.list` A's outbox but `space.create`/`put`/`delete` of a `space.chatmo.message` (and any membership change) is refused by the space host / scopes. B can still write only in B's own outbox. Record the refusal status/error. |
+| 4 | **Computed-URI read** | B opens A's thread (no pointer/lookup record exists); watch server logs/trace and the merge. | B reads `at:space/<A-did>/space.chatmo.direct/<dm-hex>/<A-did>/space.chatmo.message/<rkey>` plus B's own outbox at the same `dm-<hex>` skey and sees the thread; the peer outbox is probed with first-page `space.list` only, never `getSpace`. |
+| 5 | **Reply, delete, inbox and latency** | B replies; both accounts reload `/messages/<peer>` and `/messages`; A and B delete their own messages; time `/messages` on a cold first load and a warm reload. | Thread merges both outboxes ascending `(createdAt, uri)`; inbox rows are newest last-message first with preview and relative time; deleting an own message removes it on both reloads while a peer rkey delete is a no-op; no server-side message store is created. Record cold/warm inbox TTFB and total render; flag if cold first load exceeds ~2 s or the probe fan-out grows with mutual count (first load pays delegation + credential + list per peer; probe cache is short-TTL). |
+| 6 | **Non-mutual and unfriend revocation timing** | C (not mutual) opens A's thread and tries a direct POST send; A unfriends B; watch both UIs and time a credential minted before the unfriend against B's read. | C sees the not-mutual error card and no message text; direct send is refused (fixed error, nothing written). After unfriend, both UIs hide the thread immediately and inbox rows disappear; a **new credential mint is refused immediately**; an already-issued **cached credential** (<= 600 s, 60 s renewal margin, plus the BFF credential cache) can keep reading for **up to ~10 min** - record the actual denial time. The actor's view of the counterpart's outbox ends at the counterpart's D34 grace cleanup (>= 2 syncs + 24 h; usually not waited in a smoke run - note UI hide + timing evidence). |
+| 7 | **Wording and plaintext boundary** | Page source, alerts, HTML and `data/chatmo.sqlite` checked. | No "private"/"encrypted" copy; message rows/thread text never stored in the BFF database (only sessions/rendezvous/friend-local state); message plaintext remains readable to the author PDS, peer PDS via a valid credential, space host and web BFF operator as stated in [trust.md](trust.md); no message body in logs. |
+
+Result: **pending owner/PM** - not run in the #117 worker environment (no
+published lexicons, deploy or publisher-account access).
 
 ## Gates and preconditions
 

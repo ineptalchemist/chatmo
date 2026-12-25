@@ -242,7 +242,8 @@ chatmo/
 │       │                (no exception text echoed, no code exchanged)
 │       ├── client-metadata.json.ts   OAuth client metadata
 │       ├── jwks.json.ts            the client's public keys
-│       └── dev/gallery.astro, dev/stories.astro, dev/create-space.ts
+│       └── dev/gallery.astro, dev/stories.astro, dev/messages.astro,
+│                        dev/create-space.ts
 │                        development-only helpers: gallery is a manual shared-
 │                        component preview (tokens, DidBadge, Alert,
 │                        EmptyState; Nav preview removed with Nav in #106);
@@ -255,7 +256,11 @@ chatmo/
 │                        popup preview/error/desktop state-gallery cards, and
 │                        is the source for the stories screenshot suite
 │                        (container-query driven expanded stage; fixture scene
-│                        PNGs in public/dev/story-scenes/)
+│                        PNGs in public/dev/story-scenes/); messages preview
+│                        renders the deterministic D39 inbox and thread at
+│                        390/1440 from the real view models/components with a
+│                        fixed NOW and no avatar requests, the source for the
+│                        messages screenshot suite (e2e/messages.spec.ts)
 ├── shared/              pure cross-client contracts (D38), imported by web via
 │                        the src/server re-exports and by native directly:
 │                        payload.ts (D14 helpers + limits), mutual-rules.ts
@@ -365,13 +370,13 @@ pure view models own the data work. `now` is always an explicit `TimeInput`.
 | `ProfileButton.astro` | `viewer`, `current`, `class` | viewer `did` + `PublicProfile` avatar/initials | `profile-hub`, `mobile-polish`; `e2e/04`, `05` |
 | `ProfileIdentity.astro` | `identity` (`ProfileIdentityView`) | `ProfileView` identity (avatar, name, `@handle`, short DID) | `profile-hub`, `tokens`; `e2e/04`, `11` |
 | `ProfileFriendsIntro.astro` | `mutualLabel` | `ProfileView` mutual count label + native invite form | `profile-hub`, `shell`, `mobile-polish`, `tokens`; `e2e/04`, `11` |
-| `ProfileCircleLists.astro` | `incoming`, `outgoing`, `mutuals`, `showEmpty` | `ProfileView` invite/mutual rows and empty-circle card; each mutual adds the D39 `Message` link (`messageHref`) | `profile-hub`, `tokens`, `messages-view`; `e2e/04`, `11` |
-| `MessagesTopBar.astro` | `viewerDid`, `viewerProfile` (`Promise<PublicProfile \| null>`) | D39 wordmark + streamed `ProfileButton` | `messages-view`, `messages-streaming`, `profile-hub` |
-| `MessagesSkeleton.astro` | `variant` (`inbox`/`thread`) | D39 shell loading state (pulse bars + hidden `Loading messages…` status), hidden by `:has([data-messages-stage])` / `data-thread-stage` | `messages-streaming` |
-| `MessagesInbox.astro` | `view` (`MessagesInboxView`) | `messages-view.ts` `buildMessagesInboxView`; rows / empty / no-mutuals / error card and alerts | `messages-view`, `messages-streaming` |
-| `MessagesThread.astro` | `view` (`MessagesThreadView`) | `messages-view.ts` `buildMessagesThreadView`; peer header, back link, log, empty/error card, composer footer | `messages-view`, `messages-streaming` |
-| `MessageRow.astro` | `row` (`DirectMessageRowView`), `action` | D39 story-chat bubble row; own-message delete POST (`intent=delete`, `rkey`) | `messages-view` |
-| `MessageComposer.astro` | `action`, `value?`, `inputId?` | D39 glass send form (`intent=send`, `name=text`, max 1000 graphemes, `Write a message` / `Send message`) | `messages-view`, `messages-streaming` |
+| `ProfileCircleLists.astro` | `incoming`, `outgoing`, `mutuals`, `showEmpty` | `ProfileView` invite/mutual rows and empty-circle card; each mutual adds the D39 `Message` link (`messageHref`) | `profile-hub`, `tokens`, `messages-view`; `e2e/04`, `11`, `12` |
+| `MessagesTopBar.astro` | `viewerDid`, `viewerProfile` (`Promise<PublicProfile \| null>`) | D39 wordmark + streamed `ProfileButton` | `messages-view`, `messages-streaming`, `profile-hub`; `e2e/12`, `messages.spec.ts` screenshots |
+| `MessagesSkeleton.astro` | `variant` (`inbox`/`thread`) | D39 shell loading state (pulse bars + hidden `Loading messages…` status), hidden by `:has([data-messages-stage])` / `data-thread-stage` | `messages-streaming`; `e2e/12` |
+| `MessagesInbox.astro` | `view` (`MessagesInboxView`) | `messages-view.ts` `buildMessagesInboxView`; rows / empty / no-mutuals / error card and alerts | `messages-view`, `messages-streaming`; `e2e/12`, `messages.spec.ts` screenshots |
+| `MessagesThread.astro` | `view` (`MessagesThreadView`) | `messages-view.ts` `buildMessagesThreadView`; peer header, back link, log, empty/error card, composer footer | `messages-view`, `messages-streaming`; `e2e/12`, `messages.spec.ts` screenshots |
+| `MessageRow.astro` | `row` (`DirectMessageRowView`), `action` | D39 story-chat bubble row; own-message delete POST (`intent=delete`, `rkey`) | `messages-view`; `e2e/12`, `messages.spec.ts` screenshots |
+| `MessageComposer.astro` | `action`, `value?`, `inputId?` | D39 glass send form (`intent=send`, `name=text`, max 1000 graphemes, `Write a message` / `Send message`) | `messages-view`, `messages-streaming`; `e2e/12`, `messages.spec.ts` screenshots |
 | `ProfileSettings.astro` | none | `ProfileView` settings (`Sign out` POST `/logout`) | `profile-hub`, `tokens`; `e2e/04` |
 | `Alert.astro` | `message` | server action error / fixed notice copy | `e2e/01`, `04`, `05` |
 | `ErrorScreen.astro` | `statusCode`, `title`, `body`, `ctaLabel`, `ctaHref`, `signedIn`, `wordmarkHref`, `headingId` | 404/500 page props + viewer sign-in flag | `shell`, `view-transitions`, `mobile-polish`; `e2e/03-shell` |
@@ -433,6 +438,10 @@ into story-chat bubbles and renders `MessagesThreadView`. Native POSTs to
 or delete the viewer's own record (`intent=delete`, rkey) and redirect back;
 the 64 KiB body cap applies through `SMALL_BODY_PATHS` (`/messages` prefix).
 A non-mutual or malformed peer renders the error state and never message text.
+`/dev/messages` is the deterministic screenshot preview (fixed NOW, real view
+models/components, no network); `e2e/12-messages.spec.ts` covers the browser
+flow and `e2e/messages.spec.ts` compares the mobile/desktop inbox/thread
+baselines rendered on Linux CI.
 
 A space action (stories, comments, friends, direct messages):
 

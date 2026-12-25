@@ -113,7 +113,7 @@ there.
   their `storyComment action=delete` scope. Posting a comment also ensures the
   commenter's profile text is present in the owner's space so comments can show
   a display name.
-- **Direct messages** (D39, planned): a verified mutual writes
+- **Direct messages** (D39): a verified mutual writes
   `space.chatmo.message` records in their own `space.chatmo.direct` outbox
   space for that friend (authority = self; the friend is a read-only member);
   a thread merges both authors' outboxes. No server storage, no E2EE; the

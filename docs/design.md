@@ -1141,6 +1141,11 @@ no new colour or geometry tokens, no client framework and no script.
 - **Entry point:** each `Mutuals` row on `/profile` gains a `Message` link
   (`aria-label="Message <name>"`) to `/messages/<did>` beside the quiet
   `remove` action.
+- **Deterministic preview:** `/dev/messages` renders the inbox and thread at
+  390×844 and 1440×900 from the real view models/components with a fixed NOW
+  and local fixture profiles (initials chips, no `/avatar` requests), and is
+  the source for the `e2e/messages.spec.ts` screenshot baselines (Linux CI
+  only).
 - **Accessibility and wording:** one `<h1>` per page, labelled forms/buttons,
   `role="alert"` fixed error copy, visible focus rings, ≥44px hit targets,
   light/dark AA text pairs from the existing palette; use "direct messages"
