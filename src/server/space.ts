@@ -1,5 +1,6 @@
 // Server-only space work. All credentials stay in this module's scope: pages
 // only receive the data they render.
+// Tests: space-methods.unit.test.ts, space-blob.unit.test.ts, stories.unit.test.ts, timeline.unit.test.ts, test/protocol/*.test.ts.
 import {
   Client,
   getBlobCidString,

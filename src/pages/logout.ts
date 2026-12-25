@@ -1,3 +1,5 @@
+// POST /logout: drops the app-session row, clears the sid cookie, and revokes the OAuth grant only when no other session remains for that DID.
+// Covered by session.unit.test.ts and e2e/01-auth, 02-http.
 import type { APIRoute } from 'astro';
 import { requestLocalLock } from '@atproto/oauth-client-node';
 import { oauthClient } from '../server/oauth';

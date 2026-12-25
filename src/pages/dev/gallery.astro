@@ -1,12 +1,11 @@
 ---
+// Development-only component gallery: every state uses explicit props so it
+// works with or without CHATMO_DATA=fake. Covered by dev-gate/profile-hub units and e2e/03-shell.
 import Base from '../../layouts/Base.astro';
 import Alert from '../../components/Alert.astro';
 import DidBadge from '../../components/DidBadge.astro';
 import EmptyState from '../../components/EmptyState.astro';
-import Nav from '../../components/Nav.astro';
 
-// Development-only component gallery. Every state below uses explicit props
-// so the page works with or without CHATMO_DATA=fake.
 const viewerDid = 'did:plc:p4n7w3x2q6z5v4b3m2k7r6yf';
 const longDid = 'did:plc:y8z2a4b6c8d2e4f6g8h2j4k6m8n2p4q6r8s2t4u6';
 
@@ -27,7 +26,8 @@ const tokens = [
 ] as const;
 ---
 
-<Base title="chatmo - dev gallery" did={viewerDid}>
+<Base title="chatmo - dev gallery">
+  <div class="container">
   <h1>Dev gallery</h1>
   <p class="muted">Every shared component state in one page. Development only.</p>
 
@@ -41,14 +41,6 @@ const tokens = [
         </li>
       ))}
     </ul>
-  </section>
-
-  <section aria-labelledby="nav-heading">
-    <h2 id="nav-heading">Nav</h2>
-    <p class="small">Signed out (no DID):</p>
-    <div class="specimen"><Nav /></div>
-    <p class="small">Signed in (via the Base layout above):</p>
-    <div class="specimen"><Nav did={viewerDid} activeNav="stories" /></div>
   </section>
 
   <section aria-labelledby="badge-heading">
@@ -80,6 +72,7 @@ const tokens = [
       />
     </div>
   </section>
+  </div>
 </Base>
 
 <style>

@@ -1,7 +1,11 @@
 ---
+// /stories (D37): streaming shell + StoriesView switch + validated POST boundary. Flushes Base/top bar/skeleton/dock/composer before slow PDS reads, then streams rail/carousel/empty/expired/error, count and profile.
+// Data: resolveViewer, getStoryFeed, parseStoriesPostForm. Covered by stories-view/stories-streaming/stories-rail/stories-dock-composer/story-expanded-carousel units and e2e/05, 06, 07, 09, 10, 11.
 import Base from '../layouts/Base.astro';
 import Alert from '../components/Alert.astro';
 import StoriesTopBar from '../components/StoriesTopBar.astro';
+import StoriesRailSkeleton from '../components/StoriesRailSkeleton.astro';
+import ProfileButton from '../components/ProfileButton.astro';
 import StoryRail from '../components/StoryRail.astro';
 import StoryIndicator from '../components/StoryIndicator.astro';
 import StoryDock from '../components/StoryDock.astro';
@@ -9,26 +13,31 @@ import StoryExpandedCarousel from '../components/StoryExpandedCarousel.astro';
 import StoryComposer from '../components/StoryComposer.astro';
 import StoriesEmptyState from '../components/StoriesEmptyState.astro';
 import {
-  MAX_MEDIA_BLOB_BYTES,
-  detectImageMimeType,
   resolveViewer,
   type ListError,
   type PublicProfile,
   type StoryCommentItem,
   type StoryFeedResult,
-  type StoryItem,
 } from '../server/space-view';
 import {
   STORY_CAROUSEL_PARAM,
   STORY_CAROUSEL_VALUE,
-  groupStoryCards,
   storyChatExpandedHref,
   storyExpandedHref,
-  storySlides,
 } from '../server/story-cards';
 import { isBodyTooLargeError } from '../server/request-limits';
 import { ERROR_COPY, logServerError, storyUploadErrorMessage } from '../server/user-errors';
-import { isStorySubmissionId, newStorySubmissionId } from '../server/story-submission';
+import { newStorySubmissionId } from '../server/story-submission';
+import {
+  buildStoriesView,
+  parseStoriesPostForm,
+  parseStoryTargetParam,
+  selectStories,
+  storiesTargetFromRequest,
+  storyKey,
+  type StoriesCommentsEntry,
+  type StoriesView,
+} from '../server/views/stories-view';
 
 const session = await resolveViewer(Astro.cookies.get('sid')?.value);
 if (!session) return Astro.redirect('/');
@@ -56,199 +65,167 @@ if (Astro.request.method === 'POST') {
     }
     throw e;
   }
-  const rawSubmissionId = form.get('submissionId');
-  if (isStorySubmissionId(rawSubmissionId)) postedSubmissionId = rawSubmissionId;
-  const intent = String(form.get('intent') ?? 'story');
-  if (intent === 'comment') {
-    const storyUri = String(form.get('storyUri') ?? '');
-    const storyCid = String(form.get('storyCid') ?? '');
-    const text = String(form.get('text') ?? '');
-    try {
-      await view.createStoryComment(did, { uri: storyUri, cid: storyCid }, text);
-      const parts = storyUri.split('/');
-      const owner = parts[1] ?? '';
-      const rkey = parts[parts.length - 1] ?? '';
-      // D18: land back on the story with the chat sheet open on the newest
-      // message (the slide's #story-chat-<slug> anchor; GET /stories then
-      // stays on the canonical carousel URL).
-      return Astro.redirect(storyChatExpandedHref(owner, rkey));
-    } catch (e) {
-      logServerError('could not add a comment', e);
-      commentError = ERROR_COPY.commentFailed;
-    }
-  } else {
-    // The dock carries the native camera and photo-library file inputs, and
-    // the popup carries the desktop file selector; all are named `image`
-    // (D35). Only the chosen control has a non-empty File.
-    const file = form
-      .getAll('image')
-      .find((value): value is File => value instanceof File && value.size > 0);
-    if (file) {
-      if (file.size > MAX_MEDIA_BLOB_BYTES) {
-        composeError = ERROR_COPY.storyImageTooLarge;
-      } else {
-        const imageBytes = new Uint8Array(await file.arrayBuffer());
-        const mime = detectImageMimeType(imageBytes);
-        if (!mime) {
-          composeError = ERROR_COPY.storyImageUnsupported;
-        } else {
-          try {
-            const created = await view.createOwnStory(
-              did,
-              imageBytes,
-              mime,
-              String(form.get('text') ?? ''),
-              postedSubmissionId,
-            );
-            return Astro.redirect(storyExpandedHref(did, rkeyFromUri(created.uri)));
-          } catch (e) {
-            logServerError('could not post a story', e);
-            composeError = storyUploadErrorMessage(e);
-          }
-        }
-      }
+  const parsed = await parseStoriesPostForm(form);
+  if (parsed.submissionId) postedSubmissionId = parsed.submissionId;
+  if (parsed.intent === 'comment') {
+    if (!parsed.ok) {
+      commentError = parsed.error;
     } else {
-      composeError = ERROR_COPY.storyImageRequired;
+      try {
+        await view.createStoryComment(
+          did,
+          { uri: parsed.storyUri, cid: parsed.storyCid },
+          parsed.text,
+        );
+        const parts = parsed.storyUri.split('/');
+        const owner = parts[1] ?? '';
+        const rkey = parts[parts.length - 1] ?? '';
+        // D18: land back on the story with the chat sheet open on the newest
+        // message (the slide's #story-chat-<slug> anchor; GET /stories then
+        // stays on the canonical carousel URL).
+        return Astro.redirect(storyChatExpandedHref(owner, rkey));
+      } catch (e) {
+        logServerError('could not add a comment', e);
+        commentError = ERROR_COPY.commentFailed;
+      }
+    }
+  } else if (!parsed.ok) {
+    composeError = parsed.error;
+  } else {
+    try {
+      const created = await view.createOwnStory(
+        did,
+        parsed.imageBytes,
+        parsed.mime,
+        parsed.caption,
+        parsed.submissionId,
+      );
+      return Astro.redirect(storyExpandedHref(did, rkeyFromUri(created.uri)));
+    } catch (e) {
+      logServerError('could not post a story', e);
+      composeError = storyUploadErrorMessage(e);
     }
   }
 }
 
-let feed: StoryFeedResult = { own: [], mutuals: [], errors: [] };
-let feedError: string | null = null;
-try {
-  feed = await view.getStoryFeed(did);
-} catch (e) {
-  logServerError('could not load stories', e);
-  feedError = ERROR_COPY.storiesLoadFailed;
-}
-if (feed.errors.length > 0) {
-  console.error('chatmo: story feed reported errors:', feed.errors);
+const requestedStory = Astro.url.searchParams.get('story');
+const composeRequested = Astro.url.searchParams.get('compose') === '1';
+const composeOpen = composeRequested || composeError !== null;
+const storyTarget = storiesTargetFromRequest(requestedStory, composeRequested);
+const carouselRequested =
+  Astro.url.searchParams.get(STORY_CAROUSEL_PARAM) === STORY_CAROUSEL_VALUE;
+
+// Direct GET /stories?story=<repo>/<rkey> carries no fragment (fragments are
+// never sent to the server), so redirect once to the canonical centered URL
+// before the streaming shell starts (a malformed value is not rewritten and
+// simply lands on the expired state). The `carousel=1` marker stops that
+// redirect from looping; POST responses (e.g. a comment error) render in place
+// and keep their alert.
+if (Astro.request.method === 'GET' && storyTarget !== null && !carouselRequested) {
+  const target = parseStoryTargetParam(storyTarget);
+  if (target) return Astro.redirect(storyExpandedHref(target.repo, target.rkey));
 }
 
 // One clock for the whole render so card grouping, time-left labels and the
 // expired target check all agree.
 const now = Date.now();
-const cards = groupStoryCards({ own: feed.own, mutuals: feed.mutuals }, now, {
-  viewerDid: did,
-});
-
-const composeRequested = Astro.url.searchParams.get('compose') === '1';
-const composeOpen = composeRequested || composeError !== null;
-const requestedStory = Astro.url.searchParams.get('story');
-// The composer popup is never shown over the expanded carousel; `?compose=1`
-// stays a same-screen no-JS fallback state (D35 retires the old separate
-// composer page body).
-const storyTarget = composeOpen ? null : requestedStory;
 const composeAction = '/stories';
 const composerCancelHref = '/stories';
-
-const activeStories = storySlides(cards.cards);
-const selectedIndex =
-  storyTarget === null
-    ? -1
-    : activeStories.findIndex(
-        (item) => `${item.story.repo}/${item.story.rkey}` === storyTarget,
-      );
-const selected = selectedIndex >= 0 ? activeStories[selectedIndex]?.story : undefined;
-const carouselRequested =
-  Astro.url.searchParams.get(STORY_CAROUSEL_PARAM) === STORY_CAROUSEL_VALUE;
-
-// Direct GET /stories?story=<repo>/<rkey> carries no fragment (fragments are
-// never sent to the server), so redirect once to the canonical centered URL.
-// The `carousel=1` marker stops that redirect from looping; POST responses
-// (e.g. a comment error) render in place and keep their alert.
-if (selected && Astro.request.method === 'GET' && !carouselRequested) {
-  return Astro.redirect(storyExpandedHref(selected.repo, selected.rkey));
-}
-
-interface ExpandedSlide {
-  story: StoryItem;
-  own: boolean;
-  comments: StoryCommentItem[];
-  commentErrors: ListError[];
-}
-
-// Every slide loads its own comments server-side (including the viewer's own
-// story and own comments); one failing story only surfaces its own Alert.
-let expandedSlides: ExpandedSlide[] = [];
-if (selected) {
-  expandedSlides = await Promise.all(
-    activeStories.map(async (item) => {
-      const story = item.story;
-      let comments: StoryCommentItem[] = [];
-      let commentErrors: ListError[] = [];
-      if (story.uri && story.cid) {
-        try {
-          const result = await view.listStoryComments(did, {
-            uri: story.uri,
-            cid: story.cid,
-          });
-          comments = result.items;
-          commentErrors = result.errors;
-          if (result.errors.length > 0) {
-            console.error('chatmo: story comments reported errors:', result.errors);
-          }
-        } catch (e) {
-          logServerError('could not load story comments', e);
-          commentErrors = [{ message: ERROR_COPY.commentsLoadFailed }];
-        }
-      }
-      return { story, own: item.own, comments, commentErrors };
-    }),
-  );
-}
-
-// Both empty bodies (mutuals exist but nobody is active vs no mutuals at all)
-// come from the same empty story feed. Only ask the friends state when that
-// choice actually matters, so a normal page load keeps its single feed read.
-let hasMutuals: boolean | null = null;
-if (storyTarget === null && !feedError && cards.cards.length === 0) {
-  try {
-    const friends = await view.getFriendsState(did);
-    hasMutuals = friends.friends.length > 0;
-  } catch {
-    hasMutuals = null;
-  }
-}
-
 const closeHref = storyTarget !== null ? '/stories' : undefined;
-const hasAlerts = Boolean(
-  commentError || feedError || (!feedError && feed.errors.length > 0),
-);
-const expandedState = storyTarget !== null && Boolean(selected);
+
+// D37 streaming boundary: the slow PDS reads start here but are not awaited in
+// frontmatter. The Base shell, top bar, dock and rail skeleton flush first;
+// the promise expressions in the template stream the view model, rail/slides
+// and profile button in when the reads resolve.
+const feedPromise: Promise<{ feed: StoryFeedResult | null; feedError: string | null }> =
+  (async () => {
+    try {
+      const feed = await view.getStoryFeed(did);
+      if (feed.errors.length > 0) {
+        console.error('chatmo: story feed reported errors:', feed.errors);
+      }
+      return { feed, feedError: null };
+    } catch (e) {
+      logServerError('could not load stories', e);
+      return { feed: null, feedError: ERROR_COPY.storiesLoadFailed };
+    }
+  })();
 
 // D35: the profile button shows the viewer's own avatar circle (or initials
 // chip) from the same profile sources as the profile hub; failures degrade to
-// the initials chip and never block the rail.
-let viewerProfile: PublicProfile | null = null;
-if (!expandedState) {
-  try {
-    viewerProfile = await view.getMemberProfile(did);
-  } catch {
-    viewerProfile = null;
+// the initials chip and never block the rail/shell.
+const viewerProfilePromise: Promise<PublicProfile | null> =
+  storyTarget === null ? view.getMemberProfile(did).catch(() => null) : Promise.resolve(null);
+
+const viewPromise: Promise<StoriesView> = (async () => {
+  const { feed, feedError } = await feedPromise;
+  let hasMutuals: boolean | null = null;
+  let comments: Map<string, StoriesCommentsEntry> | undefined;
+  if (!feedError && feed) {
+    const selection = selectStories(feed, now, { viewerDid: did, storyTarget });
+    if (selection.selected) {
+      // Every slide loads its own comments server-side (including the viewer's
+      // own story and own comments); one failing story only surfaces its own
+      // Alert.
+      const entries = await Promise.all(
+        selection.slides.map(async (item) => {
+          const story = item.story;
+          let storyComments: StoryCommentItem[] = [];
+          let commentErrors: ListError[] = [];
+          if (story.uri && story.cid) {
+            try {
+              const result = await view.listStoryComments(did, {
+                uri: story.uri,
+                cid: story.cid,
+              });
+              storyComments = result.items;
+              commentErrors = result.errors;
+              if (result.errors.length > 0) {
+                console.error('chatmo: story comments reported errors:', result.errors);
+              }
+            } catch (e) {
+              logServerError('could not load story comments', e);
+              commentErrors = [{ message: ERROR_COPY.commentsLoadFailed }];
+            }
+          }
+          return [storyKey(story), { comments: storyComments, errors: commentErrors }] as const;
+        }),
+      );
+      comments = new Map(entries);
+    } else if (storyTarget === null && selection.cards.length === 0) {
+      // Both empty bodies (mutuals exist but nobody is active vs no mutuals at
+      // all) come from the same empty story feed. Only ask the friends state
+      // when that choice actually matters.
+      try {
+        const friends = await view.getFriendsState(did);
+        hasMutuals = friends.friends.length > 0;
+      } catch {
+        hasMutuals = null;
+      }
+    }
   }
-}
-const viewer = { did, profile: viewerProfile };
+  return buildStoriesView({
+    viewerDid: did,
+    now,
+    feed,
+    feedError,
+    commentError,
+    hasMutuals,
+    requestedStory,
+    composeRequested,
+    comments,
+  });
+})();
 ---
 
-<Base title="chatmo - stories" bare>
+<Base title="chatmo - stories">
   <h1 class="visually-hidden">Stories</h1>
   <div
-    class:list={['app-shell', 'stories-screen', { 'stories-screen--expanded': expandedState }]}
+    class:list={['app-shell', 'stories-screen', { 'stories-screen--expanded': storyTarget !== null }]}
   >
-    <StoriesTopBar activeCount={cards.activeMutualCount} closeHref={closeHref} viewer={viewer} />
+    <StoriesTopBar activeCount={null} closeHref={closeHref} />
 
-    {hasAlerts && (
-      <div class="stories-alerts">
-        {commentError && <Alert message={commentError} />}
-        {feedError && <Alert message={feedError} />}
-        {!feedError && feed.errors.length > 0 && (
-          <Alert message="Some stories could not be loaded." />
-        )}
-      </div>
-    )}
-
-    {!expandedState && (
+    {storyTarget === null && (
       <noscript>
         <div class="stories-noscript">
           <a href="/stories?compose=1">Share a story</a>
@@ -256,55 +233,65 @@ const viewer = { did, profile: viewerProfile };
       </noscript>
     )}
 
-    {expandedState ? (
-      <StoryExpandedCarousel
-        slides={expandedSlides}
-        now={now}
-        selectedIndex={selectedIndex}
-        closeHref={closeHref}
-      />
-    ) : storyTarget !== null ? (
-      feedError ? null : (
-        <div class="stories-empty-wrap">
-          <StoriesEmptyState
-            variant="expired"
-            title="This story has expired"
-            body="Stories stay visible for 24 hours."
-            ctaLabel="Back to the circle"
-            ctaHref="/stories"
-            headingId="stories-expired-heading"
-          />
-        </div>
-      )
-    ) : feedError ? (
-      <div class="stories-dock">
-        <StoryDock />
-      </div>
-    ) : cards.cards.length > 0 ? (
+    <StoriesRailSkeleton />
+
+    <div class="stories-dock">
+      <StoryDock />
+    </div>
+
+    <StoryComposer
+      action={composeAction}
+      cancelHref={composerCancelHref}
+      submissionId={postedSubmissionId ?? newStorySubmissionId()}
+      open={composeOpen}
+      error={composeError ?? undefined}
+    />
+
+    {viewPromise.then((view) => (
       <>
-        <div class="rail-body">
-          <StoryRail items={cards.cards} now={now} />
-          <div class="stories-indicator">
-            <StoryIndicator count={cards.cards.length} active={0} />
+        <span class="stories-active-count" data-stories-active-count>
+          {view.activeMutualCount} from your circle
+        </span>
+        {view.alerts.length > 0 && (
+          <div
+            class="stories-alerts"
+            data-stories-stage={view.kind === 'error' ? 'error' : undefined}
+          >
+            {view.alerts.map((message) => (
+              <Alert message={message} />
+            ))}
           </div>
-        </div>
-        <div class="stories-dock">
-          <StoryDock />
-        </div>
-      </>
-    ) : (
-      <>
-        <div class="stories-empty-wrap">
-          {hasMutuals === false ? (
+        )}
+        {view.kind === 'feed' && (
+          <div class="rail-body" data-stories-stage="feed">
+            <StoryRail items={view.cards} now={now} />
+            <div class="stories-indicator">
+              <StoryIndicator count={view.cards.length} active={0} />
+            </div>
+          </div>
+        )}
+        {view.kind === 'expanded' && (
+          <StoryExpandedCarousel
+            slides={view.slides}
+            now={now}
+            selectedIndex={view.selectedIndex}
+            closeHref={closeHref}
+          />
+        )}
+        {view.kind === 'expired' && (
+          <div class="stories-empty-wrap" data-stories-stage="expired">
             <StoriesEmptyState
-              variant="no-mutuals"
-              title="Your circle is empty"
-              body="Invite a friend to start sharing stories."
-              ctaLabel="Invite friends"
-              ctaHref="/profile"
-              headingId="stories-no-mutuals-heading"
+              variant="expired"
+              title="This story has expired"
+              body="Stories stay visible for 24 hours."
+              ctaLabel="Back to the circle"
+              ctaHref="/stories"
+              headingId="stories-expired-heading"
             />
-          ) : (
+          </div>
+        )}
+        {view.kind === 'empty' && (
+          <div class="stories-empty-wrap" data-stories-stage="empty">
             <StoriesEmptyState
               variant="empty"
               title="Nothing in the circle right now"
@@ -313,23 +300,29 @@ const viewer = { did, profile: viewerProfile };
               ctaHref="/stories?compose=1"
               headingId="stories-empty-heading"
             />
-          )}
-        </div>
-        <div class="stories-dock">
-          <StoryDock />
-        </div>
+          </div>
+        )}
+        {view.kind === 'no-mutuals' && (
+          <div class="stories-empty-wrap" data-stories-stage="no-mutuals">
+            <StoriesEmptyState
+              variant="no-mutuals"
+              title="Your circle is empty"
+              body="Invite a friend to start sharing stories."
+              ctaLabel="Invite friends"
+              ctaHref="/profile"
+              headingId="stories-no-mutuals-heading"
+            />
+          </div>
+        )}
       </>
-    )}
+    ))}
 
-    {!expandedState && (
-      <StoryComposer
-        action={composeAction}
-        cancelHref={composerCancelHref}
-        submissionId={postedSubmissionId ?? newStorySubmissionId()}
-        open={composeOpen}
-        error={composeError ?? undefined}
-      />
-    )}
+    {storyTarget === null &&
+      viewerProfilePromise.then((profile) => (
+        <div class="stories-profile-stream">
+          <ProfileButton viewer={{ did, profile }} />
+        </div>
+      ))}
   </div>
 </Base>
 
@@ -341,6 +334,65 @@ const viewer = { did, profile: viewerProfile };
     width: 100%;
     background: var(--color-bg);
     font-family: var(--typography-family-ui);
+  }
+
+  /* D37 streaming response order: the synchronous shell (top bar, skeleton,
+     dock, composer) is authored before the streamed view-model expressions;
+     flex order keeps the visual layout identical (alerts above, rail/slides
+     in the middle, dock at the bottom) without waiting for the PDS reads. */
+  .stories-screen > :global(.topbar) {
+    order: 1;
+  }
+
+  .stories-screen > :where(.stories-alerts) {
+    order: 2;
+  }
+
+  .stories-screen > noscript {
+    order: 3;
+  }
+
+  .stories-screen > .rail-body,
+  .stories-screen > .stories-empty-wrap,
+  .stories-screen > :global(.expanded-carousel) {
+    order: 4;
+  }
+
+  .stories-screen > :where(.stories-dock) {
+    order: 5;
+  }
+
+  /* The streamed count/profile sit in the top bar's slots; absolute
+     positioning lets them arrive after the shell without shifting layout. */
+  .stories-active-count {
+    position: absolute;
+    top: calc(var(--space-6) + var(--safe-top) + 24px + var(--space-5));
+    right: calc(var(--space-5) + var(--safe-right));
+    z-index: 4;
+    color: var(--color-muted);
+    font-size: var(--typography-size-meta);
+    font-weight: var(--typography-weight-regular);
+    line-height: var(--typography-line-height-tight);
+    white-space: nowrap;
+  }
+
+  .stories-profile-stream {
+    position: absolute;
+    top: calc(var(--space-6) + var(--safe-top) - 10px);
+    right: calc(var(--space-5) + var(--safe-right));
+    z-index: 4;
+    display: flex;
+  }
+
+  /* Once streamed stage content is in the DOM the shell skeleton is hidden;
+     the expanded carousel has no stage marker, so it is named separately. */
+  .stories-screen:has([data-stories-stage]) :global(.stories-skeleton),
+  .stories-screen:has(:global(.expanded-carousel)) :global(.stories-skeleton) {
+    display: none;
+  }
+
+  .stories-screen:has(:global(.expanded-carousel)) > :where(.stories-dock) {
+    display: none;
   }
 
   .stories-alerts {
@@ -424,7 +476,11 @@ const viewer = { did, profile: viewerProfile };
      bar (wordmark, ACTIVE NOW, from-circle chrome); the floating × closes it.
      Desktop keeps the top bar visible above the expanded track. */
   @media (max-width: 1023px) {
-    .stories-screen--expanded > :global(.topbar) {
+    .stories-screen--expanded:has(:global(.expanded-carousel)) > :global(.topbar) {
+      display: none;
+    }
+
+    .stories-screen--expanded:has(:global(.expanded-carousel)) > .stories-active-count {
       display: none;
     }
   }
@@ -458,6 +514,16 @@ const viewer = { did, profile: viewerProfile };
   }
 
   @media (min-width: 1024px) {
+    .stories-active-count {
+      top: calc(var(--space-8) + var(--safe-top) + 28.8px + var(--space-5));
+      right: calc(var(--size-gutter-desktop) + var(--safe-right));
+    }
+
+    .stories-profile-stream {
+      top: calc(var(--space-8) + var(--safe-top) - 7.6px);
+      right: calc(var(--size-gutter-desktop) + var(--safe-right));
+    }
+
     .stories-indicator {
       --rail-card-w: var(--size-card-desktop-w);
       justify-content: center;
@@ -480,19 +546,21 @@ const viewer = { did, profile: viewerProfile };
 
     /* Desktop v2 expanded: the top bar and the expanded stage share one grid
        cell so the card lands at y=112 at the 1440x900 reference (the stage
-       itself is driven by the `expanded` container query). */
-    .stories-screen--expanded {
+       itself is driven by the `expanded` container query). The layout is only
+       applied once the streamed carousel is present, so a `?story=` request
+       that resolves to the expired state keeps the normal locked column. */
+    .stories-screen--expanded:has(:global(.expanded-carousel)) {
       display: grid;
       grid-template-columns: minmax(0, 1fr);
     }
 
-    .stories-screen--expanded > :global(.topbar),
-    .stories-screen--expanded > :global(.expanded-carousel) {
+    .stories-screen--expanded:has(:global(.expanded-carousel)) > :global(.topbar),
+    .stories-screen--expanded:has(:global(.expanded-carousel)) > :global(.expanded-carousel) {
       grid-area: 1 / 1;
       align-self: start;
     }
 
-    .stories-screen--expanded > :global(.topbar) {
+    .stories-screen--expanded:has(:global(.expanded-carousel)) > :global(.topbar) {
       z-index: 2;
     }
   }

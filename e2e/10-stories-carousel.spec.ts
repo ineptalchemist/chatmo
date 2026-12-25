@@ -19,6 +19,7 @@ test('expanded carousel opens on the selected story and clamps next/prev at the 
   await expect(page).toHaveURL(/\/stories\?story=.*&carousel=1#story-slide-/);
 
   const slides = page.locator('.expanded-slide');
+  await expect(slides.first()).toBeVisible();
   expect(await slides.count()).toBeGreaterThanOrEqual(2);
   const carousel = page.locator('.expanded-carousel');
   const selected = page.locator('.expanded-slide--selected');
@@ -108,6 +109,9 @@ test('desktop expanded carousel is a continuous scroll-focus track with near-ful
   const carousel = page.locator('.expanded-carousel');
   const track = carousel.locator('.expanded-track');
   const slides = page.locator('.expanded-slide');
+  // D37: the expanded slides stream in after the shell; wait for the first
+  // streamed slide before counting the track.
+  await expect(slides.first()).toBeVisible();
   const slideCount = await slides.count();
   expect(slideCount).toBeGreaterThanOrEqual(3);
   const firstSlide = slides.first();

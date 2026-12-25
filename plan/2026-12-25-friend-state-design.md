@@ -1,6 +1,6 @@
 # 2026-12-25 - Friend state, invite rendezvous and mutual-rule design (#89/#95)
 
-Status: settled design (D34 in [`docs/decisions.md`](../docs/decisions.md));
+Status: settled design (D34 in [`docs/decisions/native-and-friends.md`](../docs/decisions/native-and-friends.md));
 the reference specification is [`docs/friends.md`](../docs/friends.md). Slice
 1 (contract/fixtures + web BFF roster-based reads), slice 2 (#98: did:web,
 live service-auth probe, thin rendezvous store, verifier, XRPC/web API,
@@ -178,5 +178,5 @@ DNS-rebinding window until the connection pins the validated address.
 - Service auth audience proposal and PR:
   https://github.com/bluesky-social/proposals/blob/main/0014-service-auth-revised/README.md,
   https://github.com/bluesky-social/atproto/pull/4992 (checked 2026-12-25).
-- D33/D34 in [decisions.md](../docs/decisions.md), [friends.md](../docs/friends.md),
+- D33/D34 in [decisions/native-and-friends.md](../docs/decisions/native-and-friends.md), [friends.md](../docs/friends.md),
   and the read-only review memo `/home/user/chatmo-review-friend-state-design.md`.

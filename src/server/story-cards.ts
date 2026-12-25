@@ -2,6 +2,7 @@
 // OAuth/PDS imports: callers pass an explicit `now`, so unit tests and the
 // deterministic /dev/stories preview always agree on the same card set and
 // time-left labels.
+// Tests: story-cards.unit.test.ts, stories.unit.test.ts.
 import type { StoryItem } from './space-view';
 import { compareEntries, sortEntries } from './list';
 

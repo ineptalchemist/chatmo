@@ -1,4 +1,6 @@
 ---
+// Static session-free 500 page for unhandled server errors ("Back to chatmo").
+// Covered by shell/view-transitions/mobile-polish units and e2e/03-shell.
 import Base from '../layouts/Base.astro';
 import ErrorScreen from '../components/ErrorScreen.astro';
 
@@ -8,7 +10,7 @@ import ErrorScreen from '../components/ErrorScreen.astro';
 Astro.response.status = 500;
 ---
 
-<Base title="chatmo - something went wrong" bare>
+<Base title="chatmo - something went wrong">
   <ErrorScreen
     statusCode={500}
     title="A little hiccup"

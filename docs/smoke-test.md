@@ -18,7 +18,7 @@ PLC, then fetches `{origin}/client-metadata.json` from the public origin. It
 cannot reach the dev origin, so everything we have verified against the fixture
 is unverified against a real PDS.
 
-The client is confidential (docs/decisions.md D9): `client_id` is
+The client is confidential ([decisions/foundations.md](decisions/foundations.md) D9): `client_id` is
 `${CHATMO_ORIGIN}/client-metadata.json` and `redirect_uri`
 `${CHATMO_ORIGIN}/oauth/callback` (`src/server/config.ts`). Both must share a
 portless `https:` origin, and the client signs with a private key JWK - from
@@ -247,4 +247,4 @@ set up here; unverified, and not worth doing until a run needs it.
 
 ## Decision record
 
-Settled as [D13 in decisions.md](decisions.md).
+Settled as [D13 in decisions/foundations.md](decisions/foundations.md#d13---real-network-smoke-check-cloudflared-quick-tunnel).

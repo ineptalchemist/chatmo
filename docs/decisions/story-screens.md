@@ -1,0 +1,334 @@
+# Decisions: story screens
+
+Personal story spaces and presentation architecture (D17, D20, D30, D31, D35, D37). Status: settled for v1. Part of the [decisions index](../decisions.md); each decision names its revisit trigger. D numbers are stable and referenced across docs and code.
+
+## D17 - Working product idea: personal story spaces with mutual invitations
+
+Decision (2026-12-19): the first product is a friends-only stories app built
+around each account's personal story space, reached through explicit mutual
+invitations. This supersedes the single central community space as the default
+shape for this product; the protocol pieces stay the same.
+
+- **Personal space per account.** Each atproto account gets one personal
+  community space (authority = the account DID; space host = the account's PDS,
+  subject to real-PDS smoke-test verification), created lazily when they first
+  sign in. Stories, the space's comments and the member roster live there; each
+  member's records and blobs live in their own repo on their own PDS. Rooms are
+  not a UI concept: nobody browses or switches spaces; the personal space is
+  hidden plumbing.
+- **Mutual invitations are explicit in-app connections, not Bluesky follows.**
+  A user invites another by handle/DID; when both sides accept, the app adds
+  each account to the other's personal space (read access to watch stories;
+  write access to comment), signed with each account's own authority session
+  (needs `manage=update` in the space OAuth scopes). Removing a mutual removes
+  them from your space; membership is dropped when the relevant account next
+  signs in. Public follow graphs, AppView mutuals and follow-to-membership
+  automation are out of scope for the MVP.
+- **Only the owner posts stories in their space.** A user's stories are always
+  written to their own personal space. Mutuals may comment on those stories
+  (comment records in the author's space) but never post stories into someone
+  else's space; the app does not display non-owner stories from a space.
+  Stories expire after 24 hours as before, with the existing opportunistic
+  cleanup.
+- **One aggregated story feed.** The home screen lists active stories from the
+  viewer's mutuals in one ring / feed (one bubble per mutual with active
+  stories), opens a story with its comments, and posts new stories to the
+  viewer's own space. No room switcher, no member directory, no general public
+  feed, no messaging/chat spaces, no discovery, no notifications/push in the
+  MVP. At a small friends scale the app reads each mutual's space on demand;
+  caching/indexing is a later scale step.
+- **Trust and cost.** D16 applies unchanged: content is members-only/exclusive,
+  not confidential from PDSes, space hosts or the app operator. Hosting stays a
+  single tiny web app (OAuth, sessions, rendering, blob proxy; one shared
+  instance) plus a domain; data and photos stay on members' PDSes; no media
+  bucket, feed indexer, sync stream or chat service is required for the MVP.
+
+Revisit when: room-style multi-circle sharing is wanted (multiple spaces per
+account), a public or community space is reintroduced, or a real PDS cannot act
+as a space host for ordinary accounts (then we need a space-host fallback or
+self-hosted PDS). Open details before building: the exact comment record shape
+(new NSID vs a story-targeted reply), invite/accept storage and offline
+membership sync, and the invite/unfriend UX.
+
+### Amendment (2026-12-21): scopes and authorities
+
+Each account creates and is the authority of its own personal space, so the
+OAuth scope list splits by what the signed-in member is touching: own-space
+grants (creating the space, managing the roster, creating/updating/deleting
+their own records) use `authority=self`; only reads of spaces where the member
+is a member (friends' spaces) keep `authority=*`, deliberately - there is no
+single community authority DID to name. D3's dedicated community account stays
+a future option for key custody or a reintroduced shared space, not a v1
+requirement. The lexicon NSIDs stay `com.yapchat.*` as a placeholder:
+publishing them (DNS `_lexicon` TXT plus `com.atproto.lexicon.schema` records)
+waits for a real domain, and until then every grant names an explicit
+`collection` (`collection=*` where the action is collection-independent).
+
+Amended by D29 (2026-12-22): the `com.yapchat.*` placeholder is superseded - the
+namespace is `space.chatmo.*` (D29), and publishing the lexicons under it is
+stage S5 of `plan/2026-12-22-chatmo-rename.md`.
+
+Amended again (2026-12-25, #32): the seven `space.chatmo.*` lexicons are
+published from `chatmo.bsky.social` (`did:plc:yykl2qldpspy4hcqzaif4jdb`) with
+the Cloudflare TXT `_lexicon.chatmo.space = did=<publisher DID>`. Read and
+manage grants now omit `collection=*` and let the PDS expand the published
+`space.chatmo.community` declaration at token issuance; the dormant
+`space.chatmo.post` and `space.chatmo.media` create grants are removed (the
+current list is 12 space grants: 7 own-space, 5 cross-space). `scopeCoversConfig`
+parses space permissions, accepts declaration-expanded tokens with resolved
+`authority=self`, and requires re-consent for tokens carrying the old
+`collection=*` wildcard on read/manage grants.
+
+## D20 - Stories rail-first main screen, browser-native
+
+Decision (2026-12-21/22): the signed-in home is the stories rail
+(`/stories`): one large image-led card per person with an active story
+(306×480 mobile rail, 350×624 expanded at x=20 y=106 with a 350×64 comment
+bar; desktop 1440×900 carousel of 360×560 cards, gap 32, with 760×660
+expanded + 760×64 comment bar), a `your story` card first when the viewer has
+an active story, and a floating 286×64 glass dock (`gallery` / camera /
+`friends`). Interaction is browser-native only: CSS scroll-snap rail, native
+links/forms, no client framework, no JS carousel. The camera button opens the
+existing image-picker upload form (JPEG/PNG/WebP only, no video); the
+`gallery` dock label links to `/stories`. The full spec with states, routes
+and components is `docs/design-stories.md`.
+
+Because: the owner approved the rail-first model from the design project and
+wants the app to stay minimal and framework-free - native scroll, links and
+forms are enough for these interactions.
+
+Revisit when: a state is needed that links/forms/scroll-snap genuinely cannot
+express (e.g. live indicator sync), or a client framework decision changes.
+
+Superseded on desktop by D23 (v1.8 desktop v2): the desktop expanded view is
+the 1000×640 overlay rather than the 760×660 composition above; the mobile
+rail-first layout stands.
+
+## D30 - Own-story comments and the temporary chat-room direction (2026-12-24)
+
+Decision (2026-12-24, owner-approved): each story is a temporary chat room.
+This slice lands the functional own-story comment behavior and removes the
+own-story disabled note; the chat-room presentation and mobile expanded
+redesign follow in #91.
+
+- **Own-story comments allowed.** `createStoryComment` allows the story owner
+  (`did === owner`) and keeps the mutual restriction for everyone else
+  ("only mutuals can comment on this story"). An own comment is still a
+  `space.chatmo.storyComment` record in the commenter's repo in the story
+  owner's space — for an own story that is the author's repo in their own
+  space — and expires with the story.
+- **Own comments visible to owner and mutuals.** `listStoryComments` includes
+  the owner's own repo in the commenter set alongside accepted mutuals, so own
+  comments appear to the author and mutuals; non-mutual reads still fail with
+  "not a mutual" and the owner's expired-comment cleanup still runs
+  opportunistically. The fake space service mirrors the same behavior.
+- **Own-story note removed.** `CommentBar` has no disabled/reason path or
+  `.comment-note` markup/styles; own story slides render the same comment bar
+  form as other slides. `StoryExpandedDesktop` drops `canComment`,
+  `StoriesComments` drops `ownStory` and its own-specific empty copy (shared
+  "No comments yet."), and the `.comment-note` selectors are removed from
+  carousel chrome fading, global selection rules and unit-test expectations.
+- **No schema or route changes.** Lexicons, record shapes and routes stay
+  unchanged. Own comments live in the author's repo in their own space, expire
+  with the story and are added to the commenter's space membership normally.
+  This supersedes the own-story disabled note described in D24/D25/D27.
+
+Because: the owner wants every story to become a temporary conversation space
+around the photo, starting with the functional own-story comment path before
+the chat-room presentation lands.
+
+Revisit when: #91 lands the chat-room presentation and mobile expanded
+photo/sheet redesign, or notifications/mentions change how comments surface.
+
+## D31 - Expanded story redesign: mobile photo view + story chat sheet (D18) (2026-12-24)
+
+Decision (2026-12-24, owner-approved; design handoff D18 in
+`/srv/buddy/codebuddy/repositories/yapchat-design/design/exports/html/mobile-native/README.md`
+§10 and `docs/decisions.md` D18, read-only reference): the mobile expanded
+story becomes a near-full-height photo detent over the hidden top bar with a
+floating close and compact time pill, a floating comment bar, and a 72% chat
+sheet (28% photo peek) opened by swiping the photo up or tapping the chat
+handle. Every story is presented as a temporary chat room on mobile and in
+the desktop echo. Lexicons, record shapes and routes stay unchanged (D30
+carries the own-story permission and `.comment-note` removal).
+
+- **Mobile photo detent (≤1023px carousel):** the top bar is hidden and not
+  focusable; the photo card fills the shell minus 8px + safe insets
+  (374×828 at (8,8) on 390×844), 26px radius, no drop shadow; the floating
+  × is a 44px hit at (332,14) with a 32px glass circle; the author row sits
+  bottom 154px inside the photo. The time pill is top-left inside the photo
+  (21,21) opposite × so they never overlap.
+- **Compact time pill everywhere:** `timeLeftLabel` emits `3h`, `1h`, `<1h`
+  (urgent) and `expired` (no ` left`), shared by rail and mobile/desktop
+  expanded cards.
+- **Floating comment bar kept:** 350×64 at (20,750) on 390×844,
+  `min(350px, 100% - 40px)`, above both photo and sheet (z-index 6); a docked
+  bar remains a future consideration only. Copy: `write a message…`,
+  label `Write a message`, send aria `Send message`; same POST fields/routes.
+- **Chat handle:** 146×44 class glass pill centered above the bar
+  (`bottom = 30 + 64 + 12`), bubble icon + `N messages`/`start the chat` +
+  up chevron; per-slide `href="#<prefix>story-chat-<slug>"` with
+  `aria-controls`/`aria-expanded`; hidden/inert at the comments detent.
+- **Chat sheet:** full content width, 72% of the visible shell at the bottom
+  (390×608 at y=236; landscape 844×281 at y=109; short 390×500 → 360 at
+  y=140), 26px top corners, surface fill/hairline, derived `elevation.sheet`
+  upward shadow, translated 100% when closed with `visibility: hidden` and
+  JS `inert` (no server-rendered `inert`, so the no-JS `:target` fallback is
+  focusable). Header `story chat` + count + collapse; `.chat-scroll` is the
+  only scrolling region, bottom padding 106px + safe to clear the bar.
+  Opening from the handle focuses `.sheet-collapse`; collapsing via
+  button/Escape focuses `.chat-handle`; focusing the composer raises the
+  sheet without moving focus; closed sheet is skipped in tab order.
+- **Gestures (progressive enhancement in the existing carousel script):**
+  axis lock at 8px; horizontal native scroll-snap only at the photo detent;
+  vertical drag from photo/header/message-list-at-top moves the sheet with
+  clamped progress; commit at 35% or ≥0.45px/ms flick, otherwise snap back
+  (no spring library); no haptics (`navigator.vibrate` never used); no
+  global `touchmove` preventDefault and no global `touch-action: none` (only
+  `.sheet-head` is `touch-action: none`; photo/track/chat-scroll use pan-x/
+  pan-y); `prefers-reduced-motion` snaps with `transition: none !important`.
+  While the sheet is open the track/card use `pan-y`, keyboard paging is
+  ignored and tapping the photo peek does not switch or collapse.
+- **Shared story chat room:** `StoriesComments` renders a story-chat header
+  (`story chat`, icon, `N messages`, singular `1 message`), 10-minute
+  same-author grouping into first-row bubbles (28px mobile / 24px desktop
+  avatar, displayName → `@handle` → shortened repo DID with secondary `@handle`
+  when a display name is shown — never an invented handle; proxied
+  `/avatar/<did>` image when the profile carries one, #76) and compact
+  continuation bubbles, relative times (`now`, `2m`, `1h`, `2h`, date
+  fallback) in `<time>`, `role="log"` + `aria-relevant="additions"`, empty copy
+  `no messages yet` / `start the chat — say something nice.` (same for own
+  stories) and load errors `Some messages could not be loaded.`. Mobile
+  bubbles use `var(--color-bg)` fill + hairline, radius 6/16/16/16. No fake
+  typing/presence row is rendered in product code (no presence backend).
+- **Desktop echo (geometry unchanged):** 920×584 card at (260,112), 920×64
+  bar at y=716, 320px bottom-right panel at right-24/bottom-20 capped at
+  220px, continuous track/arrows/scroll-focus/fullscreen untouched; mobile
+  sheet/handle/close are `display: none`. The same chat room fills the panel
+  at 11.5px name/text with inner `.chat-scroll`. Desktop bubbles use a
+  transparent fill + `glass.scrim.overlay.hairline` outline instead of a
+  lighter fill so fixed light `#FFFAF3` text keeps 6.76:1 over the 72% ink
+  panel on the worst-case pure-white photo (asserted in tokens/e2e).
+- **Per-slide anchors and comment landing:** slide ids remain
+  `<prefix>story-slide-<slug>`; new `<prefix>story-photo-<slug>` (card) and
+  `<prefix>story-chat-<slug>` (sheet) ids (live prefix `''`; preview prefixes
+  keep previews unique). Carousel hash resolution maps all three to the owning
+  slide; a comment POST redirects to `storyChatExpandedHref`
+  (`/stories?story=<story>&carousel=1#story-chat-<slug>`) so JS lands with the
+  sheet open and scrolled to the newest message (then updates the canonical
+  hash to the slide anchor), while no-JS POST still records the comment and
+  `:target` opens the sheet. Own stories use the same chat room and enabled
+  composer (D30); comments appear alongside friends'.
+- **Tokens:** adds `elevation.sheet` light `0 -12px 32px rgba(87,82,121,0.16)`
+  / dark `0 -12px 32px rgba(7,6,12,0.5)` to `design/tokens.json` and the
+  generated `src/styles/tokens.css`; no other required palette/typography
+  tokens.
+- **Preview/tests/docs:** `/dev/stories` gains `mobile-expanded-chat`,
+  `mobile-expanded-empty-chat` and `desktop-expanded-empty` deterministic
+  screens (8-comment fixture with same-author grouping) and updated notes;
+  tests cover the geometry matrix, gestures, focus/inert/no-JS fallback,
+  comment landing, empty rooms, desktop panel and AA; docs updated here,
+  `docs/design.md` §12.2/§12.4, `docs/design-stories.md`, `docs/ux.md`,
+  `docs/testing.md`, `docs/shape.md` and the D18 plan note.
+
+Because: the owner approved the D18 redesign (2026-12-24) to make each story
+a temporary chat room around a full-height photo on mobile while preserving
+the approved desktop composition and all protocol/record contracts.
+
+Revisit when: real presence/typing lands, the floating comment bar is
+reconsidered as docked, or the desktop chat panel's compact geometry changes.
+
+## D35 - Stories dock opens native capture/gallery; composer popup; profile hub at /profile (2026-12-25)
+
+Decision (2026-12-25, owner direction): the story dock posts photos the way a
+phone does, and profile, friends and settings move off the main page into a
+`/profile` hub reached from a profile button in the top bar.
+
+- **Dock on `/stories`:** the left `gallery` label opens the phone's photo
+  library to pick an existing photo for a story (it no longer links to
+  `/stories`; the wordmark is the route home). The center camera button
+  captures directly on mobile: a photo file input with `capture="environment"`
+  (`accept="image/jpeg,image/png,image/webp"`), so it opens the device camera
+  instead of a file browser. The right `friends` label is hidden until a
+  purpose is chosen; the pill rebalances around `gallery` + camera.
+- **Composer popup:** posting moves into an in-page composer popup over
+  `/stories` (image preview, caption text entry, `Post story`, `Cancel`); the
+  dock's capture/pick controls feed it. The separate `?compose=1` composer
+  state is retired; a no-JS fallback stays. Interaction remains
+  browser-native (forms, labels, a small inline script at most; no client
+  framework). Media rules unchanged: JPEG/PNG/WebP only, no video, 10 MiB body
+  limit, server magic-byte check, D32 submission id and submit lock.
+- **Desktop:** `capture` is ignored on fine-pointer desktops, so the camera
+  button opens the composer popup with the file selector and caption text
+  entry; `gallery` opens the same popup/file selector. Desktop keeps the
+  normal file dialog.
+- **Profile button:** the right side of the top bar shows the viewer's own
+  avatar circle framed by the three-sparkle group (large + iris medium + gold
+  small, the `empty` motif), linking to `/profile`; it replaces the decorative
+  two-sparkle cluster on the normal stories top bar (expanded view keeps its
+  close link). The wordmark's two-sparkle group stays; sparkles still never
+  ship alone (D28).
+- **`/profile` hub (signed-in only; signed-out redirects to `/`):** read-only
+  identity (avatar, display name, `@handle`, short DID - no profile editor
+  yet), the friends list and the current add-friends functionality (invite by
+  handle or DID, incoming accept/decline, pending cancel, mutuals remove - the
+  existing `/friends` content and POST intents), and settings (`Sign out`,
+  moved from the friends top-right; the home for later session management #86
+  and account deletion #97). `/friends` retires to a redirect to `/profile`
+  and the `friends` dock label is hidden. `/stories` stays solely for app
+  usage. Tracked in #100 (dock/composer) and #101 (profile hub).
+
+Because: the mobile camera button surfaced the browser's file browser instead
+of the phone's camera, and friends/sign-out needed a home away from the main
+page.
+
+Revisit when: a use is chosen for the hidden right dock label, profile editing
+is wanted, or native apps (D33) take over posting/profile UI.
+
+## D37 - Presentation architecture: typed page view models, streaming shells, native View Transitions; agent-context hygiene (2026-12-25)
+
+Decision (2026-12-25, owner-approved after the 2026-12-25 research report):
+chatmo's presentation layer gets an explicit schema, pages stream their slow
+reads, navigation stays browser-native, and the docs/code layout is trimmed
+for agent iteration.
+
+- **Typed page view models:** a page computes a pure, explicit-`now` view
+  model returning a discriminated union of its states (stories first, then the
+  profile hub); components render the model; request/form input is validated
+  once at the boundary. Existing domain schemas (`story-cards.ts`, the
+  `SpaceView` port, validated DTCG tokens) stay the template.
+- **Streaming shells:** slow PDS reads leave page frontmatter awaits so the
+  shell (top bar, dock) paints first behind a skeleton while the rail and
+  slides stream in. No client framework; keep the no-JS fallback,
+  deterministic `/dev/stories` previews and HTML `private, no-store`.
+- **Transitions:** opt into native cross-document View Transitions in
+  `Base.astro` (`@view-transition { navigation: auto; }`, reduced-motion
+  guarded). Reject Astro `<ClientRouter/>` (persistent router, script
+  re-execution, `prefetchAll`) and server islands (personalized `no-store`
+  pages forfeit the shell-caching win and add a client fetch plus
+  `ASTRO_KEY`). Do not prerender signed-in GETs (they write state);
+  speculation prefetch stays deferred.
+- **Speed hygiene:** preload the DM Mono weights used above the fold next to
+  SpaceMono; keep `public/` assets cacheable and the media/avatar ETag/304
+  behavior asserted; HTML stays `no-store`.
+- **Module and context hygiene:** split a file near ~300-400 lines or when it
+  holds two responsibilities (the profile page, the ~700-line carousel inline
+  script, the repeated dock hidden-input CSS, dead `Nav.astro`); split
+  `e2e/chatmo.spec.ts` per flow (now `e2e/0*-*.spec.ts` + `e2e/1*-*.spec.ts`);
+  add per-file header comments, a
+  component-contract table in `docs/shape.md`, a route-to-test map in
+  `docs/testing.md`, and turn `docs/decisions.md` into an index plus
+  per-topic files.
+- Tracked in #103 (stories view model + streaming), #104 (e2e split), #105
+  (context hygiene), #106 (module splits), #107 (transitions/fonts/cache).
+
+Because: pages awaited every PDS read before sending HTML (the shell was held
+hostage by the feed), page state was derived through loose ternaries, a
+typical UI change cost an agent ~1,500-3,000 lines of unindexed docs, and
+several files had grown into multi-contract monoliths without needing a
+client framework.
+
+Revisit when: an interaction needs SPA navigation (`<ClientRouter/>`), server
+islands' caching beats the personalized no-store model, PDS reads become fast
+enough that the streaming skeleton is unnecessary, or Firefox ships
+cross-document View Transitions.
