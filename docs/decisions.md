@@ -43,6 +43,7 @@ This is the index. Full decision text lives in the per-topic files under `decisi
 | D35 | Stories dock opens native capture/gallery; composer popup; profile hub at /profile (2026-12-25) | settled | a use is chosen for the hidden right dock label, profile editing is wanted, or native apps (D33) take over posting/profile UI | [D35](decisions/story-screens.md#d35---stories-dock-opens-native-capturegallery-composer-popup-profile-hub-at-profile-2026-12-25) |
 | D36 | Native app: Capacitor Android-first, in-repo, Keystore-wrapped secrets, on-device handle resolution (2026-12-25) | settled (slices 1-2 landed; slice 3 pending) | WebView performance/security or store policy forces a stack change, a hardware-bound DPoP signer is wanted, iOS signing is available (#102), or cross-PDS support is scheduled (#94) | [D36](decisions/native-and-friends.md#d36---native-app-capacitor-android-first-in-repo-keystore-wrapped-secrets-on-device-handle-resolution-2026-12-25) |
 | D37 | Presentation architecture: typed page view models, streaming shells, native View Transitions; agent-context hygiene (2026-12-25) | settled (implementation tracked in #103-#107) | an interaction needs SPA navigation (ClientRouter), server islands beat the personalized no-store model, streaming is unnecessary, or Firefox ships cross-document View Transitions | [D37](decisions/story-screens.md#d37---presentation-architecture-typed-page-view-models-streaming-shells-native-view-transitions-agent-context-hygiene-2026-12-25) |
+| D38 | Native v1 feature architecture: shared contracts, direct data layer, plain-TS screens (2026-12-25) | settled (slices planned in `plan/2026-12-25-native-v1.md`) | a second native UI framework is wanted, pure contracts outgrow `shared/` imports, the WebView blocks a required interaction, or a PDS refuses public-client/service-auth (#94) | [D38](decisions/native-and-friends.md#d38---native-v1-feature-architecture-shared-contracts-direct-data-layer-plain-ts-screens-2026-12-25) |
 
 ## Topic files
 
@@ -50,4 +51,4 @@ This is the index. Full decision text lives in the per-topic files under `decisi
 - [records.md](decisions/records.md) — record shapes, feed contracts and story posting (D14, D15, D18, D32)
 - [story-screens.md](decisions/story-screens.md) — personal story spaces and presentation architecture (D17, D20, D30, D31, D35, D37)
 - [visual-design.md](decisions/visual-design.md) — visual direction, typography and screen design (D19, D21–D28)
-- [native-and-friends.md](decisions/native-and-friends.md) — native clients and PDS-backed friends (D33, D34, D36)
+- [native-and-friends.md](decisions/native-and-friends.md) — native clients and PDS-backed friends (D33, D34, D36, D38)

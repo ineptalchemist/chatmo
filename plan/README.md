@@ -3,6 +3,10 @@
 Working notes from design sessions, newest first. Unlike `docs/`, these carry
 the status of unfinished work and may go stale.
 
+- [`2026-12-25-native-v1.md`](2026-12-25-native-v1.md) -
+  D38 native v1 feature architecture: shared pure contracts in `shared/`,
+  the direct PDS/space data layer (credentials, stories/comments, D34
+  friends, rendezvous invites), plain-TS screens, slices A-G and tests.
 - [`2026-12-25-native-hardening.md`](2026-12-25-native-hardening.md) -
   D36 native app design: Capacitor Android-first in-repo, Keystore-wrapped
   secrets and durable pending auth, on-device handle resolution, release

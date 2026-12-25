@@ -278,3 +278,104 @@ Sources: [plan/2026-12-25-architecture-gate.md](../../plan/2026-12-25-architectu
 `@atproto/oauth-client` 0.12.0 / `@atproto/jwk` 0.9.0 interfaces inspected
 2026-12-25; AT Protocol OAuth https://atproto.com/specs/oauth and handle
 resolution https://atproto.com/specs/handle (checked 2026-12-25).
+
+## D38 - Native v1 feature architecture: shared contracts, direct data layer, plain-TS screens (2026-12-25)
+
+Decision (2026-12-25, owner-approved after a decision-by-decision design
+walkthrough): the Android v1 app (D36) is built as a layered native client on
+the direct PDS/space path (D33): pure shared contracts at the repo root, one
+typed native data layer, and plain-TS screens. No feature UI is ported from
+the Astro web app; product behaviour (D18, D31, D32, D34, D35) is matched, not
+the web markup. Working plan and slice list:
+[plan/2026-12-25-native-v1.md](../../plan/2026-12-25-native-v1.md).
+
+- **Shared pure contracts (`shared/`):** the zero-dependency pure modules move
+  from `src/server/` to a top-level `shared/` folder - `payload.ts`,
+  `mutual-rules.ts`, `image-type.ts`, `media-limits.ts` - plus a
+  platform-neutral `story-submission.ts` (Web Crypto instead of `node:crypto`).
+  `src/server/*.ts` re-export them so web code and tests keep their imports.
+  Native imports only `shared/`, the generated `src/lexicons/` and `fixtures/`
+  (`fixtures/mutual-rules.json`, design tokens); a native unit test forbids any
+  `src/server/` import. Lexicons stay generated into `src/lexicons/` by
+  `pnpm lex:build` (D14/D29); web-only helpers stay in `src/server/`.
+- **Native data layer (`native/src/data/`):** one module per contract, unit-
+  testable with injected fetch/agent fakes.
+  - `session`/`credentials`: one session object per signed-in DID; one
+    session-scoped space credential provider caching a credential per space
+    URI, reusing it until the SDK's `needsRenewal` (~60 s before the ~600 s
+    lifetime), single-flighting concurrent mints and supporting `renew` (the
+    spike's per-call recreation bug is excluded by construction).
+  - `spaces`/`records`: personal space
+    `at:space/<did>/space.chatmo.community/self`, lazy create with the
+    memberspace policy, opening other spaces, typed
+    `space.chatmo.story|storyComment|member|profile` reads/writes via
+    `@atproto/lex`/`@atproto/lex-space`, blob upload/fetch with the shared
+    magic-byte and 10 MiB checks.
+  - `identity`: on-device handle/DID resolution (D36 resolver), DID document ->
+    handle + PDS, public `app.bsky.actor.profile/self` record and avatar bytes
+    with bounded positive/negative caches; never `public.api.bsky.app`.
+  - `stories`/`comments`/`cleanup`: mirror the web BFF's observable rules
+    (`src/server/space.ts`): own + verified-mutual story feed, non-owner story
+    records ignored, only active (`expiresAt > now`) stories shown, D32
+    submission-id rkey idempotent create, comment creation only by the owner or
+    a verified mutual against the matching story URI/CID with the copied
+    `expiresAt`, comment display limited to the owner's roster, own expired
+    stories/comments cleaned up opportunistically (best effort, own repo only).
+  - `friends`: D34 halves in the member's own space - `putMembers` (read+write)
+    then the authority `space.chatmo.member` record keyed by the friend DID;
+    removal `removeMembers` then delete matching records; repair pass for
+    missing/stale/duplicate records; accepted outgoing invites apply the own
+    half and ack; mutual verification only from the authority roster (authority
+    repo only) plus the viewer's own members list and the counterpart's
+    readable space + roster; hide immediately on any failed half; grace
+    cleanup (>=24 h, >=2 syncs, previously verified) driven by a non-secret
+    app-private local observation store.
+  - `invites`: rendezvous XRPC client for the 8 `space.chatmo.invite*`
+    endpoints with a per-NSID service-auth JWT from
+    `com.atproto.server.getServiceAuth` (`aud=did:web:chatmo.space#chatmo`,
+    cached ~50 s); claim -> write own half -> confirm, abort and roll back on
+    failure, crash/TTL reconciliation. Native v1 supports targeted invites by
+    handle/DID only; open-link invites stay web (#77), and PDSes refusing the
+    rpc scope/service-auth fall back to web invites (#94).
+  - `errors`: classify failures (definitive denial, scope/auth, transient) with
+    timeouts and bounded retry; never log URLs, tokens or response bodies.
+- **Native UI (`native/src/screens/`, `native/src/views/`):** plain TypeScript
+  + DOM screens (no client framework added for v1) with pure typed view models
+  per screen (loading / signed-out / error / empty / ready, explicit `now`) so
+  logic is unit-tested without a DOM. Behaviour follows D18/D31/D32/D35 in
+  native form: onboarding/sign-in, stories rail, expanded story photo view
+  with the comments/chat sheet, composer (native camera/gallery via
+  `@capacitor/camera` if its hardening audit passes, else a first-party picker
+  plugin; preview, caption, submit lock, D32 submission id), and the profile
+  hub (identity, friends/invites, settings sign-out). Design tokens come from
+  the `design/tokens.json` output; the auth status screen becomes the
+  signed-out/onboarding surface and diagnostics leave the release UI.
+- **Local state:** secrets stay only in the Keystore-backed secret store
+  (D36). Non-secret caches (DID documents, handles, public profiles, OAuth
+  metadata, friend cleanup observations) live in app-private storage and are
+  shape-validated on read; nothing authoritative is cached.
+- **Explicitly out of v1:** own-story deletion (#92, deferred until shared
+  web+native delete semantics are designed), invite links/deep links (#77),
+  account deletion/device wipe (#97), iOS (#102), cross-PDS (#94).
+- **Tests:** native Vitest unit/contract suites (fake space host, fetch, clock,
+  secret store; shared fixtures and shared pure modules), the native CI job,
+  and live two-account emulator/S23 flows (chatmotest1/chatmotest2) for
+  sign-in, mutual invite, stories/comments/media, renewal, force-stop restore,
+  sign-out/revoke and logcat/backup sweeps. Shared-contract changes also run
+  the web suites.
+
+Because: D36 landed a hardened auth shell; the native app cannot use the web
+BFF, and porting Astro markup would fight the no-server, no-framework
+constraints. One shared pure contract plus one typed data layer keeps the
+native client's rules identical to the web BFF (the D34 mutual rule, D32
+idempotency, payload and media limits), while pure view models and plain DOM
+keep the UI testable and small.
+
+Revisit when: a second native UI framework is wanted, pure contracts outgrow
+relative `shared/` imports (then publish an internal package), the WebView
+blocks a required native interaction, or a PDS refuses the
+public-client/service-auth path (#94).
+
+Sources: D33/D34/D36 above; [docs/friends.md](../../docs/friends.md);
+AT Protocol Lexicon https://atproto.com/specs/lexicon and Space
+https://atproto.com/specs/space (checked 2026-12-25).

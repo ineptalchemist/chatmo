@@ -14,7 +14,7 @@ chatmo/
 │   │   ├── config.ts    env-driven settings (origin, dev PLC, space scopes)
 │   │   ├── oauth.ts     the confidential OAuth client (keyset, metadata)
 │   │   ├── db.ts        SQLite persistence (node:sqlite; data/chatmo.sqlite)
-│   │   ├── media-limits.ts   shared 10 MiB media blob size limit
+│   │   ├── media-limits.ts   re-exports shared/media-limits.ts (10 MiB blob limit)
 │   │   ├── dev-gate.ts  pure /dev/* dev-build gate decision (used by middleware)
 │   │   ├── user-errors.ts   fixed user-facing error copy + server error logging
 │   │   ├── stores.ts    OAuth state / session stores (memory for tests, SQLite default)
@@ -25,12 +25,11 @@ chatmo/
 │   │   ├── sign-in-messages.ts  fixed sign-in marker -> message mapping
 │   │   │                (`?error=…` / `?signedout=1`); never echoes query text
 │   │   ├── lexicons.ts  re-exports of the generated record schemas
-│   │   ├── payload.ts   D14 payload encode/decode/validation and limits
+│   │   ├── payload.ts   re-exports shared/payload.ts (D14 payload helpers)
 │   │   ├── list.ts      list contracts: sort, cursor paging, profile join (D15)
 │   │   ├── feed.ts      pure feed-sort and story-expiry helpers
 │   │   ├── members.ts   roster from space.chatmo.member records + allowlist rules
-│   │   ├── mutual-rules.ts  pure D34 mutual-rule contract: halves, story/
-│   │   │                comment visibility, cleanup grace, error classes
+│   │   ├── mutual-rules.ts  re-exports shared/mutual-rules.ts (D34 mutual-rule contract)
 │   │   ├── rendezvous.ts  thin invite rendezvous store (separate SQLite DB,
 │   │   │                invite state machine, claim leases, rate/cooldown, prune)
 │   │   ├── rendezvous-xrpc.ts  native XRPC action dispatcher/body limits/CORS
@@ -61,9 +60,7 @@ chatmo/
 │   │   ├── story-chat.ts    pure story-chat room helpers: deterministic sort,
 │   │   │                    10-min same-author grouping, counts/copy/handles,
 │   │   │                    relative times and display-name/DID fallback (D18)
-│   │   ├── story-submission.ts  D32 idempotent story posting helper: TID-shaped
-│   │   │                    per-composer submission ids + validation, shared by
-│   │   │                    space.ts, fake-space.ts and /stories
+│   │   ├── story-submission.ts  re-exports shared/story-submission.ts (D32 TID-shaped submission ids)
 │   │   ├── space-view.ts   SpaceView interface + fake-data selector; image
 │   │   │                    content sniffing and story upload validation;
 │   │   │                    fake mode always serves the fixture viewer DID
@@ -87,8 +84,7 @@ chatmo/
 │   │   ├── static-assets.ts  public-asset cache policy (`public,
 │   │   │                max-age=31536000, immutable` for static extensions)
 │   │   │                attached to the server by scripts/start.mjs (#107)
-│   │   ├── image-type.ts  accepted image MIME list + magic-byte sniffing shared
-│   │   │                by upload validation, `/media` and `/avatar`
+│   │   ├── image-type.ts  re-exports shared/image-type.ts (accepted image MIME list + magic-byte sniffing)
 │   │   ├── fake-blobs.ts   deterministic fixture PNGs with real CIDv1 CIDs (dev only)
 │   │   └── fake-space.ts   in-memory SpaceView backed by fixtures/ incl. fixture
 │   │                    handles/avatars, getAvatar and D32 submission replay (dev only)
@@ -234,6 +230,25 @@ chatmo/
 │                        is the source for the stories screenshot suite
 │                        (container-query driven expanded stage; fixture scene
 │                        PNGs in public/dev/story-scenes/)
+├── shared/              pure cross-client contracts (D38), imported by web via
+│                        the src/server re-exports and by native directly:
+│                        payload.ts (D14 helpers + limits), mutual-rules.ts
+│                        (D34 halves/visibility/cleanup/error classes),
+│                        image-type.ts (MIME + magic bytes), media-limits.ts
+│                        (10 MiB blob / 2 MiB avatar), story-submission.ts
+│                        (D32 TID-shaped ids via Web Crypto)
+├── native/              Capacitor Android app (D36, D38); own pnpm package and
+│                        lockfile, never imports src/server
+│   ├── src/data/        direct PDS/space data layer: session, credentials
+│   │                    (space credential cache/renewal), spaces, records,
+│   │                    blobs, identity, stories, comments, friends,
+│   │                    friend-state, invites (service-auth XRPC), errors
+│   ├── src/views/, src/screens/  pure typed view models + plain-TS screens
+│   ├── src/oauth-client.ts, oauth-store.ts, runtime.ts, secret-store.ts,
+│   │                    handle-resolver.ts, main.ts  D36 auth shell
+│   ├── android/         committed Gradle project (minSdk 26, target 37) and
+│   │                    first-party plugins (Keystore secret store, nav lock)
+│   └── test/            Vitest suites (fakes for space host/fetch/clock/store)
 ├── public/              static assets served at the root (immutable cache
 │                        attached by scripts/start.mjs; fixed names, #108)
 │   ├── fonts/           self-hosted OFL fonts (Space Mono 700, DM Mono 400/500),

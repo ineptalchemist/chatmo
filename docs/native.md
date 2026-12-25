@@ -1,13 +1,18 @@
 # Native app (Android v1)
 
-Status: design settled in D36 (2026-12-25); slices 1-2 of #93/#96 landed in
-`native/` and the web app (Android scaffold, Keystore secret store, durable
-OAuth state, on-device handle resolver, stable native metadata and App Links
-placeholders, release signing configuration, full WebView navigation lockdown
-and logging audit). Slice 3 (release smoke on emulator/S23 and device logcat
-scan) remains; iOS signing is deferred to #102. The architecture context is D33
-([decisions/native-and-friends.md](decisions/native-and-friends.md)) and the shared mutual-rule contract is
-[friends.md](friends.md).
+Status: design settled in D36 (auth shell) and D38 (v1 feature architecture)
+(2026-12-25). Slices 1-2 of #93/#96 landed in `native/` and the web app
+(Android scaffold, Keystore secret store, durable OAuth state, on-device
+handle resolver, stable native metadata and App Links, env-driven release
+signing, full WebView navigation lockdown and logging audit); the owner
+release keystore exists and production App Links serve its fingerprint, so
+#93/#96 remaining work is the signed release APK and the emulator/S23 release
+smoke. Feature slices (shared contracts, data layer, screens, composer,
+profile hub) are planned in
+[plan/2026-12-25-native-v1.md](../plan/2026-12-25-native-v1.md); iOS signing
+is deferred to #102. The architecture context is D33
+([decisions/native-and-friends.md](decisions/native-and-friends.md)) and the
+shared mutual-rule contract is [friends.md](friends.md).
 
 ## Shape
 
@@ -106,10 +111,11 @@ does not touch the root web package.
   string: the shared base scopes (`BASE_SCOPES`: `atproto` + 3 blob + 12 space)
   plus the 8 invite rendezvous permissions
   `rpc:space.chatmo.invite<Verb>?aud=did:web:chatmo.space%23chatmo` (driven by
-  `INVITE_NSIDS` so strings cannot drift). Only the single
-  `rpc:space.chatmo.inviteList?aud=...` scope has been live-probed on
-  bsky.social as of 2026-12-25; full consent for all 8 and the native smoke
-  remain slice 3. The document is deterministic JSON with
+  `INVITE_NSIDS` so strings cannot drift). The API 37 emulator sign-in on
+  production metadata (bsky.social, 2026-12-25) granted all 24 scopes,
+  including all eight invite `rpc` permissions; live per-NSID use of them in
+  the friend flow is verified in the D38 slices. The document is
+  deterministic JSON with
   `Cache-Control: public, max-age=300`, `Access-Control-Allow-Origin: *` (public
   non-credentialed fetch from the native WebView), GET/HEAD only (405
   otherwise), and contains no secret/jwks fields; `did.json` behavior is
@@ -122,17 +128,20 @@ does not touch the root web package.
   link). Headers: `Cache-Control: private, no-store`,
   `Referrer-Policy: no-referrer`, CSP `default-src 'none'` with only the nonce
   script/style; no third-party assets or logging.
-- **App Links placeholder:** middleware serves `/.well-known/assetlinks.json`
+- **App Links / assetlinks:** middleware serves `/.well-known/assetlinks.json`
   from `src/server/assetlinks.ts`. `CHATMO_ANDROID_SIGNING_SHA256` holds
   comma-separated release signing cert SHA-256 fingerprints (colon or no-colon
   accepted, normalized to uppercase colon form). Unset/empty returns the valid
   placeholder `[]`; any malformed configured value also fails closed to `[]`
   without echoing it. When set it emits one Digital Asset Links entry for
   package `space.chatmo` with `delegate_permission/common.handle_all_urls`.
-  Cached `public, max-age=300`; GET/HEAD only. The manifest has an
-  `autoVerify="true"` https filter for host `chatmo.space` path prefix
-  `/native/callback` alongside the custom-scheme filter. iOS AASA is deferred
-  to #102; no Apple team id is invented.
+  Cached `public, max-age=300`; GET/HEAD only. Production sets
+  `CHATMO_ANDROID_SIGNING_SHA256` to the owner release certificate
+  (2026-12-25) and serves the `space.chatmo` entry; device verification waits
+  for the signed release APK. The manifest has an `autoVerify="true"` https
+  filter for host `chatmo.space` path prefix `/native/callback` alongside the
+  custom-scheme filter. iOS AASA is deferred to #102; no Apple team id is
+  invented.
 - **Custom-scheme filter check (2026-12-25, API 37 emulator):** the existing
   `<data android:scheme="space.chatmo" android:path="/callback" />` still
   resolves `space.chatmo:/callback?...` to `space.chatmo/.MainActivity`.
@@ -181,6 +190,37 @@ does not touch the root web package.
   `GHSA-mrhx-c7xc-m3w5` advisory (review by 2027-03-17); the lockfile is
   regenerated and `pnpm --dir native audit --prod` passes. `security.yml` now
   audits the native package too and Dependabot watches `/native` npm updates.
+
+## Feature architecture (D38)
+
+Full plan and slice list: [plan/2026-12-25-native-v1.md](../plan/2026-12-25-native-v1.md).
+
+- **Shared pure contracts (`shared/`):** `payload.ts`, `mutual-rules.ts`,
+  `image-type.ts`, `media-limits.ts` and platform-neutral
+  `story-submission.ts` (Web Crypto) move to the repo root; `src/server/`
+  re-exports them for the web app. Native imports `shared/`, the generated
+  `src/lexicons/` and `fixtures/` only - never `src/server/` (a native unit
+  test enforces it).
+- **Native data layer (`native/src/data/`):** session-scoped space credential
+  provider (per-space cache, reuse until `needsRenewal`, single-flight, forced
+  renew), own-space find/create and open spaces, typed record reads/writes and
+  blob upload/fetch with the shared checks, on-device identity (DID document
+  -> handle + PDS, public `app.bsky.actor.profile/self`, avatar bytes; never
+  `public.api.bsky.app`), stories/comments/cleanup mirroring `space.ts` (D18,
+  D32), D34 friend halves/repair/mutual verification/grace cleanup with a
+  non-secret app-private observation store, and the invite rendezvous XRPC
+  client using per-NSID `getServiceAuth` JWTs (targeted invites only in v1).
+- **Screens:** native code under `native/src/screens/` with pure typed view
+  models in `native/src/views/`; no client framework for v1. Onboarding,
+  stories rail, expanded story with the comments/chat sheet, composer (native
+  camera/gallery via `@capacitor/camera` if the audit passes, else a
+  first-party picker), profile hub (identity, friends/invites, settings).
+  Product behaviour follows D18/D31/D32/D35; the web Astro markup is not
+  reused.
+- **Out of v1:** #92 own-story deletion, #77 invite links/deep links, #97
+  account deletion/device wipe, #102 iOS, #94 cross-PDS.
+- **Tests:** native Vitest suites with injected fakes and the shared fixtures;
+  the `native` CI job; live two-account emulator/S23 runs in the final slice.
 
 ## OAuth client and secret storage
 
@@ -313,10 +353,10 @@ without secrets:
 - [ ] Fresh sign-in with the app force-stopped mid-login: pending auth survives
       and the callback completes on cold start. **Slice 1 emulator check:** the
       encrypted persistence probe (secret + pending-state entry) survived
-      force-stop and relaunch and decrypted correctly; slice 2 publishes the
-      metadata route, and the live OAuth callback for all 8 invite `rpc`
-      scopes (only `inviteList` has been probed on bsky.social so far) is
-      covered in slice 3 alongside this check.
+      force-stop and relaunch and decrypted correctly; slice 2 published the
+      metadata route and the emulator sign-in on production metadata granted
+      all 24 scopes (2026-12-25), so this check remains the cold-start
+      completion plus the signed-release logcat sweep.
 - [ ] Session restore after force-stop; access-token refresh/rotation; space
       credential exchange and renewal (~10 min lifetime).
 - [ ] Story flow: upload blob, create story, read feed, fetch media (matching
@@ -336,10 +376,19 @@ without secrets:
 
 ## Open follow-ups
 
-- #93 slice 3: release APK smoke on emulator/S23 and device evidence (logcat
-  sweep, App Links verification, live metadata consent for all 8 `rpc` scopes).
-- #96 follow-through: owner creates the release keystore, sets the four
-  `CHATMO_RELEASE_*` build variables and `CHATMO_ANDROID_SIGNING_SHA256`.
+- #93 slice 3: signed release APK smoke on emulator/S23 and device evidence
+  (logcat sweep, App Links `pm get-app-links`, pending-auth force-stop,
+  refresh, credential renewal, story/media, friend invite service-auth,
+  sign-out/revoke, backup exclusion).
+- #96 follow-through: the release keystore exists and production
+  `CHATMO_ANDROID_SIGNING_SHA256` serves its fingerprint; remaining is the
+  signed release APK (`CHATMO_RELEASE_*` build env in an out-of-repo 0600
+  file) and on-device App Links verification, then closing #96.
+- #112: publish the 8 `space.chatmo.invite*` XRPC method lexicons (authored in
+  `lexicons/space/chatmo/`; owner publishes with `goat`).
+- D38 feature slices ([plan/2026-12-25-native-v1.md](../plan/2026-12-25-native-v1.md)):
+  shared contracts, native data layer, screens, composer, profile hub, live
+  two-account verification.
 - #102 iOS signing path and build (Apple Developer account + macOS/cloud CI),
   including the iOS AASA/Universal Links file.
 - #94 cross-PDS probe deferred until after v1 launch.
