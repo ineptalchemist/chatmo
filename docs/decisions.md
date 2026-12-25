@@ -1536,7 +1536,10 @@ mutual rule is a shared client/reader contract. Full specification:
 - **Mutual-rule contract (#95):** shared by web BFF and native clients with
   shared conformance fixtures. Hide on any failed/unverifiable half
   immediately; never show one-sided content. Content rules: authority-authored
-  owner-only stories; comment target strongRef/CID/active/`expiresAt`;
+  owner-only stories; comment creation requires the writer to verify both
+  halves with the story owner; comment display validates the owner's authority
+  roster + signed record (a third-party viewer cannot generally read the
+  commenter's space) and the target strongRef/CID/active/`expiresAt`;
   commenter-only deletion; profiles/avatars/blobs as specified in
   `docs/friends.md`. Destructive own-half cleanup only for a previously
   verified mutual whose counterpart denies access across repeated syncs with

@@ -1,0 +1,978 @@
+{
+  "version": 1,
+  "description": "D34 mutual-rule conformance scenarios shared by the web BFF and future native client tests.",
+  "mutual": [
+    {
+      "name": "both halves verified",
+      "input": {
+        "viewerDid": "did:plc:alice",
+        "otherDid": "did:plc:bob",
+        "own": {
+          "roster": [
+            {
+              "subject": "did:plc:bob",
+              "role": "friend",
+              "addedAt": "2026-12-25T00:00:00.000Z"
+            }
+          ],
+          "members": [
+            "did:plc:bob"
+          ]
+        },
+        "other": {
+          "readable": true,
+          "roster": [
+            {
+              "subject": "did:plc:alice",
+              "role": "friend",
+              "addedAt": "2026-12-25T00:00:00.000Z"
+            }
+          ]
+        }
+      },
+      "expected": {
+        "self": false,
+        "mutual": true,
+        "hidden": false,
+        "ownHalf": true,
+        "otherHalf": true,
+        "reason": "verified"
+      }
+    },
+    {
+      "name": "self is visible without being a mutual edge",
+      "input": {
+        "viewerDid": "did:plc:alice",
+        "otherDid": "did:plc:alice",
+        "own": {
+          "roster": [],
+          "members": []
+        },
+        "other": {
+          "readable": true,
+          "roster": []
+        }
+      },
+      "expected": {
+        "self": true,
+        "mutual": false,
+        "hidden": false,
+        "ownHalf": false,
+        "otherHalf": false,
+        "reason": "self"
+      }
+    },
+    {
+      "name": "own half only is pending and hidden",
+      "input": {
+        "viewerDid": "did:plc:alice",
+        "otherDid": "did:plc:bob",
+        "own": {
+          "roster": [
+            {
+              "subject": "did:plc:bob",
+              "role": "friend",
+              "addedAt": "2026-12-25T00:00:00.000Z"
+            }
+          ],
+          "members": [
+            "did:plc:bob"
+          ]
+        },
+        "other": {
+          "readable": true,
+          "roster": []
+        }
+      },
+      "expected": {
+        "self": false,
+        "mutual": false,
+        "hidden": true,
+        "ownHalf": true,
+        "otherHalf": false,
+        "reason": "other-roster-lacks-viewer"
+      }
+    },
+    {
+      "name": "other half only is pending and hidden",
+      "input": {
+        "viewerDid": "did:plc:alice",
+        "otherDid": "did:plc:bob",
+        "own": {
+          "roster": [],
+          "members": []
+        },
+        "other": {
+          "readable": true,
+          "roster": [
+            {
+              "subject": "did:plc:alice",
+              "role": "friend",
+              "addedAt": "2026-12-25T00:00:00.000Z"
+            }
+          ]
+        }
+      },
+      "expected": {
+        "self": false,
+        "mutual": false,
+        "hidden": true,
+        "ownHalf": false,
+        "otherHalf": true,
+        "reason": "own-roster-missing"
+      }
+    },
+    {
+      "name": "own roster without own membership is incomplete",
+      "input": {
+        "viewerDid": "did:plc:alice",
+        "otherDid": "did:plc:bob",
+        "own": {
+          "roster": [
+            {
+              "subject": "did:plc:bob",
+              "role": "friend",
+              "addedAt": "2026-12-25T00:00:00.000Z"
+            }
+          ],
+          "members": []
+        },
+        "other": {
+          "readable": true,
+          "roster": [
+            {
+              "subject": "did:plc:alice",
+              "role": "friend",
+              "addedAt": "2026-12-25T00:00:00.000Z"
+            }
+          ]
+        }
+      },
+      "expected": {
+        "self": false,
+        "mutual": false,
+        "hidden": true,
+        "ownHalf": false,
+        "otherHalf": true,
+        "reason": "own-membership-missing"
+      }
+    },
+    {
+      "name": "own roster unreadable",
+      "input": {
+        "viewerDid": "did:plc:alice",
+        "otherDid": "did:plc:bob",
+        "own": {
+          "roster": null,
+          "members": [
+            "did:plc:bob"
+          ]
+        },
+        "other": {
+          "readable": true,
+          "roster": [
+            {
+              "subject": "did:plc:alice",
+              "role": "friend",
+              "addedAt": "2026-12-25T00:00:00.000Z"
+            }
+          ]
+        }
+      },
+      "expected": {
+        "self": false,
+        "mutual": false,
+        "hidden": true,
+        "ownHalf": false,
+        "otherHalf": true,
+        "reason": "own-unreadable"
+      }
+    },
+    {
+      "name": "other space unreadable",
+      "input": {
+        "viewerDid": "did:plc:alice",
+        "otherDid": "did:plc:bob",
+        "own": {
+          "roster": [
+            {
+              "subject": "did:plc:bob",
+              "role": "friend",
+              "addedAt": "2026-12-25T00:00:00.000Z"
+            }
+          ],
+          "members": [
+            "did:plc:bob"
+          ]
+        },
+        "other": {
+          "readable": false,
+          "roster": null
+        }
+      },
+      "expected": {
+        "self": false,
+        "mutual": false,
+        "hidden": true,
+        "ownHalf": true,
+        "otherHalf": false,
+        "reason": "other-unreadable"
+      }
+    },
+    {
+      "name": "other roster unreadable",
+      "input": {
+        "viewerDid": "did:plc:alice",
+        "otherDid": "did:plc:bob",
+        "own": {
+          "roster": [
+            {
+              "subject": "did:plc:bob",
+              "role": "friend",
+              "addedAt": "2026-12-25T00:00:00.000Z"
+            }
+          ],
+          "members": [
+            "did:plc:bob"
+          ]
+        },
+        "other": {
+          "readable": true,
+          "roster": null
+        }
+      },
+      "expected": {
+        "self": false,
+        "mutual": false,
+        "hidden": true,
+        "ownHalf": true,
+        "otherHalf": false,
+        "reason": "other-unreadable"
+      }
+    },
+    {
+      "name": "duplicate and malformed records are tolerated",
+      "input": {
+        "viewerDid": "did:plc:alice",
+        "otherDid": "did:plc:bob",
+        "own": {
+          "roster": [
+            {
+              "subject": "did:plc:bob",
+              "role": "friend",
+              "addedAt": "2026-12-25T00:00:00.000Z"
+            },
+            {
+              "subject": "did:plc:bob",
+              "role": "friend",
+              "addedAt": "2026-12-25T00:00:00.000Z"
+            },
+            {
+              "subject": "did:plc:bob",
+              "role": "friend",
+              "addedAt": "not-a-date"
+            },
+            {
+              "subject": "did:plc:carol",
+              "role": "admin",
+              "addedAt": "2026-12-25T00:00:00.000Z"
+            }
+          ],
+          "members": [
+            "did:plc:bob",
+            "did:plc:bob"
+          ]
+        },
+        "other": {
+          "readable": true,
+          "roster": [
+            {
+              "subject": "did:plc:alice",
+              "role": "friend",
+              "addedAt": "2026-12-25T00:00:00.000Z"
+            },
+            {
+              "subject": "did:plc:alice",
+              "role": "friend",
+              "addedAt": "2026-12-25T00:00:00.000Z"
+            }
+          ]
+        }
+      },
+      "expected": {
+        "self": false,
+        "mutual": true,
+        "hidden": false,
+        "ownHalf": true,
+        "otherHalf": true,
+        "reason": "verified"
+      }
+    },
+    {
+      "name": "non-friend role records do not establish friendship",
+      "input": {
+        "viewerDid": "did:plc:alice",
+        "otherDid": "did:plc:bob",
+        "own": {
+          "roster": [
+            {
+              "subject": "did:plc:bob",
+              "role": "admin",
+              "addedAt": "2026-12-25T00:00:00.000Z"
+            }
+          ],
+          "members": [
+            "did:plc:bob"
+          ]
+        },
+        "other": {
+          "readable": true,
+          "roster": [
+            {
+              "subject": "did:plc:alice",
+              "role": "friend",
+              "addedAt": "2026-12-25T00:00:00.000Z"
+            }
+          ]
+        }
+      },
+      "expected": {
+        "self": false,
+        "mutual": false,
+        "hidden": true,
+        "ownHalf": false,
+        "otherHalf": true,
+        "reason": "own-roster-missing"
+      }
+    }
+  ],
+  "storyVisibility": [
+    {
+      "name": "owner sees own active story",
+      "input": {
+        "authorityDid": "did:plc:alice",
+        "recordRepoDid": "did:plc:alice",
+        "expiresAt": "2026-12-25T01:00:00.000Z",
+        "nowMs": 1798158600000,
+        "viewerIsAuthority": true,
+        "viewerVerifiedMutual": false
+      },
+      "expected": {
+        "visible": true,
+        "reason": "visible"
+      }
+    },
+    {
+      "name": "verified mutual sees active owner story",
+      "input": {
+        "authorityDid": "did:plc:alice",
+        "recordRepoDid": "did:plc:alice",
+        "expiresAt": "2026-12-25T01:00:00.000Z",
+        "nowMs": 1798158600000,
+        "viewerIsAuthority": false,
+        "viewerVerifiedMutual": true
+      },
+      "expected": {
+        "visible": true,
+        "reason": "visible"
+      }
+    },
+    {
+      "name": "non-mutual cannot see story",
+      "input": {
+        "authorityDid": "did:plc:alice",
+        "recordRepoDid": "did:plc:alice",
+        "expiresAt": "2026-12-25T01:00:00.000Z",
+        "nowMs": 1798158600000,
+        "viewerIsAuthority": false,
+        "viewerVerifiedMutual": false
+      },
+      "expected": {
+        "visible": false,
+        "reason": "not-mutual"
+      }
+    },
+    {
+      "name": "expired story hidden even from mutual",
+      "input": {
+        "authorityDid": "did:plc:alice",
+        "recordRepoDid": "did:plc:alice",
+        "expiresAt": "2026-12-24T23:00:00.000Z",
+        "nowMs": 1798158600000,
+        "viewerIsAuthority": false,
+        "viewerVerifiedMutual": true
+      },
+      "expected": {
+        "visible": false,
+        "reason": "expired"
+      }
+    },
+    {
+      "name": "story from non-authority repo hidden",
+      "input": {
+        "authorityDid": "did:plc:alice",
+        "recordRepoDid": "did:plc:bob",
+        "expiresAt": "2026-12-25T01:00:00.000Z",
+        "nowMs": 1798158600000,
+        "viewerIsAuthority": false,
+        "viewerVerifiedMutual": true
+      },
+      "expected": {
+        "visible": false,
+        "reason": "non-owner-story"
+      }
+    }
+  ],
+  "commentVisibility": [
+    {
+      "name": "owner reads own comment on own active story",
+      "input": {
+        "ownerDid": "did:plc:alice",
+        "viewerDid": "did:plc:alice",
+        "viewerVerifiedMutualWithOwner": false,
+        "story": {
+          "authorityDid": "did:plc:alice",
+          "recordRepoDid": "did:plc:alice",
+          "uri": "at:space/did:plc:alice/space.chatmo.community/self/did:plc:alice/space.chatmo.story/story1",
+          "cid": "bafy-story",
+          "expiresAt": "2026-12-25T01:00:00.000Z"
+        },
+        "comment": {
+          "repoDid": "did:plc:alice",
+          "targetUri": "at:space/did:plc:alice/space.chatmo.community/self/did:plc:alice/space.chatmo.story/story1",
+          "targetCid": "bafy-story",
+          "expiresAt": "2026-12-25T01:00:00.000Z",
+          "valid": true
+        },
+        "ownerRoster": [],
+        "nowMs": 1798158600000
+      },
+      "expected": {
+        "visible": true,
+        "reason": "visible"
+      }
+    },
+    {
+      "name": "verified mutual reads comment from owner-roster friend",
+      "input": {
+        "ownerDid": "did:plc:alice",
+        "viewerDid": "did:plc:carol",
+        "viewerVerifiedMutualWithOwner": true,
+        "story": {
+          "authorityDid": "did:plc:alice",
+          "recordRepoDid": "did:plc:alice",
+          "uri": "at:space/did:plc:alice/space.chatmo.community/self/did:plc:alice/space.chatmo.story/story1",
+          "cid": "bafy-story",
+          "expiresAt": "2026-12-25T01:00:00.000Z"
+        },
+        "comment": {
+          "repoDid": "did:plc:bob",
+          "targetUri": "at:space/did:plc:alice/space.chatmo.community/self/did:plc:alice/space.chatmo.story/story1",
+          "targetCid": "bafy-story",
+          "expiresAt": "2026-12-25T01:00:00.000Z",
+          "valid": true
+        },
+        "ownerRoster": [
+          {
+            "subject": "did:plc:bob",
+            "role": "friend",
+            "addedAt": "2026-12-25T00:00:00.000Z"
+          }
+        ],
+        "nowMs": 1798158600000
+      },
+      "expected": {
+        "visible": true,
+        "reason": "visible"
+      }
+    },
+    {
+      "name": "non-mutual viewer cannot read comments",
+      "input": {
+        "ownerDid": "did:plc:alice",
+        "viewerDid": "did:plc:carol",
+        "viewerVerifiedMutualWithOwner": false,
+        "story": {
+          "authorityDid": "did:plc:alice",
+          "recordRepoDid": "did:plc:alice",
+          "uri": "at:space/did:plc:alice/space.chatmo.community/self/did:plc:alice/space.chatmo.story/story1",
+          "cid": "bafy-story",
+          "expiresAt": "2026-12-25T01:00:00.000Z"
+        },
+        "comment": {
+          "repoDid": "did:plc:bob",
+          "targetUri": "at:space/did:plc:alice/space.chatmo.community/self/did:plc:alice/space.chatmo.story/story1",
+          "targetCid": "bafy-story",
+          "expiresAt": "2026-12-25T01:00:00.000Z",
+          "valid": true
+        },
+        "ownerRoster": [
+          {
+            "subject": "did:plc:bob",
+            "role": "friend",
+            "addedAt": "2026-12-25T00:00:00.000Z"
+          }
+        ],
+        "nowMs": 1798158600000
+      },
+      "expected": {
+        "visible": false,
+        "reason": "viewer-not-mutual"
+      }
+    },
+    {
+      "name": "commenter must be on story owner's authority roster",
+      "input": {
+        "ownerDid": "did:plc:alice",
+        "viewerDid": "did:plc:carol",
+        "viewerVerifiedMutualWithOwner": true,
+        "story": {
+          "authorityDid": "did:plc:alice",
+          "recordRepoDid": "did:plc:alice",
+          "uri": "at:space/did:plc:alice/space.chatmo.community/self/did:plc:alice/space.chatmo.story/story1",
+          "cid": "bafy-story",
+          "expiresAt": "2026-12-25T01:00:00.000Z"
+        },
+        "comment": {
+          "repoDid": "did:plc:bob",
+          "targetUri": "at:space/did:plc:alice/space.chatmo.community/self/did:plc:alice/space.chatmo.story/story1",
+          "targetCid": "bafy-story",
+          "expiresAt": "2026-12-25T01:00:00.000Z",
+          "valid": true
+        },
+        "ownerRoster": [
+          {
+            "subject": "did:plc:carol",
+            "role": "friend",
+            "addedAt": "2026-12-25T00:00:00.000Z"
+          }
+        ],
+        "nowMs": 1798158600000
+      },
+      "expected": {
+        "visible": false,
+        "reason": "commenter-not-on-owner-roster"
+      }
+    },
+    {
+      "name": "unreadable owner roster hides non-owner comments",
+      "input": {
+        "ownerDid": "did:plc:alice",
+        "viewerDid": "did:plc:carol",
+        "viewerVerifiedMutualWithOwner": true,
+        "story": {
+          "authorityDid": "did:plc:alice",
+          "recordRepoDid": "did:plc:alice",
+          "uri": "at:space/did:plc:alice/space.chatmo.community/self/did:plc:alice/space.chatmo.story/story1",
+          "cid": "bafy-story",
+          "expiresAt": "2026-12-25T01:00:00.000Z"
+        },
+        "comment": {
+          "repoDid": "did:plc:bob",
+          "targetUri": "at:space/did:plc:alice/space.chatmo.community/self/did:plc:alice/space.chatmo.story/story1",
+          "targetCid": "bafy-story",
+          "expiresAt": "2026-12-25T01:00:00.000Z",
+          "valid": true
+        },
+        "ownerRoster": null,
+        "nowMs": 1798158600000
+      },
+      "expected": {
+        "visible": false,
+        "reason": "commenter-not-on-owner-roster"
+      }
+    },
+    {
+      "name": "wrong target CID hides comment",
+      "input": {
+        "ownerDid": "did:plc:alice",
+        "viewerDid": "did:plc:carol",
+        "viewerVerifiedMutualWithOwner": true,
+        "story": {
+          "authorityDid": "did:plc:alice",
+          "recordRepoDid": "did:plc:alice",
+          "uri": "at:space/did:plc:alice/space.chatmo.community/self/did:plc:alice/space.chatmo.story/story1",
+          "cid": "bafy-story",
+          "expiresAt": "2026-12-25T01:00:00.000Z"
+        },
+        "comment": {
+          "repoDid": "did:plc:bob",
+          "targetUri": "at:space/did:plc:alice/space.chatmo.community/self/did:plc:alice/space.chatmo.story/story1",
+          "targetCid": "bafy-other",
+          "expiresAt": "2026-12-25T01:00:00.000Z",
+          "valid": true
+        },
+        "ownerRoster": [
+          {
+            "subject": "did:plc:bob",
+            "role": "friend",
+            "addedAt": "2026-12-25T00:00:00.000Z"
+          }
+        ],
+        "nowMs": 1798158600000
+      },
+      "expected": {
+        "visible": false,
+        "reason": "target-mismatch"
+      }
+    },
+    {
+      "name": "expired comment hidden",
+      "input": {
+        "ownerDid": "did:plc:alice",
+        "viewerDid": "did:plc:carol",
+        "viewerVerifiedMutualWithOwner": true,
+        "story": {
+          "authorityDid": "did:plc:alice",
+          "recordRepoDid": "did:plc:alice",
+          "uri": "at:space/did:plc:alice/space.chatmo.community/self/did:plc:alice/space.chatmo.story/story1",
+          "cid": "bafy-story",
+          "expiresAt": "2026-12-25T01:00:00.000Z"
+        },
+        "comment": {
+          "repoDid": "did:plc:bob",
+          "targetUri": "at:space/did:plc:alice/space.chatmo.community/self/did:plc:alice/space.chatmo.story/story1",
+          "targetCid": "bafy-story",
+          "expiresAt": "2026-12-24T23:00:00.000Z",
+          "valid": true
+        },
+        "ownerRoster": [
+          {
+            "subject": "did:plc:bob",
+            "role": "friend",
+            "addedAt": "2026-12-25T00:00:00.000Z"
+          }
+        ],
+        "nowMs": 1798158600000
+      },
+      "expected": {
+        "visible": false,
+        "reason": "comment-expired"
+      }
+    },
+    {
+      "name": "comment cannot outlive story",
+      "input": {
+        "ownerDid": "did:plc:alice",
+        "viewerDid": "did:plc:carol",
+        "viewerVerifiedMutualWithOwner": true,
+        "story": {
+          "authorityDid": "did:plc:alice",
+          "recordRepoDid": "did:plc:alice",
+          "uri": "at:space/did:plc:alice/space.chatmo.community/self/did:plc:alice/space.chatmo.story/story1",
+          "cid": "bafy-story",
+          "expiresAt": "2026-12-25T01:00:00.000Z"
+        },
+        "comment": {
+          "repoDid": "did:plc:bob",
+          "targetUri": "at:space/did:plc:alice/space.chatmo.community/self/did:plc:alice/space.chatmo.story/story1",
+          "targetCid": "bafy-story",
+          "expiresAt": "2026-12-25T02:00:00.000Z",
+          "valid": true
+        },
+        "ownerRoster": [
+          {
+            "subject": "did:plc:bob",
+            "role": "friend",
+            "addedAt": "2026-12-25T00:00:00.000Z"
+          }
+        ],
+        "nowMs": 1798158600000
+      },
+      "expected": {
+        "visible": false,
+        "reason": "comment-expires-after-story"
+      }
+    },
+    {
+      "name": "expired story hides comments",
+      "input": {
+        "ownerDid": "did:plc:alice",
+        "viewerDid": "did:plc:carol",
+        "viewerVerifiedMutualWithOwner": true,
+        "story": {
+          "authorityDid": "did:plc:alice",
+          "recordRepoDid": "did:plc:alice",
+          "uri": "at:space/did:plc:alice/space.chatmo.community/self/did:plc:alice/space.chatmo.story/story1",
+          "cid": "bafy-story",
+          "expiresAt": "2026-12-24T23:00:00.000Z"
+        },
+        "comment": {
+          "repoDid": "did:plc:bob",
+          "targetUri": "at:space/did:plc:alice/space.chatmo.community/self/did:plc:alice/space.chatmo.story/story1",
+          "targetCid": "bafy-story",
+          "expiresAt": "2026-12-24T23:00:00.000Z",
+          "valid": true
+        },
+        "ownerRoster": [
+          {
+            "subject": "did:plc:bob",
+            "role": "friend",
+            "addedAt": "2026-12-25T00:00:00.000Z"
+          }
+        ],
+        "nowMs": 1798158600000
+      },
+      "expected": {
+        "visible": false,
+        "reason": "story-expired"
+      }
+    },
+    {
+      "name": "malformed comment hidden",
+      "input": {
+        "ownerDid": "did:plc:alice",
+        "viewerDid": "did:plc:carol",
+        "viewerVerifiedMutualWithOwner": true,
+        "story": {
+          "authorityDid": "did:plc:alice",
+          "recordRepoDid": "did:plc:alice",
+          "uri": "at:space/did:plc:alice/space.chatmo.community/self/did:plc:alice/space.chatmo.story/story1",
+          "cid": "bafy-story",
+          "expiresAt": "2026-12-25T01:00:00.000Z"
+        },
+        "comment": {
+          "repoDid": "did:plc:bob",
+          "targetUri": "at:space/did:plc:alice/space.chatmo.community/self/did:plc:alice/space.chatmo.story/story1",
+          "targetCid": "bafy-story",
+          "expiresAt": "2026-12-25T01:00:00.000Z",
+          "valid": false
+        },
+        "ownerRoster": [
+          {
+            "subject": "did:plc:bob",
+            "role": "friend",
+            "addedAt": "2026-12-25T00:00:00.000Z"
+          }
+        ],
+        "nowMs": 1798158600000
+      },
+      "expected": {
+        "visible": false,
+        "reason": "invalid-comment"
+      }
+    },
+    {
+      "name": "non-owner story hidden",
+      "input": {
+        "ownerDid": "did:plc:alice",
+        "viewerDid": "did:plc:carol",
+        "viewerVerifiedMutualWithOwner": true,
+        "story": {
+          "authorityDid": "did:plc:alice",
+          "recordRepoDid": "did:plc:bob",
+          "uri": "at:space/did:plc:alice/space.chatmo.community/self/did:plc:alice/space.chatmo.story/story1",
+          "cid": "bafy-story",
+          "expiresAt": "2026-12-25T01:00:00.000Z"
+        },
+        "comment": {
+          "repoDid": "did:plc:bob",
+          "targetUri": "at:space/did:plc:alice/space.chatmo.community/self/did:plc:alice/space.chatmo.story/story1",
+          "targetCid": "bafy-story",
+          "expiresAt": "2026-12-25T01:00:00.000Z",
+          "valid": true
+        },
+        "ownerRoster": [
+          {
+            "subject": "did:plc:bob",
+            "role": "friend",
+            "addedAt": "2026-12-25T00:00:00.000Z"
+          }
+        ],
+        "nowMs": 1798158600000
+      },
+      "expected": {
+        "visible": false,
+        "reason": "non-owner-story"
+      }
+    }
+  ],
+  "ownHalfCleanup": [
+    {
+      "name": "previously verified mutual with repeated definitive denial past grace is cleaned",
+      "input": {
+        "previouslyVerified": true,
+        "denialKind": "definitive",
+        "denialSyncs": 2,
+        "firstDeniedAtMs": 1798072200000,
+        "nowMs": 1798158600000
+      },
+      "expected": {
+        "remove": true,
+        "reason": "remove"
+      }
+    },
+    {
+      "name": "never verified edge is never destructively cleaned",
+      "input": {
+        "previouslyVerified": false,
+        "denialKind": "definitive",
+        "denialSyncs": 5,
+        "firstDeniedAtMs": 1797985800000,
+        "nowMs": 1798158600000
+      },
+      "expected": {
+        "remove": false,
+        "reason": "not-previously-verified"
+      }
+    },
+    {
+      "name": "transient errors never delete membership",
+      "input": {
+        "previouslyVerified": true,
+        "denialKind": "transient",
+        "denialSyncs": 5,
+        "firstDeniedAtMs": 1797985800000,
+        "nowMs": 1798158600000
+      },
+      "expected": {
+        "remove": false,
+        "reason": "not-definitive-denial"
+      }
+    },
+    {
+      "name": "scope or auth errors never delete membership",
+      "input": {
+        "previouslyVerified": true,
+        "denialKind": "scope-or-auth",
+        "denialSyncs": 5,
+        "firstDeniedAtMs": 1797985800000,
+        "nowMs": 1798158600000
+      },
+      "expected": {
+        "remove": false,
+        "reason": "not-definitive-denial"
+      }
+    },
+    {
+      "name": "unknown errors never delete membership",
+      "input": {
+        "previouslyVerified": true,
+        "denialKind": "unknown",
+        "denialSyncs": 5,
+        "firstDeniedAtMs": 1797985800000,
+        "nowMs": 1798158600000
+      },
+      "expected": {
+        "remove": false,
+        "reason": "not-definitive-denial"
+      }
+    },
+    {
+      "name": "one denial sync is not enough",
+      "input": {
+        "previouslyVerified": true,
+        "denialKind": "definitive",
+        "denialSyncs": 1,
+        "firstDeniedAtMs": 1797985800000,
+        "nowMs": 1798158600000
+      },
+      "expected": {
+        "remove": false,
+        "reason": "awaiting-second-sync"
+      }
+    },
+    {
+      "name": "grace window is enforced",
+      "input": {
+        "previouslyVerified": true,
+        "denialKind": "definitive",
+        "denialSyncs": 2,
+        "firstDeniedAtMs": 1798075800000,
+        "nowMs": 1798158600000
+      },
+      "expected": {
+        "remove": false,
+        "reason": "within-grace"
+      }
+    }
+  ],
+  "errorClassification": [
+    {
+      "name": "space host membership denial",
+      "input": {
+        "status": 400,
+        "error": "SpaceNotFound",
+        "message": "Space not found"
+      },
+      "expected": {
+        "kind": "definitive-denial"
+      }
+    },
+    {
+      "name": "not found denial",
+      "input": {
+        "status": 404,
+        "error": "NotFound",
+        "message": "Not found"
+      },
+      "expected": {
+        "kind": "definitive-denial"
+      }
+    },
+    {
+      "name": "forbidden denial",
+      "input": {
+        "status": 403,
+        "error": "Forbidden",
+        "message": "Forbidden"
+      },
+      "expected": {
+        "kind": "definitive-denial"
+      }
+    },
+    {
+      "name": "missing scope is not denial",
+      "input": {
+        "status": 403,
+        "error": "ScopeMissingError",
+        "message": "Missing required scope space:space.chatmo.community"
+      },
+      "expected": {
+        "kind": "scope-or-auth"
+      }
+    },
+    {
+      "name": "expired token is not denial",
+      "input": {
+        "status": 401,
+        "error": "ExpiredToken",
+        "message": "Token expired"
+      },
+      "expected": {
+        "kind": "scope-or-auth"
+      }
+    },
+    {
+      "name": "server failure is transient",
+      "input": {
+        "status": 503,
+        "error": "ServiceUnavailable",
+        "message": "Upstream unavailable"
+      },
+      "expected": {
+        "kind": "transient"
+      }
+    },
+    {
+      "name": "network failure is transient",
+      "input": {
+        "message": "fetch failed"
+      },
+      "expected": {
+        "kind": "transient"
+      }
+    },
+    {
+      "name": "other 4xx is unknown",
+      "input": {
+        "status": 422,
+        "error": "InvalidRequest",
+        "message": "bad"
+      },
+      "expected": {
+        "kind": "unknown"
+      }
+    }
+  ]
+}

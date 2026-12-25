@@ -60,7 +60,9 @@ not something the host enforces.
 
 ## Mutual-rule contract (#95)
 
-Shared by the web BFF and native clients, with shared conformance fixtures.
+Shared by the web BFF and native clients, with shared conformance fixtures
+(`fixtures/mutual-rules.json`, pure evaluator `src/server/mutual-rules.ts`;
+unit coverage in `mutual-rules.unit.test.ts`).
 
 ### Verification predicate
 
@@ -92,13 +94,21 @@ mutual(viewer, other):
   authority in its own personal space; non-owner story records are ignored;
   only `expiresAt > now` stories are active. The owner sees their own stories
   (D30 own-story comments included).
-- **Comments:** the strongRef target (story URI + CID) must resolve to an
-  active owner story in that space; the commenter must be a verified mutual
-  (or the story owner, D30); `expiresAt` must match/copy the target story;
-  comments are hidden once expired, story deleted, or the author is no longer
-  a verified mutual. Only the commenter deletes their own comment record; the
-  story owner cannot delete another repo's record and hides comments by expiry
-  or membership removal.
+- **Comments:** creation requires the writer to be the story owner (D30) or
+  a verified mutual of the story owner (both halves verified by the writer);
+  the strongRef target (story URI + CID) must resolve to an active owner story
+  in that space and `expiresAt` must copy/match it. Display for a viewer (the
+  owner or a verified mutual of the owner) validates the record, target,
+  expiry and that the commenter is in the **story owner's authority roster**
+  (or is the owner). A third-party viewer is not a member of the commenter's
+  space and cannot read the commenter's own half; the owner's roster plus the
+  signed comment record is the readable gate, and the writer enforces the
+  mutual rule at creation. Comments are hidden once expired, the story is gone,
+  or the author leaves the owner's authority roster (the owner removes it on
+  unfriend; grace cleanup hides it after the counterpart detects removal).
+  Only the commenter deletes their own comment record; the story owner cannot
+  delete another repo's record and hides comments by expiry or roster/membership
+  removal.
 - **Profiles and avatars:** profile/self copies read from inside the viewer's
   accessible spaces; public profile lookups use public endpoints; avatar
   requests require a signed-in viewer and membership/mutual as today (#76).

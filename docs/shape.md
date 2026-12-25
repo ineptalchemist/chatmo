@@ -29,6 +29,8 @@ chatmo/
 │   │   ├── list.ts      list contracts: sort, cursor paging, profile join (D15)
 │   │   ├── feed.ts      pure feed-sort and story-expiry helpers
 │   │   ├── members.ts   roster from space.chatmo.member records + allowlist rules
+│   │   ├── mutual-rules.ts  pure D34 mutual-rule contract: halves, story/
+│   │   │                comment visibility, cleanup grace, error classes
 │   │   ├── friends.ts   mutual invitations: friend_invite rows, accepted edges,
 │   │   │                queued membership changes (pending_membership)
 │   │   ├── story-cleanup.ts   best-effort deletion of the author's own expired stories
@@ -167,7 +169,8 @@ chatmo/
 │   ├── og.png           1200×630 social link preview card (2026-12-24)
 │   └── dev/story-scenes/ fixture story-scene PNGs (306x480, dev/fake mode)
 ├── fixtures/            fake-mode JSON (space, profiles incl. handles/avatars,
-│                        stories, feed, media, members, friends, comments)
+│                        stories, feed, media, members, friends, comments) and
+│                        mutual-rules.json D34 conformance vectors (not fake-mode)
 │   └── login/           dusk-postcard SVGs for `/` (mobile 350×320, desktop
 │                        640×700; copied from the chatmo-design login handoff)
 ├── lexicons/            Lexicon JSON: space.chatmo.* (incl. storyComment),
