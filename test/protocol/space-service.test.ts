@@ -17,12 +17,17 @@ import {
   MemberspacePolicyManager,
   SpaceClient,
   SpaceManager,
+  buildSpaceCredentialProvider,
+  delegationTokenProviderFor,
+  memberspace,
 } from '@atproto/lex-space';
 import { createDidResolver, type AtprotoDidResolver } from '@atproto-labs/did-resolver';
 import {
   communitySpace,
+  directSpace,
   media,
   member,
+  message,
   post,
   profile,
   story,
@@ -33,12 +38,20 @@ import { FriendLocalStateStore } from '../../src/server/friend-local-state';
 import { LegacyFriendsStore } from '../../src/server/legacy-friends';
 import { NOT_ALLOWLISTED_ERROR } from '../../src/server/members';
 import {
+  decodeMessagePayload,
   encodeMediaPayload,
+  encodeMessagePayload,
   encodePostPayload,
   encodeStoryCommentPayload,
   encodeStoryPayload,
 } from '../../src/server/payload';
-import { createSpaceService } from '../../src/server/space';
+import {
+  createSpaceService,
+  directMessageUriFor,
+  directSpaceUriFor,
+  isDirectSpaceNotFoundError,
+  pairDirectKey,
+} from '../../src/server/space';
 import { isStorySubmissionId, newStorySubmissionId } from '../../src/server/story-submission';
 import type { SpaceView } from '../../src/server/space-view';
 
@@ -182,6 +195,33 @@ function openRawSpace(
     agent: account.agent,
     didResolver,
   });
+}
+
+// A fresh credential provider per call forces a new delegation-token and
+// credential mint, so membership changes are observed rather than a cached
+// credential from an earlier read.
+function openDirectSpaceAs(account: TestAccount, spaceUri: SpaceRefString) {
+  return SpaceClient.openSpace(directSpace, spaceUri, {
+    agent: account.agent,
+    didResolver,
+    credentialProvider: buildSpaceCredentialProvider({
+      didResolver,
+      delegationTokenProvider: delegationTokenProviderFor(account.agent),
+    }),
+  });
+}
+
+async function catchError(promise: Promise<unknown>): Promise<unknown> {
+  try {
+    await promise;
+  } catch (error) {
+    return error;
+  }
+  throw new Error('expected the request to fail');
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 function rkeyFromUri(uri: string): string {
@@ -1708,5 +1748,259 @@ describe('real space service against the dev-env PDS', () => {
     await service.getStoryFeed(alice.did);
     expect(await service.listMembers(alice.did)).toEqual([]);
     expect((await service.getFriendsState(alice.did)).friends).toEqual([]);
+  });
+
+  it('D39 creates a direct outbox with a read-only peer: peer lists, cannot manage, and is kept out of the writer set', async () => {
+    const alice = await createAccount('alice');
+    const bob = await createAccount('bob');
+    const skey = pairDirectKey(alice.did, bob.did);
+    expect(skey).toMatch(/^dm-[0-9a-f]{32}$/);
+    const uri = directSpaceUriFor(alice.did, bob.did) as SpaceRefString;
+    expect(directSpaceUriFor(bob.did, alice.did)).toBe(
+      `at:space/${bob.did}/space.chatmo.direct/${skey}`,
+    );
+
+    const outbox = await SpaceClient.createSpace(
+      alice.agent,
+      directSpace,
+      { policy: memberspace.policy.$build({}), skey: skey as never },
+      { didResolver },
+    );
+    expect(outbox.uri).toBe(uri);
+    const manager = await SpaceManager.open(alice.agent, uri, {
+      policies: [MemberspacePolicyManager],
+    });
+    if (!(manager instanceof MemberspacePolicyManager)) {
+      throw new Error('expected memberspace policy');
+    }
+    await manager.putMembers([{ did: bob.did as never, read: true, write: false }]);
+    const members = await manager.listMembers();
+    expect(members.members).toContainEqual({ did: bob.did, read: true, write: false });
+
+    const firstMessage = await outbox.create(
+      message.build({
+        createdAt: new Date().toISOString() as never,
+        payload: encodeMessagePayload({ text: 'hello bob' }),
+      }),
+    );
+    expect(firstMessage.uri).toBe(
+      directMessageUriFor(alice.did, bob.did, rkeyFromUri(firstMessage.uri)),
+    );
+
+    // The computed-URI read works for the read-only peer.
+    const bobSpace = openDirectSpaceAs(bob, uri);
+    const listed = await bobSpace.list(message.$type, { repo: alice.did });
+    expect(listed.records).toHaveLength(1);
+    const record = listed.records[0];
+    expect(record?.valid).toBe(true);
+    if (!record?.valid) throw new Error('expected a valid direct message');
+    expect(decodeMessagePayload(message.$parse(record.value).payload)).toEqual({
+      v: 1,
+      text: 'hello bob',
+    });
+
+    // A member cannot manage the space's policy or member list.
+    await expect(
+      SpaceManager.open(bob.agent, uri, { policies: [MemberspacePolicyManager] }),
+    ).rejects.toThrow(/Only the space authority/);
+
+    // Read-only membership: the PDS may accept a member's local write into
+    // their own repo, but the space host refuses the writer notification, so
+    // the peer is never admitted to the space writer set.
+    await bobSpace
+      .create(
+        message.build({
+          createdAt: new Date().toISOString() as never,
+          payload: encodeMessagePayload({ text: 'peer write attempt' }),
+        }),
+      )
+      .catch(() => undefined);
+    const writers: string[] = [];
+    for await (const writer of outbox.writers()) {
+      if (writer.$type === 'com.atproto.space.defs#repoWrite') writers.push(writer.repo);
+    }
+    expect(writers).toContain(alice.did);
+    expect(writers).not.toContain(bob.did);
+  });
+
+  it('D39 sends into per-author outboxes, merges the thread in order, lists the inbox and deletes own messages', async () => {
+    const { service, people } = await setupPersonal(['alice', 'bob', 'carol', 'dave']);
+    const { alice, bob, carol, dave } = people;
+    await makeMutuals(service, alice, bob);
+    await makeMutuals(service, carol, bob);
+
+    const first = await service.sendDirectMessage(alice.did, bob.did, 'first from alice');
+    await sleep(5);
+    const reply = await service.sendDirectMessage(bob.did, alice.did, 'reply from bob');
+    await sleep(5);
+    const second = await service.sendDirectMessage(alice.did, bob.did, 'second from alice');
+    expect(first.uri).toBe(directMessageUriFor(alice.did, bob.did, rkeyFromUri(first.uri)));
+    expect(first.uri).toContain(
+      `at:space/${alice.did}/space.chatmo.direct/${pairDirectKey(alice.did, bob.did)}/${alice.did}/space.chatmo.message/`,
+    );
+
+    const aliceThread = await service.listDirectThread(alice.did, bob.did);
+    expect(aliceThread.errors).toEqual([]);
+    expect(aliceThread.items.map((item) => item.text)).toEqual([
+      'first from alice',
+      'reply from bob',
+      'second from alice',
+    ]);
+    expect(aliceThread.items.map((item) => item.repo)).toEqual([alice.did, bob.did, alice.did]);
+    expect(aliceThread.items.map((item) => item.uri)).toEqual([first.uri, reply.uri, second.uri]);
+    expect(aliceThread.items.every((item) => typeof item.cid === 'string')).toBe(true);
+    const bobThread = await service.listDirectThread(bob.did, alice.did);
+    expect(bobThread.errors).toEqual([]);
+    expect(bobThread.items.map((item) => item.uri)).toEqual(
+      aliceThread.items.map((item) => item.uri),
+    );
+
+    // Inbox: one mutual thread with the merged messages and last-message row.
+    const inboxBefore = await service.listDirectThreads(bob.did);
+    expect(inboxBefore.errors).toEqual([]);
+    expect(inboxBefore.items.map((thread) => thread.peerDid)).toEqual([alice.did]);
+    expect(inboxBefore.items[0]?.messages.map((item) => item.text)).toEqual([
+      'first from alice',
+      'reply from bob',
+      'second from alice',
+    ]);
+    expect(inboxBefore.items[0]?.lastMessage.text).toBe('second from alice');
+    expect(inboxBefore.items[0]?.lastMessageAt).toBe(
+      aliceThread.items[aliceThread.items.length - 1]?.createdAt,
+    );
+
+    // A newer message to another mutual orders that thread first in the inbox.
+    await sleep(5);
+    const toCarol = await service.sendDirectMessage(bob.did, carol.did, 'hi carol');
+    const inbox = await service.listDirectThreads(bob.did);
+    expect(inbox.errors).toEqual([]);
+    expect(inbox.items.map((thread) => thread.peerDid)).toEqual([carol.did, alice.did]);
+    expect(inbox.items[0]?.lastMessage).toMatchObject({
+      text: 'hi carol',
+      uri: toCarol.uri,
+    });
+
+    // Non-mutual gating on reads, sends and inbox candidates.
+    await expect(service.listDirectThread(alice.did, carol.did)).rejects.toThrow('not a mutual');
+    await expect(service.sendDirectMessage(carol.did, alice.did, 'nope')).rejects.toThrow(
+      'not a mutual',
+    );
+    await expect(service.listDirectThread(dave.did, alice.did)).rejects.toThrow('not a mutual');
+    expect(await service.listDirectThreads(dave.did)).toEqual({ items: [], errors: [] });
+
+    // The author deletes their own message; a peer's rkey is a no-op in the
+    // caller's own outbox and leaves the peer's record intact.
+    const aliceFirstRkey = rkeyFromUri(first.uri);
+    const bobReplyRkey = rkeyFromUri(reply.uri);
+    await service.deleteDirectMessage(bob.did, alice.did, aliceFirstRkey);
+    expect(
+      (await service.listDirectThread(alice.did, bob.did)).items.map((item) => item.text),
+    ).toEqual(['first from alice', 'reply from bob', 'second from alice']);
+    await service.deleteDirectMessage(bob.did, alice.did, bobReplyRkey);
+    expect(
+      (await service.listDirectThread(alice.did, bob.did)).items.map((item) => item.text),
+    ).toEqual(['first from alice', 'second from alice']);
+    expect(
+      (await service.listDirectThread(bob.did, alice.did)).items.map((item) => item.text),
+    ).toEqual(['first from alice', 'second from alice']);
+  });
+
+  it('D39 reads a peer outbox by computed URI and maps absent or denied outboxes to SpaceNotFound', async () => {
+    const { service, people } = await setupPersonal(['alice', 'bob', 'carol']);
+    const { alice, bob, carol } = people;
+    await makeMutuals(service, alice, bob);
+
+    // Alice creates her outbox and adds Bob read-only on send; Bob has never
+    // written, so Bob's own outbox is absent.
+    const sent = await service.sendDirectMessage(alice.did, bob.did, 'hello bob');
+    const bobReadingAlice = openDirectSpaceAs(
+      bob,
+      directSpaceUriFor(alice.did, bob.did) as SpaceRefString,
+    );
+    const page = await bobReadingAlice.list(message.$type, { repo: alice.did });
+    expect(page.records).toHaveLength(1);
+    expect(page.records[0]?.rkey).toBe(rkeyFromUri(sent.uri));
+    expect(page.records[0]?.valid).toBe(true);
+
+    const thread = await service.listDirectThread(bob.did, alice.did);
+    expect(thread.errors).toEqual([]);
+    expect(thread.items.map((item) => item.text)).toEqual(['hello bob']);
+    expect(thread.items[0]?.uri).toBe(sent.uri);
+
+    // Absent peer outbox: no space exists for the alice-carol pair.
+    const absentOutbox = openDirectSpaceAs(
+      carol,
+      directSpaceUriFor(alice.did, carol.did) as SpaceRefString,
+    );
+    const absentError = await catchError(
+      absentOutbox.list(message.$type, { repo: alice.did }),
+    );
+    expect(absentError).toMatchObject({ status: 400, error: 'SpaceNotFound' });
+    expect(isDirectSpaceNotFoundError(absentError)).toBe(true);
+
+    // Denied peer outbox: Carol is not a member of Alice's outbox for Bob.
+    const deniedOutbox = openDirectSpaceAs(
+      carol,
+      directSpaceUriFor(alice.did, bob.did) as SpaceRefString,
+    );
+    const deniedError = await catchError(deniedOutbox.list(message.$type, { repo: alice.did }));
+    expect(deniedError).toMatchObject({ status: 400, error: 'SpaceNotFound' });
+    expect(isDirectSpaceNotFoundError(deniedError)).toBe(true);
+
+    // The service gate refuses a non-mutual before any outbox read.
+    await expect(service.listDirectThread(carol.did, alice.did)).rejects.toThrow('not a mutual');
+    expect((await service.listDirectThreads(carol.did)).items).toEqual([]);
+  });
+
+  it('D39 unfriend removes the actor-side direct membership (new mint refused) and re-friend restores it', async () => {
+    const { service, clock, people } = await setupPersonal(['alice', 'bob']);
+    const { alice, bob } = people;
+    await makeMutuals(service, alice, bob);
+
+    const before = await service.sendDirectMessage(alice.did, bob.did, 'before unfriend');
+    await sleep(5);
+    await service.sendDirectMessage(bob.did, alice.did, 'reply before unfriend');
+
+    // Alice can read Bob's outbox (Bob added her read-only on send) with a
+    // fresh credential mint before unfriend.
+    const aliceReadingBob = () =>
+      openDirectSpaceAs(alice, directSpaceUriFor(bob.did, alice.did) as SpaceRefString);
+    const beforePage = await aliceReadingBob().list(message.$type, { repo: bob.did });
+    expect(beforePage.records).toHaveLength(1);
+
+    // Bob unfriends Alice: Bob removes Alice from Bob's own direct outbox.
+    await service.unfriend(bob.did, alice.did);
+    await expect(service.listDirectThread(alice.did, bob.did)).rejects.toThrow('not a mutual');
+    await expect(service.listDirectThread(bob.did, alice.did)).rejects.toThrow('not a mutual');
+    expect((await service.listDirectThreads(bob.did)).items).toEqual([]);
+    expect((await service.listDirectThreads(alice.did)).items).toEqual([]);
+
+    const deniedError = await catchError(aliceReadingBob().list(message.$type, { repo: bob.did }));
+    expect(deniedError).toMatchObject({ status: 400, error: 'SpaceNotFound' });
+    expect(isDirectSpaceNotFoundError(deniedError)).toBe(true);
+
+    // Re-friend after the invite cooldown: accept restores the invitee's own
+    // outbox membership and the inviter's sync restores the other side.
+    clock.now += 24 * 60 * 60 * 1000 + 60_000;
+    const invite = await service.inviteFriend(bob.did, alice.did);
+    expect(invite).toEqual({ status: 'pending', did: alice.did });
+    await service.acceptInvite(alice.did, bob.did);
+    expect((await service.getFriendsState(bob.did)).friends.map((f) => f.did)).toEqual([
+      alice.did,
+    ]);
+
+    const restoredPage = await aliceReadingBob().list(message.$type, { repo: bob.did });
+    expect(restoredPage.records).toHaveLength(1);
+    const resumed = await service.listDirectThread(alice.did, bob.did);
+    expect(resumed.errors).toEqual([]);
+    expect(resumed.items.map((item) => item.text)).toEqual([
+      'before unfriend',
+      'reply before unfriend',
+    ]);
+    expect(resumed.items[0]?.uri).toBe(before.uri);
+    const after = await service.sendDirectMessage(alice.did, bob.did, 'after re-friend');
+    expect(
+      (await service.listDirectThread(bob.did, alice.did)).items.map((item) => item.uri),
+    ).toContain(after.uri);
   });
 });

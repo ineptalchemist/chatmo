@@ -1,6 +1,6 @@
 // In-memory SpaceView backed by fixtures/*.json. Development only: selected
 // when CHATMO_DATA=fake under `astro dev`; never reachable in a build.
-// Tests: fake-viewer.unit.test.ts, stories.unit.test.ts, timeline.unit.test.ts.
+// Tests: fake-viewer.unit.test.ts, fake-social.unit.test.ts, stories.unit.test.ts, timeline.unit.test.ts.
 import { readFileSync } from 'node:fs';
 import {
   buildReplyRef,
@@ -9,6 +9,8 @@ import {
   validateMediaUploads,
   validateStoryUpload,
   type BlobRefView,
+  type DirectMessageItem,
+  type DirectThreadItem,
   type FeedItem,
   type FriendInfo,
   type FriendInviteInfo,
@@ -26,14 +28,22 @@ import {
   type StrongRef,
   type TimelineEntry,
 } from './space-view';
+import {
+  directSpaceUriFor,
+  directMessageUriFor,
+  mergeDirectMessages,
+  sortDirectThreads,
+} from './space';
 import { fakeBlobStore, ownFakeBlob, storeFakeBlob } from './fake-blobs';
 import {
   decodeMediaPayload,
+  decodeMessagePayload,
   decodePostPayload,
   decodeProfilePayload,
   decodeStoryCommentPayload,
   decodeStoryPayload,
   encodeMediaPayload,
+  encodeMessagePayload,
   encodePostPayload,
   encodeProfilePayload,
   encodeStoryCommentPayload,
@@ -84,6 +94,17 @@ interface FixtureComment {
 interface CommentsFixture {
   comments: FixtureComment[];
 }
+interface FixtureDirectMessage {
+  repo: string;
+  peer: string;
+  rkey: string;
+  text: string;
+  createdAt?: string;
+  createdMinutesAgo?: number;
+}
+interface MessagesFixture {
+  messages: FixtureDirectMessage[];
+}
 
 const fixtureNowMs = Date.now();
 function fixtureMinutesFromNow(minutes: number): string {
@@ -106,6 +127,7 @@ interface FriendsFixture {
 }
 const friendsFixture = readFixture<FriendsFixture>('friends.json');
 const commentsFixture = readFixture<CommentsFixture>('comments.json');
+const messagesFixture = readFixture<MessagesFixture>('messages.json');
 
 export const fakeViewerDid = spaceFixture.viewerDid;
 const fakeAuthorityDid =
@@ -154,6 +176,90 @@ let postSeq = 0;
 let storySeq = 0;
 let mediaSeq = 0;
 let commentSeq = 0;
+let directMessageSeq = 0;
+
+interface FakeDirectOutbox {
+  authorDid: string;
+  peerDid: string;
+  /** Memberspace membership: the peer is read-only while this is true. */
+  peerRead: boolean;
+  messages: DirectMessageItem[];
+}
+
+// D39 per-author direct outboxes keyed by the deterministic computed space URI
+// (`at:space/<author>/space.chatmo.direct/<pair-key>`).
+const directOutboxes = new Map<string, FakeDirectOutbox>();
+
+function ensureDirectOutbox(
+  authorDid: string,
+  peerDid: string,
+  peerRead = true,
+): FakeDirectOutbox {
+  const key = directSpaceUriFor(authorDid, peerDid);
+  let outbox = directOutboxes.get(key);
+  if (!outbox) {
+    outbox = { authorDid, peerDid, peerRead, messages: [] };
+    directOutboxes.set(key, outbox);
+  } else if (peerRead) {
+    outbox.peerRead = true;
+  }
+  return outbox;
+}
+
+// Memberspace write: only the author writes in their own outbox; a peer write
+// is refused.
+function writeDirectOutbox(writerDid: string, authorDid: string, peerDid: string): FakeDirectOutbox {
+  if (writerDid !== authorDid) throw new Error('direct outbox is read-only for peers');
+  return ensureDirectOutbox(authorDid, peerDid);
+}
+
+// Memberspace read: the author reads/writes; the peer reads only while a
+// member. Missing outbox or missing membership reads as absent (`null`).
+function readDirectOutbox(
+  viewerDid: string,
+  authorDid: string,
+  peerDid: string,
+): FakeDirectOutbox | null {
+  const outbox = directOutboxes.get(directSpaceUriFor(authorDid, peerDid));
+  if (!outbox) return null;
+  if (viewerDid === authorDid) return outbox;
+  if (viewerDid === peerDid && outbox.peerRead) return outbox;
+  return null;
+}
+
+function repairDirectPeerRead(authorDid: string, peerDid: string): void {
+  const outbox = directOutboxes.get(directSpaceUriFor(authorDid, peerDid));
+  if (outbox) outbox.peerRead = true;
+}
+
+function removeDirectPeer(authorDid: string, peerDid: string): void {
+  const outbox = directOutboxes.get(directSpaceUriFor(authorDid, peerDid));
+  if (outbox) outbox.peerRead = false;
+}
+
+for (const fixtureMessage of messagesFixture.messages) {
+  const createdAt =
+    typeof fixtureMessage.createdMinutesAgo === 'number'
+      ? fixtureMinutesFromNow(-fixtureMessage.createdMinutesAgo)
+      : fixtureMessage.createdAt;
+  if (!createdAt) {
+    throw new Error(`fixture message ${fixtureMessage.repo}/${fixtureMessage.rkey} needs a time`);
+  }
+  const outbox = ensureDirectOutbox(fixtureMessage.repo, fixtureMessage.peer);
+  const uri = directMessageUriFor(fixtureMessage.repo, fixtureMessage.peer, fixtureMessage.rkey);
+  outbox.messages.push({
+    repo: fixtureMessage.repo,
+    rkey: fixtureMessage.rkey,
+    text: fixtureMessage.text,
+    createdAt,
+    uri,
+    cid: fakeCidFor(uri),
+  });
+}
+
+function cloneDirectMessage(item: DirectMessageItem): DirectMessageItem {
+  return { ...item };
+}
 
 function pairKey(a: string, b: string): string {
   return a < b ? `${a}\0${b}` : `${b}\0${a}`;
@@ -236,8 +342,12 @@ for (const profile of profiles) {
 // Fake writes get monotonically increasing timestamps so content created during
 // a session always sorts newest-first in the merged timeline, even if two
 // writes land in the same millisecond or the clock is behind fixture data.
-const fixtureTimes = [...posts, ...media]
-  .map((item) => Date.parse(item.createdAt))
+const fixtureTimes = [
+  ...posts.map((item) => item.createdAt),
+  ...media.map((item) => item.createdAt),
+  ...[...directOutboxes.values()].flatMap((outbox) => outbox.messages.map((m) => m.createdAt)),
+]
+  .map((value) => Date.parse(value))
   .filter((value) => Number.isFinite(value));
 let lastWriteMs = fixtureTimes.length > 0 ? Math.max(...fixtureTimes) : 0;
 
@@ -707,6 +817,8 @@ export const fakeSpaceView: SpaceView = {
     if (reverseIndex >= 0) {
       fakePendingInvites.splice(reverseIndex, 1);
       fakeAcceptedPairs.add(pairKey(did, target));
+      repairDirectPeerRead(did, target);
+      repairDirectPeerRead(target, did);
       return { status: 'accepted', did: target };
     }
     const existing = fakePendingInvites.find(
@@ -724,6 +836,9 @@ export const fakeSpaceView: SpaceView = {
     if (index < 0) throw new Error('invitation not found or already answered');
     fakePendingInvites.splice(index, 1);
     fakeAcceptedPairs.add(pairKey(did, inviterDid));
+    // Re-friending restores read-only membership on both existing outboxes.
+    repairDirectPeerRead(did, inviterDid);
+    repairDirectPeerRead(inviterDid, did);
   },
 
   async declineInvite(did, inviterDid) {
@@ -746,6 +861,72 @@ export const fakeSpaceView: SpaceView = {
     const key = pairKey(did, friendDid);
     if (!fakeAcceptedPairs.has(key)) throw new Error('not a mutual');
     fakeAcceptedPairs.delete(key);
+    // D39 hook: remove the peer from the actor's own direct outbox. The
+    // counterpart's outbox keeps its membership until their grace cleanup.
+    removeDirectPeer(did, friendDid);
+  },
+
+  async sendDirectMessage(did, peerDid, text) {
+    const payload = encodeMessagePayload({ text });
+    const cleaned = decodeMessagePayload(payload);
+    if (!fakeIsMutual(did, peerDid)) throw new Error('not a mutual');
+    const outbox = writeDirectOutbox(did, did, peerDid);
+    const rkey = `fakemessage${++directMessageSeq}`;
+    const uri = directMessageUriFor(did, peerDid, rkey);
+    const item: DirectMessageItem = {
+      repo: did,
+      rkey,
+      text: cleaned.text,
+      createdAt: nextTimestamp(),
+      uri,
+      cid: fakeCidFor(uri),
+    };
+    outbox.messages.push(item);
+    return { uri, cid: item.cid as string, validationStatus: 'valid' };
+  },
+
+  async listDirectThread(did, peerDid) {
+    if (!fakeIsMutual(did, peerDid)) throw new Error('not a mutual');
+    // Re-friend path: opening a thread repairs the viewer's own outbox
+    // membership for the peer (best effort, missing-outbox tolerant).
+    repairDirectPeerRead(did, peerDid);
+    const own = readDirectOutbox(did, did, peerDid);
+    const peer = readDirectOutbox(did, peerDid, did);
+    return {
+      items: mergeDirectMessages(own?.messages ?? [], peer?.messages ?? []).map(
+        cloneDirectMessage,
+      ),
+      errors: [],
+    };
+  },
+
+  async listDirectThreads(did) {
+    const threads: DirectThreadItem[] = [];
+    for (const peerDid of fakeAcceptedMutuals(did)) {
+      const own = readDirectOutbox(did, did, peerDid);
+      const peer = readDirectOutbox(did, peerDid, did);
+      const messages = mergeDirectMessages(own?.messages ?? [], peer?.messages ?? []).map(
+        cloneDirectMessage,
+      );
+      if (messages.length === 0) continue;
+      const lastMessage = messages[messages.length - 1] as DirectMessageItem;
+      threads.push({
+        peerDid,
+        messages,
+        lastMessage,
+        lastMessageAt: lastMessage.createdAt,
+      });
+    }
+    return { items: sortDirectThreads(threads), errors: [] };
+  },
+
+  async deleteDirectMessage(did, peerDid, rkey) {
+    // Only the author's own outbox is addressed; deleting a missing or peer
+    // rkey is an idempotent no-op, like the real space record delete.
+    const outbox = readDirectOutbox(did, did, peerDid);
+    if (!outbox) return;
+    const index = outbox.messages.findIndex((message) => message.rkey === rkey);
+    if (index >= 0) outbox.messages.splice(index, 1);
   },
 
   async getBlob(_did, repo, cid) {

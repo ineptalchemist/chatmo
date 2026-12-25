@@ -200,8 +200,10 @@ boots the fixture). In fake mode there is no OAuth login: the viewer is always
 the fixture viewer from `fixtures/space.json`, and any `sid` cookie value is
 ignored (the cookie never selects or carries a DID). The personal-space fake view covers friends and comments too -
 `fixtures/friends.json` holds the fixture viewer's friends, incoming and
-outgoing invites, and `fixtures/comments.json` the comments on the fixture
-stories. Story images come from `src/server/fake-blobs.ts` -
+outgoing invites, `fixtures/comments.json` the comments on the fixture
+stories, and `fixtures/messages.json` the demo D39 direct-message thread
+between Bob (the viewer) and Alice as two per-author outboxes keyed by the
+deterministic pair key. Story images come from `src/server/fake-blobs.ts` -
 deterministic PNG bytes with real CIDv1 raw sha256 CIDs, served through the
 same `/media/[repo]/[cid]` route as real blobs. Fixture stories and comments
 in `fixtures/stories.json` / `fixtures/comments.json` use dev-only relative

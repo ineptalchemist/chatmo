@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { fakeSpaceView } from './fake-space';
+import { directMessageUriFor, pairDirectKey } from './space';
 import { storyRecordUri } from './space-view';
 
 const alice = 'did:plc:k72mqx4v5tz2b3n7w6r4yf2a';
@@ -190,5 +191,103 @@ describe('fake personal story space methods (D17/D18)', () => {
     });
     expect((await fakeSpaceView.getMemberProfile(dave))?.avatar).toBeUndefined();
     expect(await fakeSpaceView.getMemberProfile('did:plc:not-in-fixture')).toBeNull();
+  });
+});
+
+describe('fake direct messages (D39)', () => {
+  it('serves the fixture thread, sends, lists inbox, gates non-mutuals, deletes and re-friends', async () => {
+    const fixtureTexts = [
+      'Are you going to the Saturday market?',
+      'Yes - bringing a pot of soup as usual.',
+      'Save me a loaf from the corner stall?',
+      'Already on the list. I will drop it by around ten.',
+      'Perfect, thank you!',
+    ];
+
+    const thread = await fakeSpaceView.listDirectThread(bob, alice);
+    expect(thread.errors).toEqual([]);
+    expect(thread.items.map((m) => m.text)).toEqual(fixtureTexts);
+    expect(thread.items.map((m) => m.repo)).toEqual([alice, bob, alice, bob, alice]);
+    expect(thread.items.map((m) => m.uri)).toEqual(
+      thread.items.map((m) =>
+        directMessageUriFor(m.repo, m.repo === alice ? bob : alice, m.rkey),
+      ),
+    );
+    expect(thread.items.every((m) => typeof m.cid === 'string')).toBe(true);
+    const aliceView = await fakeSpaceView.listDirectThread(alice, bob);
+    expect(aliceView.errors).toEqual([]);
+    expect(aliceView.items.map((m) => m.uri)).toEqual(thread.items.map((m) => m.uri));
+
+    // Inbox: the fixture thread's first-page messages and last message.
+    const inbox = await fakeSpaceView.listDirectThreads(bob);
+    expect(inbox.errors).toEqual([]);
+    const aliceRow = inbox.items.find((t) => t.peerDid === alice);
+    expect(aliceRow?.messages.map((m) => m.text)).toEqual(fixtureTexts);
+    expect(aliceRow?.lastMessage.text).toBe(fixtureTexts[fixtureTexts.length - 1]);
+    expect(aliceRow?.lastMessageAt).toBe(thread.items[thread.items.length - 1]?.createdAt);
+
+    // Sending records in the author's own outbox and merges into both views.
+    const sent = await fakeSpaceView.sendDirectMessage(bob, alice, 'See you at the market.');
+    expect(sent.uri).toContain(
+      `at:space/${bob}/space.chatmo.direct/${pairDirectKey(bob, alice)}/${bob}/space.chatmo.message/`,
+    );
+    expect(sent.cid).toEqual(expect.any(String));
+    const afterSend = await fakeSpaceView.listDirectThread(alice, bob);
+    expect(afterSend.items[afterSend.items.length - 1]).toMatchObject({
+      repo: bob,
+      text: 'See you at the market.',
+      uri: sent.uri,
+      cid: sent.cid,
+    });
+
+    // Inbox rows order newest last-message first across mutual peers.
+    const bobToCarol = await fakeSpaceView.sendDirectMessage(bob, carol, 'Sunday repair club?');
+    const inboxAfter = await fakeSpaceView.listDirectThreads(bob);
+    expect(inboxAfter.items.map((t) => t.peerDid)).toEqual([carol, alice]);
+    expect(inboxAfter.items[0]).toMatchObject({
+      peerDid: carol,
+      lastMessage: { text: 'Sunday repair club?', uri: bobToCarol.uri },
+    });
+    expect(inboxAfter.items[1]?.messages[inboxAfter.items[1]!.messages.length - 1]?.uri).toBe(
+      sent.uri,
+    );
+
+    // Validation and mutual gating.
+    await expect(fakeSpaceView.sendDirectMessage(bob, alice, '')).rejects.toThrow(
+      /at least 1 grapheme/,
+    );
+    await expect(fakeSpaceView.sendDirectMessage(bob, dave, 'not mutual')).rejects.toThrow(
+      'not a mutual',
+    );
+    await expect(fakeSpaceView.listDirectThread(bob, dave)).rejects.toThrow('not a mutual');
+    expect((await fakeSpaceView.listDirectThreads(dave)).items).toEqual([]);
+
+    // Delete own message; deleting a peer rkey is a no-op on the author's outbox.
+    const sentRkey = sent.uri.split('/').pop() as string;
+    const aliceRkey = thread.items.find((m) => m.repo === alice)!.rkey;
+    await fakeSpaceView.deleteDirectMessage(bob, alice, aliceRkey);
+    expect(
+      (await fakeSpaceView.listDirectThread(bob, alice)).items.some((m) => m.rkey === aliceRkey),
+    ).toBe(true);
+    await fakeSpaceView.deleteDirectMessage(bob, alice, sentRkey);
+    const afterDelete = await fakeSpaceView.listDirectThread(alice, bob);
+    expect(afterDelete.items.map((m) => m.rkey)).not.toContain(sentRkey);
+    expect(afterDelete.items.map((m) => m.text)).toEqual(fixtureTexts);
+
+    // Unfriend hides the thread immediately; re-friend restores membership.
+    await fakeSpaceView.unfriend(bob, alice);
+    await expect(fakeSpaceView.listDirectThread(bob, alice)).rejects.toThrow('not a mutual');
+    await expect(fakeSpaceView.sendDirectMessage(bob, alice, 'blocked')).rejects.toThrow(
+      'not a mutual',
+    );
+    expect((await fakeSpaceView.listDirectThreads(bob)).items.map((t) => t.peerDid)).not.toContain(
+      alice,
+    );
+    const invite = await fakeSpaceView.inviteFriend(bob, alice);
+    expect(invite).toEqual({ status: 'pending', did: alice });
+    await fakeSpaceView.acceptInvite(alice, bob);
+    const refriended = await fakeSpaceView.listDirectThread(bob, alice);
+    expect(refriended.errors).toEqual([]);
+    expect(refriended.items.map((m) => m.text)).toEqual(fixtureTexts);
   });
 });

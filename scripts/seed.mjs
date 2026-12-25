@@ -1,8 +1,9 @@
 // Seeds the local PDS+PLC fixture with the D17 personal story spaces:
 //   accounts alice, bob, carol, dave; one personal space per account with a
 //   profile, mutual PDS roster halves (alice<->bob, alice<->carol,
-//   bob<->carol), active stories for bob and carol, and comments on those
-//   stories. Friendships live only in the PDS space halves (D34).
+//   bob<->carol), a demo D39 direct-message thread (alice<->bob), active
+//   stories for bob and carol, and comments on those stories. Friendships live
+//   only in the PDS space halves (D34).
 // Deterministic: fixed content, timestamps and rkeys. Every dev start gets a
 // fresh in-memory PDS, so the fixture is reseeded each start.
 //
@@ -10,6 +11,7 @@
 //   node scripts/seed.mjs '<fixture JSON>'     (the line local-pds.mjs prints)
 //   CHATMO_FIXTURE='<fixture JSON>' node scripts/seed.mjs
 import { buildAgent, Client } from '@atproto/lex';
+import { createHash } from 'node:crypto';
 import {
   SpaceClient,
   SpaceManager,
@@ -19,12 +21,15 @@ import {
 import { createDidResolver } from '@atproto-labs/did-resolver';
 import {
   communitySpace,
+  directSpace,
   member,
+  message,
   profile,
   story,
   storyComment,
 } from '../src/server/lexicons.ts';
 import {
+  encodeMessagePayload,
   encodeProfilePayload,
   encodeStoryCommentPayload,
   encodeStoryPayload,
@@ -57,6 +62,39 @@ const STORY2_EXPIRES = '2030-01-02T14:00:00.000Z';
 const COMMENT_TIME = '2026-12-17T07:12:00.000Z';
 const COMMENT2_TIME = '2026-12-17T08:30:00.000Z';
 
+const DIRECT_MESSAGES = [
+  {
+    author: 'alice',
+    rkey: '3n5dm2a3b4c5d',
+    text: 'Are you going to the Saturday market?',
+    createdAt: '2026-12-18T09:00:00.000Z',
+  },
+  {
+    author: 'bob',
+    rkey: '3n5dm3b4c5d6e',
+    text: 'Yes - bringing a pot of soup as usual.',
+    createdAt: '2026-12-18T09:04:00.000Z',
+  },
+  {
+    author: 'alice',
+    rkey: '3n5dm4c5d6e7f',
+    text: 'Save me a loaf from the corner stall?',
+    createdAt: '2026-12-18T09:09:00.000Z',
+  },
+  {
+    author: 'bob',
+    rkey: '3n5dm5d6e7f2g',
+    text: 'Already on the list. I will drop it by around ten.',
+    createdAt: '2026-12-18T09:15:00.000Z',
+  },
+  {
+    author: 'alice',
+    rkey: '3n5dm6e7f2g3h',
+    text: 'Perfect, thank you!',
+    createdAt: '2026-12-18T09:18:00.000Z',
+  },
+];
+
 const PROFILES = {
   alice: { displayName: 'Alice', bio: 'Community garden volunteer.' },
   bob: { displayName: 'Bob', bio: 'Soup on Saturdays.' },
@@ -79,6 +117,21 @@ const MUTUAL_PAIRS = [
   ['alice', 'carol'],
   ['bob', 'carol'],
 ];
+
+// D39: direct messages. The pair key is the same under either author's
+// authority; this mirrors src/server/space.ts without importing the server
+// module into the lean seed script.
+function directPairKey(a, b) {
+  const first = a <= b ? a : b;
+  const second = a <= b ? b : a;
+  const hex = createHash('sha256')
+    .update(first)
+    .update('\0')
+    .update(second)
+    .update('\0space.chatmo.direct')
+    .digest('hex');
+  return `dm-${hex.slice(0, 32)}`;
+}
 
 function fail(message, error) {
   console.error(`[seed] ${message}`, error ?? '');
@@ -187,7 +240,35 @@ try {
     }
   }
 
-  // 4. Stories: Bob and Carol each post one active story in their own space.
+  // 4. Direct messages (D39): a demo thread between Alice and Bob as two
+  //    per-author outboxes under the deterministic pair key, each with the
+  //    peer added read-only.
+  const dmPairKey = directPairKey(members.alice.did, members.bob.did);
+  const directOutboxes = {};
+  for (const [authorName, peerName] of [['alice', 'bob'], ['bob', 'alice']]) {
+    const created = await SpaceClient.createSpace(
+      members[authorName].agent,
+      directSpace,
+      { policy: memberspace.policy.$build({}), skey: dmPairKey },
+      { didResolver },
+    );
+    const manager = await SpaceManager.open(members[authorName].agent, created.uri, {
+      policies: [MemberspacePolicyManager],
+    });
+    await manager.putMembers([{ did: members[peerName].did, read: true, write: false }]);
+    directOutboxes[authorName] = created;
+  }
+  for (const item of DIRECT_MESSAGES) {
+    await directOutboxes[item.author].create(
+      message.build({
+        createdAt: item.createdAt,
+        payload: encodeMessagePayload({ text: item.text }),
+      }),
+      { rkey: item.rkey },
+    );
+  }
+
+  // 5. Stories: Bob and Carol each post one active story in their own space.
   const stories = {};
   for (const item of [
     {
@@ -223,7 +304,7 @@ try {
     stories[item.author] = { uri: created.uri, cid: created.cid, expiresAt: item.expiresAt };
   }
 
-  // 5. Comments: Carol and Alice comment on Bob's story; Bob comments on Carol's.
+  // 6. Comments: Carol and Alice comment on Bob's story; Bob comments on Carol's.
   const comments = [
     {
       commenter: 'carol',
@@ -266,9 +347,11 @@ try {
 
 
   console.log('[seed] personal spaces:', Object.fromEntries(Object.entries(spaces).map(([k, v]) => [k, v.uri])));
-  console.log('[seed] counts:', JSON.stringify({ spaces: 4, profiles: 4, mutuals: MUTUAL_PAIRS.length, stories: 2, comments: comments.length }));
+  console.log('[seed] direct outboxes:', Object.fromEntries(Object.entries(directOutboxes).map(([k, v]) => [k, v.uri])));
+  console.log('[seed] counts:', JSON.stringify({ spaces: 4, profiles: 4, mutuals: MUTUAL_PAIRS.length, directOutboxes: 2, directMessages: DIRECT_MESSAGES.length, stories: 2, comments: comments.length }));
   console.log('[seed] summary:', JSON.stringify({
     mutualPairs: MUTUAL_PAIRS.map(([a, b]) => `${a}-${b}`),
+    directThread: 'alice-bob',
     storyAuthors: ['bob', 'carol'],
   }));
 } catch (error) {

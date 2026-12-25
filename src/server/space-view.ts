@@ -138,9 +138,8 @@ export interface DirectThreadItem {
   lastMessageAt: string;
 }
 
-// D39 service methods. Optional on SpaceView only while #115 adds the fake
-// implementation; the real service and its exported wrappers implement all of
-// them.
+// D39 service methods shared by the real service (see
+// DirectMessageSpaceView) and the fake view.
 export interface DirectMessageSpaceView {
   sendDirectMessage(did: string, peerDid: string, text: string): Promise<SpaceWriteOutput>;
   listDirectThread(did: string, peerDid: string): Promise<ListResult<DirectMessageItem>>;
@@ -293,12 +292,11 @@ export interface SpaceView {
   declineInvite(did: string, inviterDid: string, inviteId?: string): Promise<void>;
   cancelInvite(did: string, inviteeDid: string, inviteId?: string): Promise<void>;
   unfriend(did: string, friendDid: string): Promise<void>;
-  // D39 direct messages. Optional until the fake SpaceView (#115) implements
-  // them; the real service (see DirectMessageSpaceView) always has them.
-  sendDirectMessage?(did: string, peerDid: string, text: string): Promise<SpaceWriteOutput>;
-  listDirectThread?(did: string, peerDid: string): Promise<ListResult<DirectMessageItem>>;
-  listDirectThreads?(did: string): Promise<ListResult<DirectThreadItem>>;
-  deleteDirectMessage?(did: string, peerDid: string, rkey: string): Promise<void>;
+  // D39 direct messages.
+  sendDirectMessage(did: string, peerDid: string, text: string): Promise<SpaceWriteOutput>;
+  listDirectThread(did: string, peerDid: string): Promise<ListResult<DirectMessageItem>>;
+  listDirectThreads(did: string): Promise<ListResult<DirectThreadItem>>;
+  deleteDirectMessage(did: string, peerDid: string, rkey: string): Promise<void>;
 }
 
 export { MAX_MEDIA_BLOB_BYTES, MAX_AVATAR_BYTES } from './media-limits';

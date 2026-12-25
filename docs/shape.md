@@ -87,7 +87,8 @@ chatmo/
 │   │   ├── image-type.ts  re-exports shared/image-type.ts (accepted image MIME list + magic-byte sniffing)
 │   │   ├── fake-blobs.ts   deterministic fixture PNGs with real CIDv1 CIDs (dev only)
 │   │   └── fake-space.ts   in-memory SpaceView backed by fixtures/ incl. fixture
-│   │                    handles/avatars, getAvatar and D32 submission replay (dev only)
+│   │                    handles/avatars, getAvatar, D32 submission replay and
+│   │                    D39 direct-message outboxes (dev only)
 │   ├── lexicons/        generated schemas from lexicons/ (pnpm lex:build; do not edit)
 │   ├── components/      Astro components. Stories kit (J3/J5/J8/J11):
 │   │                    StoriesTopBar, StoryRail, StoryCard, StoryIndicator,
