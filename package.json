@@ -26,6 +26,7 @@
   "dependencies": {
     "@astrojs/node": "^11.2.1",
     "@atproto-labs/did-resolver": "^0.4.1",
+    "@atproto/crypto": "0.5.9",
     "@atproto/jwk-jose": "^0.3.0",
     "@atproto/lex": "^0.8.4",
     "@atproto/lex-space": "^0.1.3",

@@ -19,7 +19,9 @@ export function withSecurityHeaders(response: Response): Response {
   headers.set('Content-Security-Policy', existingCsp ? withFrameAncestors(existingCsp) : FRAME_ANCESTORS);
   headers.set('X-Frame-Options', 'DENY');
   headers.set('X-Content-Type-Options', 'nosniff');
-  headers.set('Referrer-Policy', REFERRER_POLICY);
+  if (headers.get('Referrer-Policy') !== 'no-referrer') {
+    headers.set('Referrer-Policy', REFERRER_POLICY);
+  }
 
   const contentType = (headers.get('content-type') ?? '').toLowerCase();
   if (contentType.startsWith('text/html')) {

@@ -73,6 +73,19 @@ describe('security response headers', () => {
     expect(secured.headers.get('Cache-Control')).toBe('private, no-cache');
   });
 
+  it('preserves a no-referrer policy for capability-link pages', () => {
+    const secured = withSecurityHeaders(
+      new Response('<h1>invite</h1>', {
+        headers: {
+          'content-type': 'text/html; charset=utf-8',
+          'Referrer-Policy': 'no-referrer',
+        },
+      }),
+    );
+    expect(secured.headers.get('Referrer-Policy')).toBe('no-referrer');
+    expect(secured.headers.get('Cache-Control')).toBe(HTML_CACHE_CONTROL);
+  });
+
   it('normalises an existing frame-ancestors directive to none', () => {
     const secured = withSecurityHeaders(
       new Response('ok', {

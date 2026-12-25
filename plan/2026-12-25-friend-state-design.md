@@ -2,11 +2,13 @@
 
 Status: settled design (D34 in [`docs/decisions.md`](../docs/decisions.md));
 the reference specification is [`docs/friends.md`](../docs/friends.md). Slice
-1 (contract/fixtures + web BFF roster-based reads) has landed; the #98
-service-auth probe passed on bsky.social (2026-12-25) and the thin rendezvous
-service is next. The web BFF still uses the transitional SQLite
-`friend_invite`/`pending_membership` tables for invites until #99. This note
-records the design work, the independent review and the slices.
+1 (contract/fixtures + web BFF roster-based reads) and slice 2 (#98: did:web,
+live service-auth probe, thin rendezvous store, verifier, XRPC/web API,
+capability landing, limits/TTL/pruning, tests) have landed (2026-12-25). The
+web BFF still uses the transitional SQLite `friend_invite`/`pending_membership`
+tables for invites until #99, and lexicon publication (#32) / native
+integration remain. This note records the design work, the independent review
+and the slices.
 
 ## Outcome
 

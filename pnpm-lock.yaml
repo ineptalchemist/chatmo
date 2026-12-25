@@ -19,6 +19,9 @@ importers:
       '@atproto-labs/did-resolver':
         specifier: ^0.4.1
         version: 0.4.1
+      '@atproto/crypto':
+        specifier: 0.5.9
+        version: 0.5.9
       '@atproto/jwk-jose':
         specifier: ^0.3.0
         version: 0.3.0

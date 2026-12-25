@@ -1,7 +1,10 @@
 # Architecture
 
-Status: current for the web app on `main` (2026-12-25); the native direct-client
-architecture in D33 is settled but not yet implemented.
+Status: current for the web app and thin invite rendezvous on `main`
+(2026-12-25); the native direct-client architecture in D33 is settled but
+native apps are not built yet. D34 settles friend state and #98 implemented
+the rendezvous service, service-auth verifier, XRPC/web-session routes and
+capability-link landing; the web BFF friend UI migration (#99) is pending.
 
 How chatmo is put together and how a request moves through it. The code map is
 [shape.md](shape.md); the settled choices are in [decisions.md](decisions.md)
@@ -62,11 +65,11 @@ access (#95).
 |---|---|---|
 | Web app (D9 BFF; hybrid in D33) | Pages, OAuth client, session store, credential cache, blob proxy, the view over spaces | us (one shared instance) |
 | Native app (D33, planned) | Public OAuth client on Android/iOS; device-held DPoP key and tokens; direct PDS/space calls | the member (app store build) |
-| Thin server helpers (D33, planned) | Public native client metadata + App Links; invite rendezvous/mailbox; later content-blind push relay | us |
+| Thin server helpers (D33/D34) | `did:web:chatmo.space` + invite rendezvous (implemented, `src/server/rendezvous.ts`, `/xrpc/*`, `/api/invites/*`, `/invite/<id>`); public native client metadata + App Links, later content-blind push relay (planned) | us |
 | Member's PDS | OAuth provider; stores that member's repos and blobs; hosts their personal space | the member's PDS host (bsky.social, Blacksky, ...) |
 | Personal space | Access boundary `at:space/<did>/space.chatmo.community/self`; authority is the account DID | hosted by the member's PDS |
 | Space credential | Short-lived proof exchanged from a delegation token that authorizes space reads/writes | issued by the space host (the member's PDS in v1) |
-| App database | `data/chatmo.sqlite`: web app sessions, OAuth state/sessions, friend invitations, pending membership changes (transitional web BFF state; D33/#89 moves friend state to PDS/space records) | us |
+| App database | `data/chatmo.sqlite`: web app sessions, OAuth state/sessions, transitional `friend_invite`/`pending_membership`; separate `data/chatmo-rendezvous.sqlite`: ephemeral invite rendezvous, rate/cooldown rows (D34, #98) | us |
 | Relay / AppView | Indexes the public network only; carries no space data | not involved |
 
 The "space" is not a server. It is an authorization and sync boundary over each
@@ -163,10 +166,16 @@ the thin chatmo rendezvous; the target has no server `pending_membership` queue.
 
 Web BFF reads now verify mutual edges from authority rosters (feed, comments,
 avatars, blobs, friend list) via `src/server/mutual-rules.ts` and `space.ts`.
-Invitations, accept and unfriend still use the transitional SQLite tables
-until #99 migrates them to the rendezvous (#98): `friend_invite` (one row per
-unordered DID pair, status pending/accepted/declined/cancelled) and
-`pending_membership` (`src/server/db.ts`, `src/server/friends.ts`). Today
+The thin rendezvous is implemented (#98, 2026-12-25) in
+`src/server/rendezvous.ts` (separate SQLite store and state machine),
+`src/server/service-auth.ts` (native service-auth JWT verifier),
+`src/pages/xrpc/[nsid].ts` (native XRPC) and
+`src/pages/api/invites/[action].ts` + `src/pages/invite/[id].astro` (web
+session API and capability landing). Web UI invitations, accept and unfriend
+still use the transitional SQLite tables until #99 migrates them:
+`friend_invite` (one row per unordered DID pair, status
+pending/accepted/declined/cancelled) and `pending_membership`
+(`src/server/db.ts`, `src/server/friends.ts`). Today
 accepting an invite makes both halves via stored sessions (or queues a missing
 side), and unfriending reverses both sides the same way (`addMemberInOwnSpace`,
 `removeMemberFromOwnSpace`, `unfriend` in `src/server/space.ts`). The migration
@@ -260,13 +269,15 @@ members' repos (`src/server/public-profiles.ts`, issue #76).
 
 - `data/chatmo.sqlite` (`node:sqlite`, WAL, mode 0600) holds `app_session`,
   `oauth_state`, `oauth_session`, `friend_invite` and `pending_membership`.
-  No records or blobs live in the app database; the friendship edges are
-  authoritative app state today and must be backed up. Under D33/D34 native
-  clients create no server OAuth sessions, the thin helpers store no content
-  or native tokens, and D34 moves authoritative friend state to per-member
-  PDS/space roster halves plus the ephemeral invite rendezvous (separate
-  storage with TTL/pruning). Until the migration lands the tables remain the
-  web BFF's transitional state.
+  `data/chatmo-rendezvous.sqlite` (same permissions) holds only ephemeral
+  invite rows and rate/cooldown buckets, with lazy + 10-minute scheduled
+  pruning. No records or blobs live in the app databases; the friendship
+  edges are authoritative app state today and must be backed up. Under
+  D33/D34 native clients create no server OAuth sessions, the thin helpers
+  store no content or native tokens, and D34 moves authoritative friend state
+  to per-member PDS/space roster halves plus the ephemeral rendezvous. Until
+  the #99 migration lands the SQLite friend tables remain the web BFF's
+  transitional state.
 - The app is one Astro SSR (`output: 'server'`) Node standalone process
   (`astro.config.mjs`, `@astrojs/node`), with a domain and TLS on an `https`
   origin with no port so `client_id` is valid. It needs outbound HTTPS to

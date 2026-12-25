@@ -3,9 +3,12 @@
 Status: settled (D34, 2026-12-25); implementation in progress. Web BFF reads
 now verify friendships from authority rosters + membership for the mutual
 rule (feed, comments, avatars, blobs, friend list; `src/server/mutual-rules.ts`
-and `space.ts`). Invitations, accept and unfriend still use the transitional
-SQLite `friend_invite`/`pending_membership` tables until #99; the rendezvous
-(#98) and native app are not built yet.
+and `space.ts`). The thin rendezvous service, service-auth verifier, native
+XRPC routes, web-session API and capability-link landing are implemented
+(#98, 2026-12-25; see the implementation notes below). Invitations, accept and
+unfriend in the web UI still use the transitional SQLite
+`friend_invite`/`pending_membership` tables until #99; the native app is not
+built yet.
 Related: D33 (native direct clients), D17/D18 (personal story spaces and the
 original handshake), issues #89, #95, #77, #32, #93, #96, #97.
 
@@ -250,6 +253,63 @@ The #98 live probe used the single endpoint scope
 `rpc:space.chatmo.inviteList?aud=did:web:chatmo.space%23chatmo` in temporary
 native metadata (removed after the probe).
 
+### Rendezvous API implementation (2026-12-25, #98)
+
+- **Store:** `src/server/rendezvous.ts` opens a separate SQLite database
+  `data/chatmo-rendezvous.sqlite` (0600, WAL) with `rendezvous_invite`,
+  `rendezvous_rate` (per-DID and SHA-256-hashed per-IP create buckets, 24 h
+  window) and `rendezvous_cooldown` (unordered pair, 24 h). Invite ids are
+  128-bit base64url; open-link secrets are 256-bit base64url returned once and
+  stored only as SHA-256 hex, compared in constant time. The store is pruned on
+  every operation (throttled) and by an unref'd 10-minute timer in
+  `src/server/rendezvous-runtime.ts`; defaults are 7-day pending TTL, 2-minute
+  claim lease, 7-day terminal retention, 20 creates/DID/day, 60 creates/IP/day,
+  5 pending outgoing, 5 pending open links, 24 h cooldown, 50,000-row cap.
+  `cancelled` is an immediate delete (no row); expired leases revert to
+  `pending`; terminal rows are removed by inviter ack or retention.
+- **Verifier:** `src/server/service-auth.ts` requires `Authorization: Bearer
+  <JWT>`, checks `iss` (DID), exact `aud` (`did:web:chatmo.space#chatmo`),
+  required `lxm` == endpoint NSID, `iat`/`exp` (positive lifetime <= 1 h,
+  default 60 s, 60 s skew for future `iat`), `jti` presence and replay (keyed by
+  issuer + jti until `exp`), header `alg` matching the issuer `#atproto` key
+  (`ES256K`/`ES256`), no non-`JWT` `typ` (rejects `at+jwt` etc.), optional `kid`
+  only if `#atproto`/`<iss>#atproto`, and signature over the exact signing
+  input. DID documents are resolved lazily through `@atproto-labs/did-resolver`
+  (cached) with a 5 s timeout and a safe fetch (HTTPS default port only,
+  public unicast IPs only, redirects rejected). Errors map to 401/503 without
+  detail.
+- **Native XRPC:** `src/pages/xrpc/[nsid].ts` exposes the eight NSIDs at
+  `https://chatmo.space/xrpc/<nsid>` with the fields above. `inviteList` is
+  `GET` (query `direction=incoming|outgoing|all`, `limit` 1..100, `cursor`);
+  the other seven are `POST` with a JSON object body, max 16 KiB. Responses are
+  JSON `Cache-Control: no-store`; CORS allows `*`, `GET, POST, OPTIONS`,
+  `authorization, content-type` for the WebView client. `create` takes
+  `{ inviteeDid?: string }` (omit/null = open link) and returns
+  `{ invite, secret: string|null, reused }`; `claim`/`abort`/`decline` take
+  `{ id, secret? }`; `confirm`/`cancel`/`ack` take `{ id }`; single-invite
+  actions return `{ invite }`, `cancel` returns `{ id, status: 'cancelled' }`,
+  `ack` returns `{ id, acknowledged: true }`. Invite views are
+  `{ id, inviterDid, inviteeDid, status, createdAt, expiresAt, respondedAt?,
+  claimExpiresAt?, requiresSecret }`, and lists return
+  `{ invites, nextCursor? }`. Errors are JSON `{ error, message }` with 400
+  `InvalidRequest`, 404 `NotFound`, 409 `Conflict`, 429 `RateLimited`, 401
+  `Unauthorized`, 503 `ServiceUnavailable`, 413 `PayloadTooLarge`.
+- **Web-session API:** `src/pages/api/invites/[action].ts` +
+  `src/server/rendezvous-web.ts` expose the same actions on
+  `/api/invites/<create|list|claim|confirm|abort|decline|cancel|ack>` using
+  the `sid` app-session cookie resolved server-side (never a DID in the body).
+  It is same-origin only (no CORS headers), requires `application/json` for
+  POSTs, and returns the same JSON shapes/errors.
+- **Capability landing:** `src/pages/invite/[id].astro` is a self-contained
+  page (no third-party assets, nonce-based CSP for its single inline script and
+  style, `Referrer-Policy: no-referrer`, `Cache-Control: private, no-store`).
+  Its script reads the fragment into `sessionStorage` for the tab, removes the
+  fragment with `history.replaceState`, validates the secret, and POSTs
+  `{ id, secret }` to `/api/invites/claim`. A 401 asks the visitor to sign in
+  and return in the same tab; a successful claim shows a Continue to Friends
+  link. #99 wires the accept flow (apply own half, confirm or abort/rollback)
+  to this landing and the Friends UI.
+
 ### States and flows
 
 1. **Create:** inviter's client resolves a handle to a DID with its own
@@ -331,10 +391,12 @@ native metadata (removed after the probe).
    verification in `space.ts` (feed, comments, avatars, blobs, friend list;
    member records keyed by friend DID; cache invalidation). SQLite remains
    only for the pending invite flow until #99.
-2. **Probe + rendezvous service:** publish `did:web:chatmo.space`, probe the
-   `rpc`/service-auth flow, implement the thin rendezvous (states, claim
-   lease, rollback/reconciliation, capability links, limits, TTL/pruning,
-   verifier), web routes and tests.
+2. **Probe + rendezvous service (implemented 2026-12-25):**
+   `did:web:chatmo.space` is published, the bsky.social `rpc`/service-auth
+   probe passed, and the thin rendezvous (`rendezvous.ts`), verifier
+   (`service-auth.ts`), XRPC routes, web-session API, capability landing,
+   limits/TTL/pruning and tests are in place. Lexicon publication (#32) and
+   wiring the landing/UI accept flow (#99) remain.
 3. **Web BFF friend flow migration:** invites/friends/unfriend via rendezvous
    + rosters, one-sided profile copy, drain and drop SQLite friend tables,
    tests/e2e/docs.
