@@ -190,6 +190,9 @@ describe('D40 main-menu dock: tab bar, camera chooser and composer popup contrac
     expect(dock).toContain("tab.setAttribute('aria-current', 'page')");
     expect(dock).toContain("tab.removeAttribute('aria-current')");
     expect(dock).toContain("if (isActive) tab.setAttribute('aria-current', 'page');");
+    // Dev preview paths (/dev/stories, /dev/messages, /dev/gallery) keep the
+    // server-rendered active tab instead of clearing both (screenshots).
+    expect(dock).toContain('if (!storiesActive && !messagesActive) return;');
 
     // An open camera chooser closes before the swap and defensively on
     // page-load (composer runtime closes its own too).

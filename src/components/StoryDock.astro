@@ -160,6 +160,9 @@ const chooserId = `${idPrefix}story-chooser`;
     const path = window.location.pathname;
     const storiesActive = path === '/stories' || path.startsWith('/stories/');
     const messagesActive = path === '/messages' || path.startsWith('/messages/');
+    // Dev previews (/dev/stories, /dev/messages, /dev/gallery) render fixture
+    // docks with any server-rendered active tab; leave their markup alone.
+    if (!storiesActive && !messagesActive) return;
     for (const tab of dock.querySelectorAll<HTMLAnchorElement>('a.dock-tab')) {
       const href = tab.getAttribute('href') ?? '';
       const isActive =
