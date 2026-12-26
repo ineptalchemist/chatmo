@@ -16,7 +16,7 @@ const {
 } = Astro.props;
 ---
 
-<form class="comment-bar" method="POST" action={action}>
+<form class="comment-bar" method="POST" action={action} data-astro-reload>
   <input type="hidden" name="intent" value="comment" />
   <input type="hidden" name="storyUri" value={storyUri} />
   <input type="hidden" name="storyCid" value={storyCid} />

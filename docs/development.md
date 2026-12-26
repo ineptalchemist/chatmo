@@ -273,9 +273,15 @@ they do not mount the D41 `<ClientRouter />`; the real app routes do, and
 `CHATMO_DATA=fake pnpm dev` serves them with the same router/guardrail
 contract as the PDS fixture. When touching navigation, scripts or inner
 scrollers in a slice (D41), run the click-driven e2e flows as well as `pnpm
-check`/`pnpm test`: script init moves to `astro:page-load`, forms with
-fragment redirects carry `data-astro-reload`, and inner scroll restores from
-`sessionStorage`.
+check`/`pnpm test`: script init moves to idempotent per-root setup on
+`astro:page-load` with once-guarded per-window document/window listeners
+(`data-composer-ready`/`data-enhanced` guards; the carousel uses an
+`AbortController` signal per root to tear down listeners after a swap),
+persisted-dock triggers resolve their current `.story-composer` root at event
+time via `data-composer-target`, forms with fragment redirects carry
+`data-astro-reload`, and inner scroll flushes on `astro:before-swap` and
+restores from `sessionStorage` on `astro:page-load` (`.rail-track`
+`scrollLeft` included; `.expanded-track` stays hash-driven)
 
 ## Production vs development configuration
 

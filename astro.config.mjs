@@ -17,6 +17,10 @@ export default defineConfig({
     bodySizeLimit: 12 * 1024 * 1024,
   }),
   server: { port: 443, host: '127.0.0.1' },
+  // D41: app HTML is `private, no-store`; the ClientRouter's hover/tap
+  // prefetch would fan out full personalized renders/PDS reads with no cache
+  // reuse, so disable it (router navigation still works; no prefetch script).
+  prefetch: false,
   // Keep dev pages deterministic (and the /dev/stories preview free of the
   // floating dev toolbar); e2e/screenshots and production are unaffected.
   devToolbar: { enabled: false },

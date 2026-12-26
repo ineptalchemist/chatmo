@@ -365,16 +365,25 @@ whose redirect carries a fragment as full-document navigations. Server
 routes, middleware and view models are unchanged; HTML stays `private,
 no-store`; cold loads keep their streaming shells, while client navigations
 buffer the streamed response and keep the old screen visible until it
-completes. The shared D40 dock is the first `transition:persist` node
-(then one extracted shared top bar/wordmark + `ProfileButton`). Page scripts
-re-initialize idempotently on `astro:page-load` with single document/window
-listeners, the Base viewport sync re-runs after swaps, and a small
-`sessionStorage` inner-scroll memory restores `.page`, `.messages-page`,
-`.thread-scroll`, `.chat-scroll` and the rail/expanded track offsets per
-`pathname+search`. Full decision and slices S0-S4:
+completes. Scripts are swap-aware: `StoryComposer` binds its `.story-composer`
+root idempotently (`data-composer-ready`) on `astro:page-load` and delegates
+`change`/`click`/`keydown` from one document listener per window, resolving
+the current root at event time (preparing the persisted D40 dock whose
+triggers/inputs live in the persisted node) and closing open chooser
+popovers on navigation; `story-expanded-carousel.ts` registers one
+`astro:page-load` lifecycle listener per window, keeps its per-root
+`data-enhanced` guard, and gives each root an `AbortController` signal that
+tears down its root/document/window listeners once the swapped-out root is
+disconnected; the Base viewport sync re-runs on `astro:page-load`; and the
+`sessionStorage` inner-scroll memory flushes the outgoing page on
+`astro:before-swap` and restores the incoming page on `astro:page-load` for
+`.page`, `.messages-page`, `.thread-scroll`, `.chat-scroll` and `.rail-track`
+(expanded positions stay URL/hash-driven). Slice S1 (router core, prefetch
+off, guardrails, swap-aware scripts/tests) is implemented; S2 (persist the
+shared D40 dock + active-tab sync), S3 (shared top bar + `ProfileButton`
+persistence) and S4 (polish) remain pending. Full decision and slices S0-S4:
 [decisions/story-screens.md](decisions/story-screens.md#d41---persistent-shell-astro-clientrouter-and-transitionpersist-prefetch-off-guardrails-2026-12-26)
-and [plan/2026-12-26-persistent-shell.md](../plan/2026-12-26-persistent-shell.md);
-implementation is pending.
+and [plan/2026-12-26-persistent-shell.md](../plan/2026-12-26-persistent-shell.md).
 
 ## Component contracts
 
@@ -383,7 +392,7 @@ pure view models own the data work. `now` is always an explicit `TimeInput`.
 
 | Component | Props | View-model field / data source | Unit / e2e coverage |
 |---|---|---|---|
-| `layouts/Base.astro` | `title` | config `origin` + `Astro.url` for canonical/social meta; D41 `<ClientRouter />` (`prefetch: false`) and `astro:page-load` viewport re-sync | `shell`, `social-meta`, `icons`, `view-transitions` units; `e2e/03-shell` |
+| `layouts/Base.astro` | `title` | config `origin` + `Astro.url` for canonical/social meta; D41 `<ClientRouter />` (`prefetch: false`), `astro:page-load` viewport re-sync and swap-aware scroll-memory entry (`astro:before-swap` flush / `astro:page-load` restore) | `shell`, `social-meta`, `icons`, `view-transitions`, `scroll-memory` units; `e2e/03-shell`, `e2e/13-scroll-memory`, `e2e/14-router` |
 | `StoriesTopBar.astro` | `activeCount` (`null` while D37 feed pending), `closeHref`, `wordmarkHref`, `viewer` | `StoriesView` count + viewer profile; `null` is the pending state | `stories-rail`, `profile-hub`, `view-transitions`, `mobile-polish`; `e2e/04`, `05`, `09` |
 | `StoryRail.astro` | `items` (`StoryCardItem[]`), `now`, `hrefFor`, `imageFor`, `activeIndex`, `idPrefix` | `story-cards.ts` (`groupStoryCards` / `buildStoryCards`) over `getStoryFeed` items | `stories-rail`, `mobile-polish`; `e2e/05`, `09` |
 | `StoryCard.astro` | `story` (`StoryItem`), `variant`, `own`, `now`, `href`, `imageSrc`, `imageAlt`, `id` | `StoryItem` + `story-cards.ts` time/tone/initials helpers | `story-cards`, `stories-rail`, `tokens`, `mobile-polish`; `e2e/05`, `09` |

@@ -52,6 +52,7 @@ const {
         enctype="multipart/form-data"
         action={action}
         class="composer-form"
+        data-astro-reload
       >
         <input type="hidden" name="intent" value="story" />
         {submissionId && <input type="hidden" name="submissionId" value={submissionId} />}
@@ -100,17 +101,47 @@ const {
   const FINE_POINTER = '(hover: hover) and (pointer: fine)';
   const finePointer = window.matchMedia(FINE_POINTER);
 
-  const composerRoots = document.querySelectorAll<HTMLElement>('.story-composer');
+  interface ComposerState {
+    root: HTMLElement;
+    panel: HTMLElement | null;
+    popupPicker: HTMLInputElement | null;
+    previewUrl: string | null;
+    returnTarget: HTMLElement | null;
+    open: () => void;
+    close: () => void;
+    clearPreview: () => void;
+    showPreview: (file: File) => void;
+  }
 
-  for (const root of composerRoots) {
+  interface ComposerRuntime {
+    globalsBound: boolean;
+    states: WeakMap<HTMLElement, ComposerState>;
+  }
+
+  // D41: the ClientRouter skips already-run component scripts after a swap, so
+  // init is idempotent per root on astro:page-load and document/window
+  // listeners are registered once per window, resolving the current root at
+  // event time (prepares the persisted D40 dock's triggers/inputs).
+  const runtimeWindow = window as typeof window & {
+    __chatmoComposerRuntime?: ComposerRuntime;
+  };
+  const composerRuntime = (runtimeWindow.__chatmoComposerRuntime ??= {
+    globalsBound: false,
+    states: new WeakMap<HTMLElement, ComposerState>(),
+  });
+
+  function composerRootFor(element: HTMLElement): HTMLElement | null {
+    const targetId = element.dataset.composerTarget;
+    if (targetId) {
+      const target = document.getElementById(targetId);
+      if (target?.classList.contains('story-composer')) return target;
+    }
+    return element.closest<HTMLElement>('.story-composer');
+  }
+
+  function composerInputs(root: HTMLElement): HTMLInputElement[] {
     const rootId = root.id;
-    const form = root.querySelector<HTMLFormElement>('form.composer-form');
-    const panel = root.querySelector<HTMLElement>('.composer-panel');
-    const preview = root.querySelector<HTMLElement>('[data-composer-preview]');
-    const previewImg = root.querySelector<HTMLImageElement>('[data-composer-preview-img]');
-    const captionInput = form?.querySelector<HTMLInputElement>('input[name="text"]');
-    const cancel = root.querySelector<HTMLAnchorElement>('[data-composer-cancel]');
-    const inputs = Array.from(
+    return Array.from(
       new Set<HTMLInputElement>([
         ...root.querySelectorAll<HTMLInputElement>('[data-composer-input]'),
         ...(rootId
@@ -122,21 +153,43 @@ const {
           : []),
       ]),
     );
-    const triggers = rootId
-      ? Array.from(
-          document.querySelectorAll<HTMLElement>(
-            `[data-composer-trigger][data-composer-target="${rootId}"]`,
-          ),
-        )
-      : [];
+  }
+
+  function closeOpenChoosers(): void {
+    for (const chooser of document.querySelectorAll<HTMLElement>(
+      '.dock-chooser[popover]',
+    )) {
+      if (chooser.matches(':popover-open')) {
+        (chooser as HTMLElement & { hidePopover?: () => void }).hidePopover?.();
+      }
+    }
+  }
+
+  function initComposerRoot(root: HTMLElement): void {
+    if (root.dataset.composerReady === 'true') return;
+    const form = root.querySelector<HTMLFormElement>('form.composer-form');
+    const panel = root.querySelector<HTMLElement>('.composer-panel');
+    const preview = root.querySelector<HTMLElement>('[data-composer-preview]');
+    const previewImg = root.querySelector<HTMLImageElement>('[data-composer-preview-img]');
+    const captionInput = form?.querySelector<HTMLInputElement>('input[name="text"]');
+    const cancel = root.querySelector<HTMLAnchorElement>('[data-composer-cancel]');
     const popupPicker = root.querySelector<HTMLInputElement>('[data-composer-library]');
-    let previewUrl: string | null = null;
-    let returnTarget: HTMLElement | null = null;
+    const state: ComposerState = {
+      root,
+      panel,
+      popupPicker,
+      previewUrl: null,
+      returnTarget: null,
+      open: () => {},
+      close: () => {},
+      clearPreview: () => {},
+      showPreview: () => {},
+    };
 
     const clearPreview = () => {
-      if (previewUrl) {
-        URL.revokeObjectURL(previewUrl);
-        previewUrl = null;
+      if (state.previewUrl) {
+        URL.revokeObjectURL(state.previewUrl);
+        state.previewUrl = null;
       }
       previewImg?.removeAttribute('src');
       if (preview) preview.hidden = true;
@@ -144,7 +197,7 @@ const {
     };
 
     const clearComposer = () => {
-      for (const input of inputs) input.value = '';
+      for (const input of composerInputs(root)) input.value = '';
       clearPreview();
       if (captionInput) captionInput.value = '';
     };
@@ -159,70 +212,27 @@ const {
       if (window.location.search.includes('compose=1')) {
         window.history.replaceState(null, '', window.location.pathname);
       }
+      const returnTarget = state.returnTarget;
       if (returnTarget && returnTarget.isConnected && !root.contains(returnTarget)) {
         returnTarget.focus({ preventScroll: true });
       }
     };
 
     const showPreview = (file: File) => {
-      if (previewUrl) URL.revokeObjectURL(previewUrl);
-      previewUrl = URL.createObjectURL(file);
+      if (state.previewUrl) URL.revokeObjectURL(state.previewUrl);
+      state.previewUrl = URL.createObjectURL(file);
       if (previewImg) {
-        previewImg.src = previewUrl;
+        previewImg.src = state.previewUrl;
         previewImg.alt = 'Selected story photo';
       }
       if (preview) preview.hidden = false;
       root.dataset.hasFile = 'true';
     };
 
-    for (const input of inputs) {
-      input.addEventListener('change', () => {
-        // A D40 chooser popover input closes its popover once a photo is
-        // picked/captured (the popup then opens over the dock).
-        const chooser = input.closest('[popover]') as
-          | (HTMLElement & { hidePopover?: () => void })
-          | null;
-        if (chooser?.matches(':popover-open')) chooser.hidePopover?.();
-        const file = input.files?.[0];
-        if (!file) {
-          const otherHasFile = inputs.some(
-            (other) => other !== input && Boolean(other.files?.length),
-          );
-          if (!otherHasFile) clearPreview();
-          return;
-        }
-        for (const other of inputs) {
-          if (other !== input) other.value = '';
-        }
-        showPreview(file);
-        if (!returnTarget && !root.contains(input)) returnTarget = input;
-        open();
-        panel?.focus({ preventScroll: true });
-      });
-    }
-
-    for (const trigger of triggers) {
-      trigger.addEventListener('click', (event) => {
-        returnTarget =
-          trigger.querySelector<HTMLInputElement>('.dock-file-input') ??
-          (trigger instanceof HTMLInputElement ? trigger : null);
-        // Mobile/touch: let the label's native camera/library input open the
-        // system sheet; the change handler opens the popup with the preview
-        // (and closes the chooser popover once a photo is picked).
-        if (!finePointer.matches) return;
-        // Fine pointer: a D40 chooser popover row opens the popup over the
-        // dock, so the popover closes before the popup's dialog appears.
-        const chooser = trigger.closest('[popover]') as
-          | (HTMLElement & { hidePopover?: () => void })
-          | null;
-        if (chooser?.matches(':popover-open')) chooser.hidePopover?.();
-        // Fine pointer ignores capture: open the popup first (file selector +
-        // caption) and trigger the popup's normal file dialog.
-        event.preventDefault();
-        open();
-        (popupPicker ?? trigger.querySelector<HTMLInputElement>('input[type="file"]'))?.click();
-      });
-    }
+    state.open = open;
+    state.close = close;
+    state.clearPreview = clearPreview;
+    state.showPreview = showPreview;
 
     cancel?.addEventListener('click', (event) => {
       if (
@@ -242,41 +252,127 @@ const {
       if (event.target === root) close();
     });
 
-    document.addEventListener('keydown', (event) => {
-      if (event.key !== 'Escape' || root.dataset.open !== 'true') return;
+    if (form && form.dataset.composerSubmitReady !== 'true') {
+      const button = form.querySelector<HTMLButtonElement>('button[type="submit"]');
+      form.dataset.composerSubmitReady = 'true';
+      form.addEventListener('submit', (event) => {
+        if (form.dataset.submitting === 'true') {
+          event.preventDefault();
+          return;
+        }
+        form.dataset.submitting = 'true';
+        form.setAttribute('aria-busy', 'true');
+        if (button) {
+          button.disabled = true;
+          button.setAttribute('aria-disabled', 'true');
+        }
+      });
+    }
+
+    root.dataset.composerReady = 'true';
+    composerRuntime.states.set(root, state);
+  }
+
+  function initStoryComposers(): void {
+    for (const root of document.querySelectorAll<HTMLElement>('.story-composer')) {
+      initComposerRoot(root);
+    }
+  }
+
+  function bindComposerGlobals(): void {
+    if (composerRuntime.globalsBound) return;
+    composerRuntime.globalsBound = true;
+
+    document.addEventListener('change', (event) => {
+      const input = event.target;
+      if (!(input instanceof HTMLInputElement) || !input.matches('[data-composer-input]')) {
+        return;
+      }
+      const root = composerRootFor(input) ?? input.closest<HTMLElement>('.story-composer');
+      const state = root ? composerRuntime.states.get(root) : undefined;
+      if (!root || !state) return;
+
+      // A D40 chooser popover input closes its popover once a photo is
+      // picked/captured (the popup then opens over the dock).
+      const chooser = input.closest('[popover]') as
+        | (HTMLElement & { hidePopover?: () => void })
+        | null;
+      if (chooser?.matches(':popover-open')) chooser.hidePopover?.();
+      const file = input.files?.[0];
+      if (!file) {
+        const otherHasFile = composerInputs(root).some(
+          (other) => other !== input && Boolean(other.files?.length),
+        );
+        if (!otherHasFile) state.clearPreview();
+        return;
+      }
+      for (const other of composerInputs(root)) {
+        if (other !== input) other.value = '';
+      }
+      state.showPreview(file);
+      if (!state.returnTarget && !root.contains(input)) state.returnTarget = input;
+      state.open();
+      state.panel?.focus({ preventScroll: true });
+    });
+
+    document.addEventListener('click', (event) => {
+      const target = event.target instanceof Element ? event.target : null;
+      const trigger = target?.closest<HTMLElement>('[data-composer-trigger]');
+      if (!trigger) return;
+      const root = composerRootFor(trigger);
+      const state = root ? composerRuntime.states.get(root) : undefined;
+      if (!root || !state) return;
+      state.returnTarget =
+        trigger.querySelector<HTMLInputElement>('.dock-file-input') ??
+        (trigger instanceof HTMLInputElement ? trigger : null);
+      // Mobile/touch: let the label's native camera/library input open the
+      // system sheet; the change handler opens the popup with the preview
+      // (and closes the chooser popover once a photo is picked).
+      if (!finePointer.matches) return;
+      // Fine pointer: a D40 chooser popover row opens the popup over the
+      // dock, so the popover closes before the popup's dialog appears.
+      const chooser = trigger.closest('[popover]') as
+        | (HTMLElement & { hidePopover?: () => void })
+        | null;
+      if (chooser?.matches(':popover-open')) chooser.hidePopover?.();
+      // Fine pointer ignores capture: open the popup first (file selector +
+      // caption) and trigger the popup's normal file dialog.
       event.preventDefault();
-      close();
+      state.open();
+      (state.popupPicker ?? trigger.querySelector<HTMLInputElement>('input[type="file"]'))?.click();
+    });
+
+    document.addEventListener('keydown', (event) => {
+      if (event.key !== 'Escape') return;
+      const openRoots = document.querySelectorAll<HTMLElement>(
+        '.story-composer[data-open="true"]',
+      );
+      if (openRoots.length === 0) return;
+      event.preventDefault();
+      for (const root of openRoots) composerRuntime.states.get(root)?.close();
+    });
+
+    window.addEventListener('pageshow', (event) => {
+      if (!event.persisted) return;
+      for (const form of document.querySelectorAll<HTMLFormElement>('.composer-form')) {
+        delete form.dataset.submitting;
+        form.removeAttribute('aria-busy');
+        const button = form.querySelector<HTMLButtonElement>('button[type="submit"]');
+        if (button) {
+          button.disabled = false;
+          button.removeAttribute('aria-disabled');
+        }
+      }
+    });
+
+    document.addEventListener('astro:page-load', () => {
+      closeOpenChoosers();
+      initStoryComposers();
     });
   }
 
-  const composerForms = document.querySelectorAll<HTMLFormElement>('.composer-form');
-  for (const form of composerForms) {
-    const button = form.querySelector<HTMLButtonElement>('button[type="submit"]');
-    form.addEventListener('submit', (event) => {
-      if (form.dataset.submitting === 'true') {
-        event.preventDefault();
-        return;
-      }
-      form.dataset.submitting = 'true';
-      form.setAttribute('aria-busy', 'true');
-      if (button) {
-        button.disabled = true;
-        button.setAttribute('aria-disabled', 'true');
-      }
-    });
-  }
-  window.addEventListener('pageshow', (event) => {
-    if (!event.persisted) return;
-    for (const form of document.querySelectorAll<HTMLFormElement>('.composer-form')) {
-      delete form.dataset.submitting;
-      form.removeAttribute('aria-busy');
-      const button = form.querySelector<HTMLButtonElement>('button[type="submit"]');
-      if (button) {
-        button.disabled = false;
-        button.removeAttribute('aria-disabled');
-      }
-    }
-  });
+  bindComposerGlobals();
+  initStoryComposers();
 </script>
 
 <style>

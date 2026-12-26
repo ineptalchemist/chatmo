@@ -18,24 +18,59 @@ describe('D37 native cross-document view transitions and font preload (#107)', (
     expect(css).toContain('transition-duration: 0.01ms !important;');
   });
 
-  it('adds no ClientRouter, server islands or speculation/prefetch script', async () => {
+  it('mounts Astro ClientRouter in Base with prefetch disabled and keeps inline scripts source-bundled', async () => {
     const base = await read('src/layouts/Base.astro');
-    for (const forbidden of [
-      'ClientRouter',
-      'astro:transitions',
-      'transition:persist',
-      'server-island',
-      'speculationrules',
-      'prefetch',
-    ]) {
+    const head = base.slice(0, base.indexOf('</head>'));
+    expect(base).toContain("import { ClientRouter } from 'astro:transitions';");
+    expect(head).toContain('<ClientRouter />');
+
+    const config = await read('astro.config.mjs');
+    expect(config).toMatch(/\bprefetch:\s*false,/);
+    expect(config).not.toMatch(/\bprefetch:\s*true/);
+
+    // No server islands / speculation rules / prefetch link attrs; the
+    // pre-existing inline viewport sync plus the bundled inner-scroll memory
+    // entry (S0 #138) remain the only two script tags, with no external src
+    // in the source.
+    for (const forbidden of ['server-island', 'speculationrules', 'data-astro-prefetch']) {
       expect(base.toLowerCase(), forbidden).not.toContain(forbidden.toLowerCase());
     }
-    // The pre-existing inline viewport sync plus the bundled inner-scroll
-    // memory entry (src/layouts/scroll-memory.ts, S0 #138); still no
-    // router/islands/speculation and no external src in the source.
     expect(base.match(/<script\b/g)?.length).toBe(2);
     expect(base).toContain('is:inline');
     expect(base).not.toMatch(/<script[^>]+src=/);
+
+    // D41 S1 does not persist the dock/top bar yet (S2/S3).
+    expect(base).not.toContain('transition:persist');
+  });
+
+  it('re-syncs the Base visualViewport inline vars after ClientRouter swaps', async () => {
+    const base = await read('src/layouts/Base.astro');
+    const head = base.slice(0, base.indexOf('</head>'));
+    expect(head).toContain('document.addEventListener("astro:page-load"');
+    expect(head).toContain('--app-height');
+    expect(head).toContain('--app-offset-top');
+  });
+
+  it('guards full-document navigations with data-astro-reload on login/logout and fragment-redirect forms', async () => {
+    const guarded: Array<[string, RegExp]> = [
+      ['src/components/LoginLanding.astro', /<form[^>]*action="\/login"[^>]*data-astro-reload/],
+      ['src/components/ProfileSettings.astro', /<form[^>]*action="\/logout"[^>]*data-astro-reload/],
+      ['src/components/ErrorScreen.astro', /<form[^>]*action="\/logout"[^>]*data-astro-reload/],
+      ['src/components/StoryComposer.astro', /<form[\s\S]*?class="composer-form"[\s\S]*?data-astro-reload/],
+      ['src/components/CommentBar.astro', /<form[^>]*class="comment-bar"[^>]*data-astro-reload/],
+    ];
+    for (const [file, pattern] of guarded) {
+      expect(await read(file), file).toMatch(pattern);
+    }
+    // Message/friend POST forms stay inline swaps (no data-astro-reload).
+    for (const file of [
+      'src/components/MessageComposer.astro',
+      'src/components/MessageRow.astro',
+      'src/components/ProfileFriendsIntro.astro',
+      'src/components/ProfileCircleLists.astro',
+    ]) {
+      expect(await read(file), file).not.toContain('data-astro-reload');
+    }
   });
 
   it('names only the wordmark and dock for stable cross-document morphs', async () => {

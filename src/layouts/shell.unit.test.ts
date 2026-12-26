@@ -29,6 +29,10 @@ describe('mobile app shell foundation (#81, docs/design/mobile-shell.md section 
     expect(head).toContain('--app-offset-top');
     expect(head).toContain('vv.addEventListener("resize"');
     expect(head).toContain('vv.addEventListener("scroll"');
+    // D41: one document astro:page-load listener re-runs sync after swaps
+    // (Astro replaces the <html> attributes, wiping the inline vars).
+    expect(head).toContain('document.addEventListener("astro:page-load"');
+    expect(head).toContain('frame = 0;');
   });
 
   it('wires the inner-scroll memory entry after main (#138, S0)', async () => {
@@ -49,6 +53,12 @@ describe('mobile app shell foundation (#81, docs/design/mobile-shell.md section 
     ]) {
       expect(memory, selector).toContain(`'${selector}'`);
     }
+    // D41: swap-aware flush/restore for ClientRouter navigations.
+    expect(memory).toContain("doc.addEventListener('astro:before-swap'");
+    expect(memory).toContain("doc.addEventListener('astro:page-load'");
+    expect(memory).toContain('let currentKey = key();');
+    expect(memory).toContain('storage.set(currentKey, serializeScrollEntry(collect()));');
+    expect(memory).toContain('stopRestore');
   });
 
   it('locks the root document and defines .app-shell in global.css', async () => {

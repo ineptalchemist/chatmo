@@ -96,13 +96,25 @@ describe('D40 main-menu dock: tab bar, camera chooser and composer popup contrac
     expect(composer).toContain('data-composer-cancel');
     expect(composer).toContain('role=\"alert\"');
 
-    // D32 submit lock and bfcache reset retained.
+    // D41 submit lock and bfcache reset retained, now on astro:page-load
+    // idempotent per-root init with once-registered global listeners.
     expect(composer).toContain('data-submitting');
     expect(composer).toContain('aria-busy');
     expect(composer).toContain('button.disabled = true');
     expect(composer).toContain("button.setAttribute('aria-disabled', 'true')");
     expect(composer).toContain("window.addEventListener('pageshow'");
     expect(composer).toContain("if (!event.persisted) return");
+    expect(composer).toContain('data-astro-reload');
+    expect(composer).toContain("document.addEventListener('astro:page-load'");
+    expect(composer).toContain('root.dataset.composerReady = \'true\'');
+    expect(composer).toContain('data-composer-trigger');
+    expect(composer).toContain('composerRootFor');
+    expect(composer).toContain('composerRuntime.globalsBound');
+    expect(composer).toContain('__chatmoComposerRuntime');
+    // No per-trigger or per-input binding loop survives from the one-shot init.
+    expect(composer).not.toContain('composerRoots');
+    expect(composer).not.toContain('for (const trigger of triggers)');
+    expect(composer).not.toContain('for (const input of inputs)');
 
     // Progressive browser-native script only: no client framework, no fetch,
     // no external URLs; popup open/close via inline tiny vanilla script.

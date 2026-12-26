@@ -1,8 +1,9 @@
 ---
-// HTML shell for every page: mobile viewport meta, theme-color, tokens/global CSS, canonical + social meta, skip link; no shared nav or container.
-// Props: title. Data: config origin + Astro.url. Covered by shell/social-meta/icons/view-transitions/scroll-memory units and e2e/03-shell, e2e/13-scroll-memory.
+// HTML shell for every page: mobile viewport meta, theme-color, tokens/global CSS, canonical + social meta, D41 <ClientRouter />, skip link; no shared nav or container.
+// Props: title. Data: config origin + Astro.url. Covered by shell/social-meta/icons/view-transitions/scroll-memory units and e2e/03-shell, e2e/13-scroll-memory, e2e/14-router.
 import '../styles/tokens.css';
 import '../styles/global.css';
+import { ClientRouter } from 'astro:transitions';
 import { loadConfig } from '../server/config';
 
 interface Props {
@@ -54,11 +55,15 @@ const socialImageAlt = 'chatmo — easy chat, directly on the Atmosphere';
     <link rel="preload" href="/fonts/SpaceMono-Bold.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="/fonts/DMMono-Regular.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="/fonts/DMMono-Medium.woff2" as="font" type="font/woff2" crossorigin />
+    <ClientRouter />
     <script is:inline>
       // Progressive enhancement for the mobile-native app shell (D16/D17):
       // keep --app-height/--app-offset-top tied to the visible viewport when
       // iOS Safari shows the keyboard or pans the visual viewport. Skips
       // pinch-zoom changes; the 100dvh fallback works without JavaScript.
+      // D41: a ClientRouter swap replaces every <html> attribute (wiping these
+      // inline styles) and skips this already-run inline script, so re-sync on
+      // astro:page-load (one document listener persists across swaps).
       (() => {
         const root = document.documentElement;
         const vv = window.visualViewport;
@@ -78,6 +83,10 @@ const socialImageAlt = 'chatmo — easy chat, directly on the Atmosphere';
 
         vv.addEventListener("resize", queue, { passive: true });
         vv.addEventListener("scroll", queue, { passive: true });
+        document.addEventListener("astro:page-load", () => {
+          frame = 0;
+          sync();
+        });
         sync();
       })();
     </script>

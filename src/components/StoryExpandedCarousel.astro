@@ -210,7 +210,9 @@ const nextSlide = nextIndex === null ? undefined : slides[nextIndex];
 
   // DOM contract and all behavior live in the sibling TS module; this import
   // is bundled by Astro as the component's single progressive-enhancement
-  // entry (D18/D27, D37).
+  // entry (D18/D27, D37). D41: the module also self-registers one
+  // astro:page-load init/teardown listener per window, so the initial call
+  // here is idempotent and later swaps re-init new roots.
   initStoryExpandedCarousels();
 </script>
 

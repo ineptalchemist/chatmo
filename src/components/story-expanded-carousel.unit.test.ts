@@ -239,6 +239,7 @@ describe('StoryExpandedCarousel module split contract (D37)', () => {
       "import { initStoryExpandedCarousels } from './story-expanded-carousel';",
     );
     expect(component).toContain('initStoryExpandedCarousels();');
+    expect(component).toContain('astro:page-load');
     expect(component.match(/<script\b/g)?.length).toBe(1);
     expect(component).not.toContain('is:inline');
     // Behavior lives in the module, not the Astro template.
@@ -246,6 +247,29 @@ describe('StoryExpandedCarousel module split contract (D37)', () => {
     expect(component).not.toContain('AXIS_THRESHOLD');
     expect(component).not.toContain('sheet.inert');
     expect(component).not.toContain('requestAnimationFrame');
+  });
+
+  it('initializes per root on astro:page-load and tears down document/window listeners once', async () => {
+    const module = await read('src/components/story-expanded-carousel.ts');
+    expect(module).toContain("document.addEventListener('astro:page-load'");
+    expect(module).toContain('__chatmoCarouselRuntime');
+    expect(module).toContain('runtime.bound');
+    expect(module).toContain('if (!root.isConnected)');
+    expect(module).toContain('AbortController');
+    expect(module).toContain('signal: AbortSignal');
+    expect(module).toContain('bindCarouselLifecycle()');
+    expect(module).toContain('carousel.dataset.enhanced === \'true\'');
+    // Every listener in the gesture/root layer carries the abort signal.
+    const lines = module.split('\n');
+    let listenerCount = 0;
+    lines.forEach((line, index) => {
+      if (!line.includes('addEventListener(')) return;
+      if (line.includes("'astro:page-load'")) return;
+      listenerCount += 1;
+      const callSite = lines.slice(index, index + 14).join('\n');
+      expect(callSite, line.trim()).toMatch(/\bsignal\b/);
+    });
+    expect(listenerCount).toBeGreaterThan(10);
   });
 
   it('documents the DOM contract in the module and keeps the matching component hooks', async () => {

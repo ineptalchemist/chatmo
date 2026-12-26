@@ -3,6 +3,9 @@
 // near-fullscreen, and the mobile chat-sheet detent/gestures/inert/focus.
 // Bundled through the component's `<script>` import (no framework, no network,
 // no secrets) and exported as pure decision helpers for Vitest coverage.
+// D41: init is idempotent per root on astro:page-load with one lifecycle
+// listener per window; each root's AbortController tears down its
+// root/document/window listeners when the swapped-out root disconnects.
 //
 // DOM contract (rendered by StoryExpandedCarousel.astro / StoryExpandedDesktop
 // / StoriesComments):
@@ -30,6 +33,40 @@ export const MOTION_REDUCE_QUERY = '(prefers-reduced-motion: reduce)';
 export const CAROUSEL_SELECTOR = '.expanded-carousel';
 export const INTERACTIVE_SELECTOR =
   'a, button, input, textarea, select, label, form, [contenteditable="true"], .stories-comments, .comment-bar';
+
+interface CarouselRuntime {
+  bound: boolean;
+  roots: Map<HTMLElement, AbortController>;
+}
+
+// D41: the ClientRouter skips already-run component scripts after a swap, so
+// register one astro:page-load init listener per window, abort any root whose
+// listeners belong to a swapped-out (disconnected) DOM node, and re-init the
+// new roots (setupExpandedCarousel keeps its per-root data-enhanced guard).
+function carouselRuntime(): CarouselRuntime {
+  const runtimeWindow = window as typeof window & {
+    __chatmoCarouselRuntime?: CarouselRuntime;
+  };
+  return (runtimeWindow.__chatmoCarouselRuntime ??= {
+    bound: false,
+    roots: new Map<HTMLElement, AbortController>(),
+  });
+}
+
+function bindCarouselLifecycle(): void {
+  const runtime = carouselRuntime();
+  if (runtime.bound) return;
+  runtime.bound = true;
+  document.addEventListener('astro:page-load', () => {
+    for (const [root, controller] of runtime.roots) {
+      if (!root.isConnected) {
+        controller.abort();
+        runtime.roots.delete(root);
+      }
+    }
+    initStoryExpandedCarousels();
+  });
+}
 
 // D18 mobile expanded story: photo detent ↔ comments sheet (72% / 28% peek).
 // Progressive enhancement only: the no-JS `:target` anchor opens the sheet
@@ -203,7 +240,7 @@ export function arrowStatesAt(
   };
 }
 
-function setupMobileStory(carousel: HTMLElement, slide: HTMLElement) {
+function setupMobileStory(carousel: HTMLElement, slide: HTMLElement, signal: AbortSignal) {
   const inner = slide.querySelector<HTMLElement>('.expanded-inner');
   if (!inner || inner.dataset.sheetReady === 'true') return;
   const sheet = inner.querySelector<HTMLElement>('.stories-comments');
@@ -480,42 +517,58 @@ function setupMobileStory(carousel: HTMLElement, slide: HTMLElement) {
   // Reset click suppression when a new pointer gesture starts: the new
   // gesture owns its own click, so only the trailing synthetic click of a
   // drag's own pointerup (no intervening pointerdown) stays suppressed.
-  inner.addEventListener('pointerdown', clearSuppressClick, true);
-  inner.addEventListener('pointerdown', onPointerDown);
-  window.addEventListener('pointermove', onPointerMove, { passive: false });
-  window.addEventListener('pointerup', onPointerUp);
-  window.addEventListener('pointercancel', onPointerCancel);
+  inner.addEventListener('pointerdown', clearSuppressClick, { capture: true, signal });
+  inner.addEventListener('pointerdown', onPointerDown, { signal });
+  window.addEventListener('pointermove', onPointerMove, { passive: false, signal });
+  window.addEventListener('pointerup', onPointerUp, { signal });
+  window.addEventListener('pointercancel', onPointerCancel, { signal });
 
-  chatScroll.addEventListener('touchstart', onTouchStart, { passive: true });
-  chatScroll.addEventListener('touchmove', onTouchMove, { passive: false });
-  chatScroll.addEventListener('touchend', onTouchEnd);
-  chatScroll.addEventListener('touchcancel', onTouchEnd);
+  chatScroll.addEventListener('touchstart', onTouchStart, { passive: true, signal });
+  chatScroll.addEventListener('touchmove', onTouchMove, { passive: false, signal });
+  chatScroll.addEventListener('touchend', onTouchEnd, { signal });
+  chatScroll.addEventListener('touchcancel', onTouchEnd, { signal });
 
-  handle?.addEventListener('click', (e) => {
-    e.preventDefault();
-    applyDetent('comments', { focus: 'collapse' });
-  });
+  handle?.addEventListener(
+    'click',
+    (e) => {
+      e.preventDefault();
+      applyDetent('comments', { focus: 'collapse' });
+    },
+    { signal },
+  );
 
-  collapse?.addEventListener('click', (e) => {
-    e.preventDefault();
-    applyDetent('photo', { focus: 'handle' });
-  });
+  collapse?.addEventListener(
+    'click',
+    (e) => {
+      e.preventDefault();
+      applyDetent('photo', { focus: 'handle' });
+    },
+    { signal },
+  );
 
   // Focusing the composer while the sheet is closed raises the chat so the
   // keyboard and the messages are visible together. Do not move focus.
-  input?.addEventListener('focus', () => {
-    if (detent === 'photo') applyDetent('comments');
-  });
+  input?.addEventListener(
+    'focus',
+    () => {
+      if (detent === 'photo') applyDetent('comments');
+    },
+    { signal },
+  );
 
   // Escape collapses the sheet (never the story) while the carousel/body has
   // focus; slide-scoped so another slide/focus target is left alone.
-  document.addEventListener('keydown', (e) => {
-    if (e.key !== 'Escape' || detent !== 'comments' || e.defaultPrevented) return;
-    const active = document.activeElement;
-    if (active && active !== document.body && !carousel.contains(active)) return;
-    e.preventDefault();
-    applyDetent('photo', { focus: 'handle' });
-  });
+  document.addEventListener(
+    'keydown',
+    (e) => {
+      if (e.key !== 'Escape' || detent !== 'comments' || e.defaultPrevented) return;
+      const active = document.activeElement;
+      if (active && active !== document.body && !carousel.contains(active)) return;
+      e.preventDefault();
+      applyDetent('photo', { focus: 'handle' });
+    },
+    { signal },
+  );
 
   // Suppress the synthetic click that can follow a drag that ended on a
   // control, and keep taps on the photo peek from switching stories while
@@ -528,17 +581,21 @@ function setupMobileStory(carousel: HTMLElement, slide: HTMLElement) {
       e.preventDefault();
       e.stopPropagation();
     },
-    true,
+    { capture: true, signal },
   );
 }
 
-function setupExpandedCarousel(carousel: HTMLElement, motionReduce: MediaQueryList) {
-  if (carousel.dataset.enhanced === 'true') return;
+function setupExpandedCarousel(
+  carousel: HTMLElement,
+  motionReduce: MediaQueryList,
+  signal: AbortSignal,
+): boolean {
+  if (carousel.dataset.enhanced === 'true') return false;
   const maybeTrack = carousel.querySelector<HTMLElement>('.expanded-track');
-  if (!maybeTrack) return;
+  if (!maybeTrack) return false;
   const track: HTMLElement = maybeTrack;
   const slides = Array.from(track.querySelectorAll<HTMLElement>('.expanded-slide'));
-  if (slides.length === 0) return;
+  if (slides.length === 0) return false;
   const slideIds = slides.map((slide) => slide.id);
   const slideLabels = slides.map((slide) => slide.dataset.slideLabel || '');
 
@@ -860,37 +917,54 @@ function setupExpandedCarousel(carousel: HTMLElement, motionReduce: MediaQueryLi
   // D18 mobile expanded gesture/state layer: only when the carousel is in
   // the compact layout (mobile frame / viewport <=1023px carousel width).
   slides.forEach((slide) => {
-    if (carousel.clientWidth <= 1023) setupMobileStory(carousel, slide);
+    if (carousel.clientWidth <= 1023) setupMobileStory(carousel, slide, signal);
   });
 
-  track.addEventListener('scroll', onScroll, { passive: true });
-  track.addEventListener('scrollend', onScrollEnd);
-  track.addEventListener('click', onTrackClick, true);
+  track.addEventListener('scroll', onScroll, { passive: true, signal });
+  track.addEventListener('scrollend', onScrollEnd, { signal });
+  track.addEventListener('click', onTrackClick, { capture: true, signal });
   track.addEventListener(
     'wheel',
     () => {
       clearProgrammatic();
     },
-    { passive: true },
+    { passive: true, signal },
   );
-  carousel.addEventListener('click', onCarouselClick);
+  carousel.addEventListener('click', onCarouselClick, { signal });
   [prevArrow, nextArrow].forEach((arrow, arrowIndex) => {
     if (!arrow) return;
-    arrow.addEventListener('click', (event) => {
-      if (carousel.dataset.fullscreen === 'true') return;
-      event.preventDefault();
-      step(arrowIndex === 0 ? -1 : 1);
-    });
+    arrow.addEventListener(
+      'click',
+      (event) => {
+        if (carousel.dataset.fullscreen === 'true') return;
+        event.preventDefault();
+        step(arrowIndex === 0 ? -1 : 1);
+      },
+      { signal },
+    );
   });
-  document.addEventListener('keydown', onKeyDown);
-  window.addEventListener('resize', () => {
-    if (carousel.dataset.fullscreen !== 'true') centerSlide(activeIndex, false);
-  });
+  document.addEventListener('keydown', onKeyDown, { signal });
+  window.addEventListener(
+    'resize',
+    () => {
+      if (carousel.dataset.fullscreen !== 'true') centerSlide(activeIndex, false);
+    },
+    { signal },
+  );
+  return true;
 }
 
 export function initStoryExpandedCarousels(root: ParentNode = document): void {
+  bindCarouselLifecycle();
+  const runtime = carouselRuntime();
   const motionReduce = window.matchMedia(MOTION_REDUCE_QUERY);
-  root
-    .querySelectorAll<HTMLElement>(CAROUSEL_SELECTOR)
-    .forEach((carousel) => setupExpandedCarousel(carousel, motionReduce));
+  root.querySelectorAll<HTMLElement>(CAROUSEL_SELECTOR).forEach((carousel) => {
+    if (carousel.dataset.enhanced === 'true') return;
+    const controller = new AbortController();
+    if (setupExpandedCarousel(carousel, motionReduce, controller.signal)) {
+      runtime.roots.set(carousel, controller);
+    } else {
+      controller.abort();
+    }
+  });
 }

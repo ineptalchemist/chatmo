@@ -80,7 +80,7 @@ const { errorMessage = null, signedOut = false } = Astro.props;
           <p class="sign-in__notice" role="status">you've been signed out.</p>
         )}
 
-        <form class="sign-in__form" method="post" action="/login">
+        <form class="sign-in__form" method="post" action="/login" data-astro-reload>
           <div class="field__row">
             <label class="field__label" for="handle">Atmosphere handle</label>
             <span class="field__hint" id="handle-hint">any PDS works</span>

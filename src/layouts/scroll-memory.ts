@@ -27,7 +27,10 @@
 // content arrives (bounded rAF/MutationObserver window, ~2s); a user scroll
 // that races the restore wins and drops that scroller's restore; offsets are
 // clamped to the scroller's current max; fresh visits (no entry) do nothing
-// and storage failures (private mode, quota) stay silent.
+// and storage failures (private mode, quota) stay silent. D41: client-side
+// ClientRouter swaps skip re-running this module, so the same module also
+// flushes the outgoing page's offsets on `astro:before-swap` and restores the
+// incoming page's offsets on `astro:page-load` (keyed by the new URL).
 
 export const STORAGE_PREFIX = 'chatmo-scroll:';
 
@@ -128,8 +131,12 @@ export function startScrollMemory(doc: Document = document): void {
   };
 
   const key = () => scrollKey(win.location.pathname, win.location.search);
+  // D41: remember the page whose DOM is mounted; ClientRouter swaps update
+  // history before the new astro:page-load and skip re-running this module.
+  let currentKey = key();
 
   let frame = 0;
+  let stopRestore: (() => void) | null = null;
 
   function collect(): ScrollEntry {
     const entry: ScrollEntry = {};
@@ -146,7 +153,7 @@ export function startScrollMemory(doc: Document = document): void {
 
   function save(): void {
     frame = 0;
-    storage.set(key(), serializeScrollEntry(collect()));
+    storage.set(currentKey, serializeScrollEntry(collect()));
   }
 
   function queueSave(): void {
@@ -172,6 +179,7 @@ export function startScrollMemory(doc: Document = document): void {
   }
 
   function restore(entry: ScrollEntry): void {
+    stopRestore?.();
     const pending: Pending = new Map();
     for (const [selector, offsets] of Object.entries(entry)) {
       const el = doc.querySelector(selector);
@@ -185,11 +193,13 @@ export function startScrollMemory(doc: Document = document): void {
     let deadline = 0;
 
     function done(): void {
+      if (stopRestore === done) stopRestore = null;
       doc.removeEventListener('scroll', onScroll, true);
       if (observer) observer.disconnect();
       if (frame) cancelAnimationFrame(frame);
       clearTimeout(deadline);
     }
+    stopRestore = done;
 
     function onScroll(event: Event): void {
       const el = event.target;
@@ -241,4 +251,21 @@ export function startScrollMemory(doc: Document = document): void {
     doc.addEventListener('scroll', onScroll, true);
     schedule();
   }
+
+  // D41: ClientRouter swaps keep this module loaded and skip re-running it.
+  // Flush the outgoing page's offsets before the body is replaced (history
+  // may already point at the destination), then restore the incoming page's
+  // offsets once the swap has mounted its DOM on astro:page-load.
+  doc.addEventListener('astro:before-swap', () => {
+    if (frame) cancelAnimationFrame(frame);
+    frame = 0;
+    save();
+  });
+  doc.addEventListener('astro:page-load', () => {
+    const nextKey = key();
+    if (nextKey === currentKey) return;
+    currentKey = nextKey;
+    const next = parseScrollEntry(storage.get(currentKey));
+    if (Object.keys(next).length > 0) restore(next);
+  });
 }

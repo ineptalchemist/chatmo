@@ -35,7 +35,7 @@ const brandHref = wordmarkHref ?? (signedIn ? '/stories' : '/');
       <SparkleGroup variant="wordmark" />
     </a>
     {signedIn ? (
-      <form method="POST" action="/logout" class="sign-out-form">
+      <form method="POST" action="/logout" class="sign-out-form" data-astro-reload>
         <button type="submit" class="sign-out">Sign out</button>
       </form>
     ) : (
