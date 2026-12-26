@@ -1,8 +1,9 @@
 ---
 // D35/D37/D40 profile hub at /profile: session guard, friends POST boundary and
-// the pure view model live here; identity, friends intro, circle lists and
-// settings render from focused components. /profile renders no dock (D40).
-// Signed-out visitors redirect to `/`; every friends action is a native POST back to /profile.
+// the pure view model live here; identity, friends intro, circle lists, the
+// D42 "Your home" card and settings render from focused components. /profile
+// renders no dock (D40). Signed-out visitors redirect to `/`; every friends
+// action is a native POST back to /profile.
 import '../styles/profile.css';
 import Base from '../layouts/Base.astro';
 import SparkleGroup from '../components/SparkleGroup.astro';
@@ -10,10 +11,12 @@ import ProfileButton from '../components/ProfileButton.astro';
 import ProfileIdentity from '../components/ProfileIdentity.astro';
 import ProfileFriendsIntro from '../components/ProfileFriendsIntro.astro';
 import ProfileCircleLists from '../components/ProfileCircleLists.astro';
+import ProfileHomeCard from '../components/ProfileHomeCard.astro';
 import ProfileSettings from '../components/ProfileSettings.astro';
 import {
   resolveViewer,
   type FriendsState,
+  type HomeItem,
   type PublicProfile,
 } from '../server/space-view';
 import { readFormDataWithLimit } from '../server/request-limits';
@@ -26,6 +29,7 @@ import {
   buildProfileView,
   parseProfilePostForm,
 } from '../server/views/profile-view';
+import { buildHomeView } from '../server/views/home-view';
 
 const session = await resolveViewer(Astro.cookies.get('sid')?.value);
 if (!session) return Astro.redirect('/');
@@ -82,6 +86,21 @@ try {
   viewerProfile = null;
 }
 
+// D42: the viewer's own home preview comes from getHome + buildHomeView; a
+// failed or missing read degrades to the default identity copy in the card.
+let viewerHome: HomeItem | null = null;
+try {
+  viewerHome = await view.getHome(did, did);
+} catch {
+  viewerHome = null;
+}
+const homeView = buildHomeView({
+  viewerDid: did,
+  subjectDid: did,
+  profile: viewerProfile,
+  home: viewerHome,
+});
+
 const profileView = buildProfileView({
   viewerDid: did,
   viewerProfile,
@@ -129,6 +148,8 @@ const profileView = buildProfileView({
         )}
       </div>
     </div>
+
+    <ProfileHomeCard view={homeView} />
 
     <ProfileSettings />
   </div>

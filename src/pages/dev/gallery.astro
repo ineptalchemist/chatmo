@@ -15,6 +15,7 @@ import ProfileButton from '../../components/ProfileButton.astro';
 import ProfileIdentity from '../../components/ProfileIdentity.astro';
 import ProfileFriendsIntro from '../../components/ProfileFriendsIntro.astro';
 import ProfileCircleLists from '../../components/ProfileCircleLists.astro';
+import ProfileHomeCard from '../../components/ProfileHomeCard.astro';
 import ProfileSettings from '../../components/ProfileSettings.astro';
 import StoriesTopBar from '../../components/StoriesTopBar.astro';
 import StoryCard from '../../components/StoryCard.astro';
@@ -27,6 +28,7 @@ import StoryDock from '../../components/StoryDock.astro';
 import StoryIndicator from '../../components/StoryIndicator.astro';
 import ErrorScreen from '../../components/ErrorScreen.astro';
 import HomePage from '../../components/HomePage.astro';
+import HomeEditor from '../../components/HomeEditor.astro';
 import {
   storyRecordUri,
   type DirectMessageItem,
@@ -38,6 +40,7 @@ import {
   type StoryItem,
 } from '../../server/space-view';
 import { buildHomeView } from '../../server/views/home-view';
+import { buildHomeEditorView } from '../../server/views/home-edit-view';
 import {
   buildMessagesInboxView,
   buildMessagesThreadView,
@@ -302,6 +305,24 @@ const homeDefaultView = buildHomeView({
   viewerDid: YOU_DID,
   subjectDid: HOME_OWNER_DID,
   profile: homeProfile,
+  home: null,
+});
+const homeEditorView = buildHomeEditorView({
+  did: HOME_OWNER_DID,
+  home: homeItem,
+  mediaUrl: (_repo, cid) => homeScenes[cid] ?? '/dev/story-scenes/dusk.png',
+});
+const profileHomeCardView = buildHomeView({
+  viewerDid: YOU_DID,
+  subjectDid: YOU_DID,
+  profile: viewerProfile,
+  home: { ...homeItem, did: YOU_DID },
+  mediaUrl: (_repo, cid) => homeScenes[cid] ?? '/dev/story-scenes/dusk.png',
+});
+const profileHomeCardDefaultView = buildHomeView({
+  viewerDid: YOU_DID,
+  subjectDid: YOU_DID,
+  profile: viewerProfile,
   home: null,
 });
 
@@ -680,6 +701,22 @@ const storyComments: StoryCommentItem[] = [
             <ProfileSettings />
           </div>
         </article>
+
+        <article class="spec-card" data-gallery-component="ProfileHomeCard" data-gallery-state="with-home">
+          <h3>ProfileHomeCard · with home</h3>
+          <p class="spec-note">compact preview: banner, headline, status, description; Edit home + View</p>
+          <div class="spec-stage">
+            <ProfileHomeCard view={profileHomeCardView} />
+          </div>
+        </article>
+
+        <article class="spec-card" data-gallery-component="ProfileHomeCard" data-gallery-state="no-home">
+          <h3>ProfileHomeCard · no home</h3>
+          <p class="spec-note">default copy with Edit home + View</p>
+          <div class="spec-stage">
+            <ProfileHomeCard view={profileHomeCardDefaultView} />
+          </div>
+        </article>
       </div>
     </section>
 
@@ -704,6 +741,14 @@ const storyComments: StoryCommentItem[] = [
           <p class="spec-note">default identity view: identity + bio and the quiet no-home note</p>
           <div class="spec-stage">
             <HomePage view={homeDefaultView} />
+          </div>
+        </article>
+
+        <article class="spec-card" data-gallery-component="HomeEditor" data-gallery-state="populated">
+          <h3>HomeEditor · populated</h3>
+          <p class="spec-note">/profile/home builder: words, links, banner preview + remove, existing photo keep + alt, new photo slots, Save and Reset home</p>
+          <div class="spec-stage">
+            <HomeEditor view={homeEditorView} idPrefix="gallery-builder" />
           </div>
         </article>
       </div>
@@ -957,6 +1002,7 @@ const storyComments: StoryCommentItem[] = [
         <li><a href="/dev/stories">/dev/stories preview index</a></li>
         <li><a href="/dev/messages">MessagesInbox / MessagesThread · /dev/messages preview</a></li>
         <li><a href="/dev/home?screen=mobile-home">HomePage · mobile home</a></li>
+        <li><a href="/dev/home?screen=builder-mobile">HomeEditor · mobile builder</a></li>
         <li><a href="/dev/home">/dev/home preview index</a></li>
       </ul>
     </section>

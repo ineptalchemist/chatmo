@@ -476,6 +476,50 @@
       "test": { "file": "e2e/home.spec.ts", "title": "home desktop with content (dark)" }
     },
     {
+      "id": "home-mobile-builder-light",
+      "surface": "home",
+      "title": "Home · mobile builder (light)",
+      "route": "/dev/home?screen=builder-mobile",
+      "viewport": { "width": 390, "height": 844 },
+      "theme": "light",
+      "baseline": "e2e/__screenshots__/home-mobile-builder-light.png",
+      "spec": "docs/design/home.md#104-home-builder-d42-142",
+      "test": { "file": "e2e/home.spec.ts", "title": "home mobile builder (light)" }
+    },
+    {
+      "id": "home-mobile-builder-dark",
+      "surface": "home",
+      "title": "Home · mobile builder (dark)",
+      "route": "/dev/home?screen=builder-mobile",
+      "viewport": { "width": 390, "height": 844 },
+      "theme": "dark",
+      "baseline": "e2e/__screenshots__/home-mobile-builder-dark.png",
+      "spec": "docs/design/home.md#104-home-builder-d42-142",
+      "test": { "file": "e2e/home.spec.ts", "title": "home mobile builder (dark)" }
+    },
+    {
+      "id": "home-desktop-builder-light",
+      "surface": "home",
+      "title": "Home · desktop builder (light)",
+      "route": "/dev/home?screen=builder-desktop",
+      "viewport": { "width": 1440, "height": 900 },
+      "theme": "light",
+      "baseline": "e2e/__screenshots__/home-desktop-builder-light.png",
+      "spec": "docs/design/home.md#104-home-builder-d42-142",
+      "test": { "file": "e2e/home.spec.ts", "title": "home desktop builder (light)" }
+    },
+    {
+      "id": "home-desktop-builder-dark",
+      "surface": "home",
+      "title": "Home · desktop builder (dark)",
+      "route": "/dev/home?screen=builder-desktop",
+      "viewport": { "width": 1440, "height": 900 },
+      "theme": "dark",
+      "baseline": "e2e/__screenshots__/home-desktop-builder-dark.png",
+      "spec": "docs/design/home.md#104-home-builder-d42-142",
+      "test": { "file": "e2e/home.spec.ts", "title": "home desktop builder (dark)" }
+    },
+    {
       "id": "landing-mobile-light",
       "surface": "landing",
       "title": "Landing · mobile sign-in (light)",

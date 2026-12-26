@@ -1,6 +1,6 @@
 ---
 // Deterministic /dev/profile previews (fixed fixture cast, no network) for the profile hub screenshot baselines.
-// Uses buildProfileView and the real Profile* components; never production data; no dock (D40).
+// Uses buildProfileView/buildHomeView and the real Profile*/ProfileHomeCard components; never production data; no dock (D40).
 // Covered by e2e/profile.spec.ts screenshots and dev-gate units.
 import '../../styles/tokens.css';
 import '../../styles/global.css';
@@ -10,9 +10,11 @@ import ProfileButton from '../../components/ProfileButton.astro';
 import ProfileIdentity from '../../components/ProfileIdentity.astro';
 import ProfileFriendsIntro from '../../components/ProfileFriendsIntro.astro';
 import ProfileCircleLists from '../../components/ProfileCircleLists.astro';
+import ProfileHomeCard from '../../components/ProfileHomeCard.astro';
 import ProfileSettings from '../../components/ProfileSettings.astro';
-import type { FriendsState, PublicProfile } from '../../server/space-view';
+import type { FriendsState, HomeItem, PublicProfile } from '../../server/space-view';
 import { buildProfileView } from '../../server/views/profile-view';
+import { buildHomeView } from '../../server/views/home-view';
 
 const VIEWER_DID = 'did:plc:youyouyouyouyouyouyouyou';
 const viewerProfile: PublicProfile = { displayName: 'you', handle: 'you.bsky.social' };
@@ -55,6 +57,37 @@ const emptyView = buildProfileView({
   friends: emptyFriends,
 });
 
+// D42: the hub's "Your home" card previews the viewer's own home. The
+// populated screens show a sample home (local scene art, no /media request);
+// the empty screens show the default no-home copy.
+const viewerHomeBanner = { cid: 'bafkreiprofilehomebanner', mimeType: 'image/png', size: 74 };
+const viewerHome: HomeItem = {
+  did: VIEWER_DID,
+  rkey: 'self',
+  updatedAt: '2026-12-14T12:00:00.000Z',
+  payload: {
+    v: 1,
+    theme: 'chatmo',
+    headline: 'Balcony garden',
+    status: 'Watering at dusk',
+    description: 'Tomatoes, herbs and a stubborn courgette on the third-floor balcony.',
+  },
+  banner: viewerHomeBanner,
+};
+const populatedHomeView = buildHomeView({
+  viewerDid: VIEWER_DID,
+  subjectDid: VIEWER_DID,
+  profile: viewerProfile,
+  home: viewerHome,
+  mediaUrl: () => '/dev/story-scenes/dusk.png',
+});
+const emptyHomeView = buildHomeView({
+  viewerDid: VIEWER_DID,
+  subjectDid: VIEWER_DID,
+  profile: viewerProfile,
+  home: null,
+});
+
 interface PreviewScreen {
   key: string;
   frame: 'mobile' | 'desktop';
@@ -69,28 +102,28 @@ const SCREENS: PreviewScreen[] = [
     frame: 'mobile',
     state: 'populated',
     title: 'Mobile · populated circle',
-    note: '390×844 · identity + friends intro, 1 invitation, 1 pending invite, 2 mutuals with Message, Settings; no dock (D40)',
+    note: '390×844 · identity + friends intro, 1 invitation, 1 pending invite, 2 mutuals with Message, Your home card with preview + Edit home/View, Settings; no dock (D40)',
   },
   {
     key: 'mobile-empty',
     frame: 'mobile',
     state: 'empty',
     title: 'Mobile · empty circle',
-    note: '390×844 · 0 mutuals, no invitations, empty-circle card, Settings; no dock (D40)',
+    note: '390×844 · 0 mutuals, no invitations, empty-circle card, Your home card with default copy, Settings; no dock (D40)',
   },
   {
     key: 'desktop-populated',
     frame: 'desktop',
     state: 'populated',
     title: 'Desktop · populated circle',
-    note: '1440×900 · 384/760 two-column hub: identity + intro left, invitations/pending/mutuals right, Settings full width',
+    note: '1440×900 · 384/760 two-column hub: identity + intro left, invitations/pending/mutuals right, Your home card + Settings full width',
   },
   {
     key: 'desktop-empty',
     frame: 'desktop',
     state: 'empty',
     title: 'Desktop · empty circle',
-    note: '1440×900 · identity + intro left, empty-circle card right, Settings full width',
+    note: '1440×900 · identity + intro left, empty-circle card right, Your home card + Settings full width',
   },
 ];
 
@@ -100,6 +133,7 @@ const solo = selected !== null;
 const shownScreens = (selected ? [selected] : SCREENS).map((screen) => ({
   screen,
   view: screen.state === 'empty' ? emptyView : populatedView,
+  homeView: screen.state === 'empty' ? emptyHomeView : populatedHomeView,
 }));
 ---
 
@@ -120,11 +154,12 @@ const shownScreens = (selected ? [selected] : SCREENS).map((screen) => ({
         <p class="preview-kicker">Development preview · fixture cast</p>
         <h1>Profile hub preview</h1>
         <p class="preview-intro">
-          Deterministic D35/D37 fixture: you (you.bsky.social) with Bob and Carol as mutuals,
-          one invitation from Theo and one sent invite (Jules pending). The real
-          <code>buildProfileView</code> view model and <code>Profile*</code> components render the
-          hub; no auth, no network, no avatar requests, both themes follow
-          <code>prefers-color-scheme</code>.
+          Deterministic D35/D37/D42 fixture: you (you.bsky.social) with Bob and Carol as mutuals,
+          one invitation from Theo and one sent invite (Jules pending), and a sample Your home card
+          (default copy on the empty-circle screens). The real <code>buildProfileView</code> /
+          <code>buildHomeView</code> view models and <code>Profile*</code> /
+          <code>ProfileHomeCard</code> components render the hub; no auth, no network, no avatar
+          requests, both themes follow <code>prefers-color-scheme</code>.
         </p>
         <p class="preview-links">
           Single screens:
@@ -139,7 +174,7 @@ const shownScreens = (selected ? [selected] : SCREENS).map((screen) => ({
     )}
 
     <div class="screens">
-      {shownScreens.map(({ screen, view }) => (
+      {shownScreens.map(({ screen, view, homeView }) => (
         <section
           class:list={['screen-block', `screen-block--${screen.frame}`]}
           id={`screen-${screen.key}`}
@@ -195,6 +230,8 @@ const shownScreens = (selected ? [selected] : SCREENS).map((screen) => ({
                     )}
                   </div>
                 </div>
+
+                <ProfileHomeCard view={homeView} />
 
                 <ProfileSettings />
               </div>

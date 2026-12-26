@@ -43,6 +43,7 @@ describe('request body limits', () => {
       expect(smallBodyLimitFor(`${path}/`)).toBe(SMALL_BODY_LIMIT);
     }
     // D39 thread forms live under /messages/<peer>: the prefix keeps the cap.
+    expect(smallBodyLimitFor('/profile/home')).toBeNull();
     expect(smallBodyLimitFor('/messages/did:plc:x')).toBe(SMALL_BODY_LIMIT);
     expect(smallBodyLimitFor('/messages/did:plc:x/')).toBe(SMALL_BODY_LIMIT);
     expect(smallBodyLimitFor('/stories')).toBeNull();

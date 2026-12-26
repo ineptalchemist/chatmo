@@ -102,7 +102,10 @@ out." The visual contract, geometry, tokens and contrast ratios are in
   member's space profile avatar when set, falling back to the Bluesky profile, through the chatmo
   `/avatar/{did}` proxy, with the initials chip when no image is available.
   Each `Mutuals` row also carries a `Message` link into that person's direct
-  thread. Invite by handle or DID, accept/decline incoming invites, cancel outgoing
+  thread. Below the circle, a `Your home` card previews your own home page —
+  banner, headline, status and a clamped description, or `no home page yet —
+  add a headline, links and photos your circle will see.` — with `Edit home`
+  to `/profile/home` and `View` to `/home/<did>`. Invite by handle or DID, accept/decline incoming invites, cancel outgoing
   ones, and unfriend (which immediately hides that person's stories and
   comments; the counterpart hides at once too and cleans its stale half after
   the grace period). Outgoing rows show awaiting, `accepting…` or `declined`
@@ -146,6 +149,21 @@ out." The visual contract, geometry, tokens and contrast ratios are in
   redirect to `/`; an unknown actor, a non-mutual or an unknown DID answers
   404 without revealing existence. The visual contract is in
   `docs/design/home.md` section 10.3.
+- Home builder at `/profile/home` (D42): your circle-visible home editor,
+  reached from the `Your home` card on `/profile` (signed-out visits redirect
+  to `/`). One native multipart form edits the headline (64 chars max), status
+  (64), description (256), up to six links (title 40 chars + `https://` web
+  address 512, empty rows ignored), the banner (preview, JPEG/PNG/WebP up to
+  10 MB, replace or remove) and up to four photos (existing photos with keep
+  checkboxes and alt text, plus new photo slots with alt text, 300 chars max).
+  `Save` stores the home and returns to `/profile`; a separate `Reset home`
+  form removes it (the copy explains your profile returns to the default
+  identity view). Invalid text, partial/unsafe links, a banner replace+remove
+  conflict, too many photos, stale keep selections, non-image or oversize
+  uploads show fixed friendly errors and keep your typed values in the form;
+  raw server errors are never shown. Builder screenshots and `/dev/gallery`
+  specimens cover the editor; the visual contract is in `docs/design/home.md`
+  section 10.4.
 - Story cards (rail and expanded mobile/desktop author rows) and comments
   show the author's display name with a secondary `@handle` when known (the
   handle itself when no display name, short DID otherwise) and their avatar

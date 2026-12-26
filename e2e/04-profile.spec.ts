@@ -255,7 +255,15 @@ test('friends, login and error screens keep geometry, inner scroll and safe-area
   ).toBeGreaterThan(0);
   expect(await locked()).toEqual({ doc: 844, body: 844, inner: 844 });
 
-  // Desktop friends 1440x900 geometry (2 columns, no dock since D40).
+  // Desktop friends 1440x900 geometry (2 columns, no dock since D40). Reset the
+  // inner scroller before leaving: the mobile section above scrolled `.page` to
+  // the bottom and the D42 Your home card makes the desktop hub scroll inside
+  // `.page`, so the pagehide scroll-memory save would restore that offset and
+  // move the measured viewport boxes.
+  await page.locator('.page').evaluate((el) => {
+    el.scrollTop = 0;
+  });
+  await page.evaluate(() => sessionStorage.clear());
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/profile');
   await expect(page.getByRole('navigation', { name: 'Main menu' })).toHaveCount(0);

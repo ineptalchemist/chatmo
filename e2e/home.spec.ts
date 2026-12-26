@@ -27,6 +27,23 @@ async function openScreen(
 
 const SCREENSHOT_OPTIONS = { animations: 'disabled', caret: 'hide' } as const;
 
+async function openBuilderScreen(
+  page: Page,
+  screen: string,
+  colorScheme: 'light' | 'dark',
+): Promise<void> {
+  await page.emulateMedia({ colorScheme });
+  await page.goto(`/dev/home?screen=${screen}`, { waitUntil: 'networkidle' });
+  await page.evaluate(() => document.fonts.ready.then(() => true));
+  await page.waitForFunction(() =>
+    Array.from(document.images).every((image) => image.complete && image.naturalWidth > 0),
+  );
+  await expect(page.locator('.frame')).toBeVisible();
+  await expect(page.locator('.topbar .profile-button')).toBeVisible();
+  await expect(page.locator('.home-editor__title')).toBeVisible();
+  await expect(page.locator('.home-editor__title')).toHaveText('edit home');
+}
+
 test.describe('home mobile screenshots', () => {
   test.skip(!SCREENSHOT_ENV, 'screenshots use Linux CI baselines');
   test.use({ viewport: { width: 390, height: 844 } });
@@ -50,6 +67,16 @@ test.describe('home mobile screenshots', () => {
     await openScreen(page, 'no-home', 'dark');
     await expect(page).toHaveScreenshot('home-mobile-no-home-dark.png', SCREENSHOT_OPTIONS);
   });
+
+  test('home mobile builder (light)', async ({ page }) => {
+    await openBuilderScreen(page, 'builder-mobile', 'light');
+    await expect(page).toHaveScreenshot('home-mobile-builder-light.png', SCREENSHOT_OPTIONS);
+  });
+
+  test('home mobile builder (dark)', async ({ page }) => {
+    await openBuilderScreen(page, 'builder-mobile', 'dark');
+    await expect(page).toHaveScreenshot('home-mobile-builder-dark.png', SCREENSHOT_OPTIONS);
+  });
 });
 
 test.describe('home desktop screenshots', () => {
@@ -64,5 +91,15 @@ test.describe('home desktop screenshots', () => {
   test('home desktop with content (dark)', async ({ page }) => {
     await openScreen(page, 'desktop-home', 'dark');
     await expect(page).toHaveScreenshot('home-desktop-home-dark.png', SCREENSHOT_OPTIONS);
+  });
+
+  test('home desktop builder (light)', async ({ page }) => {
+    await openBuilderScreen(page, 'builder-desktop', 'light');
+    await expect(page).toHaveScreenshot('home-desktop-builder-light.png', SCREENSHOT_OPTIONS);
+  });
+
+  test('home desktop builder (dark)', async ({ page }) => {
+    await openBuilderScreen(page, 'builder-desktop', 'dark');
+    await expect(page).toHaveScreenshot('home-desktop-builder-dark.png', SCREENSHOT_OPTIONS);
   });
 });

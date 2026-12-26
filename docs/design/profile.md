@@ -13,7 +13,19 @@ from the approved `09 Friends` handoff in `chatmo-design` commit
 `ProfileSettings` components, with the read-only identity/friends state
 computed by the pure `src/server/views/profile-view.ts` view model (ready /
 load-error union, friends POST parser) and shared group-heading/rows-card
-primitives in `src/styles/profile.css`. It is a bare `Base` shell (its own
+primitives in `src/styles/profile.css`. D42 (#142) adds `ProfileHomeCard`
+between the friends grid and Settings: a full-width `Your home` section that
+previews the viewer's own `space.chatmo.home` via `getHome(did, did)` +
+`buildHomeView` (banner, headline, status, clamped description — or the quiet
+default copy `no home page yet — add a headline, links and photos your circle
+will see.` / `your home page is live — add a headline so your circle sees it
+here.`) with `Edit home` → `/profile/home` and `View` → `/home/<did>`; it uses
+`color.surface`, hairline inset edge, `radius.card`/`radius.cardDesktop`,
+`elevation.friends.row`, `size.profileCardPad*`, a 3:1 max-120px banner,
+`sizeNameplate` headline, berry pill status, `sizeCaption` description,
+44px pill actions (primary `gradient.camera` + `color.ink`, secondary
+`color.bg`/`color.boundary`/`color.text`). A failed home read degrades to the
+default copy. It is a bare `Base` shell (its own
 top bar with the wordmark `SparkleGroup` and the D35 profile button; Base
 renders no shared nav) wrapped in `.app-shell` with the inner-scrolling
 `.page` filling the shell — mobile-first for the 390×844 frame with desktop
@@ -77,6 +89,21 @@ Under D41 the Settings `Sign out` form (`POST /logout`) carries
   now `<h2>` (`your circle`) under the identity `<h1>`; the grid itself stays
   at y=112 desktop / y=77 mobile and the right-hand `.circle-lists` column at
   x=504 (760px wide) desktop.
+- **Your home card (`ProfileHomeCard`, D42 #142):** full content width
+  (`max-width 350px` centred mobile; `1208px` left-aligned desktop) after the
+  friends grid and before Settings (`28px` top margin mobile / `40px` desktop),
+  group heading `Your home` (`group__head`/`group__title` primitives) over a
+  `.profile-home-card` surface card (not `.rows-card`, so the friends rows
+  selectors stay unambiguous). It shows the viewer's own home preview from
+  `getHome(did, did)` + `buildHomeView`: optional 3:1 banner (`/media/<repo>/<cid>`
+  through `blobUrl`, capped 120px, decorative `alt=""`), headline, status pill
+  and a 2-line description, or the default copy when no home exists; actions
+  are `Edit home` (44px `gradient.camera` pill with `color.ink`, link to
+  `/profile/home`) and `View` (quiet bordered pill to `/home/<did>`). No
+  form/script; the card is also rendered on `/dev/profile` (sample home on
+  populated screens, default copy on empty screens), so the four existing
+  `/dev/profile` baselines change and the four new `/dev/home` builder
+  baselines are added; refresh all of them from the Linux CI artifact.
 - **Settings section:** after the friends grid, full content width
   (`max-width 350px` centered mobile; `1208px` aligned left desktop, 28px top
   margin mobile / 40px desktop): muted uppercase group heading `Settings`, a
@@ -118,10 +145,13 @@ Under D41 the Settings `Sign out` form (`POST /logout`) carries
   sparkles render at 16×16 (+0,+0), 9×9 (+35,+1) and 6×6 (+36,+36). On the
   profile page the 23px/26px top bar centers the same 44px button at the right
   (y=11.5..55.5 mobile, 23..67 desktop; row layout `space-between`), and the
-  identity card is 384×104.8 at (56,112) desktop; Settings sits at y=664.2
-  desktop / y=606.9 mobile with the 44px Sign out pill at x=1147.6..1244
-  desktop, and the friends grid stays at y=77 mobile / 112 desktop
-  (`circle-lists` x=504, w=760 desktop).
+  identity card is 384×104.8 at (56,112) desktop; the D42 `Your home` card
+  follows the friends grid (full-width, 28px top margin mobile / 40px desktop)
+  and Settings follows the card (40px top margin desktop / 28px mobile) with the
+  44px Sign out pill at x=1147.6..1244 desktop; because of the card the desktop
+  hub now overflows 900px with two mutuals and scrolls inside `.page` (Settings
+  sits below the fold, at y≈809 desktop). The friends grid itself stays at
+  y=77 mobile / 112 desktop (`circle-lists` x=504, w=760 desktop).
 - **Focus, hit targets, AA:** profile button 44×44; sign-out pill 44px tall;
   all existing friends controls keep their 44px hit areas and
   `:focus-visible` rings. Text on the identity/settings cards uses existing AA
@@ -358,4 +388,8 @@ Under D41 the Settings `Sign out` form (`POST /logout`) carries
   accept → mutuals → remove flow, empty/incoming/pending/mutuals states and
   long-list internal scroll, the absence of a dock on `/profile` (D40), the
   locked document across the mobile/desktop viewport matrix and the desktop
-  1440×900 layout.
+  1440×900 layout. The D42 `Your home` card (`ProfileHomeCard`) is guarded by
+  `home-builder` and `profile-hub` units and `e2e/16-builder.spec.ts`; it
+  changes all four `/dev/profile` screenshot baselines (and `/dev/profile`
+  renders it with a sample home on populated screens and the default copy on
+  empty screens), refreshed from the Linux CI artifact.

@@ -72,11 +72,13 @@ const PAGES: PreviewPageLink[] = [
     name: 'Home page',
     href: '/dev/home',
     description:
-      'D42 home page preview via buildHomeView and the real HomePage component: identity header + bio with a sample home (banner, headline, status, description, link, 2 photos) and the default identity view with no home, chatmo theme only.',
+      'D42 home page and builder preview via buildHomeView/buildHomeEditorView and the real HomePage/HomeEditor components: identity header + bio with a sample home (banner, headline, status, description, link, 2 photos), the default identity view with no home, and the /profile/home builder editor, chatmo theme only.',
     screens: [
       { key: 'mobile-home', title: 'Mobile · home with content' },
       { key: 'desktop-home', title: 'Desktop · home with content' },
       { key: 'no-home', title: 'Mobile · default identity view' },
+      { key: 'builder-mobile', title: 'Mobile · home builder' },
+      { key: 'builder-desktop', title: 'Desktop · home builder' },
     ],
   },
   {

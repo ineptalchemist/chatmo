@@ -1,0 +1,594 @@
+---
+// D42 home builder form: words (headline/status/description), up to six links,
+// banner replace/remove, existing photo keep checkboxes + alt, up to four new
+// photo uploads with alt, Save and a separate Reset home form. Native
+// multipart POST with data-astro-reload (D41); renders only the pure
+// HomeEditorView (escaped by Astro) and preserves typed values on error.
+// Props: view (HomeEditorView), action?, idPrefix?. Tests: home-edit-view/
+// profile-hub units; e2e/16-builder.
+import type { HomeEditorView } from '../server/views/home-edit-view';
+
+interface Props {
+  view: HomeEditorView;
+  action?: string;
+  idPrefix?: string;
+}
+
+const { view, action = '/profile/home', idPrefix = 'home' } = Astro.props;
+const id = (suffix: string) => `${idPrefix}-${suffix}`;
+---
+
+<section class="home-editor" aria-labelledby={id('title')}>
+  <header class="home-editor__head">
+    <p class="home-editor__eyebrow">your home</p>
+    <h1 class="home-editor__title" id={id('title')}>edit home</h1>
+    <p class="home-editor__lede">
+      What your circle sees when they open your home. A headline, a few links and photos — all
+      optional.
+    </p>
+  </header>
+
+  {view.errors.length > 0 && (
+    <div class="home-editor__alerts">
+      {view.errors.map((message) => (
+        <p class="home-editor__alert" role="alert">{message}</p>
+      ))}
+    </div>
+  )}
+
+  <form
+    class="home-editor__form"
+    method="POST"
+    action={action}
+    enctype="multipart/form-data"
+    data-astro-reload
+  >
+    <input type="hidden" name="intent" value="save" />
+
+    <section class="editor-card" aria-labelledby={id('words-heading')}>
+      <h2 class="editor-card__title" id={id('words-heading')}>words</h2>
+      <div class="field">
+        <label class="field__label" for={id('headline')}>Headline</label>
+        <input
+          class="field__input"
+          id={id('headline')}
+          name="headline"
+          type="text"
+          value={view.headline}
+          aria-describedby={id('headline-hint')}
+          aria-invalid={view.fieldErrors.headline ? 'true' : undefined}
+        />
+        <p class="field__hint" id={id('headline-hint')}>64 characters max.</p>
+        {view.fieldErrors.headline && <p class="field__error">{view.fieldErrors.headline}</p>}
+      </div>
+
+      <div class="field">
+        <label class="field__label" for={id('status')}>Status</label>
+        <input
+          class="field__input"
+          id={id('status')}
+          name="status"
+          type="text"
+          value={view.status}
+          aria-describedby={id('status-hint')}
+          aria-invalid={view.fieldErrors.status ? 'true' : undefined}
+        />
+        <p class="field__hint" id={id('status-hint')}>64 characters max.</p>
+        {view.fieldErrors.status && <p class="field__error">{view.fieldErrors.status}</p>}
+      </div>
+
+      <div class="field">
+        <label class="field__label" for={id('description')}>Description</label>
+        <textarea
+          class="field__input field__input--textarea"
+          id={id('description')}
+          name="description"
+          rows="4"
+          aria-describedby={id('description-hint')}
+          aria-invalid={view.fieldErrors.description ? 'true' : undefined}
+        >{view.description}</textarea>
+        <p class="field__hint" id={id('description-hint')}>256 characters max.</p>
+        {view.fieldErrors.description && (
+          <p class="field__error">{view.fieldErrors.description}</p>
+        )}
+      </div>
+    </section>
+
+    <section class="editor-card" aria-labelledby={id('links-heading')}>
+      <h2 class="editor-card__title" id={id('links-heading')}>links</h2>
+      <p class="editor-card__note">
+        Up to 6 links. Title 40 characters max; https:// web addresses only.
+      </p>
+      {view.fieldErrors.links && (
+        <ul class="field__errors">
+          {view.fieldErrors.links.map((message) => (
+            <li class="field__error">{message}</li>
+          ))}
+        </ul>
+      )}
+      <ol class="link-rows">
+        {view.links.map((row, index) => {
+          const rowNumber = index + 1;
+          return (
+            <li class="link-row">
+              <div class="field">
+                <label class="field__label" for={id(`link-title-${rowNumber}`)}>
+                  Link {rowNumber} title
+                </label>
+                <input
+                  class="field__input"
+                  id={id(`link-title-${rowNumber}`)}
+                  name="linkTitle"
+                  type="text"
+                  value={row.title}
+                />
+              </div>
+              <div class="field">
+                <label class="field__label" for={id(`link-url-${rowNumber}`)}>
+                  Link {rowNumber} web address
+                </label>
+                <input
+                  class="field__input"
+                  id={id(`link-url-${rowNumber}`)}
+                  name="linkUrl"
+                  type="text"
+                  inputmode="url"
+                  autocomplete="off"
+                  autocapitalize="none"
+                  autocorrect="off"
+                  spellcheck="false"
+                  placeholder="https://example.org"
+                  value={row.url}
+                />
+              </div>
+            </li>
+          );
+        })}
+      </ol>
+    </section>
+
+    <section class="editor-card" aria-labelledby={id('banner-heading')}>
+      <h2 class="editor-card__title" id={id('banner-heading')}>banner</h2>
+      <p class="editor-card__note">JPEG, PNG or WebP, up to 10 MB.</p>
+      {view.hasBanner && view.bannerSrc && (
+        <div class="banner-preview">
+          <img class="banner-preview__img" src={view.bannerSrc} alt="" />
+        </div>
+      )}
+      {view.fieldErrors.banner && <p class="field__error">{view.fieldErrors.banner}</p>}
+      <div class="field">
+        <label class="field__label" for={id('banner-file')}>
+          {view.hasBanner ? 'Replace banner' : 'Add a banner'}
+        </label>
+        <input
+          class="field__input"
+          id={id('banner-file')}
+          name="bannerFile"
+          type="file"
+          accept="image/jpeg,image/png,image/webp"
+        />
+      </div>
+      {view.hasBanner && (
+        <label class="check" for={id('banner-remove')}>
+          <input
+            id={id('banner-remove')}
+            name="bannerRemove"
+            type="checkbox"
+            value="1"
+            checked={view.bannerRemove}
+          />
+          <span>Remove current banner</span>
+        </label>
+      )}
+    </section>
+
+    <section class="editor-card" aria-labelledby={id('photos-heading')}>
+      <h2 class="editor-card__title" id={id('photos-heading')}>photos</h2>
+      <p class="editor-card__note">
+        Up to 4 photos. JPEG, PNG or WebP, up to 10 MB each. Alt text describes each photo for
+        screen readers (300 characters max, optional).
+      </p>
+      {view.fieldErrors.photos && (
+        <ul class="field__errors">
+          {view.fieldErrors.photos.map((message) => (
+            <li class="field__error">{message}</li>
+          ))}
+        </ul>
+      )}
+
+      {view.existingPhotos.length > 0 && (
+        <>
+          <p class="editor-card__subhead">Current photos</p>
+          <ul class="photo-grid">
+            {view.existingPhotos.map((photo) => (
+              <li class="photo-card">
+                <img class="photo-card__img" src={photo.src} alt={photo.alt} />
+                <label class="check" for={id(`photo-keep-${photo.index}`)}>
+                  <input
+                    id={id(`photo-keep-${photo.index}`)}
+                    name="keepPhoto"
+                    type="checkbox"
+                    value={String(photo.index)}
+                    checked={photo.keep}
+                  />
+                  <span>Keep photo {photo.index + 1}</span>
+                </label>
+                <div class="field">
+                  <label class="field__label" for={id(`photo-alt-${photo.index}`)}>
+                    Photo {photo.index + 1} alt text
+                  </label>
+                  <input
+                    class="field__input"
+                    id={id(`photo-alt-${photo.index}`)}
+                    name="existingPhotoAlt"
+                    type="text"
+                    value={photo.alt}
+                  />
+                </div>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+
+      <p class="editor-card__subhead">Add photos</p>
+      <ol class="photo-slots">
+        {view.newPhotoAlts.map((alt, index) => {
+          const slotNumber = index + 1;
+          return (
+            <li class="photo-slot">
+              <div class="field">
+                <label class="field__label" for={id(`new-photo-${slotNumber}`)}>
+                  New photo {slotNumber}
+                </label>
+                <input
+                  class="field__input"
+                  id={id(`new-photo-${slotNumber}`)}
+                  name="newPhoto"
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                />
+              </div>
+              <div class="field">
+                <label class="field__label" for={id(`new-photo-alt-${slotNumber}`)}>
+                  New photo {slotNumber} alt text
+                </label>
+                <input
+                  class="field__input"
+                  id={id(`new-photo-alt-${slotNumber}`)}
+                  name="newPhotoAlt"
+                  type="text"
+                  value={alt}
+                />
+              </div>
+            </li>
+          );
+        })}
+      </ol>
+    </section>
+
+    <div class="home-editor__actions">
+      <button class="home-editor__save" type="submit">Save</button>
+      <a class="home-editor__cancel" href="/profile">Cancel</a>
+    </div>
+  </form>
+
+  <form class="home-editor__reset" method="POST" action={action} data-astro-reload>
+    <input type="hidden" name="intent" value="reset" />
+    <div class="home-editor__reset-copy">
+      <p class="home-editor__reset-title">Reset home</p>
+      <p class="home-editor__reset-note">
+        This removes your home page and returns your profile to the default identity view.
+      </p>
+    </div>
+    <button class="home-editor__reset-button" type="submit">Reset home</button>
+  </form>
+</section>
+
+<style>
+  .home-editor {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    width: 100%;
+    font-family: var(--typography-family-ui);
+  }
+
+  .home-editor__eyebrow {
+    margin: 0;
+    color: var(--color-berry);
+    font-size: var(--typography-size-eyebrow);
+    font-weight: var(--typography-weight-bold);
+    line-height: var(--typography-line-height-tight);
+    letter-spacing: var(--typography-letter-spacing-eyebrow);
+    text-transform: uppercase;
+  }
+
+  .home-editor__title {
+    margin: 6px 0 0;
+    color: var(--color-text);
+    font-family: var(--typography-family-wordmark);
+    font-size: var(--typography-size-display);
+    font-weight: var(--typography-weight-bold);
+    line-height: var(--typography-line-height-display);
+    letter-spacing: -0.028em;
+  }
+
+  .home-editor__lede {
+    margin: 8px 0 0;
+    color: var(--color-muted);
+    font-size: var(--typography-size-caption);
+    line-height: var(--typography-line-height-body);
+  }
+
+  .home-editor__alerts {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+  }
+
+  .home-editor__alert {
+    margin: 0;
+    padding: var(--space-3) var(--space-4);
+    border: var(--border-width) solid var(--color-danger);
+    border-radius: var(--radius-control);
+    background: var(--color-danger-bg);
+    color: var(--color-danger);
+    font-size: var(--typography-size-body);
+    line-height: var(--typography-line-height-body);
+  }
+
+  .home-editor__form {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+  }
+
+  .editor-card {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    padding: var(--size-profile-card-pad);
+    border-radius: var(--radius-card);
+    background: var(--color-surface);
+    box-shadow:
+      inset 0 0 0 var(--border-width) var(--color-hairline),
+      var(--elevation-friends-row);
+  }
+
+  .editor-card__title {
+    margin: 0;
+    color: var(--color-berry);
+    font-size: var(--typography-size-eyebrow);
+    font-weight: var(--typography-weight-bold);
+    line-height: var(--typography-line-height-tight);
+    letter-spacing: var(--typography-letter-spacing-eyebrow);
+    text-transform: uppercase;
+  }
+
+  .editor-card__note,
+  .editor-card__subhead {
+    margin: 0;
+    color: var(--color-muted);
+    font-size: var(--typography-size-hint);
+    line-height: var(--typography-line-height-body);
+  }
+
+  .editor-card__subhead {
+    color: var(--color-text);
+    font-size: var(--typography-size-caption);
+    font-weight: var(--typography-weight-bold);
+  }
+
+  .field {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    min-width: 0;
+  }
+
+  .field__label {
+    color: var(--color-text);
+    font-size: var(--typography-size-caption);
+    font-weight: var(--typography-weight-bold);
+    line-height: var(--typography-line-height-tight);
+  }
+
+  .field__input {
+    min-width: 0;
+    background: var(--color-bg);
+    color: var(--color-text);
+  }
+
+  .field__input--textarea {
+    min-height: 6rem;
+  }
+
+  .field__hint {
+    margin: 0;
+    color: var(--color-muted);
+    font-size: var(--typography-size-hint);
+    line-height: var(--typography-line-height-tight);
+  }
+
+  .field__error {
+    margin: 0;
+    color: var(--color-danger);
+    font-size: var(--typography-size-hint);
+    line-height: var(--typography-line-height-body);
+  }
+
+  .field__errors {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .link-rows,
+  .photo-slots {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .link-row {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    padding-top: var(--space-3);
+    border-top: var(--border-width) solid var(--color-hairline);
+  }
+
+  .link-row:first-child {
+    padding-top: 0;
+    border-top: 0;
+  }
+
+  .banner-preview,
+  .photo-card__img {
+    overflow: hidden;
+    border-radius: var(--radius-control);
+    background: var(--color-hairline);
+  }
+
+  .banner-preview {
+    aspect-ratio: 3 / 1;
+    max-height: 140px;
+  }
+
+  .banner-preview__img,
+  .photo-card__img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .photo-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-3);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .photo-card {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    min-width: 0;
+  }
+
+  .photo-card__img {
+    aspect-ratio: 1 / 1;
+    max-height: 180px;
+  }
+
+  .check {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: var(--size-hit-target);
+    color: var(--color-text);
+    font-size: var(--typography-size-caption);
+    line-height: var(--typography-line-height-tight);
+    cursor: pointer;
+  }
+
+  .check input[type='checkbox'] {
+    width: 20px;
+    height: 20px;
+    min-height: 0;
+    flex: none;
+    padding: 0;
+  }
+
+  .home-editor__actions {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+  }
+
+  .home-editor__save {
+    flex: 1 1 auto;
+    max-width: 220px;
+  }
+
+  .home-editor__cancel {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: var(--size-hit-target);
+    padding: 0 var(--space-3);
+    color: var(--color-berry);
+    font-size: var(--typography-size-caption);
+    font-weight: var(--typography-weight-bold);
+    text-decoration: none;
+  }
+
+  .home-editor__reset {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    padding: var(--size-profile-card-pad);
+    border-radius: var(--radius-card);
+    background: var(--color-surface);
+    box-shadow:
+      inset 0 0 0 var(--border-width) var(--color-hairline),
+      var(--elevation-friends-row);
+  }
+
+  .home-editor__reset-title {
+    margin: 0;
+    color: var(--color-text);
+    font-size: var(--typography-size-body);
+    font-weight: var(--typography-weight-bold);
+    line-height: var(--typography-line-height-tight);
+  }
+
+  .home-editor__reset-note {
+    margin: 4px 0 0;
+    color: var(--color-muted);
+    font-size: var(--typography-size-hint);
+    line-height: var(--typography-line-height-body);
+  }
+
+  .home-editor__reset-button {
+    align-self: flex-start;
+    border-color: var(--color-danger);
+    background: var(--color-danger-bg);
+    color: var(--color-danger);
+    font-size: var(--typography-size-caption);
+  }
+
+  @media (min-width: 1100px) {
+    .editor-card,
+    .home-editor__reset {
+      padding: var(--size-profile-card-pad-desktop);
+      border-radius: var(--radius-card-desktop);
+    }
+
+    .link-row {
+      display: grid;
+      grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+      gap: var(--space-3);
+    }
+
+    .photo-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .home-editor__reset {
+      flex-direction: row;
+      align-items: center;
+      justify-content: space-between;
+    }
+  }
+</style>

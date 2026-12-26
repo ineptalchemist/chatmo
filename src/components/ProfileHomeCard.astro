@@ -1,0 +1,196 @@
+---
+// D42 /profile "Your home" card: compact preview of the viewer's own home page
+// (from buildHomeView: banner, headline, status, description) or default copy,
+// with Edit home -> /profile/home and View -> /home/<did>. Renders only the
+// pure HomeView (Astro escapes all text).
+// Props: view (HomeView). Tests: profile-hub/home units; e2e/04-profile, 16-builder.
+import type { HomeView } from '../server/views/home-view';
+
+interface Props {
+  view: HomeView;
+}
+
+const { view } = Astro.props;
+const home = view.kind === 'home' ? view.home : null;
+const hasWords = Boolean(home?.headline || home?.status || home?.description);
+---
+
+<section class="profile-home" aria-labelledby="profile-home-heading">
+  <div class="group__head">
+    <h2 class="group__title" id="profile-home-heading">Your home</h2>
+  </div>
+  <div class="profile-home-card" data-profile-home={view.kind}>
+    {home?.bannerSrc && (
+      <div class="profile-home-card__banner">
+        <img class="profile-home-card__banner-img" src={home.bannerSrc} alt="" />
+      </div>
+    )}
+    <div class="profile-home-card__body">
+      <div class="profile-home-card__copy">
+        {home?.headline && <p class="profile-home-card__headline">{home.headline}</p>}
+        {home?.status && <p class="profile-home-card__status">{home.status}</p>}
+        {home?.description && (
+          <p class="profile-home-card__description">{home.description}</p>
+        )}
+        {!home && (
+          <p class="profile-home-card__default">
+            no home page yet — add a headline, links and photos your circle will see.
+          </p>
+        )}
+        {home && !hasWords && (
+          <p class="profile-home-card__default">
+            your home page is live — add a headline so your circle sees it here.
+          </p>
+        )}
+      </div>
+      <div class="profile-home-card__actions">
+        <a
+          class="profile-home-card__action profile-home-card__action--primary"
+          href="/profile/home">Edit home</a
+        >
+        <a class="profile-home-card__action" href={`/home/${view.identity.did}`}>View</a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<style>
+  .profile-home {
+    width: 100%;
+    max-width: var(--size-profile-column-w);
+    margin: 28px auto 0;
+  }
+
+  .profile-home-card {
+    overflow: hidden;
+    border-radius: var(--radius-card);
+    background: var(--color-surface);
+    box-shadow:
+      inset 0 0 0 var(--border-width) var(--color-hairline),
+      var(--elevation-friends-row);
+  }
+
+  .profile-home-card__banner {
+    width: 100%;
+    aspect-ratio: 3 / 1;
+    max-height: 120px;
+    overflow: hidden;
+    background: var(--color-hairline);
+  }
+
+  .profile-home-card__banner-img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .profile-home-card__body {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    padding: var(--size-profile-card-pad);
+  }
+
+  .profile-home-card__copy {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .profile-home-card__headline {
+    margin: 0;
+    color: var(--color-text);
+    font-family: var(--typography-family-wordmark);
+    font-size: var(--typography-size-nameplate);
+    font-weight: var(--typography-weight-bold);
+    line-height: var(--typography-line-height-tight);
+    overflow-wrap: anywhere;
+  }
+
+  .profile-home-card__status {
+    align-self: flex-start;
+    margin: 0;
+    padding: var(--space-1) var(--space-3);
+    border: var(--border-width) solid var(--color-hairline);
+    border-radius: var(--radius-pill);
+    background: var(--color-bg);
+    color: var(--color-berry);
+    font-size: var(--typography-size-caption);
+    font-weight: var(--typography-weight-bold);
+    line-height: var(--typography-line-height-tight);
+    overflow-wrap: anywhere;
+  }
+
+  .profile-home-card__description {
+    display: -webkit-box;
+    margin: 0;
+    overflow: hidden;
+    color: var(--color-text);
+    font-size: var(--typography-size-caption);
+    line-height: var(--typography-line-height-body);
+    overflow-wrap: anywhere;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+  }
+
+  .profile-home-card__default {
+    margin: 0;
+    color: var(--color-muted);
+    font-size: var(--typography-size-caption);
+    line-height: var(--typography-line-height-body);
+  }
+
+  .profile-home-card__actions {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  .profile-home-card__action {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: var(--size-hit-target);
+    padding: 0 var(--space-4);
+    border: var(--border-width) solid var(--color-boundary);
+    border-radius: var(--radius-pill);
+    background: var(--color-bg);
+    color: var(--color-text);
+    font-size: var(--typography-size-caption);
+    font-weight: var(--typography-weight-bold);
+    line-height: var(--typography-line-height-tight);
+    text-decoration: none;
+  }
+
+  .profile-home-card__action--primary {
+    border-color: transparent;
+    background: var(--gradient-camera);
+    color: var(--color-ink);
+  }
+
+  @media (min-width: 1100px) {
+    .profile-home {
+      max-width: var(--size-profile-layout-w);
+      margin: 40px 0 0;
+    }
+
+    .profile-home-card {
+      border-radius: var(--radius-card-desktop);
+    }
+
+    .profile-home-card__body {
+      flex-direction: row;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space-4);
+      padding: var(--size-profile-card-pad-desktop);
+    }
+
+    .profile-home-card__headline {
+      font-size: var(--typography-size-author);
+    }
+  }
+</style>

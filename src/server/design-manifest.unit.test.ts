@@ -96,8 +96,8 @@ describe('design manifest checker', () => {
   it('passes on the real tree with every committed baseline listed', async () => {
     const result = await checkDesignManifest({ root: ROOT });
     expect(result.errors).toEqual([]);
-    expect(result.entryCount).toBe(54);
-    expect(result.baselineCount).toBe(54);
+    expect(result.entryCount).toBe(58);
+    expect(result.baselineCount).toBe(58);
   });
 
   it('exits zero from the CLI on the real tree', () => {
@@ -106,7 +106,7 @@ describe('design manifest checker', () => {
       encoding: 'utf8',
     });
     expect(run.status).toBe(0);
-    expect(run.stdout).toContain('checked 54 manifest entries, 54 baselines: ok');
+    expect(run.stdout).toContain('checked 58 manifest entries, 58 baselines: ok');
   });
 
   it('parses GitHub-style heading slugs and anchors', () => {
@@ -277,13 +277,13 @@ describe('dev design-manifest reader', () => {
   it('loads the real manifest and groups entries deterministically by surface', async () => {
     const manifest = await loadDesignManifest();
     expect(manifest.version).toBe(1);
-    expect(manifest.entries).toHaveLength(54);
+    expect(manifest.entries).toHaveLength(58);
     const groups = groupManifestBySurface(manifest.entries);
     expect(groups.map((group) => [group.surface, group.entries.length])).toEqual([
       ['stories', 20],
       ['messages', 8],
       ['profile', 8],
-      ['home', 6],
+      ['home', 10],
       ['landing', 4],
       ['errors', 8],
     ]);

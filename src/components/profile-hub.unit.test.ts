@@ -76,13 +76,16 @@ describe('D35 profile hub and top-bar profile button (#101)', () => {
     const identity = await read('src/components/ProfileIdentity.astro');
     const intro = await read('src/components/ProfileFriendsIntro.astro');
     const lists = await read('src/components/ProfileCircleLists.astro');
+    const homeCard = await read('src/components/ProfileHomeCard.astro');
     const settings = await read('src/components/ProfileSettings.astro');
     const viewModel = await read('src/server/views/profile-view.ts');
-    const profileFiles = [profile, identity, intro, lists, settings].join('\n');
+    const profileFiles = [profile, identity, intro, lists, homeCard, settings].join('\n');
 
     expect(profile).toContain("if (!session) return Astro.redirect('/');");
     expect(profile).toContain("return Astro.redirect('/profile');");
     expect(profile).toContain('viewerProfile = await view.getMemberProfile(did);');
+    expect(profile).toContain('viewerHome = await view.getHome(did, did);');
+    expect(profile).toContain('buildHomeView({');
     expect(profile).toContain('buildProfileView({');
     expect(viewModel).toContain('profileName(profile, input.viewerDid)');
     expect(viewModel).toContain('handleLabel(profile)');
@@ -132,7 +135,9 @@ describe('D35 profile hub and top-bar profile button (#101)', () => {
     expect(page).toContain('<ProfileIdentity identity={profileView.identity} />');
     expect(page).toContain('<ProfileFriendsIntro mutualLabel={profileView.mutualLabel} />');
     expect(page).toContain('<ProfileCircleLists');
+    expect(page).toContain('<ProfileHomeCard view={homeView} />');
     expect(page).toContain('<ProfileSettings />');
+    expect((await read('src/components/ProfileHomeCard.astro')).length).toBeGreaterThan(0);
   });
 
   it('retires /friends and updates the invite landing and body-limit paths', async () => {

@@ -83,5 +83,71 @@ gets the default identity view instead.
   `resolveActor` on the fixture cast and `test/protocol/space-service.test.ts`
   covers the real `resolveHandle` path; `e2e/15-home.spec.ts` covers signed-out redirect, handle +
   DID access, default identity view, 404 gating and the entry links;
-  `e2e/home.spec.ts` compares the six `/dev/home` baselines (mobile
-  with-content and no-home, desktop with-content; light + dark) on Linux CI.
+  `e2e/home.spec.ts` compares the six home-page baselines (mobile
+  with-content and no-home, desktop with-content; light + dark) on Linux CI;
+  the four builder baselines are covered in 10.4 below.
+
+## 10.4 Home builder (D42, #142)
+
+`src/pages/profile/home.astro` is the signed-in builder at `/profile/home`,
+rendered by `src/components/HomeEditor.astro` from the pure
+`src/server/views/home-edit-view.ts` view model and multipart parser. It is
+reached from the `Your home` card on `/profile` (`ProfileHomeCard.astro`,
+[profile.md](profile.md)) and edits the member's own `space.chatmo.home`
+record; profile identity fields (display name, bio, avatar) stay out of this
+slice (S5).
+
+- **Route and forms:** `GET /profile/home` renders the editor from
+  `getHome(did, did)` (existing banner/photo previews + values); signed-out
+  visitors redirect to `/` (302). `POST /profile/home` accepts `intent=save`
+  and `intent=reset` through native forms with `data-astro-reload` (D41) and
+  `enctype="multipart/form-data"` on the editor form; the body is read with
+  `readFormDataWithLimit` and `HOME_BUILDER_BODY_LIMIT` (the 12 MiB adapter
+  cap — `/profile/home` is exempt from the `/profile` 64 KiB subpath cap so
+  banner/photo uploads pass; over-limit bodies answer plain-text 413).
+  Success redirects to `/profile`. `save` calls `putHome` (`banner` keep /
+  remove via the `Remove current banner` checkbox / replace via upload;
+  `photos` replaces the list with kept existing `{ keep: index }` entries in
+  original index order followed by new uploads in slot order, empty array
+  removes all; `photosAlt` has one string per final photo, empty allowed);
+  `reset` calls `deleteHome`.
+- **Fields and limits (matching D42 payload v1):** headline (`64` chars max),
+  status (`64`), description (`256`); up to 6 link rows of title
+  (`40` chars / `https://` web address `512`), empty rows ignored, partial or
+  non-https rows become field errors; banner preview with replace input and
+  remove checkbox (JPEG/PNG/WebP, 10 MB max); existing photos with previews,
+  `Keep photo N` checkboxes checked by default and an alt input each, then 4
+  new photo slots each with a file input and alt input (`300` chars max per
+  alt, empty allowed), total 4 photos max. All uploads use
+  `accept="image/jpeg,image/png,image/webp"`.
+- **Errors and preservation:** field errors (text/link limits, banner
+  conflict, photo count/keep/alt/oversize) and `PayloadError` /
+  `HomeUploadError` throws map to fixed friendly copy (no raw internals or
+  secrets); the re-rendered editor keeps the typed text, link rows, keep
+  checkboxes and alt values (file inputs reset, as browsers do).
+- **Layout (mobile-first 390×844, desktop ≥1100px):** bare `Base` shell with
+  the same top bar (wordmark `SparkleGroup` + `ProfileButton`) and inner
+  `.page` scroll; the builder column is `size.profileColumnW` 350px on mobile
+  and `size.messagesColumnW` 720px centred on desktop, with a `← your profile`
+  back link to `/profile`. One header (`your home` eyebrow, `edit home` h1,
+  lede), alert stack (`role="alert"` danger style), then surface cards
+  (`color.surface`, `color.hairline` inset edge, `elevation.friends.row`,
+  `radius.card` / `radius.cardDesktop`, `size.profileCardPad*`): words, links
+  (two-column title/URL rows on desktop), banner, photos (two-column photo
+  grid on desktop), followed by Save (berry primary, 44px) + Cancel link and a
+  separate Reset home card (explains the record is removed and the profile
+  returns to the default identity view; danger-tinted pill). Inputs use
+  `color.bg`, `color.boundary` borders, `size.hitTarget` heights, focus
+  `color.focus`; limits/hints `color.muted`; tight `size.hint`/`size.caption`
+  type. No new tokens.
+- **Verification:** `src/server/views/home-edit-view.unit.test.ts` covers the
+  state builder, text/links/banner/photos/alt parsing, keep-index order,
+  oversize/error copy mapping and draft preservation;
+  `src/components/home-builder.unit.test.ts` guards the route intents, body
+  limit exemption, `HomeEditor` and `ProfileHomeCard` contracts;
+  `e2e/16-builder.spec.ts` covers signed-out redirect, the hub card links,
+  text-only save, banner/photo uploads, keep/remove with alt, validation
+  errors and reset; `e2e/home.spec.ts` compares the four builder baselines
+  (`home-{mobile,desktop}-builder-{light,dark}.png`) rendered by `/dev/home`
+  (`builder-mobile`, `builder-desktop`) on Linux CI; `/dev/gallery` renders
+  the editor specimen.

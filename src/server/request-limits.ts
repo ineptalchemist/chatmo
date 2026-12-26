@@ -9,6 +9,11 @@ export { MAX_MEDIA_BLOB_BYTES } from './media-limits';
 export const ADAPTER_BODY_SIZE_LIMIT = MAX_MEDIA_BLOB_BYTES + 2 * 1024 * 1024;
 export const SMALL_BODY_LIMIT = 64 * 1024;
 export const SMALL_BODY_PATHS = ['/login', '/logout', '/profile', '/messages'] as const;
+// D42 `/profile/home` is a multipart builder form (banner + up to 4 photos), so
+// it is exempt from the 64 KiB `/profile` subpath cap and bounded by the
+// adapter body limit instead (`HOME_BUILDER_BODY_LIMIT`).
+export const HOME_BUILDER_PATH = '/profile/home';
+export const HOME_BUILDER_BODY_LIMIT = ADAPTER_BODY_SIZE_LIMIT;
 
 const smallBodyPathSet = new Set<string>(SMALL_BODY_PATHS);
 
@@ -19,6 +24,7 @@ function canonicalPathname(pathname: string): string {
 
 export function smallBodyLimitFor(pathname: string): number | null {
   const canonical = canonicalPathname(pathname);
+  if (canonical === HOME_BUILDER_PATH) return null;
   if (smallBodyPathSet.has(canonical)) return SMALL_BODY_LIMIT;
   for (const path of SMALL_BODY_PATHS) {
     if (canonical.startsWith(`${path}/`)) return SMALL_BODY_LIMIT;

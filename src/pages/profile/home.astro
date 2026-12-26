@@ -1,0 +1,193 @@
+---
+// D42 home builder at /profile/home: GET renders HomeEditor from the member's
+// own space.chatmo.home record; POST (save/reset) is a native multipart form
+// with data-astro-reload, parses through the pure home-edit-view model and
+// redirects to /profile on success. Signed-out visitors redirect to `/`.
+// Data: resolveViewer, getHome, getMemberProfile, putHome, deleteHome.
+// Tests: home-edit-view/profile-hub units; e2e/16-builder.
+import '../../styles/profile.css';
+import Base from '../../layouts/Base.astro';
+import SparkleGroup from '../../components/SparkleGroup.astro';
+import ProfileButton from '../../components/ProfileButton.astro';
+import HomeEditor from '../../components/HomeEditor.astro';
+import {
+  resolveViewer,
+  type HomeItem,
+  type PublicProfile,
+} from '../../server/space-view';
+import {
+  HOME_BUILDER_BODY_LIMIT,
+  isBodyTooLargeError,
+  readFormDataWithLimit,
+} from '../../server/request-limits';
+import { ERROR_COPY, logServerError } from '../../server/user-errors';
+import {
+  buildHomeEditorView,
+  homeResetErrorMessage,
+  homeSaveErrorMessage,
+  parseHomeBuilderForm,
+  type HomeEditorView,
+} from '../../server/views/home-edit-view';
+
+const session = await resolveViewer(Astro.cookies.get('sid')?.value);
+if (!session) return Astro.redirect('/');
+const { did, view } = session;
+
+let currentHome: HomeItem | null = null;
+let loadError: string | null = null;
+try {
+  currentHome = await view.getHome(did, did);
+} catch (e) {
+  logServerError('could not load home', e);
+  loadError = ERROR_COPY.homeLoadFailed;
+}
+
+let editorView: HomeEditorView = buildHomeEditorView({ did, home: currentHome });
+
+if (Astro.request.method === 'POST') {
+  let form: FormData | null;
+  try {
+    form = await readFormDataWithLimit(Astro.request, HOME_BUILDER_BODY_LIMIT);
+  } catch (e) {
+    if (isBodyTooLargeError(e)) {
+      return new Response('payload too large', {
+        status: 413,
+        headers: { 'content-type': 'text/plain; charset=utf-8' },
+      });
+    }
+    throw e;
+  }
+  if (!form) {
+    return new Response('payload too large', {
+      status: 413,
+      headers: { 'content-type': 'text/plain; charset=utf-8' },
+    });
+  }
+  const parsed = await parseHomeBuilderForm(form, { did, home: currentHome });
+  if (parsed.intent === 'reset' && parsed.ok) {
+    try {
+      await view.deleteHome(did);
+      return Astro.redirect('/profile');
+    } catch (e) {
+      logServerError('could not reset home', e);
+      editorView = { ...parsed.view, errors: [homeResetErrorMessage(e)] };
+    }
+  } else if (parsed.intent === 'save' && parsed.ok) {
+    try {
+      await view.putHome(did, parsed.input);
+      return Astro.redirect('/profile');
+    } catch (e) {
+      logServerError('could not save home', e);
+      editorView = { ...parsed.view, errors: [homeSaveErrorMessage(e)] };
+    }
+  } else {
+    editorView = parsed.view;
+  }
+} else if (loadError) {
+  editorView = { ...editorView, errors: [loadError] };
+}
+
+let viewerProfile: PublicProfile | null = null;
+try {
+  viewerProfile = await view.getMemberProfile(did);
+} catch {
+  viewerProfile = null;
+}
+---
+
+<Base title="chatmo — edit home">
+  <div class="app-shell">
+    <div class="page">
+      <header class="topbar">
+        <a class="brand" href="/stories" aria-label="chatmo stories">
+          chatmo
+          <SparkleGroup variant="wordmark" />
+        </a>
+        <ProfileButton viewer={{ did, profile: viewerProfile }} />
+      </header>
+
+      <div class="home-editor-stage">
+        <a class="back-link" href="/profile">← your profile</a>
+        <HomeEditor view={editorView} />
+      </div>
+    </div>
+  </div>
+</Base>
+
+<style>
+  .page {
+    flex: 1 1 auto;
+    min-height: 0;
+    width: 100%;
+    max-width: var(--size-viewport-desktop);
+    margin: 0 auto;
+    padding: calc(22px + var(--safe-top)) var(--space-5) var(--space-6);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+    scroll-padding-bottom: var(--space-6);
+    font-family: var(--typography-family-ui);
+  }
+
+  .topbar {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-4);
+    height: 23px;
+  }
+
+  .brand {
+    display: inline-flex;
+    align-items: flex-start;
+    gap: 5px;
+    color: var(--color-text);
+    font-family: var(--typography-family-wordmark);
+    font-size: var(--typography-size-wordmark-mobile);
+    font-weight: var(--typography-weight-bold);
+    line-height: 1.1;
+    letter-spacing: -0.02em;
+    text-decoration: none;
+    view-transition-name: wordmark;
+  }
+
+  .home-editor-stage {
+    width: 100%;
+    max-width: var(--size-profile-column-w);
+    margin: 28px auto 0;
+  }
+
+  .back-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--size-hit-target);
+    margin-bottom: var(--space-2);
+    color: var(--color-berry);
+    font-size: var(--typography-size-caption);
+    font-weight: var(--typography-weight-bold);
+    line-height: var(--typography-line-height-tight);
+    text-decoration: none;
+  }
+
+  @media (min-width: 1100px) {
+    .page {
+      padding: calc(var(--space-8) + var(--safe-top)) var(--size-gutter-desktop)
+        calc(var(--space-12) + var(--safe-bottom));
+    }
+
+    .topbar {
+      height: 26px;
+    }
+
+    .brand {
+      gap: 10px;
+      font-size: var(--typography-size-wordmark);
+    }
+
+    .home-editor-stage {
+      max-width: var(--size-messages-column-w);
+      margin: 36px auto 0;
+    }
+  }
+</style>
