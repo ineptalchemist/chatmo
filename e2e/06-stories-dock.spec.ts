@@ -1,5 +1,7 @@
-// D35 stories dock and composer popup: mobile touch camera/gallery inputs,
-// desktop fine-pointer popup, and the no-JS composer form fallback.
+// D40 main-menu dock on /stories: the two-tab nav, the native camera chooser
+// popover feeding the composer popup, the desktop file dialog and the no-JS
+// composer form fallback. The /messages inbox dock and thread no-dock live in
+// e2e/12-messages.spec.ts.
 import { test, expect } from '@playwright/test';
 import {
   ORIGIN,
@@ -9,45 +11,77 @@ import {
   signIn,
 } from './helpers';
 
-test.describe('D35 stories dock and composer popup (mobile touch)', () => {
+test.describe('D40 main-menu dock and camera chooser (mobile touch)', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
-  test('mobile dock gallery/camera trigger native inputs and open the preview popup', async ({
-    page,
-  }) => {
+  test('mobile dock tab bar, camera chooser popover and the preview popup', async ({ page }) => {
     await signIn(page, 'alice');
     await page.goto('/stories');
-    const dock = page.getByRole('navigation', { name: 'Stories navigation' });
+    const dock = page.getByRole('navigation', { name: 'Main menu' });
     await expect(dock).toBeVisible();
+
+    // Two tabs, no D35 labels or hint copy; stories is the active tab.
+    await expect(dock.getByRole('link', { name: 'stories' })).toHaveAttribute('href', '/stories');
+    await expect(dock.getByRole('link', { name: 'messages' })).toHaveAttribute(
+      'href',
+      '/messages',
+    );
+    await expect(dock.getByRole('link', { name: 'stories' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    await expect(dock.getByRole('link', { name: 'messages' })).not.toHaveAttribute(
+      'aria-current',
+      /.*/,
+    );
     await expect(dock.getByText('friends')).toHaveCount(0);
-    await expect(dock.getByRole('link', { name: 'gallery' })).toHaveCount(0);
+    await expect(dock.getByText('gallery')).toHaveCount(0);
+    await expect(page.getByText('tap to share')).toHaveCount(0);
+    await expect(page.getByText('click to share')).toHaveCount(0);
     await expect(page.getByRole('link', { name: 'chatmo stories' })).toHaveAttribute(
       'href',
       '/stories',
     );
 
+    // D40 rem/fluid geometry: 248x64 pill centered at 390 (min(15.5rem,
+    // 100vw - 2rem) at a 16px root).
+    const dockBox = await page.locator('.dock').boundingBox();
+    expect(dockBox).not.toBeNull();
+    if (dockBox) {
+      expect(Math.round(dockBox.width)).toBe(248);
+      expect(Math.round(dockBox.height)).toBe(64);
+      expect(Math.round(dockBox.x + dockBox.width / 2)).toBe(195);
+    }
+
+    // The camera button is a native popover trigger for the chooser card.
+    const cameraButton = dock.getByRole('button', { name: 'Share a story' });
+    await expect(cameraButton).toHaveAttribute('popovertarget', 'story-chooser');
+    const chooser = page.locator('#story-chooser');
+    await expect(chooser).toBeHidden();
+    await cameraButton.click();
+    await expect(chooser).toBeVisible();
+    await expect(chooser.getByText('take a photo')).toBeVisible();
+    await expect(chooser.getByText('choose from gallery')).toBeVisible();
+
+    // Native file inputs: capture on the camera row, plain library row, both
+    // JPEG/PNG/WebP only and both wired to the composer form.
     await expect(page.locator('#story-image-camera')).toHaveAttribute(
       'accept',
       'image/jpeg,image/png,image/webp',
     );
     await expect(page.locator('#story-image-camera')).toHaveAttribute('capture', 'environment');
+    await expect(page.locator('#story-image-camera')).toHaveAttribute(
+      'form',
+      'story-composer-form',
+    );
     await expect(page.locator('#story-image-library')).toHaveAttribute(
       'accept',
       'image/jpeg,image/png,image/webp',
     );
     await expect(page.locator('#story-image-library')).not.toHaveAttribute('capture', /.*/);
 
-    // The dock pill rebalances to 224x64 around gallery + the centered camera.
-    const dockBox = await page.locator('.dock').boundingBox();
-    expect(dockBox).not.toBeNull();
-    if (dockBox) {
-      expect(Math.round(dockBox.width)).toBe(224);
-      expect(Math.round(dockBox.height)).toBe(64);
-      expect(Math.round(dockBox.x + dockBox.width / 2)).toBe(195);
-    }
-
-    // On touch, the labels open the native camera/library inputs directly and
-    // do not open the popup until a file is actually captured or picked.
+    // On touch, the chooser rows open the native camera/library inputs
+    // directly and do not open the popup until a file is captured or picked.
     await page.evaluate(() => {
       const log: string[] = [];
       (window as unknown as { __composerInputClicks: string[] }).__composerInputClicks = log;
@@ -62,16 +96,20 @@ test.describe('D35 stories dock and composer popup (mobile touch)', () => {
       page.evaluate(
         () => (window as unknown as { __composerInputClicks: string[] }).__composerInputClicks,
       );
-    await dock.locator('label.dock-label').click();
+    await chooser.getByText('choose from gallery').click();
     expect(await inputClicks()).toEqual(['story-image-library']);
     await expect(page.locator('.story-composer')).toBeHidden();
 
-    await dock.locator('label.camera-button').click();
+    await chooser.getByText('take a photo').click();
     expect(await inputClicks()).toEqual(['story-image-library', 'story-image-camera']);
     await expect(page.locator('.story-composer')).toBeHidden();
 
-    // After a captured/picked photo the popup shows the preview, caption,
-    // Post story and Cancel over the rail (no navigation).
+    // The popovertarget button toggles the chooser closed again (native).
+    await cameraButton.click();
+    await expect(chooser).toBeHidden();
+
+    // After a captured/picked photo the chooser closes and the popup shows
+    // the preview, caption, Post story and Cancel over the rail.
     await page.locator('#story-image-camera').setInputFiles({
       name: 'capture.png',
       mimeType: 'image/png',
@@ -79,6 +117,7 @@ test.describe('D35 stories dock and composer popup (mobile touch)', () => {
     });
     await expectStoryComposerOpen(page);
     await expect(page).toHaveURL(`${ORIGIN}/stories`);
+    await expect(chooser).toBeHidden();
     const popup = page.locator('.story-composer[data-open="true"]');
     const preview = popup.locator('.composer-preview img');
     await expect(preview).toBeVisible();
@@ -99,21 +138,26 @@ test.describe('D35 stories dock and composer popup (mobile touch)', () => {
   });
 });
 
-test('desktop dock camera and gallery open the composer popup with file selector and caption', async ({
+test('desktop dock camera opens the chooser; both rows open the composer popup with the file dialog', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await signIn(page, 'alice');
   await page.goto('/stories');
-  const dock = page.getByRole('navigation', { name: 'Stories navigation' });
+  const dock = page.getByRole('navigation', { name: 'Main menu' });
   await expect(dock).toBeVisible();
+  const chooser = page.locator('#story-chooser');
 
-  // Desktop (fine pointer) camera opens the popup and the normal file dialog
-  // from the popup selector (capture is ignored).
+  // Desktop (fine pointer): the camera button opens the chooser popover; the
+  // `take a photo` row opens the composer popup and the popup's normal file
+  // dialog (capture is ignored on fine pointers).
+  await dock.getByRole('button', { name: 'Share a story' }).click();
+  await expect(chooser).toBeVisible();
   const cameraChooserPromise = page.waitForEvent('filechooser');
-  await dock.locator('label.camera-button').click();
+  await chooser.getByText('take a photo').click();
   const cameraChooser = await cameraChooserPromise;
   expect(await cameraChooser.element().getAttribute('id')).toBe('story-image');
+  await expect(chooser).toBeHidden();
   await expectStoryComposerOpen(page);
   const popup = page.locator('.story-composer[data-open="true"]');
   await expect(popup.locator('.composer-file-field')).toBeVisible();
@@ -125,12 +169,15 @@ test('desktop dock camera and gallery open the composer popup with file selector
   await expect(page.locator('.story-composer')).toBeHidden();
   await expect(page).toHaveURL(`${ORIGIN}/stories`);
 
-  // Gallery opens the same popup/file selector; picking a file from the popup
-  // selector shows the preview.
+  // `choose from gallery` opens the same popup/file selector; picking a file
+  // from the popup selector shows the preview.
+  await dock.getByRole('button', { name: 'Share a story' }).click();
+  await expect(chooser).toBeVisible();
   const galleryChooserPromise = page.waitForEvent('filechooser');
-  await dock.locator('label.dock-label').click();
+  await chooser.getByText('choose from gallery').click();
   const galleryChooser = await galleryChooserPromise;
   expect(await galleryChooser.element().getAttribute('id')).toBe('story-image');
+  await expect(chooser).toBeHidden();
   await expectStoryComposerOpen(page);
   await page.locator('#story-image').setInputFiles({
     name: 'chosen.png',

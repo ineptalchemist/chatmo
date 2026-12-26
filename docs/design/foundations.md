@@ -513,9 +513,10 @@ scene gradients in dev mode) is theme-independent by design.
   `capture="environment"` / `choose from gallery` input; both feed the D35
   `StoryComposer` popup, desktop uses the normal file dialog). No hint copy.
   `/profile`, `/messages/<peer>` threads and expanded stories render no dock.
-  The implementation slice updates `design/tokens.json`, `src/styles/`, the
-  components, previews, manifest and tests; the design task only records the
-  contract here and in [stories-mobile.md §12.6](stories-mobile.md#126-main-menu-dock-camera-chooser-and-composer-popup-d35-d40-100),
+  Implemented (2026-12-26): `design/tokens.json` carries the rem/fluid dock
+  geometry, `StoryDock` is the tab bar + chooser, and the previews, manifest
+  and tests follow; see
+  [stories-mobile.md §12.6](stories-mobile.md#126-main-menu-dock-camera-chooser-and-composer-popup-d35-d40-100),
   [messages.md §10.2](messages.md#102-direct-messages-d39-116) and
   [profile.md §10.1](profile.md#101-profile-hub-spec-and-geometry-d35-101).
 - The old warm tokens (`--bg #faf7f2`, `--accent #a8431f`, …) are retired

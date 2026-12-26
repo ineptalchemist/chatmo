@@ -30,11 +30,14 @@ test('stories rail scales continuously with the viewport without scrolling the d
 }) => {
   await signIn(page, 'alice');
 
+  // D40: the hint-free dock frees ~21px above the shell footer, so the
+  // mid-viewport fluid cards grow slightly; 390x844 and 844x390 keep the
+  // approved geometry (306x480 / 153x240 floor).
   const portraitSizes = [
     { width: 390, height: 844, cardW: 306, cardH: 480, x: 42 },
-    { width: 375, height: 667, cardW: 247, cardH: 387 },
-    { width: 360, height: 640, cardW: 230, cardH: 360 },
-    { width: 320, height: 568, cardW: 184, cardH: 288 },
+    { width: 375, height: 667, cardW: 260, cardH: 409 },
+    { width: 360, height: 640, cardW: 243, cardH: 382 },
+    { width: 320, height: 568, cardW: 197, cardH: 310 },
   ];
   let previousWidth = Number.POSITIVE_INFINITY;
 
@@ -282,7 +285,9 @@ test('stories rail scales continuously with the viewport without scrolling the d
     expect(landscape.dock.y, 'landscape: dock top').toBeGreaterThan(0);
     expect(Math.round(landscape.dock.bottom), 'landscape: dock bottom').toBe(390);
   }
-  await expect(page.getByText('tap to share')).toBeVisible();
+  // D40: the dock carries no hint copy.
+  await expect(page.getByText('tap to share')).toHaveCount(0);
+  await expect(page.getByText('click to share')).toHaveCount(0);
 
   // Desktop 1440x900 geometry stays on the approved 360x560 rail card.
   await page.setViewportSize({ width: 1440, height: 900 });

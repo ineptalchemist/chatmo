@@ -124,6 +124,8 @@ test('direct messages: safe send/reply/delete, non-mutual denial and unfriend hi
     'href',
     '/profile',
   );
+  // D40: the empty inbox still carries the main-menu dock.
+  await expect(page.getByRole('navigation', { name: 'Main menu' })).toBeVisible();
   await signOut(page);
 
   // Alice sees the reply, her inbox preview updates, and deleting her own
@@ -136,8 +138,34 @@ test('direct messages: safe send/reply/delete, non-mutual denial and unfriend hi
   await expect(aliceBobThreadRow).toContainText('Bob');
   await expect(aliceBobThreadRow).toContainText(bobReply);
   await expect(page.locator('a.thread-row')).toHaveCount(1);
+  // D40: the inbox carries the shared main-menu dock with messages active.
+  const inboxDock = page.getByRole('navigation', { name: 'Main menu' });
+  await expect(inboxDock).toBeVisible();
+  await expect(inboxDock.getByRole('link', { name: 'messages' })).toHaveAttribute(
+    'aria-current',
+    'page',
+  );
+  await expect(inboxDock.getByRole('link', { name: 'messages' })).toHaveAttribute(
+    'href',
+    '/messages',
+  );
+  await expect(inboxDock.getByRole('link', { name: 'stories' })).toHaveAttribute(
+    'href',
+    '/stories',
+  );
+  await expect(inboxDock.getByRole('link', { name: 'stories' })).not.toHaveAttribute(
+    'aria-current',
+    /.*/,
+  );
+  await expect(inboxDock.getByRole('button', { name: 'Share a story' })).toHaveAttribute(
+    'popovertarget',
+    'story-chooser',
+  );
   await aliceBobThreadRow.click();
   await expect(page.locator('[data-thread-stage="thread"]')).toBeVisible();
+  // D40: a /messages/<peer> thread renders no dock (it keeps its composer).
+  await expect(page.getByRole('navigation', { name: 'Main menu' })).toHaveCount(0);
+  await expect(page.locator('.story-composer')).toHaveCount(0);
   await expect(page.locator('.message-row').filter({ hasText: bobReply })).toBeVisible();
   const ownRow = page.locator('.message-row').filter({ hasText: aliceText });
   await ownRow.getByRole('button', { name: /^Delete message:/ }).click();

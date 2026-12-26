@@ -813,17 +813,22 @@ const storyComments: StoryCommentItem[] = [
           </div>
         </article>
 
-        <article class="spec-card" data-gallery-component="StoryDock" data-gallery-state="composer-and-link">
-          <h3>StoryDock · composer + link modes</h3>
-          <p class="spec-note">native gallery/camera file inputs, and the /profile link mode</p>
+        <article class="spec-card" data-gallery-component="StoryDock" data-gallery-state="tab-bar">
+          <h3>StoryDock · main-menu tab bar</h3>
+          <p class="spec-note">D40 stories | camera chooser | messages pill; no hint copy or link mode</p>
           <div class="spec-stage">
             <div class="spec-column spec-column--center">
-              <StoryDock idPrefix="gallery-dock-composer-" />
-              <StoryDock
-                idPrefix="gallery-dock-link-"
-                libraryHref="/stories"
-                cameraHref="/stories?compose=1"
-              />
+              <StoryDock idPrefix="gallery-dock-composer-" active="stories" />
+            </div>
+          </div>
+        </article>
+
+        <article class="spec-card" data-gallery-component="StoryDock" data-gallery-state="chooser-open">
+          <h3>StoryDock · camera chooser open</h3>
+          <p class="spec-note">native popover card above the dock: take a photo / choose from gallery</p>
+          <div class="spec-stage">
+            <div class="spec-column spec-column--center">
+              <StoryDock idPrefix="gallery-dock-link-" active="stories" chooserOpen />
             </div>
           </div>
         </article>

@@ -24,10 +24,11 @@ const PAGES: PreviewPageLink[] = [
     name: 'Stories',
     href: '/dev/stories',
     description:
-      'Deterministic stories preview (fixed NOW, local scene art): mobile rail, expanded photo detent + chat sheet, composer popup, empty/own story, desktop carousel and expanded carousel + chat panel.',
+      'Deterministic stories preview (fixed NOW, local scene art): mobile rail, camera chooser open, expanded photo detent + chat sheet, composer popup, empty/own story, desktop carousel and expanded carousel + chat panel.',
     screens: [
       { key: 'mobile-rail', title: 'Mobile · rail' },
       { key: 'mobile-composer', title: 'Mobile · composer popup (D35)' },
+      { key: 'mobile-chooser', title: 'Mobile · camera chooser open (D40)' },
       { key: 'mobile-expanded', title: 'Mobile · expanded photo detent (D18)' },
       { key: 'mobile-expanded-chat', title: 'Mobile · expanded chat sheet open (D18)' },
       { key: 'mobile-expanded-empty-chat', title: 'Mobile · expanded empty chat (D18)' },
@@ -35,6 +36,7 @@ const PAGES: PreviewPageLink[] = [
       { key: 'own-story', title: 'Mobile · your story first' },
       { key: 'desktop-carousel', title: 'Desktop · carousel' },
       { key: 'desktop-composer', title: 'Desktop · composer popup (D35)' },
+      { key: 'desktop-chooser', title: 'Desktop · camera chooser open (D40)' },
       { key: 'desktop-expanded', title: 'Desktop · expanded carousel + chat panel' },
       { key: 'desktop-expanded-empty', title: 'Desktop · expanded chat panel empty' },
     ],
@@ -44,7 +46,7 @@ const PAGES: PreviewPageLink[] = [
     name: 'Direct messages',
     href: '/dev/messages',
     description:
-      'Deterministic D39 inbox and thread preview (fixed NOW, fixture cast, initials chips): mobile and desktop inbox/thread with the glass composer.',
+      'Deterministic D39 inbox and thread preview (fixed NOW, fixture cast, initials chips): mobile and desktop inbox with the D40 main-menu dock and thread with the glass composer.',
     screens: [
       { key: 'mobile-inbox', title: 'Mobile · inbox' },
       { key: 'mobile-thread', title: 'Mobile · thread' },
@@ -57,7 +59,7 @@ const PAGES: PreviewPageLink[] = [
     name: 'Profile hub',
     href: '/dev/profile',
     description:
-      'Profile hub via buildProfileView and the real Profile* components: identity, friends intro/invite form, invites, mutuals, empty circle, Settings and dock.',
+      'Profile hub via buildProfileView and the real Profile* components: identity, friends intro/invite form, invites, mutuals, empty circle and Settings; no dock (D40).',
     screens: [
       { key: 'mobile-populated', title: 'Mobile · populated circle' },
       { key: 'mobile-empty', title: 'Mobile · empty circle' },

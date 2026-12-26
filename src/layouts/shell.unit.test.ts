@@ -93,8 +93,8 @@ describe('mobile app shell foundation (#81, docs/design/mobile-shell.md section 
   });
 });
 
-describe('secondary screens inner scrolls, dock footer and safe areas (#84)', () => {
-  it('profile page scrolls inside the shell and moves the dock into a footer row', async () => {
+describe('secondary screens inner scrolls and safe areas (#84, D40)', () => {
+  it('profile page scrolls inside the shell and renders no dock (D40)', async () => {
     const profile = await read('src/pages/profile.astro');
     const profileIntro = await read('src/components/ProfileFriendsIntro.astro');
 
@@ -114,17 +114,13 @@ describe('secondary screens inner scrolls, dock footer and safe areas (#84)', ()
     }
     expect(pageRule).not.toContain('112px');
 
-    const dockRule = profile.match(/\n  \.friends-dock\s*\{([^}]+)\}/)?.[1] ?? '';
-    for (const declaration of [
-      'flex: none;',
-      'display: flex;',
-      'justify-content: center;',
-      'padding: 0 var(--space-5) calc(23px + var(--safe-bottom));',
-    ]) {
-      expect(dockRule, declaration).toContain(declaration);
-    }
-    expect(dockRule).not.toContain('position: fixed');
-    expect(dockRule).not.toContain('bottom: 23px');
+    // D40 retired the link-mode dock and its .friends-dock footer row: the
+    // .page scroll fills the shell, no dock clearance, no dock view-transition
+    // name on /profile.
+    expect(profile).not.toContain('friends-dock');
+    expect(profile).not.toContain('StoryDock');
+    expect(profile).not.toMatch(/view-transition-name:\s*dock;/);
+    expect(await read('src/components/StoryDock.astro')).not.toContain('libraryHref');
 
     expect(profile).not.toMatch(/padding:\s*22px\s+20px\s+112px/);
     expect(profile).not.toContain('padding: 32px 56px 132px');

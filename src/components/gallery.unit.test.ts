@@ -62,7 +62,8 @@ const STATES: ReadonlyArray<readonly [string, string]> = [
   ['StoriesEmptyState', 'no-mutuals'],
   ['StoriesEmptyState', 'expired'],
   ['StoriesRailSkeleton', 'default'],
-  ['StoryDock', 'composer-and-link'],
+  ['StoryDock', 'tab-bar'],
+  ['StoryDock', 'chooser-open'],
   ['StoryIndicator', 'position-3-of-4'],
   ['ErrorScreen', '500-signed-in'],
 ];

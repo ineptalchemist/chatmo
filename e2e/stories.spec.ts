@@ -49,6 +49,16 @@ test.describe('stories mobile screenshots', () => {
     await expect(page).toHaveScreenshot('stories-mobile-composer-dark.png', SCREENSHOT_OPTIONS);
   });
 
+  test('stories mobile chooser (light)', async ({ page }) => {
+    await openScreen(page, 'mobile-chooser', 'light');
+    await expect(page).toHaveScreenshot('stories-mobile-chooser-light.png', SCREENSHOT_OPTIONS);
+  });
+
+  test('stories mobile chooser (dark)', async ({ page }) => {
+    await openScreen(page, 'mobile-chooser', 'dark');
+    await expect(page).toHaveScreenshot('stories-mobile-chooser-dark.png', SCREENSHOT_OPTIONS);
+  });
+
   test('stories mobile expanded (light)', async ({ page }) => {
     await openScreen(page, 'mobile-expanded', 'light');
     await expect(page).toHaveScreenshot('stories-mobile-expanded-light.png', SCREENSHOT_OPTIONS);
@@ -102,6 +112,16 @@ test.describe('stories desktop screenshots', () => {
   test('stories desktop composer (dark)', async ({ page }) => {
     await openScreen(page, 'desktop-composer', 'dark');
     await expect(page).toHaveScreenshot('stories-desktop-composer-dark.png', SCREENSHOT_OPTIONS);
+  });
+
+  test('stories desktop chooser (light)', async ({ page }) => {
+    await openScreen(page, 'desktop-chooser', 'light');
+    await expect(page).toHaveScreenshot('stories-desktop-chooser-light.png', SCREENSHOT_OPTIONS);
+  });
+
+  test('stories desktop chooser (dark)', async ({ page }) => {
+    await openScreen(page, 'desktop-chooser', 'dark');
+    await expect(page).toHaveScreenshot('stories-desktop-chooser-dark.png', SCREENSHOT_OPTIONS);
   });
 
   test('stories desktop expanded (light)', async ({ page }) => {

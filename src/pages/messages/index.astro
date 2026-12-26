@@ -1,11 +1,13 @@
 ---
 // D39 direct-message inbox at /messages: signed-in guard, streamed shell
 // (MessagesTopBar + MessagesSkeleton flush first), then the pure inbox view
-// model renders rows/empty/no-mutuals/error. Never renders non-mutual threads
+// model renders rows/empty/no-mutuals/error, with the D40 main-menu dock as a
+// shell footer row. Never renders non-mutual threads
 // (service gate plus mutualDids filter). Signed-out visitors redirect to `/`.
 // Data: resolveViewer, listDirectThreads, getFriendsState, getMemberProfile.
 // Tests: messages-view unit, messages-streaming unit; e2e/12-messages, messages.spec.ts screenshots.
 import Base from '../../layouts/Base.astro';
+import StoryDock from '../../components/StoryDock.astro';
 import MessagesInbox from '../../components/MessagesInbox.astro';
 import MessagesSkeleton from '../../components/MessagesSkeleton.astro';
 import MessagesTopBar from '../../components/MessagesTopBar.astro';
@@ -94,6 +96,9 @@ const inboxPromise: Promise<MessagesInboxView> = (async () => {
         ))}
       </div>
     </div>
+    <div class="messages-dock">
+      <StoryDock active="messages" />
+    </div>
   </div>
 </Base>
 
@@ -113,8 +118,19 @@ const inboxPromise: Promise<MessagesInboxView> = (async () => {
     overflow-y: auto;
     overscroll-behavior: contain;
     -webkit-overflow-scrolling: touch;
-    padding: var(--space-6) calc(var(--space-5) + var(--safe-right))
-      calc(var(--space-8) + var(--safe-bottom)) calc(var(--space-5) + var(--safe-left));
+    scroll-padding-bottom: var(--space-4);
+    padding: var(--space-6) calc(var(--space-5) + var(--safe-right)) var(--space-6)
+      calc(var(--space-5) + var(--safe-left));
+  }
+
+  /* D40: the main-menu dock is a flex:none shell footer row below the inner
+     scroll; the safe-area inset clears the home indicator. */
+  .messages-dock {
+    flex: none;
+    display: flex;
+    justify-content: center;
+    padding: var(--space-2) 0 calc(var(--space-4) + var(--safe-bottom));
+    view-transition-name: dock;
   }
 
   .messages-inner {
@@ -136,8 +152,11 @@ const inboxPromise: Promise<MessagesInboxView> = (async () => {
   @media (min-width: 1100px) {
     .messages-page {
       padding: var(--space-8) calc(var(--size-gutter-desktop) + var(--safe-right))
-        calc(var(--space-12) + var(--safe-bottom))
-        calc(var(--size-gutter-desktop) + var(--safe-left));
+        var(--space-12) calc(var(--size-gutter-desktop) + var(--safe-left));
+    }
+
+    .messages-dock {
+      padding-bottom: calc(var(--space-8) + var(--safe-bottom));
     }
   }
 </style>

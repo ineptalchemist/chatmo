@@ -24,17 +24,6 @@ test('friends, login and error screens keep geometry, inner scroll and safe-area
         scrollHeight: el.scrollHeight,
       };
     });
-  const chrome = async (selector: string) =>
-    page.locator(selector).evaluate((el) => {
-      const cs = getComputedStyle(el);
-      return {
-        position: cs.position,
-        display: cs.display,
-        justifyContent: cs.justifyContent,
-        flex: cs.flex,
-        paddingBottom: cs.paddingBottom,
-      };
-    });
   const locked = () =>
     page.evaluate(() => ({
       doc: document.documentElement.scrollHeight,
@@ -165,9 +154,8 @@ test('friends, login and error screens keep geometry, inner scroll and safe-area
   await page.goto('/profile');
   await expect(page.getByRole('heading', { name: 'no mutuals yet' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Mutuals', level: 2, exact: true })).toHaveCount(0);
-  let dock = await page.locator('.friends-dock .dock').boundingBox();
-  expect(dock).not.toBeNull();
-  if (dock) expect(Math.round(dock.y)).toBe(736);
+  // D40: /profile renders no dock; the .page scroll fills the shell.
+  await expect(page.getByRole('navigation', { name: 'Main menu' })).toHaveCount(0);
   let friendsPage = await innerScroller('.page');
   expect(friendsPage.overflowY).toBe('auto');
   expect(friendsPage.overscrollBehavior).toBe('contain');
@@ -175,11 +163,6 @@ test('friends, login and error screens keep geometry, inner scroll and safe-area
   expect(px(friendsPage.paddingRight)).toBeCloseTo(20, 1);
   expect(px(friendsPage.paddingBottom)).toBeCloseTo(24, 1);
   expect(px(friendsPage.scrollPaddingBottom)).toBeCloseTo(24, 1);
-  const dockFooter = await chrome('.friends-dock');
-  expect(dockFooter.position).toBe('static');
-  expect(dockFooter.display).toBe('flex');
-  expect(dockFooter.justifyContent).toBe('center');
-  expect(px(dockFooter.paddingBottom)).toBeCloseTo(23, 1);
   await expect(page.locator('#invite-handle')).toHaveAttribute('autocorrect', 'off');
   await expect(page.locator('#invite-handle')).toHaveAttribute('enterkeyhint', 'send');
 
@@ -197,7 +180,7 @@ test('friends, login and error screens keep geometry, inner scroll and safe-area
   await expect(pendingRow.locator('.person__did')).toHaveAttribute('title', pendingBob.did);
   await expect(pendingRow.locator('img.avatar')).toHaveCount(0);
   await expect(pendingRow.locator('.avatar')).toHaveText('B');
-  // A long pending list overflows inside .page while the dock footer stays put.
+  // A long pending list overflows inside .page and no dock moves beneath it.
   await page
     .locator('.rows-card:not(.settings-card)')
     .evaluate((el) => {
@@ -211,9 +194,6 @@ test('friends, login and error screens keep geometry, inner scroll and safe-area
     await page.locator('.page').evaluate((el) => (el.scrollTop = el.scrollHeight)),
   ).toBeGreaterThan(0);
   expect(await locked()).toEqual({ doc: 844, body: 844, inner: 844 });
-  dock = await page.locator('.friends-dock .dock').boundingBox();
-  expect(dock).not.toBeNull();
-  if (dock) expect(Math.round(dock.y)).toBe(736);
 
   // Sign out dave and return to the sign-in notice.
   await page.getByRole('button', { name: 'Sign out' }).click();
@@ -262,7 +242,7 @@ test('friends, login and error screens keep geometry, inner scroll and safe-area
     expect(Math.round(layoutBox.width)).toBe(350);
   }
 
-  // A long mutuals list scrolls inside .page, not the document, above the dock.
+  // A long mutuals list scrolls inside .page, not the document; no dock below.
   await page.locator('.rows-card--mutuals').evaluate((el) => {
     const row = el.querySelector('li');
     if (!row) return;
@@ -274,20 +254,11 @@ test('friends, login and error screens keep geometry, inner scroll and safe-area
     await page.locator('.page').evaluate((el) => (el.scrollTop = el.scrollHeight)),
   ).toBeGreaterThan(0);
   expect(await locked()).toEqual({ doc: 844, body: 844, inner: 844 });
-  dock = await page.locator('.friends-dock .dock').boundingBox();
-  expect(dock).not.toBeNull();
-  if (dock) expect(Math.round(dock.y)).toBe(736);
 
-  // Desktop friends 1440x900 geometry (dock 224px D35, y=792, 2 columns).
+  // Desktop friends 1440x900 geometry (2 columns, no dock since D40).
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/profile');
-  dock = await page.locator('.friends-dock .dock').boundingBox();
-  expect(dock).not.toBeNull();
-  if (dock) {
-    expect(Math.round(dock.y)).toBe(792);
-    expect(Math.round(dock.x)).toBe(608);
-    expect(Math.round(dock.width)).toBe(224);
-  }
+  await expect(page.getByRole('navigation', { name: 'Main menu' })).toHaveCount(0);
   const desktopFriendsPage = await innerScroller('.page');
   expect(px(desktopFriendsPage.paddingTop)).toBeCloseTo(32, 1);
   expect(px(desktopFriendsPage.paddingLeft)).toBeCloseTo(56, 1);

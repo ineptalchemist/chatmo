@@ -1,11 +1,10 @@
 ---
-// D35/D37 profile hub at /profile: session guard, friends POST boundary and
+// D35/D37/D40 profile hub at /profile: session guard, friends POST boundary and
 // the pure view model live here; identity, friends intro, circle lists and
-// settings render from focused components. Signed-out visitors redirect to
-// `/`; every friends action is a native POST back to /profile.
+// settings render from focused components. /profile renders no dock (D40).
+// Signed-out visitors redirect to `/`; every friends action is a native POST back to /profile.
 import '../styles/profile.css';
 import Base from '../layouts/Base.astro';
-import StoryDock from '../components/StoryDock.astro';
 import SparkleGroup from '../components/SparkleGroup.astro';
 import ProfileButton from '../components/ProfileButton.astro';
 import ProfileIdentity from '../components/ProfileIdentity.astro';
@@ -133,10 +132,6 @@ const profileView = buildProfileView({
 
     <ProfileSettings />
   </div>
-
-    <div class="friends-dock">
-      <StoryDock libraryHref="/stories" cameraHref="/stories?compose=1" />
-    </div>
   </div>
 </Base>
 
@@ -213,16 +208,8 @@ const profileView = buildProfileView({
     min-width: 0;
   }
 
-  /* Footer row: the shell owns the viewport lock, so the dock sits in flow
-     below the inner-scrolling page (wrapper bottom 23px + hint 13.2px + 8px
-     gap = 44.2px above the bottom) and clears the home indicator. */
-  .friends-dock {
-    flex: none;
-    display: flex;
-    justify-content: center;
-    padding: 0 var(--space-5) calc(23px + var(--safe-bottom));
-    view-transition-name: dock;
-  }
+  /* D40: /profile renders no dock; the .page scroll fills the shell and its
+     safe-area padding keeps content clear of the home indicator. */
 
   @media (min-width: 1100px) {
     .page {

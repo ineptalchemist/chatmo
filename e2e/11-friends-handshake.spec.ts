@@ -30,19 +30,13 @@ test('invite by handle, accepted-outgoing handshake, mutual stories, comments an
     await declinedDismiss.first().click();
     await expect(page).toHaveURL(`${ORIGIN}/profile`);
   }
-  // Settings sign-out (moved out of the top bar) and the D35 shared dock
-  // (gallery/camera links, no friends label).
+  // Settings sign-out (moved out of the top bar); D40 retired the profile
+  // dock entirely (the main-menu dock lives on /stories and /messages).
   const signOutForm = page.locator('.settings .sign-out-form');
   await expect(signOutForm).toHaveAttribute('method', /post/i);
   await expect(signOutForm).toHaveAttribute('action', '/logout');
   await expect(signOutForm.getByRole('button', { name: 'Sign out' })).toBeVisible();
-  const dock = page.getByRole('navigation', { name: 'Stories navigation' });
-  await expect(dock.getByRole('link', { name: 'friends' })).toHaveCount(0);
-  await expect(dock.getByRole('link', { name: 'gallery' })).toHaveAttribute('href', '/stories');
-  await expect(dock.getByRole('link', { name: 'Share a story' })).toHaveAttribute(
-    'href',
-    '/stories?compose=1',
-  );
+  await expect(page.getByRole('navigation', { name: 'Main menu' })).toHaveCount(0);
   await expect(page.getByLabel('Handle or DID')).toHaveAttribute('id', 'invite-handle');
   await page.locator('#invite-handle').fill('alice.test');
   await page.getByRole('button', { name: 'Send invite' }).click();

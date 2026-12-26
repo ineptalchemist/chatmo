@@ -163,7 +163,7 @@ describe('mobile polish contract (#85, docs/design/mobile-shell.md section 12.4)
     const componentActive: [string, string, string][] = [
       ['src/components/StoryCard.astro', '.story-card:active', 'brightness(0.97)'],
       ['src/components/StoryDock.astro', '.camera-button:active', 'brightness(0.95)'],
-      ['src/components/StoryDock.astro', '.dock-label:active', 'var(--color-text)'],
+      ['src/components/StoryDock.astro', '.dock-tab:active', 'var(--color-text)'],
       ['src/components/StoriesTopBar.astro', '.close-link:active::before', 'brightness(0.94)'],
       ['src/components/CommentBar.astro', '.comment-send:active', 'brightness(0.95)'],
       ['src/components/StoryRail.astro', '.rail-arrow:active', 'brightness(0.95)'],
@@ -233,7 +233,7 @@ describe('mobile polish contract (#85, docs/design/mobile-shell.md section 12.4)
 
   it('keeps 16px touch inputs and the reduced-motion rule unchanged', async () => {
     const tokens = await read('src/styles/tokens.css');
-    expect(tokens).toContain('--typography-size-input: 16px;');
+    expect(tokens).toContain('--typography-size-input: 1rem;');
 
     const globalCss = await read('src/styles/global.css');
     expect(globalCss).toMatch(
@@ -315,6 +315,7 @@ describe('mobile polish contract (#85, docs/design/mobile-shell.md section 12.4)
   });
 
   it('uses one fluid formula per component and no per-device breakpoint or 100vw matrix', async () => {
+    const tokensCss = await read('src/styles/tokens.css');
     const allowedMedia = new Set([
       '@media (min-width: 1024px)',
       '@media (max-width: 1023px)',
@@ -352,6 +353,12 @@ describe('mobile polish contract (#85, docs/design/mobile-shell.md section 12.4)
         );
       }
     }
+
+    // D40 (2026-12-26): the one deliberate viewport-derived width is the
+    // main-menu dock, and it lives in the generated token --size-dock-w
+    // (min(15.5rem, calc(100vw - 2rem))); tokens.css is excluded from the
+    // scan above, so the exception is pinned here.
+    expect(tokensCss).toContain('--size-dock-w: min(15.5rem, calc(100vw - 2rem));');
 
     const rail = await read('src/components/StoryRail.astro');
     expect(rail).toContain('--rail-card-w: min(');

@@ -1,62 +1,97 @@
 ---
-// D35 story dock: native gallery/camera file inputs feeding StoryComposer on /stories, or link mode on /profile.
-// Props: idPrefix, formId, composerId, libraryHref, cameraHref. Covered by stories-dock-composer/profile-hub/tokens/mobile-polish units and e2e/06, 04.
+// D40 main-menu dock: a two-tab glass pill — stories | camera chooser | messages —
+// rendered on /stories and the /messages inbox. The centre camera button is a
+// native HTML popover trigger whose chooser card holds the two D35 file inputs
+// (capture/library) feeding StoryComposer. No hint copy and no link mode
+// (D40 retires the D35 gallery/friends labels and the /profile dock).
+// Props: idPrefix, formId, composerId, active ('stories'|'messages'), chooserOpen (previews).
+// Covered by stories-dock-composer/mobile-polish/stories-rail units and e2e/06, 12, 04.
 interface Props {
   // Unique prefix for deterministic previews (live /stories uses defaults).
   idPrefix?: string;
   formId?: string;
   composerId?: string;
-  // Link mode keeps the shared dock usable on routes without a composer
-  // (the profile hub, D35). /stories uses file controls.
-  libraryHref?: string;
-  cameraHref?: string;
+  // Which tab is the current page; the other tab stays muted.
+  active?: 'stories' | 'messages';
+  // Preview-only: server-render the chooser popover open for /dev frames.
+  chooserOpen?: boolean;
 }
 
 const {
   idPrefix = '',
   formId = `${idPrefix}story-composer-form`,
   composerId = `${idPrefix}story-composer`,
-  libraryHref,
-  cameraHref,
+  active = 'stories',
+  chooserOpen = false,
 } = Astro.props;
 
-const libraryInputId = `${idPrefix}story-image-library`;
 const cameraInputId = `${idPrefix}story-image-camera`;
-const linkMode = Boolean(libraryHref || cameraHref);
+const galleryInputId = `${idPrefix}story-image-library`;
+const chooserId = `${idPrefix}story-chooser`;
 ---
 
 <div class="story-dock">
-  <nav class="dock" aria-label="Stories navigation">
-    {linkMode ? (
-      <a class="dock-label" href={libraryHref ?? cameraHref ?? '/stories'}>
-        <span class="dock-label-text">gallery</span>
-      </a>
-    ) : (
-      <label
-        class="dock-label"
-        data-composer-trigger="gallery"
+  <div
+    id={chooserId}
+    popover
+    class="dock-chooser"
+    {...chooserOpen ? { open: true } : {}}
+  >
+    <label
+      class="chooser-row"
+      data-composer-trigger="camera"
+      data-composer-target={composerId}
+    >
+      <input
+        class="dock-file-input"
+        id={cameraInputId}
+        type="file"
+        name="image"
+        accept="image/jpeg,image/png,image/webp"
+        capture="environment"
+        form={formId}
+        data-composer-input
         data-composer-target={composerId}
-      >
-        <input
-          class="dock-file-input"
-          id={libraryInputId}
-          type="file"
-          name="image"
-          accept="image/jpeg,image/png,image/webp"
-          form={formId}
-          data-composer-input
-          data-composer-target={composerId}
-          data-composer-library
-        />
-        <span class="dock-label-text">gallery</span>
-      </label>
-    )}
-    <span class="dock-spacer" aria-hidden="true"></span>
-    <span class="cradle" aria-hidden="true"></span>
-    {linkMode ? (
-      <a
+        data-composer-camera
+      />
+      <span class="chooser-row-text">take a photo</span>
+    </label>
+    <label
+      class="chooser-row"
+      data-composer-trigger="gallery"
+      data-composer-target={composerId}
+    >
+      <input
+        class="dock-file-input"
+        id={galleryInputId}
+        type="file"
+        name="image"
+        accept="image/jpeg,image/png,image/webp"
+        form={formId}
+        data-composer-input
+        data-composer-target={composerId}
+        data-composer-library
+      />
+      <span class="chooser-row-text">choose from gallery</span>
+    </label>
+  </div>
+
+  <nav class="dock" aria-label="Main menu">
+    <a
+      class="dock-tab"
+      href="/stories"
+      aria-current={active === 'stories' ? 'page' : undefined}
+    >
+      <span class="dock-tab-text">stories</span>
+      <span class="dock-tab-dot" aria-hidden="true"></span>
+    </a>
+    <span class="dock-camera">
+      <span class="cradle" aria-hidden="true"></span>
+      <button
+        type="button"
         class="camera-button"
-        href={cameraHref ?? libraryHref ?? '/stories'}
+        popovertarget={chooserId}
+        aria-haspopup="dialog"
         aria-label="Share a story"
       >
         <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -70,59 +105,32 @@ const linkMode = Boolean(libraryHref || cameraHref);
           <circle cx="12" cy="14" r="3.2" fill="none" stroke="currentColor" stroke-width="1.8" />
           <circle cx="17.4" cy="11.2" r="0.9" fill="currentColor" />
         </svg>
-      </a>
-    ) : (
-      <label
-        class="camera-button"
-        data-composer-trigger="camera"
-        data-composer-target={composerId}
-      >
-        <input
-          class="dock-file-input"
-          id={cameraInputId}
-          type="file"
-          name="image"
-          accept="image/jpeg,image/png,image/webp"
-          capture="environment"
-          form={formId}
-          data-composer-input
-          data-composer-target={composerId}
-          data-composer-camera
-        />
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path
-            d="M4.5 8.5h2.2l1.3-2h8l1.3 2h2.2a1.5 1.5 0 0 1 1.5 1.5v8a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18v-8a1.5 1.5 0 0 1 1.5-1.5Z"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.8"
-            stroke-linejoin="round"
-          />
-          <circle cx="12" cy="14" r="3.2" fill="none" stroke="currentColor" stroke-width="1.8" />
-          <circle cx="17.4" cy="11.2" r="0.9" fill="currentColor" />
-        </svg>
-        <span class="visually-hidden">Share a story</span>
-      </label>
-    )}
+      </button>
+    </span>
+    <a
+      class="dock-tab"
+      href="/messages"
+      aria-current={active === 'messages' ? 'page' : undefined}
+    >
+      <span class="dock-tab-text">messages</span>
+      <span class="dock-tab-dot" aria-hidden="true"></span>
+    </a>
   </nav>
-  <p class="dock-hint">
-    <span class="hint-tap">tap to share</span>
-    <span class="hint-click">click to share</span>
-  </p>
 </div>
 
 <style>
   .story-dock {
+    position: relative;
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: var(--space-2);
     font-family: var(--typography-family-ui);
   }
 
   .dock {
     position: relative;
     display: grid;
-    grid-template-columns: 1fr calc(var(--size-camera-button) + var(--space-4)) 1fr;
+    grid-template-columns: 1fr auto 1fr;
     align-items: stretch;
     width: var(--size-dock-w);
     height: var(--size-dock-h);
@@ -131,14 +139,17 @@ const linkMode = Boolean(libraryHref || cameraHref);
     background: var(--glass-fill);
     box-shadow: var(--elevation-dock);
     backdrop-filter: blur(var(--glass-blur));
+    user-select: none;
+    anchor-name: --dock-chooser;
   }
 
-  .dock-label {
+  .dock-tab {
     position: relative;
-    grid-column: 1;
-    display: inline-flex;
+    display: flex;
+    flex-direction: column;
     align-items: center;
     justify-content: center;
+    gap: var(--space-1);
     min-width: 0;
     padding: 0 var(--space-1);
     color: var(--color-muted);
@@ -150,15 +161,37 @@ const linkMode = Boolean(libraryHref || cameraHref);
     transition: color var(--motion-hover) var(--motion-ease-out);
   }
 
-  .dock-label:has(.dock-file-input:focus-visible),
-  .camera-button:has(.dock-file-input:focus-visible) {
-    outline: var(--border-width-strong) solid var(--color-focus);
-    outline-offset: var(--focus-offset);
+  .dock-tab[aria-current='page'] {
+    color: var(--color-text);
   }
 
-  /* Single hidden-file-input rule for the gallery and camera labels (the
-     global `.visually-hidden` utility in src/styles/global.css labels the
-     camera control). */
+  .dock-tab:active {
+    color: var(--color-text);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .dock-tab:hover {
+      color: var(--color-text);
+    }
+  }
+
+  /* D40 active-tab marker: a 0.25rem berry dot centred under the label;
+     aria-current on the link is the non-colour signal. */
+  .dock-tab-dot {
+    flex: none;
+    width: var(--size-dock-active-dot);
+    height: var(--size-dock-active-dot);
+    border-radius: var(--radius-pill);
+    background: var(--color-berry);
+    opacity: 0;
+  }
+
+  .dock-tab[aria-current='page'] .dock-tab-dot {
+    opacity: 1;
+  }
+
+  /* Single hidden-file-input rule for the chooser rows (the global
+     `.visually-hidden` utility pattern in src/styles/global.css). */
   .dock-file-input {
     position: absolute;
     width: 1px;
@@ -174,18 +207,110 @@ const linkMode = Boolean(libraryHref || cameraHref);
     opacity: 0;
   }
 
-  .dock-spacer {
-    grid-column: 3;
+  .chooser-row:has(.dock-file-input:focus-visible) {
+    outline: var(--border-width-strong) solid var(--color-focus);
+    outline-offset: var(--focus-offset);
   }
 
-  @media (hover: hover) and (pointer: fine) {
-    .dock-label:hover {
-      color: var(--color-text);
+  /* Camera chooser card (D40): a native popover rendered above the dock.
+     Light dismiss, Escape and focus return are the platform's. A top-layer
+     popover's containing block is the viewport, so CSS anchor positioning
+     (supported wherever the popover API ships) places the card above the
+     nav; without it the platform centers the card on screen and every other
+     behaviour still works. */
+  .dock-chooser {
+    position: fixed;
+    inset: auto;
+    position-anchor: --dock-chooser;
+    position-area: top;
+    margin: 0 0 var(--space-2);
+    display: none;
+    flex-direction: column;
+    gap: var(--space-1);
+    width: var(--size-dock-w);
+    padding: var(--space-2);
+    border: var(--border-width) solid var(--glass-border);
+    border-radius: var(--radius-control);
+    background: var(--color-surface);
+    color: var(--color-text);
+    box-shadow: var(--elevation-dock);
+    overflow: visible;
+    opacity: 0;
+    transition:
+      opacity var(--motion-hover) var(--motion-ease-out),
+      display var(--motion-hover) allow-discrete,
+      overlay var(--motion-hover) allow-discrete;
+  }
+
+  .dock-chooser:popover-open {
+    display: flex;
+    opacity: 1;
+  }
+
+  @starting-style {
+    .dock-chooser:popover-open {
+      opacity: 0;
     }
   }
 
-  .dock-label:active {
+  .chooser-row {
+    display: flex;
+    align-items: center;
+    min-height: var(--size-hit-target);
+    padding: 0 var(--space-3);
+    border-radius: var(--radius-control);
     color: var(--color-text);
+    font-size: var(--typography-size-body);
+    font-weight: var(--typography-weight-bold);
+    line-height: var(--typography-line-height-tight);
+    cursor: pointer;
+    transition: background var(--motion-hover) var(--motion-ease-out);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .chooser-row:hover {
+      background: var(--color-bg);
+    }
+  }
+
+  .dock-camera {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: var(--size-camera-button);
+  }
+
+  .camera-button {
+    position: relative;
+    z-index: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--size-camera-button);
+    height: var(--size-camera-button);
+    border-radius: var(--radius-pill);
+    background: var(--gradient-camera);
+    color: var(--palette-light-ink);
+    box-shadow: var(--elevation-glow), var(--elevation-dock);
+    text-decoration: none;
+    cursor: pointer;
+    transition: filter var(--motion-hover) var(--motion-ease-out);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .camera-button:hover {
+      filter: brightness(1.04);
+    }
+  }
+
+  .camera-button:active {
+    filter: brightness(0.95);
+  }
+
+  .camera-button svg {
+    width: 1.625rem;
+    height: 1.625rem;
   }
 
   /* Concave cradle: a page-bg disk interrupts the glass pill around the
@@ -202,53 +327,6 @@ const linkMode = Boolean(libraryHref || cameraHref);
     transform: translate(-50%, -50%);
   }
 
-  .camera-button {
-    position: absolute;
-    top: 50%;
-    left: 50%;
-    z-index: 1;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: var(--size-camera-button);
-    height: var(--size-camera-button);
-    border-radius: var(--radius-pill);
-    background: var(--gradient-camera);
-    color: var(--palette-light-ink);
-    box-shadow: var(--elevation-glow), var(--elevation-dock);
-    text-decoration: none;
-    cursor: pointer;
-    transform: translate(-50%, -50%);
-    transition: filter var(--motion-hover) var(--motion-ease-out);
-  }
-
-  @media (hover: hover) and (pointer: fine) {
-    .camera-button:hover {
-      filter: brightness(1.04);
-    }
-  }
-
-  .camera-button:active {
-    filter: brightness(0.95);
-  }
-
-  .camera-button svg {
-    width: 26px;
-    height: 26px;
-  }
-
-  .dock-hint {
-    margin: 0;
-    color: var(--color-muted);
-    font-size: var(--typography-size-hint);
-    line-height: var(--typography-line-height-tight);
-    letter-spacing: 0.02em;
-  }
-
-  .hint-click {
-    display: none;
-  }
-
   @media (min-width: 1024px) {
     .dock {
       box-shadow: var(--elevation-desktop-dock);
@@ -256,14 +334,6 @@ const linkMode = Boolean(libraryHref || cameraHref);
 
     .camera-button {
       box-shadow: var(--elevation-desktop-camera);
-    }
-
-    .hint-tap {
-      display: none;
-    }
-
-    .hint-click {
-      display: inline;
     }
   }
 
@@ -275,27 +345,11 @@ const linkMode = Boolean(libraryHref || cameraHref);
     box-shadow: var(--elevation-desktop-camera);
   }
 
-  :global([data-frame='desktop']) .hint-tap {
-    display: none;
-  }
-
-  :global([data-frame='desktop']) .hint-click {
-    display: inline;
-  }
-
   :global([data-frame='mobile']) .dock {
     box-shadow: var(--elevation-dock);
   }
 
   :global([data-frame='mobile']) .camera-button {
     box-shadow: var(--elevation-glow), var(--elevation-dock);
-  }
-
-  :global([data-frame='mobile']) .hint-tap {
-    display: inline;
-  }
-
-  :global([data-frame='mobile']) .hint-click {
-    display: none;
   }
 </style>

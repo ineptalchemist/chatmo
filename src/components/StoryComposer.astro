@@ -177,6 +177,12 @@ const {
 
     for (const input of inputs) {
       input.addEventListener('change', () => {
+        // A D40 chooser popover input closes its popover once a photo is
+        // picked/captured (the popup then opens over the dock).
+        const chooser = input.closest('[popover]') as
+          | (HTMLElement & { hidePopover?: () => void })
+          | null;
+        if (chooser?.matches(':popover-open')) chooser.hidePopover?.();
         const file = input.files?.[0];
         if (!file) {
           const otherHasFile = inputs.some(
@@ -201,8 +207,15 @@ const {
           trigger.querySelector<HTMLInputElement>('.dock-file-input') ??
           (trigger instanceof HTMLInputElement ? trigger : null);
         // Mobile/touch: let the label's native camera/library input open the
-        // system sheet; the change handler opens the popup with the preview.
+        // system sheet; the change handler opens the popup with the preview
+        // (and closes the chooser popover once a photo is picked).
         if (!finePointer.matches) return;
+        // Fine pointer: a D40 chooser popover row opens the popup over the
+        // dock, so the popover closes before the popup's dialog appears.
+        const chooser = trigger.closest('[popover]') as
+          | (HTMLElement & { hidePopover?: () => void })
+          | null;
+        if (chooser?.matches(':popover-open')) chooser.hidePopover?.();
         // Fine pointer ignores capture: open the popup first (file selector +
         // caption) and trigger the popup's normal file dialog.
         event.preventDefault();

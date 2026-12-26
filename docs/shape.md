@@ -97,8 +97,9 @@ chatmo/
 │   ├── lexicons/        generated schemas from lexicons/ (pnpm lex:build; do not edit)
 │   ├── components/      Astro components. Stories kit (J3/J5/J8/J11):
 │   │                    StoriesTopBar, StoryRail, StoryCard, StoryIndicator,
-│   │                    StoryDock (D35 224×64 native gallery/camera file controls,
-│   │                    friends label hidden; #106 hoists its one hidden
+│   │                    StoryDock (D40 main-menu tab bar: `stories` link |
+│   │                    camera popover chooser | `messages` link, rem/fluid
+│   │                    geometry; #106 hoists its one hidden
 │   │                    `.dock-file-input` rule and reuses the global
 │   │                    `.visually-hidden` utility), StoryComposer (D35 in-page popup
 │   │                    preview/caption + D32 submission id + submit lock),
@@ -170,7 +171,7 @@ chatmo/
 │       │                unhandled server errors; Back to chatmo (/)
 │       ├── stories.astro  D37 streaming shell: flushes Base head, top bar
 │       │                (pending count skeleton), no-JS fallback,
-│       │                StoriesRailSkeleton, D35 dock and hidden composer
+│       │                StoriesRailSkeleton, D40 dock and hidden composer
 │       │                first, then switches on the streamed StoriesView
 │       │                union to render rail/carousel/empty/expired/error,
 │       │                count and viewer profile; slow PDS reads
@@ -193,8 +194,7 @@ chatmo/
 │       │                @handle, short DID, invite card, Invitations for you /
 │       │                Pending invites / Mutuals groups, empty card, error
 │       │                alert, Settings section with Sign out POST /logout,
-│       │                fixed StoryDock link mode (gallery/camera → /stories,
-│       │                no friends label, D35); POST intents
+│       │                no dock since D40); POST intents
 │       │                invite/accept/decline/cancel/unfriend to /profile
 │       │                plus hidden rendezvous invite ids;
 │       │                pending/accepting/declined copy); D37: thin
@@ -211,7 +211,8 @@ chatmo/
 │       │                MessagesTopBar + MessagesSkeleton before the thread
 │       │                reads resolve, then renders the pure MessagesInboxView
 │       │                (rows newest last-message first, empty/no-mutuals/error)
-│       │                with verified-mutual filtering
+│       │                with verified-mutual filtering and the D40 main-menu
+│       │                dock as a shell footer row (messages tab active)
 │       ├── messages/[peer].astro  D39 1:1 thread at `/messages/[peer]`
 │       │                (raw peer DID path segment, chosen over a query
 │       │                parameter): native POST send/delete with draft
@@ -363,7 +364,7 @@ pure view models own the data work. `now` is always an explicit `TimeInput`.
 | `StoryRail.astro` | `items` (`StoryCardItem[]`), `now`, `hrefFor`, `imageFor`, `activeIndex`, `idPrefix` | `story-cards.ts` (`groupStoryCards` / `buildStoryCards`) over `getStoryFeed` items | `stories-rail`, `mobile-polish`; `e2e/05`, `09` |
 | `StoryCard.astro` | `story` (`StoryItem`), `variant`, `own`, `now`, `href`, `imageSrc`, `imageAlt`, `id` | `StoryItem` + `story-cards.ts` time/tone/initials helpers | `story-cards`, `stories-rail`, `tokens`, `mobile-polish`; `e2e/05`, `09` |
 | `StoryIndicator.astro` | `count`, `active` | rail card count / selected index | `e2e/09-stories-rail`; `tokens` |
-| `StoryDock.astro` | `idPrefix`, `formId`, `composerId`, `libraryHref`, `cameraHref` | static D35 controls; link mode on `/profile` | `stories-dock-composer`, `profile-hub`, `tokens`, `mobile-polish`; `e2e/06`, `04` |
+| `StoryDock.astro` | `idPrefix`, `formId`, `composerId`, `active` (`stories`/`messages`), `chooserOpen` (previews) | D40 main-menu tab bar (`stories` \| camera popover chooser \| `messages`) on `/stories` + the `/messages` inbox; no dock on `/profile` or threads | `stories-dock-composer`, `profile-hub`, `tokens`, `mobile-polish`; `e2e/06`, `12`, `04` |
 | `StoryComposer.astro` | `id`, `formId`, `action`, `cancelHref`, `headingId`, `imageId`, `captionId`, `submissionId`, `open`, `error`, `previewSrc`, `previewAlt`, `captionValue` | `StoriesView` composer fields + `parseStoriesPostForm` error | `stories-dock-composer`, `stories-rail`, `mobile-polish`; `e2e/05`, `06` |
 | `CommentBar.astro` | `action`, `storyUri`, `storyCid`, `inputId` | slide story strongRef | `mobile-polish`; `e2e/07`, `08`, `10` |
 | `StoriesComments.astro` | `comments`, `errors`, `empty`, `headingId`, `overlay`, `now`, `chatAnchorId`, `photoAnchorId` | `StoryCommentItem[]` + `ListError[]` per slide; `story-chat.ts` grouping/copy | `story-chat`, `stories-view`, `mobile-polish`, `tokens`; `e2e/05`, `07`, `08`, `10`, `11` |

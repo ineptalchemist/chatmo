@@ -55,9 +55,9 @@ approved 390×844 geometry and desktop 1440×900 stay unchanged.
 | Viewport | Rail card | Locked shell / notes |
 | --- | --- | --- |
 | 390×844 | 306×480 at x=42, y=114 | next card peeks 30px; indicator aligned to x=42; dock bottom has safe-area padding |
-| 375×667 | 247×387, centered | rail body shrinks; indicator tracks card left edge |
-| 360×640 | 230×360, centered | same continuous formula |
-| 320×568 | 184×288, centered | same continuous formula |
+| 375×667 | 260×409, centered | rail body shrinks; indicator tracks card left edge (D40: the hint-free dock frees ~21px, so mid-viewport cards grow slightly) |
+| 360×640 | 243×382, centered | same continuous formula |
+| 320×568 | 197×310, centered | same continuous formula |
 | 844×390 | 153×240 minimum | rail body scrolls inside the locked 390 shell; dock visible |
 
 ### 12.2 Expanded story (D18, #91; supersedes slice 3 #83)
@@ -273,26 +273,29 @@ trigger are the D40 target. Measured D35 popup geometry is kept on the
   decorative; the opaque surface panel carries all text. File selector
   button text berry on surface 6.41:1 / 7.00:1. All ≥ 4.5:1 normal text and
   ≥ 3:1 control boundaries.
-- **Tokens (D40 target — implementation slice updates `design/tokens.json`
-  and generated CSS; this design task changes no tokens):** D40 replaces the
-  fixed dock values with rem/fluid geometry: label `0.875rem`, `size.dockH`
-  `4rem`, `size.cameraButton` `3.5rem`, dock pill radius `2rem`, active tab
-  dot `0.25rem`, dock width `min(15.5rem, calc(100vw - 2rem))` on a
-  `1fr auto 1fr` grid; typography sizes become rem at their 16px-root
+- **Tokens (D40, implemented):** D40 replaces the fixed dock values with rem/fluid geometry in `design/tokens.json` and the generated `src/styles/tokens.css`: label `0.875rem` (`typography.sizeBody`), `size.dockH`
+  `4rem`, `size.cameraButton` `3.5rem`, `radius.dock` `2rem`, active tab
+  dot `size.dockActiveDot` `0.25rem`, dock width `size.dockW`
+  `min(15.5rem, calc(100vw - 2rem))` on a
+  `1fr auto 1fr` grid; typography sizes are rem at their 16px-root
   equivalents. D35 had set `size.dockW` 286px → 224px and added
   `size.composerW` 350px; `size.composerW`, `radius.card` /
   `radius.cardDesktop`, `elevation.dock`, `glass.scrim.card` and the composer
   popup tokens stay.
-- **Verification:** D35's dock assertions are superseded by the D40 target
-  (implementation slice updates `src/components/stories-dock-composer.unit.test.ts`,
-  `mobile-polish.unit.test.ts` for rem/fluid units, the single allowed dock
-  `100vw` clamp, `aria-current`/active dot and the native popover chooser,
-  `shell.unit.test.ts` and the profile no-dock contract). D35's composer
+- **Verification (implemented):** the D40 dock contract is asserted by
+  `src/components/stories-dock-composer.unit.test.ts` (two-tab nav,
+  `aria-current` + active dot, native popover chooser, rem/fluid geometry,
+  no labels/hint/link mode), `mobile-polish.unit.test.ts` (rem/fluid units,
+  the single allowed dock `100vw` clamp via `size.dockW`, popover/anchor
+  chooser, 16px touch inputs now `1rem`), `shell.unit.test.ts` and
+  `profile-hub.unit.test.ts` (the profile no-dock contract). D35's composer
   popup checks stand (file-pick preview popup over the locked shell, D32
   lock/preserved id, validation error staying in the open popup, desktop
   popup file selector + Escape, no-JS fallback POST). The implementation
-  slice adds `/messages` inbox dock coverage (`e2e/messages.spec.ts`) and
-  refreshes the dock-visible screenshot baselines from the Linux CI
-  screenshots artifact; real-device camera/library sheets (iOS Safari,
-  Android Chrome; iOS capture may deliver HEIC) remain a manual follow-up
-  recorded in the task report — Playwright cannot open native pickers.
+  adds `/messages` inbox dock / thread no-dock coverage
+  (`e2e/12-messages.spec.ts`), the `/profile` no-dock checks
+  (`e2e/04-profile.spec.ts`) and refreshes the dock-visible screenshot
+  baselines from the Linux CI screenshots artifact; real-device
+  camera/library sheets (iOS Safari, Android Chrome; iOS capture may deliver
+  HEIC) remain a manual follow-up recorded in the task report — Playwright
+  cannot open native pickers.

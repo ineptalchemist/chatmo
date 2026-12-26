@@ -104,7 +104,9 @@ describe('D35 profile hub and top-bar profile button (#101)', () => {
     expect(lists).toContain('aria-label={`Message ${friend.name}`}');
     expect(viewModel).toContain('messageThreadHref(friend.did)');
     expect(profileFiles).not.toContain('action="/friends"');
-    expect(profile).toContain('StoryDock libraryHref="/stories" cameraHref="/stories?compose=1"');
+    // D40: the profile hub renders no dock (the main-menu dock lives on
+    // /stories and the /messages inbox only).
+    expect(profile).not.toContain('StoryDock');
     expect(intro).toContain('<h2 class="page-title" id="friends-title">your circle</h2>');
     expect(lists).toContain('Invitations for you');
     expect(lists).toContain('Pending invites');

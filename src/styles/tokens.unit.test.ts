@@ -109,8 +109,12 @@ describe('design token source', () => {
     ]);
     expect(tokens.typography.familyUi.$value).toEqual(['DM Mono', 'ui-monospace', 'monospace']);
     expect(tokens.typography.weightBold.$value).toBe(700);
-    expect(tokens.typography.sizeInput.$value).toBe('16px');
-    expect(tokens.size.dockW.$value).toBe('224px');
+    expect(tokens.typography.sizeInput.$value).toBe('1rem');
+    expect(tokens.size.dockW.$value).toBe('min(15.5rem, calc(100vw - 2rem))');
+    expect(tokens.size.dockH.$value).toBe('4rem');
+    expect(tokens.size.dockActiveDot.$value).toBe('0.25rem');
+    expect(tokens.size.cameraButton.$value).toBe('3.5rem');
+    expect(tokens.radius.dock.$value).toBe('2rem');
     expect(tokens.size.composerW.$value).toBe('350px');
     expect(tokens.space['1'].$value).toBe('4px');
     expect(tokens.radius.card.$value).toBe('26px');
@@ -154,10 +158,10 @@ describe('design token source', () => {
     expect(tokens.size.inactiveSlideOpacity.$value).toBe(0.62);
     expect(tokens.size.inactiveSlideHoverScale.$value).toBe(0.95);
     expect(tokens.size.inactiveSlideHoverOpacity.$value).toBe(0.84);
-    expect(tokens.typography.sizeNameplate.$value).toBe('20px');
-    expect(tokens.typography.sizeEyebrow.$value).toBe('9px');
-    expect(tokens.typography.sizeComment.$value).toBe('11.5px');
-    expect(tokens.typography.sizeDescription.$value).toBe('13px');
+    expect(tokens.typography.sizeNameplate.$value).toBe('1.25rem');
+    expect(tokens.typography.sizeEyebrow.$value).toBe('0.5625rem');
+    expect(tokens.typography.sizeComment.$value).toBe('0.71875rem');
+    expect(tokens.typography.sizeDescription.$value).toBe('0.8125rem');
     expect(tokens.size.measure.$value).toBe('40rem');
     expect(tokens.size.focusOffset.$value).toBe('2px');
     expect(tokens.glass.scrim.card.$value).toBe('rgba(25, 23, 36, 0.63)');
@@ -166,10 +170,10 @@ describe('design token source', () => {
     expect(tokens.glass.scrim.panel.$value).toBe('rgba(25, 23, 36, 0.72)');
     expect(tokens.glass.pill.time.$value).toBe('rgba(25, 23, 36, 0.68)');
     expect(tokens.glass.pill.timeUrgent.$value).toBe('rgba(25, 23, 36, 0.78)');
-    expect(tokens.typography.sizeDisplay.$value).toBe('28px');
-    expect(tokens.typography.sizeDisplayDesktop.$value).toBe('36px');
-    expect(tokens.typography.sizePostcardHeadline.$value).toBe('46px');
-    expect(tokens.typography.sizeFriendsTitleDesktop.$value).toBe('46px');
+    expect(tokens.typography.sizeDisplay.$value).toBe('1.75rem');
+    expect(tokens.typography.sizeDisplayDesktop.$value).toBe('2.25rem');
+    expect(tokens.typography.sizePostcardHeadline.$value).toBe('2.875rem');
+    expect(tokens.typography.sizeFriendsTitleDesktop.$value).toBe('2.875rem');
     expect(tokens.typography.lineHeightDisplay.$value).toBe(1.12);
     expect(tokens.elevation.friends?.row.$value).toBe(
       '0 12px 30px rgba(87, 82, 121, 0.11)',
@@ -386,7 +390,10 @@ describe('WCAG AA contrast pairs from docs/design/foundations.md', () => {
   });
 
   it('desktop v2 overlay text stays inside the full-alpha scrim zone in every text region', () => {
-    const px = (value: unknown) => parseFloat(String(value));
+    const px = (value: unknown) => {
+      const str = String(value).trim();
+      return str.endsWith('rem') ? parseFloat(str) * 16 : parseFloat(str);
+    };
     const percent = (value: unknown) => parseFloat(String(value)) / 100;
 
     // Top scrim: the name plate (insetY + 44px avatar) must end before the
@@ -470,7 +477,10 @@ describe('WCAG AA contrast pairs from docs/design/foundations.md', () => {
   });
 
   it('localizes the desktop v2 overlay scrims horizontally behind their text regions', () => {
-    const px = (value: unknown) => parseFloat(String(value));
+    const px = (value: unknown) => {
+      const str = String(value).trim();
+      return str.endsWith('rem') ? parseFloat(str) * 16 : parseFloat(str);
+    };
     const percent = (value: unknown) => parseFloat(String(value)) / 100;
 
     const topSolid = percent(tokens.size.scrimTopMaskSolid.$value);
@@ -537,7 +547,10 @@ describe('WCAG AA contrast pairs from docs/design/foundations.md', () => {
   });
 
   it('D25 compact comments panels fit the header plus four comments and cap the fifth', () => {
-    const px = (value: unknown) => parseFloat(String(value));
+    const px = (value: unknown) => {
+      const str = String(value).trim();
+      return str.endsWith('rem') ? parseFloat(str) * 16 : parseFloat(str);
+    };
     const tight = tokens.typography.lineHeightTight.$value as number;
 
     // Desktop bottom-right panel: padding, eyebrow header, rule, list gap,
@@ -797,7 +810,7 @@ describe('friends page AA guards (docs/design/profile.md section 10)', () => {
     }
   });
 
-  it('profile hub uses the semantic tokens, native forms, settings sign-out and shared dock', async () => {
+  it('profile hub uses the semantic tokens and native forms with no dock (D40)', async () => {
     const page = (
       await Promise.all(
         [
@@ -837,7 +850,6 @@ describe('friends page AA guards (docs/design/profile.md section 10)', () => {
     }
     expect(page).toContain('action="/profile"');
     expect(page).toContain('action="/logout"');
-    expect(page).toContain('StoryDock libraryHref="/stories" cameraHref="/stories?compose=1"');
     expect(page).toContain('role="alert"');
     expect(page).toContain('id="invite-handle"');
     expect(page).toContain('aria-label="Send invite"');
@@ -1067,18 +1079,18 @@ describe('generated tokens.css', () => {
       '--gradient-art-dusk-top: #8775ab;',
       '--typography-family-wordmark: "Space Mono", ui-monospace, monospace;',
       '--typography-family-ui: "DM Mono", ui-monospace, monospace;',
-      '--typography-size-wordmark: 24px;',
-      '--typography-size-input: 16px;',
-      '--typography-size-nameplate: 20px;',
-      '--typography-size-eyebrow: 9px;',
-      '--typography-size-comment: 11.5px;',
-      '--typography-size-description: 13px;',
-      '--typography-size-display: 28px;',
-      '--typography-size-display-desktop: 36px;',
-      '--typography-size-postcard-headline: 46px;',
-      '--typography-size-friends-title-desktop: 46px;',
+      '--typography-size-wordmark: 1.5rem;',
+      '--typography-size-input: 1rem;',
+      '--typography-size-nameplate: 1.25rem;',
+      '--typography-size-eyebrow: 0.5625rem;',
+      '--typography-size-comment: 0.71875rem;',
+      '--typography-size-description: 0.8125rem;',
+      '--typography-size-display: 1.75rem;',
+      '--typography-size-display-desktop: 2.25rem;',
+      '--typography-size-postcard-headline: 2.875rem;',
+      '--typography-size-friends-title-desktop: 2.875rem;',
       '--typography-line-height-display: 1.12;',
-      '--typography-letter-spacing-eyebrow: 0.8px;',
+      '--typography-letter-spacing-eyebrow: 0.05rem;',
       '--typography-line-height-description: 1.55;',
       '--typography-line-height-comment: 1.35;',
       '--typography-weight-bold: 700;',
@@ -1155,7 +1167,9 @@ describe('generated tokens.css', () => {
       '--size-time-pill-desktop-h: 32px;',
       '--size-time-pill-desktop-w: 92px;',
       '--size-measure: 40rem;',
-      '--size-dock-w: 224px;',
+      '--size-dock-w: min(15.5rem, calc(100vw - 2rem));',
+      '--size-dock-h: 4rem;',
+      '--size-dock-active-dot: 0.25rem;',
       '--size-composer-w: 350px;',
       '--size-focus-offset: 2px;',
       '--bg: var(--color-bg);',

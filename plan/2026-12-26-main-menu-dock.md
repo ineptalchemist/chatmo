@@ -92,6 +92,23 @@ was added.
    component contracts, `docs/design/stories-mobile.md` verification numbers
    to implemented state, and note real-device camera/library checks.
 
+## Implementation status
+
+Implemented in this workspace (jj change on 2026-12-26): rem/fluid tokens
+(`size.dockW` `min(15.5rem, calc(100vw - 2rem))`, `dockH` `4rem`,
+`cameraButton` `3.5rem`, `radius.dock` `2rem`, new `dockActiveDot` `0.25rem`;
+all typography sizes now rem), `StoryDock` as the two-tab main-menu bar with
+the native camera-chooser popover (CSS anchor positioning places the card
+above the dock — a top-layer popover's containing block is the viewport),
+dock rendered on `/stories` and the `/messages` inbox only, `.friends-dock`
+removed from `/profile`, hint copy and `gallery`/`friends` labels dropped,
+chooser rows wired into the D35 `StoryComposer` popup, `/dev` previews
+(including open-chooser frames), unit/e2e coverage refreshed. Rail-card
+geometry at the unlisted mid viewports grew by ~21px of rail height (the
+hint row is gone): 375×667 → 260×409, 360×640 → 243×382, 320×568 → 197×310;
+the approved 390×844 and 844×390 floor stay. Baseline PNGs are committed
+from the CI `playwright-screenshot-results` artifact in a follow-up round.
+
 ## Follow-ups
 
 - **Compose-message stage:** the messages-tab centre action may later become

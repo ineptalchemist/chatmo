@@ -36,7 +36,7 @@ test('stories no-mutuals state stays inside the locked shell at target sizes', a
     await expect(page.getByRole('link', { name: 'Invite friends' })).toHaveAttribute('href', '/profile');
     await expect(page.locator('.stories-empty-wrap')).toBeVisible();
     await expectDocumentLocked(page, `no-mutuals ${label}`);
-    await expect(page.getByRole('navigation', { name: 'Stories navigation' })).toBeVisible();
+    await expect(page.getByRole('navigation', { name: 'Main menu' })).toBeVisible();
   }
   // Leave no dave session behind: the story-upload flow expects to own his
   // only app session so signing out queues his half of the handshake later.

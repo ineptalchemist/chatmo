@@ -48,7 +48,9 @@ describe('D37 native cross-document view transitions and font preload (#107)', (
       expect(source, file).toMatch(/view-transition-name:\s*wordmark;/);
     }
     expect(await read('src/pages/stories.astro')).toMatch(/view-transition-name:\s*dock;/);
-    expect(await read('src/pages/profile.astro')).toMatch(/view-transition-name:\s*dock;/);
+    expect(await read('src/pages/messages/index.astro')).toMatch(/view-transition-name:\s*dock;/);
+    // D40: /profile renders no dock, so it must not name the dock snapshot.
+    expect(await read('src/pages/profile.astro')).not.toMatch(/view-transition-name:\s*dock;/);
 
     // Keep the set tiny: no other files declare a view-transition-name.
     const globalCss = await read('src/styles/global.css');

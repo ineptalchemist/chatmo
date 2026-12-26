@@ -6,18 +6,39 @@ import { describe, expect, it } from 'vitest';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const read = (relative: string) => readFile(path.join(ROOT, relative), 'utf8');
 
-describe('D35 stories dock native capture/gallery + composer popup contract', () => {
-  it('dock offers gallery photo-library and camera capture labels with no friends label or /stories link', async () => {
+describe('D40 main-menu dock: tab bar, camera chooser and composer popup contract', () => {
+  it('dock is a two-tab main-menu nav with the camera popover chooser and no gallery/friends labels or hint copy', async () => {
     const dock = await read('src/components/StoryDock.astro');
 
-    expect(dock).not.toContain('active?:');
+    // Two plain links plus the centre camera button; no D35 labels, no
+    // hint copy, no link mode and no ?compose=1 fallback link in the dock.
+    expect(dock).not.toMatch(/>\s*gallery\s*</);
     expect(dock).not.toMatch(/>\s*friends\s*</);
     expect(dock).not.toContain('href="/friends"');
-    expect(dock).not.toContain('aria-current');
     expect(dock).not.toContain('?compose=1');
+    expect(dock).not.toContain('dock-hint');
+    expect(dock).not.toContain('tap to share');
+    expect(dock).not.toContain('click to share');
+    expect(dock).not.toContain('libraryHref');
+    expect(dock).not.toContain('cameraHref');
 
-    // Two native file inputs, both JPEG/PNG/WebP only; the camera input
-    // carries capture="environment" (mobile opens the device camera).
+    // Active tab: aria-current="page" plus the 0.25rem berry dot (never the
+    // only signal); the inactive tab stays muted.
+    expect(dock).toContain(`active?: 'stories' | 'messages';`);
+    expect(dock).toContain(`aria-current={active === 'stories' ? 'page' : undefined}`);
+    expect(dock).toContain(`aria-current={active === 'messages' ? 'page' : undefined}`);
+    expect(dock).toContain('aria-current');
+    expect(dock).toContain('.dock-tab[aria-current=\'page\'] .dock-tab-dot {');
+    expect(dock).toContain('var(--size-dock-active-dot)');
+
+    // The camera button is a native popover trigger; the chooser card holds
+    // two label rows wrapping hidden file inputs that feed StoryComposer.
+    expect(dock).toContain('popover');
+    expect(dock).toContain('popovertarget={chooserId}');
+    expect(dock).toContain('aria-haspopup="dialog"');
+    expect(dock).toContain('chooserOpen');
+    expect(dock).toContain('>take a photo</span>');
+    expect(dock).toContain('>choose from gallery</span>');
     expect(dock).toContain('data-composer-library');
     expect(dock).toContain('data-composer-camera');
     expect(dock).toContain('capture="environment"');
@@ -27,29 +48,31 @@ describe('D35 stories dock native capture/gallery + composer popup contract', ()
     expect(dock).toContain('form={formId}');
     expect(dock).toContain('data-composer-trigger="gallery"');
     expect(dock).toContain('data-composer-trigger="camera"');
+    expect(dock).toContain('data-composer-input');
+    expect(dock).toContain('data-composer-target={composerId}');
+    expect(dock.match(/<label/g)?.length).toBe(2);
 
-    // Gallery is a label for the library picker, not a link.
-    expect(dock).toContain('<label');
-    expect(dock).toContain('>gallery');
-    expect(dock).not.toContain('href="/stories"');
-
-    // The pill rebalances to grid around gallery + centered camera (224x64)
-    // with the concave cradle maintained.
-    expect(dock).toContain(
-      'grid-template-columns: 1fr calc(var(--size-camera-button) + var(--space-4)) 1fr;',
-    );
+    // Rem/fluid geometry (D40): fluid width token on a 1fr auto 1fr grid,
+    // 4rem pill, 3.5rem camera, 2rem pill radius, concave cradle kept.
+    expect(dock).toContain('grid-template-columns: 1fr auto 1fr;');
     expect(dock).toContain('width: var(--size-dock-w);');
     expect(dock).toContain('height: var(--size-dock-h);');
+    expect(dock).toContain('border-radius: var(--radius-dock);');
+    expect(dock).toContain('width: var(--size-camera-button);');
+    expect(dock).toContain('font-size: var(--typography-size-body);');
     expect(dock).toContain('background: var(--color-bg);');
+    expect(dock).not.toContain('224');
+    expect(dock).not.toContain('56px');
+    expect(dock).not.toContain('64px');
   });
 
-  it('keeps one hidden file-input rule and relies on the global visually-hidden utility', async () => {
+  it('keeps one hidden file-input rule and relies on the global visually-hidden pattern', async () => {
     const dock = await read('src/components/StoryDock.astro');
     expect(dock.match(/^\s*\.dock-file-input\s*\{/gm)?.length).toBe(1);
-    expect(dock).not.toContain('.dock-label input.dock-file-input');
-    expect(dock).not.toContain('.camera-button input.dock-file-input');
-    expect(dock).not.toMatch(/^\s*\.visually-hidden\s*\{/m);
-    expect(dock).toContain('class="visually-hidden"');
+    expect(dock).not.toContain('.chooser-row input.dock-file-input');
+    const inputRule = dock.match(/^\s*\.dock-file-input\s*\{([^}]+)\}/m)?.[1] ?? '';
+    expect(inputRule).toContain('clip-path: inset(50%);');
+    expect(inputRule).toContain('position: absolute;');
     const globalCss = await read('src/styles/global.css');
     expect(globalCss).toMatch(/^\.visually-hidden\s*\{/m);
   });
@@ -71,7 +94,6 @@ describe('D35 stories dock native capture/gallery + composer popup contract', ()
     expect(composer).toContain('Post story');
     expect(composer).toContain('Cancel');
     expect(composer).toContain('data-composer-cancel');
-    expect(composer).toContain('data-composer-preview');
     expect(composer).toContain('role=\"alert\"');
 
     // D32 submit lock and bfcache reset retained.
@@ -86,11 +108,17 @@ describe('D35 stories dock native capture/gallery + composer popup contract', ()
     // no external URLs; popup open/close via inline tiny vanilla script.
     expect(composer).not.toMatch(/https?:\/\//i);
     expect(composer).not.toContain('fetch(');
-    expect(composer).not.toMatch(/from ['"](?:react|vue|svelte|solid)/i);
+    expect(composer).not.toMatch(/from ['\"](?:react|vue|svelte|solid)/i);
     expect(composer).toContain('URL.createObjectURL(file)');
     expect(composer).toContain('URL.revokeObjectURL');
     expect(composer).toContain('finePointer.matches');
     expect(composer).toContain("event.key !== 'Escape'");
+
+    // D40: chooser popovers close themselves when a row picks a photo or the
+    // fine-pointer trigger opens the popup over the dock.
+    expect(composer).toContain("input.closest('[popover]')");
+    expect(composer).toContain("chooser?.matches(':popover-open')");
+    expect(composer.match(/chooser\.hidePopover\?\.\(\)/g)?.length).toBe(2);
 
     // Popup panel is a locked-shell overlay with an inner scroller; desktop
     // keeps the file selector while mobile preview replaces it after a pick.
@@ -106,13 +134,13 @@ describe('D35 stories dock native capture/gallery + composer popup contract', ()
     expect(composer).toContain('var(--typography-size-input)');
   });
 
-  it('stories page retires the separate compose body and keeps a no-JS fallback + validated multi-input image handling', async () => {
+  it('stories page renders the dock with stories active and keeps the no-JS fallback + validated multi-input image handling', async () => {
     const stories = await read('src/pages/stories.astro');
     const viewModel = await read('src/server/views/stories-view.ts');
 
     expect(stories).not.toContain('.compose-body');
     expect(stories).not.toContain('compose-back');
-    expect(stories).toContain('<StoryDock />');
+    expect(stories).toContain('<StoryDock active="stories" />');
     expect(stories).toContain('<StoryComposer');
     expect(stories).toContain('open={composeOpen}');
     expect(stories).toContain('error={composeError ?? undefined}');
