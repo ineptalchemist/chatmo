@@ -295,10 +295,9 @@ seven records were published and verified with `goat` v0.2.11 on 2026-12-25:
 is green for all seven, and the publisher PDS serves the
 `com.atproto.lexicon.schema` records. The eight invite method schemas
 (`invite*.json`) were published and verified from the same account on
-2026-12-26 (#112): `goat lex status` is green for them and `goat lex resolve
---did` returns the publisher DID for each. The two direct-message schemas
-(`direct` and `message`, D39) are authored in the repo and still pending
-publication from the same account. The
+2026-12-26 (#112), and the two direct-message schemas (`direct` and `message`,
+D39, #113) followed the same day: `goat lex status` is green for all seventeen
+schemas and `goat lex resolve --did` returns the publisher DID for each. The
 NSID authority is `space.chatmo`, reversed to
 `chatmo.space` (publishing guide, checked 2026-12-23).
 `space.chatmo.community` carries `"title": "chatmo"`, which a PDS shows on the
@@ -351,7 +350,7 @@ Run from the repo root. Preflight needs no credentials:
 
 ```sh
 goat lex check-dns lexicons/space/chatmo/   # all lexicon schema NSIDs resolved successfully
-goat lex status lexicons/space/chatmo/      # green for published schemas; direct and message orange until published
+goat lex status lexicons/space/chatmo/      # seventeen schemas green (all published)
 goat lex lint lexicons/space/chatmo/        # community, direct and message green; older records warn missing description, invite methods warn reserved field name `id`
 ```
 

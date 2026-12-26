@@ -127,7 +127,7 @@ callback or app session. A native handle resolver must not default to
   `space.chatmo.community` and `space.chatmo.direct` declarations; dormant
   post/media create grants are not requested; the seven `space.chatmo.*`
   schemas published 2026-12-25 from `chatmo.bsky.social` (#32) are joined by
-  `space.chatmo.direct` and `space.chatmo.message` (D39, pending publication).
+  `space.chatmo.direct` and `space.chatmo.message` (D39, published 2026-12-26).
 
 ## Spaces and credentials
 
