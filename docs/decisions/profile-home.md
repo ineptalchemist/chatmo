@@ -48,7 +48,7 @@ v1 home pages render in the chatmo theme: the same `design/tokens.json` colour r
 
 ### Scopes, publication and naming
 
-- `space.chatmo.community` adds `space.chatmo.home` to its `collections`; the new lexicon and the updated `community` schema are published from the publisher account before deploy (owner step). `SPACE_SCOPES` gains the self create/update/delete grants for `collection=space.chatmo.home`; reads use the existing `authority=*&action=read`. The scope-list change requires existing sessions to re-consent (D39 precedent).
+- `space.chatmo.community` adds `space.chatmo.home` to its `collections`; the `home` lexicon and updated `community` schema were published from the publisher account on 2026-12-26 after the web deploy. All eighteen `space.chatmo.*` schemas resolve, and the published `community` declaration lists `space.chatmo.home`. `SPACE_SCOPES` gained the self create/update/delete grants for `collection=space.chatmo.home`; reads use the existing `authority=*&action=read`. The scope-list change requires existing sessions to re-consent (D39 precedent).
 - Identifiers use `home`: `space.chatmo.home`, `/home/<actor>`, `/profile/home`. `station` stays reserved as the brand/codename for a later customization layer or sister app, not in NSIDs or URLs (NSIDs are permanent once published, D8).
 
 ### Roadmap notes (not v1)
