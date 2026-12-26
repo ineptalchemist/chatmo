@@ -1,13 +1,74 @@
 ---
-// Development-only component gallery: every state uses explicit props so it
-// works with or without CHATMO_DATA=fake. Covered by dev-gate/profile-hub units and e2e/03-shell.
+// Development-only live component contract: shared components rendered from explicit props / pure view models with fixed fixtures and a fixed NOW, no network or avatar requests. Covered by gallery/profile-hub/dev-gate units and e2e/03-shell.
 import Base from '../../layouts/Base.astro';
+import '../../styles/profile.css';
 import Alert from '../../components/Alert.astro';
 import DidBadge from '../../components/DidBadge.astro';
 import EmptyState from '../../components/EmptyState.astro';
+import MessagesTopBar from '../../components/MessagesTopBar.astro';
+import MessagesSkeleton from '../../components/MessagesSkeleton.astro';
+import MessagesInbox from '../../components/MessagesInbox.astro';
+import MessagesThread from '../../components/MessagesThread.astro';
+import MessageRow from '../../components/MessageRow.astro';
+import MessageComposer from '../../components/MessageComposer.astro';
+import ProfileButton from '../../components/ProfileButton.astro';
+import ProfileIdentity from '../../components/ProfileIdentity.astro';
+import ProfileFriendsIntro from '../../components/ProfileFriendsIntro.astro';
+import ProfileCircleLists from '../../components/ProfileCircleLists.astro';
+import ProfileSettings from '../../components/ProfileSettings.astro';
+import StoriesTopBar from '../../components/StoriesTopBar.astro';
+import StoryCard from '../../components/StoryCard.astro';
+import StoryComposer from '../../components/StoryComposer.astro';
+import CommentBar from '../../components/CommentBar.astro';
+import StoriesComments from '../../components/StoriesComments.astro';
+import StoriesEmptyState from '../../components/StoriesEmptyState.astro';
+import StoriesRailSkeleton from '../../components/StoriesRailSkeleton.astro';
+import StoryDock from '../../components/StoryDock.astro';
+import StoryIndicator from '../../components/StoryIndicator.astro';
+import ErrorScreen from '../../components/ErrorScreen.astro';
+import {
+  storyRecordUri,
+  type DirectMessageItem,
+  type DirectThreadItem,
+  type FriendsState,
+  type PublicProfile,
+  type StoryCommentItem,
+  type StoryItem,
+} from '../../server/space-view';
+import {
+  buildMessagesInboxView,
+  buildMessagesThreadView,
+  messageThreadHref,
+  type DirectMessageRowView,
+} from '../../server/views/messages-view';
+import { buildProfileView } from '../../server/views/profile-view';
+import { ERROR_COPY } from '../../server/user-errors';
+
+const NOW = '2026-12-21T18:00:00.000Z';
 
 const viewerDid = 'did:plc:p4n7w3x2q6z5v4b3m2k7r6yf';
 const longDid = 'did:plc:y8z2a4b6c8d2e4f6g8h2j4k6m8n2p4q6r8s2t4u6';
+
+const YOU_DID = 'did:plc:youyouyouyouyouyouyouyou';
+const BOB_DID = 'did:plc:bobbobbobbobbobbobbobbobb';
+const CAROL_DID = 'did:plc:carolcarolcarolcarolcaro';
+const MAYA_REPO = 'did:plc:mayamayamayamayamayamaya';
+const THEO_REPO = 'did:plc:theotheotheotheotheotheo';
+const NOOR_REPO = 'did:plc:noornoornoornoornoornoorno';
+const INES_REPO = 'did:plc:inesinesinesinesinesinec';
+const OMAR_REPO = 'did:plc:omaromaromaromaromaromar';
+const PRIYA_REPO = 'did:plc:priyapriyapriyapriyapriya';
+
+// No avatars anywhere in the fixtures: every avatar slot renders its
+// deterministic initials chip and the preview requests no /avatar route.
+const viewerProfile: PublicProfile = { displayName: 'you', handle: 'you.bsky.social' };
+const bobProfile: PublicProfile = { displayName: 'Bob', handle: 'bob.bsky.social' };
+const carolProfile: PublicProfile = { displayName: 'Carol', handle: 'carol.bsky.social' };
+const profiles = new Map<string, PublicProfile | null>([
+  [BOB_DID, bobProfile],
+  [CAROL_DID, carolProfile],
+]);
+const viewerProfilePromise: Promise<PublicProfile | null> = Promise.resolve(viewerProfile);
 
 const tokens = [
   ['--color-bg', 'var(--color-bg)'],
@@ -24,82 +85,991 @@ const tokens = [
   ['--color-danger', 'var(--color-danger)'],
   ['--color-danger-bg', 'var(--color-danger-bg)'],
 ] as const;
+
+// D39 direct-message fixtures: fixed instant, same demo cast as /dev/messages.
+function message(
+  repo: string,
+  rkey: string,
+  minutesAgo: number,
+  text: string,
+): DirectMessageItem {
+  const createdAt = new Date(Date.parse(NOW) - minutesAgo * 60_000).toISOString();
+  const uri = `at:space/${repo}/space.chatmo.direct/dm-gallery/${repo}/space.chatmo.message/${rkey}`;
+  return { repo, rkey, text, createdAt, uri, cid: 'bafkreigallery' };
+}
+
+function thread(peerDid: string, messages: DirectMessageItem[]): DirectThreadItem {
+  const lastMessage = messages[messages.length - 1] as DirectMessageItem;
+  return { peerDid, messages, lastMessage, lastMessageAt: lastMessage.createdAt };
+}
+
+const bobMessages = [
+  message(YOU_DID, 'gallery-1', 14, 'Are you going to the Saturday market?'),
+  message(BOB_DID, 'gallery-2', 8, 'Yes - bringing a pot of soup as usual.'),
+  message(BOB_DID, 'gallery-3', 5, 'I will save you a loaf from the corner stall.'),
+  message(YOU_DID, 'gallery-4', 3, 'Perfect, thank you!'),
+  message(YOU_DID, 'gallery-5', 1, 'See you around ten.'),
+];
+const carolMessages = [
+  message(CAROL_DID, 'gallery-6', 32, 'the repair club is on for sunday'),
+  message(YOU_DID, 'gallery-7', 28, 'bring the green lamp?'),
+];
+
+const inboxPopulated = buildMessagesInboxView({
+  now: NOW,
+  threads: [thread(BOB_DID, bobMessages), thread(CAROL_DID, carolMessages)],
+  hasMutuals: true,
+  mutualDids: [BOB_DID, CAROL_DID],
+  profiles,
+});
+const inboxEmpty = buildMessagesInboxView({
+  now: NOW,
+  threads: [],
+  hasMutuals: true,
+  profiles,
+});
+const inboxNoMutuals = buildMessagesInboxView({
+  now: NOW,
+  threads: [],
+  hasMutuals: false,
+});
+const inboxError = buildMessagesInboxView({
+  now: NOW,
+  threads: null,
+  loadError: ERROR_COPY.messagesLoadFailed,
+});
+
+const threadPopulated = buildMessagesThreadView({
+  viewerDid: YOU_DID,
+  peerDid: BOB_DID,
+  now: NOW,
+  viewerProfile,
+  peerProfile: bobProfile,
+  messages: bobMessages,
+});
+const threadEmpty = buildMessagesThreadView({
+  viewerDid: YOU_DID,
+  peerDid: BOB_DID,
+  now: NOW,
+  viewerProfile,
+  peerProfile: bobProfile,
+  messages: [],
+});
+const threadNonMutual = buildMessagesThreadView({
+  viewerDid: YOU_DID,
+  peerDid: CAROL_DID,
+  now: NOW,
+  viewerProfile,
+  peerProfile: carolProfile,
+  messages: null,
+  notMutual: true,
+});
+const threadAction = messageThreadHref(BOB_DID);
+
+const threadRows = threadPopulated.kind === 'thread' ? threadPopulated.rows : [];
+const ownRow = threadRows.find((row) => row.own && row.canDelete);
+const peerStartRow = threadRows.find((row) => !row.own && row.groupStart);
+const peerContinuationRow = threadRows.find((row) => !row.own && row.continuation);
+const messageRowSpecimens = [ownRow, peerStartRow, peerContinuationRow].filter(
+  (row): row is DirectMessageRowView => row !== undefined,
+);
+
+// D37 profile fixtures: identities and circle rows from the pure view model.
+const friendsState: FriendsState = {
+  friends: [
+    { did: BOB_DID, displayName: 'Bob', handle: 'bob.bsky.social' },
+    { did: CAROL_DID, displayName: 'Carol', handle: 'carol.bsky.social' },
+    { did: MAYA_REPO, displayName: 'maya', handle: 'maya.bsky.social' },
+  ],
+  incoming: [
+    {
+      did: NOOR_REPO,
+      displayName: 'noor',
+      handle: 'noor.bsky.social',
+      createdAt: '2026-12-20T10:00:00.000Z',
+      status: 'pending',
+      id: 'gallery-invite-noor',
+    },
+    {
+      did: THEO_REPO,
+      displayName: 'theo',
+      handle: 'theo.bsky.social',
+      createdAt: '2026-12-20T11:00:00.000Z',
+      status: 'accepting',
+      id: 'gallery-invite-theo',
+    },
+  ],
+  outgoing: [
+    {
+      did: INES_REPO,
+      displayName: 'ines',
+      handle: 'ines.bsky.social',
+      createdAt: '2026-12-19T09:00:00.000Z',
+      status: 'pending',
+      id: 'gallery-invite-ines',
+    },
+    {
+      did: OMAR_REPO,
+      displayName: 'omar',
+      handle: 'omar.bsky.social',
+      createdAt: '2026-12-19T10:00:00.000Z',
+      status: 'accepting',
+      id: 'gallery-invite-omar',
+    },
+    {
+      did: PRIYA_REPO,
+      displayName: 'priya',
+      handle: 'priya.bsky.social',
+      createdAt: '2026-12-18T08:00:00.000Z',
+      status: 'declined',
+      id: 'gallery-invite-priya',
+    },
+  ],
+};
+const profileView = buildProfileView({
+  viewerDid: YOU_DID,
+  viewerProfile,
+  friends: friendsState,
+});
+const emptyProfileView = buildProfileView({
+  viewerDid: YOU_DID,
+  viewerProfile,
+  friends: { friends: [], incoming: [], outgoing: [] },
+});
+const populatedCircle =
+  profileView.kind === 'ready'
+    ? {
+        incoming: profileView.incoming,
+        outgoing: profileView.outgoing,
+        mutuals: profileView.mutuals,
+        showEmpty: profileView.showEmpty,
+      }
+    : { incoming: [], outgoing: [], mutuals: [], showEmpty: true };
+const emptyCircle =
+  emptyProfileView.kind === 'ready'
+    ? {
+        incoming: emptyProfileView.incoming,
+        outgoing: emptyProfileView.outgoing,
+        mutuals: emptyProfileView.mutuals,
+        showEmpty: emptyProfileView.showEmpty,
+      }
+    : { incoming: [], outgoing: [], mutuals: [], showEmpty: true };
+
+// D35/D37 stories fixtures: fixed NOW, local scene assets only.
+const BLOB = {
+  cid: 'bafkreihdwdcefgh4dqkjv67uzcmw7ojee6xedzdetojuzjevtenxquvyku',
+  mimeType: 'image/png',
+  size: 11054,
+};
+
+interface FixtureStoryInput {
+  repo: string;
+  rkey: string;
+  text: string;
+  createdAt: string;
+  expiresAt: string;
+  authorName: string;
+  handle?: string;
+}
+
+function makeStory(input: FixtureStoryInput): StoryItem {
+  return {
+    repo: input.repo,
+    rkey: input.rkey,
+    text: input.text,
+    image: { ...BLOB },
+    createdAt: input.createdAt,
+    expiresAt: input.expiresAt,
+    cid: BLOB.cid,
+    uri: storyRecordUri(input.repo, input.rkey),
+    author: {
+      displayName: input.authorName,
+      handle: input.handle ?? `${input.authorName}.bsky.social`,
+    },
+  };
+}
+
+const mayaStory = makeStory({
+  repo: MAYA_REPO,
+  rkey: 'maya-dusk',
+  text: 'golden hour walk',
+  createdAt: '2026-12-21T17:05:00.000Z',
+  expiresAt: '2026-12-21T21:00:00.000Z', // 3h left at NOW
+  authorName: 'maya',
+});
+const ownStory = makeStory({
+  repo: YOU_DID,
+  rkey: 'you-evening',
+  text: 'evening swim',
+  createdAt: '2026-12-21T16:50:00.000Z',
+  expiresAt: '2026-12-21T22:00:00.000Z', // 4h left at NOW
+  authorName: 'you',
+});
+
+const DUSK = { src: '/dev/story-scenes/dusk.png', alt: 'violet-rose dusk hills with a low sun' };
+const SEA = { src: '/dev/story-scenes/sea.png', alt: 'night-blue sea under a pale moon' };
+
+const mayaStoryUri = storyRecordUri(MAYA_REPO, mayaStory.rkey);
+const storyComments: StoryCommentItem[] = [
+  {
+    repo: NOOR_REPO,
+    rkey: 'gallery-comment-noor',
+    storyUri: mayaStoryUri,
+    text: 'saving this walk for saturday',
+    createdAt: '2026-12-21T17:44:00.000Z',
+    expiresAt: '2026-12-22T17:44:00.000Z',
+    cid: BLOB.cid,
+    author: { displayName: 'noor', handle: 'noor.bsky.social' },
+  },
+  {
+    repo: NOOR_REPO,
+    rkey: 'gallery-comment-noor-2',
+    storyUri: mayaStoryUri,
+    text: 'the ridge turned violet right at the end',
+    createdAt: '2026-12-21T17:46:00.000Z',
+    expiresAt: '2026-12-22T17:46:00.000Z',
+    cid: BLOB.cid,
+    author: { displayName: 'noor' },
+  },
+  {
+    repo: INES_REPO,
+    rkey: 'gallery-comment-ines',
+    storyUri: mayaStoryUri,
+    text: 'the way the hills went dark first and then violet',
+    createdAt: '2026-12-21T17:52:00.000Z',
+    expiresAt: '2026-12-22T17:52:00.000Z',
+    cid: BLOB.cid,
+    author: { displayName: 'ines', handle: 'ines.bsky.social' },
+  },
+  {
+    repo: MAYA_REPO,
+    rkey: 'gallery-comment-maya',
+    storyUri: mayaStoryUri,
+    text: 'so glad you caught it too',
+    createdAt: '2026-12-21T17:56:00.000Z',
+    expiresAt: '2026-12-22T17:56:00.000Z',
+    cid: BLOB.cid,
+    author: { displayName: 'maya', handle: 'maya.bsky.social' },
+  },
+];
 ---
 
 <Base title="chatmo - dev gallery">
-  <div class="container">
-  <h1>Dev gallery</h1>
-  <p class="muted">Every shared component state in one page. Development only.</p>
+  <div class="gallery">
+    <header class="gallery-head">
+      <h1>Dev gallery</h1>
+      <p class="muted">
+        Live component contract: every shared component state from explicit props and pure view
+        models against the fixed instant {NOW}. Deterministic fixtures, initials chips, local scene
+        assets only — no network or avatar requests. Development only.
+      </p>
+      <p class="muted">
+        Whole-page screens:
+        <a href="/dev/stories">/dev/stories</a>
+        ·
+        <a href="/dev/messages">/dev/messages</a>
+      </p>
+    </header>
 
-  <section aria-labelledby="tokens-heading">
-    <h2 id="tokens-heading">Design tokens</h2>
-    <ul class="swatches">
-      {tokens.map(([name, value]) => (
-        <li class="swatch">
-          <span class="swatch-chip" style={`background: ${value}`} aria-hidden="true"></span>
-          <span class="mono small">{name}</span>
-        </li>
-      ))}
-    </ul>
-  </section>
+    <section class="gallery-section" data-gallery-section="tokens" aria-labelledby="tokens-heading">
+      <h2 id="tokens-heading">Design tokens</h2>
+      <ul class="swatches">
+        {tokens.map(([name, value]) => (
+          <li class="swatch">
+            <span class="swatch-chip" style={`background: ${value}`} aria-hidden="true"></span>
+            <span class="mono small">{name}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
 
-  <section aria-labelledby="badge-heading">
-    <h2 id="badge-heading">DidBadge</h2>
-    <div class="specimen stack">
-      <DidBadge did={viewerDid} />
-      <DidBadge did={longDid} truncate={false} />
-    </div>
-  </section>
+    <section class="gallery-section" data-gallery-section="badge" aria-labelledby="badge-heading">
+      <h2 id="badge-heading">DidBadge</h2>
+      <div class="spec-card spec-card--plain">
+        <div class="spec-stage">
+          <div class="spec-column">
+            <DidBadge did={viewerDid} />
+            <DidBadge did={longDid} truncate={false} />
+          </div>
+        </div>
+      </div>
+    </section>
 
-  <section aria-labelledby="alert-heading">
-    <h2 id="alert-heading">Alert</h2>
-    <Alert message="Pick an image first." />
-    <Alert message="Write something first." />
-  </section>
+    <section class="gallery-section" data-gallery-section="alert" aria-labelledby="alert-heading">
+      <h2 id="alert-heading">Alert</h2>
+      <div class="spec-card spec-card--plain">
+        <div class="spec-stage">
+          <div class="spec-column">
+            <Alert message="Pick an image first." />
+            <Alert message="Write something first." />
+          </div>
+        </div>
+      </div>
+    </section>
 
-  <section aria-labelledby="empty-heading">
-    <h2 id="empty-heading">EmptyState</h2>
-    <div class="stack">
-      <EmptyState
-        title="Nothing here yet"
-        body="Be the first neighbour to say hello in the space."
-        ctaLabel="Write the first post"
-        ctaHref="/stories"
-      />
-      <EmptyState
-        title="No members listed yet"
-        body="Members added to the allowlist will appear here."
-      />
-    </div>
-  </section>
+    <section class="gallery-section" data-gallery-section="empty-state" aria-labelledby="empty-heading">
+      <h2 id="empty-heading">EmptyState</h2>
+      <div class="spec-grid">
+        <article class="spec-card" data-gallery-component="EmptyState" data-gallery-state="with-cta">
+          <h3>EmptyState · with CTA</h3>
+          <div class="spec-stage">
+            <EmptyState
+              title="Nothing here yet"
+              body="Be the first neighbour to say hello in the space."
+              ctaLabel="Write the first post"
+              ctaHref="/stories"
+            />
+          </div>
+        </article>
+        <article class="spec-card" data-gallery-component="EmptyState" data-gallery-state="body-only">
+          <h3>EmptyState · body only</h3>
+          <div class="spec-stage">
+            <EmptyState
+              title="No members listed yet"
+              body="Members added to the allowlist will appear here."
+            />
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <section class="gallery-section" data-gallery-section="messages" aria-labelledby="messages-kit-heading">
+      <h2 id="messages-kit-heading">Direct messages kit (D39)</h2>
+      <p class="section-note">
+        Built from <code>messages-view.ts</code> at the fixed instant; no avatars, so every
+        identity is an initials chip.
+      </p>
+      <div class="spec-grid">
+        <article class="spec-card" data-gallery-component="MessagesTopBar" data-gallery-state="default">
+          <h3>MessagesTopBar · default</h3>
+          <p class="spec-note">wordmark + streamed ProfileButton (initials chip)</p>
+          <div class="spec-stage spec-stage--flush">
+            <MessagesTopBar viewerDid={YOU_DID} viewerProfile={viewerProfilePromise} />
+          </div>
+        </article>
+
+        <article class="spec-card" data-gallery-component="MessagesSkeleton" data-gallery-state="inbox">
+          <h3>MessagesSkeleton · inbox</h3>
+          <p class="spec-note">streamed shell placeholder while the inbox reads resolve</p>
+          <div class="spec-stage">
+            <MessagesSkeleton variant="inbox" />
+          </div>
+        </article>
+
+        <article class="spec-card" data-gallery-component="MessagesSkeleton" data-gallery-state="thread">
+          <h3>MessagesSkeleton · thread</h3>
+          <p class="spec-note">streamed shell placeholder while the thread reads resolve</p>
+          <div class="spec-stage">
+            <MessagesSkeleton variant="thread" />
+          </div>
+        </article>
+
+        <article class="spec-card" data-gallery-component="MessagesInbox" data-gallery-state="populated">
+          <h3>MessagesInbox · populated</h3>
+          <p class="spec-note">two conversations, newest last message first, relative times</p>
+          <div class="spec-stage spec-stage--flush">
+            <MessagesInbox view={inboxPopulated} />
+          </div>
+        </article>
+
+        <article class="spec-card" data-gallery-component="MessagesInbox" data-gallery-state="empty">
+          <h3>MessagesInbox · empty</h3>
+          <p class="spec-note">mutuals exist, no conversation yet</p>
+          <div class="spec-stage spec-stage--flush">
+            <MessagesInbox view={inboxEmpty} />
+          </div>
+        </article>
+
+        <article class="spec-card" data-gallery-component="MessagesInbox" data-gallery-state="no-mutuals">
+          <h3>MessagesInbox · no-mutuals</h3>
+          <p class="spec-note">empty circle card with invite CTA</p>
+          <div class="spec-stage spec-stage--flush">
+            <MessagesInbox view={inboxNoMutuals} />
+          </div>
+        </article>
+
+        <article class="spec-card" data-gallery-component="MessagesInbox" data-gallery-state="error">
+          <h3>MessagesInbox · error</h3>
+          <p class="spec-note">fixed alert copy + retry card</p>
+          <div class="spec-stage spec-stage--flush">
+            <MessagesInbox view={inboxError} />
+          </div>
+        </article>
+
+        <article class="spec-card" data-gallery-component="MessagesThread" data-gallery-state="populated">
+          <h3>MessagesThread · populated</h3>
+          <p class="spec-note">peer header, 10-minute grouped bubbles, own-message delete, composer</p>
+          <div class="spec-stage spec-stage--flush">
+            <div class="thread-frame">
+              <MessagesThread view={threadPopulated} />
+            </div>
+          </div>
+        </article>
+
+        <article class="spec-card" data-gallery-component="MessagesThread" data-gallery-state="empty">
+          <h3>MessagesThread · empty</h3>
+          <p class="spec-note">no messages yet; composer stays available</p>
+          <div class="spec-stage spec-stage--flush">
+            <div class="thread-frame">
+              <MessagesThread view={threadEmpty} />
+            </div>
+          </div>
+        </article>
+
+        <article class="spec-card" data-gallery-component="MessagesThread" data-gallery-state="non-mutual">
+          <h3>MessagesThread · error / non-mutual</h3>
+          <p class="spec-note">fixed alert copy, no message text rendered</p>
+          <div class="spec-stage spec-stage--flush">
+            <div class="thread-frame">
+              <MessagesThread view={threadNonMutual} />
+            </div>
+          </div>
+        </article>
+
+        <article class="spec-card" data-gallery-component="MessageRow" data-gallery-state="own-peer-delete">
+          <h3>MessageRow · own / peer + delete</h3>
+          <p class="spec-note">peer group start, peer continuation and own row with delete form</p>
+          <div class="spec-stage">
+            <ul class="spec-rows">
+              {messageRowSpecimens.map((row) => (
+                <MessageRow row={row} action={threadAction} />
+              ))}
+            </ul>
+          </div>
+        </article>
+
+        <article class="spec-card" data-gallery-component="MessageComposer" data-gallery-state="draft">
+          <h3>MessageComposer · draft preserved</h3>
+          <p class="spec-note">native send form with a preserved draft value</p>
+          <div class="spec-stage">
+            <MessageComposer
+              action={threadAction}
+              value="See you around ten."
+              inputId="gallery-message-composer-draft"
+            />
+          </div>
+        </article>
+
+        <article class="spec-card" data-gallery-component="MessageComposer" data-gallery-state="placeholder">
+          <h3>MessageComposer · placeholder</h3>
+          <p class="spec-note">empty glass send bar</p>
+          <div class="spec-stage">
+            <MessageComposer action={threadAction} inputId="gallery-message-composer-empty" />
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <section class="gallery-section" data-gallery-section="profile" aria-labelledby="profile-kit-heading">
+      <h2 id="profile-kit-heading">Profile hub kit (D35/D37)</h2>
+      <p class="section-note">
+        Identity and circle rows from <code>buildProfileView</code>; invite and list actions stay
+        native POST forms.
+      </p>
+      <div class="spec-grid">
+        <article class="spec-card" data-gallery-component="ProfileButton" data-gallery-state="default-current">
+          <h3>ProfileButton · default + current</h3>
+          <p class="spec-note">initials-chip avatar inside the three-sparkle frame</p>
+          <div class="spec-stage">
+            <div class="spec-inline">
+              <ProfileButton viewer={{ did: YOU_DID, profile: viewerProfile }} />
+              <ProfileButton viewer={{ did: YOU_DID, profile: viewerProfile }} current />
+            </div>
+          </div>
+        </article>
+
+        <article class="spec-card" data-gallery-component="ProfileIdentity" data-gallery-state="default">
+          <h3>ProfileIdentity · read-only</h3>
+          <p class="spec-note">initials avatar, name, @handle, short DID</p>
+          <div class="spec-stage">
+            <ProfileIdentity identity={profileView.identity} />
+          </div>
+        </article>
+
+        <article class="spec-card" data-gallery-component="ProfileFriendsIntro" data-gallery-state="three-mutuals">
+          <h3>ProfileFriendsIntro · 3 mutuals</h3>
+          <p class="spec-note">mutual count, circle lede and native invite form</p>
+          <div class="spec-stage">
+            <ProfileFriendsIntro mutualLabel={profileView.mutualLabel} />
+          </div>
+        </article>
+
+        <article class="spec-card" data-gallery-component="ProfileCircleLists" data-gallery-state="populated">
+          <h3>ProfileCircleLists · incoming / outgoing / mutuals</h3>
+          <p class="spec-note">
+            incoming accept + accepting, outgoing pending / accepting / declined, mutuals with
+            Message and remove
+          </p>
+          <div class="spec-stage">
+            <ProfileCircleLists
+              incoming={populatedCircle.incoming}
+              outgoing={populatedCircle.outgoing}
+              mutuals={populatedCircle.mutuals}
+              showEmpty={populatedCircle.showEmpty}
+            />
+          </div>
+        </article>
+
+        <article class="spec-card" data-gallery-component="ProfileCircleLists" data-gallery-state="empty">
+          <h3>ProfileCircleLists · empty</h3>
+          <p class="spec-note">empty-circle card with invite CTA</p>
+          <div class="spec-stage">
+            <ProfileCircleLists
+              incoming={emptyCircle.incoming}
+              outgoing={emptyCircle.outgoing}
+              mutuals={emptyCircle.mutuals}
+              showEmpty={emptyCircle.showEmpty}
+            />
+          </div>
+        </article>
+
+        <article class="spec-card" data-gallery-component="ProfileSettings" data-gallery-state="default">
+          <h3>ProfileSettings · default</h3>
+          <p class="spec-note">Session row with Sign out POST</p>
+          <div class="spec-stage">
+            <ProfileSettings />
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <section class="gallery-section" data-gallery-section="stories" aria-labelledby="stories-kit-heading">
+      <h2 id="stories-kit-heading">Stories kit (D18/D35/D37)</h2>
+      <p class="section-note">
+        Fixed NOW, local scene PNGs in <code>/dev/story-scenes/</code>, initials-chip commenters.
+      </p>
+      <div class="spec-grid">
+        <article class="spec-card" data-gallery-component="StoriesTopBar" data-gallery-state="active">
+          <h3>StoriesTopBar · active</h3>
+          <p class="spec-note">3 from your circle + ProfileButton</p>
+          <div class="spec-stage spec-stage--flush">
+            <StoriesTopBar
+              activeCount={3}
+              viewer={{ did: YOU_DID, profile: viewerProfile }}
+            />
+          </div>
+        </article>
+
+        <article class="spec-card" data-gallery-component="StoriesTopBar" data-gallery-state="pending">
+          <h3>StoriesTopBar · pending count</h3>
+          <p class="spec-note">activeCount null while the feed reads resolve</p>
+          <div class="spec-stage spec-stage--flush">
+            <StoriesTopBar
+              activeCount={null}
+              viewer={{ did: YOU_DID, profile: viewerProfile }}
+            />
+          </div>
+        </article>
+
+        <article class="spec-card" data-gallery-component="StoryCard" data-gallery-state="peer-and-own">
+          <h3>StoryCard · peer + own</h3>
+          <p class="spec-note">rail cards with compact 3h / 4h time pills and initials chips</p>
+          <div class="spec-stage spec-stage--scroll">
+            <div class="spec-pair">
+              <StoryCard
+                story={mayaStory}
+                variant="rail"
+                now={NOW}
+                imageSrc={DUSK.src}
+                imageAlt={DUSK.alt}
+              />
+              <StoryCard
+                story={ownStory}
+                variant="rail"
+                own
+                now={NOW}
+                imageSrc={SEA.src}
+                imageAlt={SEA.alt}
+              />
+            </div>
+          </div>
+        </article>
+
+        <article class="spec-card" data-gallery-component="StoryComposer" data-gallery-state="preview">
+          <h3>StoryComposer · open with preview</h3>
+          <p class="spec-note">D35 popup with local scene preview and caption</p>
+          <div class="spec-stage spec-stage--flush">
+            <div class="composer-frame">
+              <StoryComposer
+                id="gallery-composer-open"
+                formId="gallery-composer-open-form"
+                action="/stories"
+                cancelHref="/stories"
+                headingId="gallery-composer-open-heading"
+                imageId="gallery-composer-open-image"
+                captionId="gallery-composer-open-caption"
+                open
+                previewSrc={DUSK.src}
+                previewAlt={DUSK.alt}
+                captionValue="golden hour walk"
+              />
+            </div>
+          </div>
+        </article>
+
+        <article class="spec-card" data-gallery-component="StoryComposer" data-gallery-state="validation-error">
+          <h3>StoryComposer · validation error</h3>
+          <p class="spec-note">fixed server copy inside the open popup</p>
+          <div class="spec-stage spec-stage--flush">
+            <div class="composer-frame composer-frame--compact">
+              <StoryComposer
+                id="gallery-composer-error"
+                formId="gallery-composer-error-form"
+                action="/stories"
+                cancelHref="/stories"
+                headingId="gallery-composer-error-heading"
+                imageId="gallery-composer-error-image"
+                captionId="gallery-composer-error-caption"
+                open
+                error={ERROR_COPY.storyImageUnsupported}
+              />
+            </div>
+          </div>
+        </article>
+
+        <article class="spec-card" data-gallery-component="CommentBar" data-gallery-state="default">
+          <h3>CommentBar · default</h3>
+          <p class="spec-note">native comment form with the slide story strongRef</p>
+          <div class="spec-stage">
+            <CommentBar
+              action="/stories"
+              storyUri={mayaStoryUri}
+              storyCid={mayaStory.cid ?? BLOB.cid}
+              inputId="gallery-comment-input"
+            />
+          </div>
+        </article>
+
+        <article class="spec-card" data-gallery-component="StoriesComments" data-gallery-state="populated">
+          <h3>StoriesComments · populated</h3>
+          <p class="spec-note">4 comments, 10-minute same-author grouping, relative times</p>
+          <div class="spec-stage">
+            <StoriesComments
+              comments={storyComments}
+              now={NOW}
+              headingId="gallery-comments-populated-heading"
+            />
+          </div>
+        </article>
+
+        <article class="spec-card" data-gallery-component="StoriesComments" data-gallery-state="empty">
+          <h3>StoriesComments · empty</h3>
+          <p class="spec-note">start-the-chat copy</p>
+          <div class="spec-stage">
+            <StoriesComments
+              comments={[]}
+              empty
+              headingId="gallery-comments-empty-heading"
+            />
+          </div>
+        </article>
+
+        <article class="spec-card" data-gallery-component="StoriesEmptyState" data-gallery-state="empty">
+          <h3>StoriesEmptyState · empty</h3>
+          <div class="spec-stage">
+            <StoriesEmptyState
+              title="Nothing in the circle right now"
+              body="Be the first to share a moment today — your mutuals will see it for 24 hours."
+              ctaLabel="Share a story"
+              ctaHref="/stories?compose=1"
+              headingId="gallery-empty-heading"
+            />
+          </div>
+        </article>
+
+        <article class="spec-card" data-gallery-component="StoriesEmptyState" data-gallery-state="no-mutuals">
+          <h3>StoriesEmptyState · no-mutuals</h3>
+          <div class="spec-stage">
+            <StoriesEmptyState
+              title="Your circle is empty"
+              body="Invite a friend to start sharing stories."
+              ctaLabel="Invite friends"
+              ctaHref="/profile"
+              variant="no-mutuals"
+              headingId="gallery-empty-no-mutuals-heading"
+            />
+          </div>
+        </article>
+
+        <article class="spec-card" data-gallery-component="StoriesEmptyState" data-gallery-state="expired">
+          <h3>StoriesEmptyState · expired</h3>
+          <div class="spec-stage">
+            <StoriesEmptyState
+              title="This story has expired"
+              body="Stories stay visible for 24 hours."
+              ctaLabel="Back to the circle"
+              ctaHref="/stories"
+              variant="expired"
+              headingId="gallery-empty-expired-heading"
+            />
+          </div>
+        </article>
+
+        <article class="spec-card" data-gallery-component="StoriesRailSkeleton" data-gallery-state="default">
+          <h3>StoriesRailSkeleton</h3>
+          <p class="spec-note">rail-card-sized pulse placeholder shown until the feed resolves</p>
+          <div class="spec-stage">
+            <StoriesRailSkeleton />
+          </div>
+        </article>
+
+        <article class="spec-card" data-gallery-component="StoryDock" data-gallery-state="composer-and-link">
+          <h3>StoryDock · composer + link modes</h3>
+          <p class="spec-note">native gallery/camera file inputs, and the /profile link mode</p>
+          <div class="spec-stage">
+            <div class="spec-column spec-column--center">
+              <StoryDock idPrefix="gallery-dock-composer-" />
+              <StoryDock
+                idPrefix="gallery-dock-link-"
+                libraryHref="/stories"
+                cameraHref="/stories?compose=1"
+              />
+            </div>
+          </div>
+        </article>
+
+        <article class="spec-card" data-gallery-component="StoryIndicator" data-gallery-state="position-3-of-4">
+          <h3>StoryIndicator · position 3 of 4</h3>
+          <div class="spec-stage">
+            <StoryIndicator count={4} active={2} />
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <section class="gallery-section" data-gallery-section="error" aria-labelledby="error-kit-heading">
+      <h2 id="error-kit-heading">Error screen</h2>
+      <div class="spec-grid">
+        <article class="spec-card" data-gallery-component="ErrorScreen" data-gallery-state="500-signed-in">
+          <h3>ErrorScreen · 500 signed in</h3>
+          <p class="spec-note">full status card + top bar with Sign out, anchored to a specimen frame</p>
+          <div class="spec-stage spec-stage--flush">
+            <div class="error-frame">
+              <ErrorScreen
+                statusCode={500}
+                title="A little hiccup"
+                body="Something went sideways on our side. Your circle is still here. Head back and try again in a moment."
+                ctaLabel="Back to chatmo"
+                ctaHref="/"
+                signedIn
+                headingId="gallery-error-heading"
+              />
+            </div>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <section class="gallery-section" data-gallery-section="whole-pages" aria-labelledby="whole-pages-heading">
+      <h2 id="whole-pages-heading">Whole-page components</h2>
+      <p class="section-note">
+        These components render inside the full-page previews; linked to their deterministic
+        screens instead of embedded here.
+      </p>
+      <ul class="page-links">
+        <li><a href="/dev/stories?screen=mobile-rail">StoryRail · mobile rail</a></li>
+        <li><a href="/dev/stories?screen=desktop-carousel">StoryRail · desktop carousel</a></li>
+        <li><a href="/dev/stories?screen=mobile-expanded">StoryExpandedCarousel · mobile expanded</a></li>
+        <li><a href="/dev/stories?screen=desktop-expanded">StoryExpandedCarousel · desktop expanded</a></li>
+        <li><a href="/dev/stories?screen=desktop-expanded">StoryExpandedDesktop · desktop slide</a></li>
+        <li><a href="/dev/stories?screen=empty">StoriesEmptyState · full empty screen</a></li>
+        <li><a href="/dev/stories">/dev/stories preview index</a></li>
+        <li><a href="/dev/messages">MessagesInbox / MessagesThread · /dev/messages preview</a></li>
+      </ul>
+    </section>
   </div>
 </Base>
 
 <style>
-  section {
+  /* The gallery is a scrolling document page (unlike the locked app-shell
+     routes), so release the shell's document lock for this dev route only.
+     `html:root` outranks the global `html`/`body` rules regardless of CSS
+     bundle order. */
+  :global(html:root),
+  :global(html:root) :global(body) {
+    block-size: auto;
+    height: auto;
+    min-height: 100%;
+    overflow: visible;
+  }
+
+  .gallery {
+    max-width: 1440px;
+    margin-inline: auto;
+    padding: var(--space-6) var(--space-4) var(--space-12);
+  }
+
+  .gallery-head {
     margin-bottom: var(--space-6);
   }
 
-  .stack {
+  .gallery-head h1 {
+    margin-bottom: var(--space-2);
+    font-family: var(--typography-family-wordmark);
+  }
+
+  .gallery-head .muted {
+    max-width: 52rem;
+    margin-bottom: var(--space-2);
+  }
+
+  .gallery-section {
+    margin-bottom: var(--space-8);
+  }
+
+  .gallery-section h2 {
+    margin-bottom: var(--space-2);
+  }
+
+  .section-note {
+    max-width: 52rem;
+    margin-bottom: var(--space-4);
+    color: var(--color-muted);
+    font-size: var(--typography-size-caption);
+    line-height: var(--typography-line-height-body);
+  }
+
+  .spec-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(390px, 100%), 1fr));
+    align-items: start;
+    gap: var(--space-5);
+  }
+
+  .spec-card {
     display: flex;
     flex-direction: column;
+    gap: var(--space-3);
+    min-width: 0;
+    padding: var(--space-3);
+    border: var(--border-width) solid var(--color-hairline);
+    border-radius: var(--radius-control);
+    background: var(--color-surface);
+  }
+
+  .spec-card--plain {
+    max-width: 100%;
+  }
+
+  .spec-card h3 {
+    margin: 0;
+    color: var(--color-muted);
+    font-size: var(--typography-size-meta);
+    font-weight: var(--typography-weight-bold);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+
+  .spec-note {
+    margin: 0;
+    color: var(--color-muted);
+    font-size: var(--typography-size-hint);
+    line-height: var(--typography-line-height-body);
+  }
+
+  .spec-stage {
+    min-width: 0;
+    padding: var(--space-2);
+    overflow: hidden;
+    border-radius: var(--radius-control);
+    background: var(--color-bg);
+  }
+
+  .spec-stage--flush {
+    padding: 0;
+  }
+
+  .spec-stage--scroll {
+    overflow-x: auto;
+  }
+
+  .spec-column {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    min-width: 0;
+  }
+
+  .spec-column--center {
+    align-items: center;
+  }
+
+  .spec-inline {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
     gap: var(--space-4);
   }
 
-  .specimen {
-    padding: var(--space-3);
-    border: 1px dashed var(--border-strong);
-    border-radius: var(--radius-md);
-    margin-bottom: var(--space-3);
+  .spec-pair {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: var(--space-3);
+  }
+
+  .spec-rows {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  /* Anchor the fixed .app-shell components to their specimen frame instead of
+     the viewport (same technique as the /dev/messages preview frames). */
+  .thread-frame {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    height: 460px;
+    overflow: hidden;
+    border-radius: var(--radius-control);
+    background: var(--color-bg);
+    box-shadow: inset 0 0 0 var(--border-width) var(--color-hairline);
+  }
+
+  .composer-frame {
+    position: relative;
+    height: 620px;
+    overflow: hidden;
+    border-radius: var(--radius-control);
+    background: var(--color-bg);
+    box-shadow: inset 0 0 0 var(--border-width) var(--color-hairline);
+  }
+
+  .composer-frame--compact {
+    height: 460px;
+  }
+
+  .error-frame {
+    position: relative;
+    height: 420px;
+    overflow: hidden;
+    border-radius: var(--radius-control);
+    background: var(--color-bg);
+    box-shadow: inset 0 0 0 var(--border-width) var(--color-hairline);
+  }
+
+  .error-frame :global(.app-shell.error-screen) {
+    position: absolute;
+    inset: 0;
+    top: 0;
+    width: 100%;
+    height: 100%;
+    max-height: none;
+    min-height: 0;
+    padding-inline: 0;
   }
 
   .swatches {
     display: flex;
     flex-wrap: wrap;
     gap: var(--space-3);
-    list-style: none;
     margin: 0;
     padding: 0;
+    list-style: none;
   }
 
   .swatch {
@@ -115,5 +1085,19 @@ const tokens = [
     height: 3rem;
     border: var(--border-width) solid var(--border-strong);
     border-radius: var(--radius-sm);
+  }
+
+  .page-links {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    margin: 0;
+    padding-left: var(--space-5);
+  }
+
+  @media (min-width: 1024px) {
+    .gallery {
+      padding: var(--space-8) var(--space-6) var(--space-12);
+    }
   }
 </style>

@@ -84,7 +84,7 @@ per-flow specs described below.
 | `GET /media/[repo]/[cid]` | `src/pages/media/[repo]/[cid].ts` | `media-handler`, `blob` | `e2e/01-auth`, `e2e/02-http`, `e2e/11-friends-handshake` |
 | `/.well-known/did.json`, `/.well-known/assetlinks.json` | `src/middleware.ts` + `src/server/well-known.ts`, `assetlinks.ts` | `well-known`, `assetlinks` | `scripts/live-check.mjs` |
 | 404 / 500 | `src/pages/404.astro`, `src/pages/500.astro` | `shell`, `view-transitions`, `mobile-polish` | `e2e/03-shell` |
-| `/dev/gallery` | `src/pages/dev/gallery.astro` | `dev-gate`, `profile-hub` | `e2e/03-shell` |
+| `/dev/gallery` | `src/pages/dev/gallery.astro` | `gallery`, `dev-gate`, `profile-hub` | `e2e/03-shell` |
 | `/dev/stories` | `src/pages/dev/stories.astro` | `dev-gate`, `stories-rail` | `e2e/stories.spec.ts` screenshots, `e2e/07`, `e2e/08` |
 | `/dev/create-space` | `src/pages/dev/create-space.ts` | `dev-gate` | dev only |
 
