@@ -247,7 +247,7 @@ describe('mobile polish contract (#85, docs/design/mobile-shell.md section 12.4)
       'src/components/StoryComposer.astro',
       'src/components/CommentBar.astro',
       'src/components/ProfileFriendsIntro.astro',
-      'src/pages/index.astro',
+      'src/components/LoginLanding.astro',
     ]) {
       const source = await read(file);
       expect(source, `${file}: 16px input floor`).toContain('var(--typography-size-input)');
@@ -273,7 +273,7 @@ describe('mobile polish contract (#85, docs/design/mobile-shell.md section 12.4)
     expect(invite).toContain('autocorrect="off"');
     expect(invite).toContain('enterkeyhint="send"');
 
-    const index = await read('src/pages/index.astro');
+    const index = await read('src/components/LoginLanding.astro');
     const handle = index.slice(index.indexOf('id="handle"'), index.indexOf('/>', index.indexOf('id="handle"')));
     expect(handle).toContain('autocorrect="off"');
     expect(handle).toContain('enterkeyhint="go"');
@@ -296,7 +296,7 @@ describe('mobile polish contract (#85, docs/design/mobile-shell.md section 12.4)
       ['src/pages/stories.astro', '.stories-empty-wrap'],
       ['src/components/StoryComposer.astro', '.composer-scroll'],
       ['src/pages/profile.astro', '.page'],
-      ['src/pages/index.astro', '.page'],
+      ['src/components/LoginLanding.astro', '.page'],
       ['src/components/ErrorScreen.astro', '.error-stage'],
       ['src/components/StoriesComments.astro', '.chat-scroll'],
     ];

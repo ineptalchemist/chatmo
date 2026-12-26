@@ -1,0 +1,355 @@
+---
+// Development-only index of every /dev/* preview page and its `?screen=` frames with direct links.
+// No data imports and no network; covered by e2e/03-shell and the /dev gate. Blocked in production builds by middleware.
+import '../../styles/tokens.css';
+import '../../styles/global.css';
+
+interface PreviewScreenLink {
+  key: string;
+  title: string;
+}
+
+interface PreviewPageLink {
+  slug: string;
+  name: string;
+  href: string;
+  description: string;
+  screens: PreviewScreenLink[];
+  note?: string;
+}
+
+const PAGES: PreviewPageLink[] = [
+  {
+    slug: 'stories',
+    name: 'Stories',
+    href: '/dev/stories',
+    description:
+      'Deterministic stories preview (fixed NOW, local scene art): mobile rail, expanded photo detent + chat sheet, composer popup, empty/own story, desktop carousel and expanded carousel + chat panel.',
+    screens: [
+      { key: 'mobile-rail', title: 'Mobile · rail' },
+      { key: 'mobile-composer', title: 'Mobile · composer popup (D35)' },
+      { key: 'mobile-expanded', title: 'Mobile · expanded photo detent (D18)' },
+      { key: 'mobile-expanded-chat', title: 'Mobile · expanded chat sheet open (D18)' },
+      { key: 'mobile-expanded-empty-chat', title: 'Mobile · expanded empty chat (D18)' },
+      { key: 'empty', title: 'Mobile · empty state' },
+      { key: 'own-story', title: 'Mobile · your story first' },
+      { key: 'desktop-carousel', title: 'Desktop · carousel' },
+      { key: 'desktop-composer', title: 'Desktop · composer popup (D35)' },
+      { key: 'desktop-expanded', title: 'Desktop · expanded carousel + chat panel' },
+      { key: 'desktop-expanded-empty', title: 'Desktop · expanded chat panel empty' },
+    ],
+  },
+  {
+    slug: 'messages',
+    name: 'Direct messages',
+    href: '/dev/messages',
+    description:
+      'Deterministic D39 inbox and thread preview (fixed NOW, fixture cast, initials chips): mobile and desktop inbox/thread with the glass composer.',
+    screens: [
+      { key: 'mobile-inbox', title: 'Mobile · inbox' },
+      { key: 'mobile-thread', title: 'Mobile · thread' },
+      { key: 'desktop-inbox', title: 'Desktop · inbox' },
+      { key: 'desktop-thread', title: 'Desktop · thread' },
+    ],
+  },
+  {
+    slug: 'profile',
+    name: 'Profile hub',
+    href: '/dev/profile',
+    description:
+      'Profile hub via buildProfileView and the real Profile* components: identity, friends intro/invite form, invites, mutuals, empty circle, Settings and dock.',
+    screens: [
+      { key: 'mobile-populated', title: 'Mobile · populated circle' },
+      { key: 'mobile-empty', title: 'Mobile · empty circle' },
+      { key: 'desktop-populated', title: 'Desktop · populated circle' },
+      { key: 'desktop-empty', title: 'Desktop · empty circle' },
+    ],
+  },
+  {
+    slug: 'landing',
+    name: 'Sign-in landing',
+    href: '/dev/landing',
+    description:
+      'The signed-out sign-in landing rendered from the shared LoginLanding component used by /.',
+    screens: [
+      { key: 'mobile-landing', title: 'Mobile · sign-in landing' },
+      { key: 'desktop-landing', title: 'Desktop · sign-in landing' },
+    ],
+  },
+  {
+    slug: 'errors',
+    name: 'Error screens',
+    href: '/dev/errors',
+    description:
+      'The shared ErrorScreen 404 (signed out) and 500 states at mobile and desktop widths.',
+    screens: [
+      { key: 'mobile-404', title: 'Mobile · 404 signed out' },
+      { key: 'mobile-500', title: 'Mobile · 500' },
+      { key: 'desktop-404', title: 'Desktop · 404 signed out' },
+      { key: 'desktop-500', title: 'Desktop · 500' },
+    ],
+  },
+  {
+    slug: 'gallery',
+    name: 'Component gallery',
+    href: '/dev/gallery',
+    description:
+      'Shared component specimen page: design token swatches, DidBadge, Alert and EmptyState states.',
+    screens: [],
+    note: 'No ?screen= frames — the whole gallery page is the preview.',
+  },
+  {
+    slug: 'create-space',
+    name: 'Create space endpoint',
+    href: '/dev/create-space',
+    description:
+      'Dev-only JSON endpoint that creates the signed-in account’s community space (401 when signed out).',
+    screens: [],
+    note: 'No ?screen= frames — returns JSON, not a page.',
+  },
+];
+
+const FAKE_MODE_ROUTES = ['/', '/stories', '/messages', '/profile'];
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" href="data:," />
+    <title>chatmo - dev previews</title>
+    <link rel="preload" href="/fonts/SpaceMono-Bold.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/DMMono-Regular.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/DMMono-Medium.woff2" as="font" type="font/woff2" crossorigin />
+  </head>
+  <body class="preview">
+    <div class="index-page">
+      <header class="head">
+        <p class="kicker">Development only · /dev gate</p>
+        <h1>chatmo design previews</h1>
+        <p class="intro">
+          Every <code>/dev/*</code> preview page and its deterministic <code>?screen=&lt;key&gt;</code>
+          solo frames, with fixed clocks, fixture casts, local assets and both themes via
+          <code>prefers-color-scheme</code>. These routes return 404 in production builds. For a
+          host-reachable fake-mode server run <code>pnpm dev:preview</code>
+          (<code>http://127.0.0.1:4321</code>).
+        </p>
+      </header>
+
+      <main class="pages">
+        {PAGES.map((page) => (
+          <section class="page-card" id={page.slug} aria-labelledby={`${page.slug}-heading`}>
+            <div class="page-head">
+              <h2 id={`${page.slug}-heading`}>
+                <a href={page.href}>{page.name}</a>
+              </h2>
+              <code class="route">{page.href}</code>
+            </div>
+            <p class="description">{page.description}</p>
+            {page.screens.length > 0 ? (
+              <ul class="screens">
+                {page.screens.map((screen) => (
+                  <li class="screen-item">
+                    <a href={`${page.href}?screen=${screen.key}`}>{screen.key}</a>
+                    <span class="screen-title">{screen.title}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p class="note">{page.note}</p>
+            )}
+          </section>
+        ))}
+      </main>
+
+      <footer class="foot">
+        <p class="foot-title">Also reachable in fake mode under <code>pnpm dev:preview</code></p>
+        <p class="foot-links">
+          {FAKE_MODE_ROUTES.map((href, index) => (
+            <>
+              {index > 0 && <span aria-hidden="true"> · </span>}
+              <a href={href}>{href}</a>
+            </>
+          ))}
+        </p>
+      </footer>
+    </div>
+  </body>
+</html>
+
+<style>
+  :global(html) {
+    background: var(--color-bg);
+  }
+
+  .preview {
+    background: var(--color-bg);
+    color: var(--color-text);
+    font-family: var(--typography-family-ui);
+  }
+
+  .index-page {
+    height: 100vh;
+    height: 100dvh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+    padding: var(--space-8) var(--space-5) var(--space-12);
+  }
+
+  .head,
+  .pages,
+  .foot {
+    width: 100%;
+    max-width: 960px;
+    margin: 0 auto;
+  }
+
+  .head {
+    margin-bottom: var(--space-8);
+  }
+
+  .kicker {
+    margin: 0 0 var(--space-2);
+    color: var(--color-berry);
+    font-size: var(--typography-size-meta);
+    font-weight: var(--typography-weight-bold);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+
+  .head h1 {
+    margin: 0 0 var(--space-3);
+    font-family: var(--typography-family-wordmark);
+    font-size: var(--typography-size-wordmark);
+    line-height: var(--typography-line-height-tight);
+  }
+
+  .intro {
+    margin: 0;
+    color: var(--color-muted);
+    font-size: var(--typography-size-body);
+    line-height: var(--typography-line-height-body);
+  }
+
+  .intro code,
+  .route,
+  .foot code {
+    color: var(--color-text);
+  }
+
+  .pages {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-5);
+  }
+
+  .page-card {
+    padding: var(--space-5);
+    border: var(--border-width) solid var(--color-hairline);
+    border-radius: var(--radius-card);
+    background: var(--color-surface);
+    box-shadow: var(--elevation-friends-row);
+  }
+
+  .page-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-3);
+  }
+
+  .page-head h2 {
+    margin: 0;
+    font-family: var(--typography-family-wordmark);
+    font-size: var(--typography-size-author);
+    line-height: var(--typography-line-height-tight);
+  }
+
+  .page-head h2 a {
+    color: var(--color-text);
+    text-decoration: none;
+  }
+
+  .route {
+    font-size: var(--typography-size-caption);
+  }
+
+  .description {
+    margin: var(--space-3) 0 0;
+    color: var(--color-muted);
+    font-size: var(--typography-size-caption);
+    line-height: var(--typography-line-height-body);
+  }
+
+  .screens {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-2);
+    margin: var(--space-4) 0 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .screen-item {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--space-3);
+    font-size: var(--typography-size-caption);
+    line-height: var(--typography-line-height-body);
+  }
+
+  .screen-item a {
+    color: var(--color-berry);
+  }
+
+  .screen-title {
+    color: var(--color-muted);
+  }
+
+  .note {
+    margin: var(--space-4) 0 0;
+    color: var(--color-muted);
+    font-size: var(--typography-size-caption);
+  }
+
+  .foot {
+    margin-top: var(--space-8);
+    padding-top: var(--space-5);
+    border-top: var(--border-width) solid var(--color-hairline);
+  }
+
+  .foot-title {
+    margin: 0 0 var(--space-2);
+    color: var(--color-muted);
+    font-size: var(--typography-size-caption);
+  }
+
+  .foot-links {
+    margin: 0;
+    color: var(--color-muted);
+    font-size: var(--typography-size-caption);
+  }
+
+  .foot-links a {
+    color: var(--color-berry);
+  }
+
+  @media (min-width: 1100px) {
+    .index-page {
+      padding: var(--space-8) var(--size-gutter-desktop) var(--space-12);
+    }
+
+    .screens {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .page-card {
+      padding: var(--space-6);
+      border-radius: var(--radius-card-desktop);
+    }
+  }
+</style>

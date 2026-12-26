@@ -71,7 +71,7 @@ describe('mobile app shell foundation (#81, docs/design/mobile-shell.md section 
       stories: await read('src/pages/stories.astro'),
       profile: await read('src/pages/profile.astro'),
       friends: await read('src/pages/friends.astro'),
-      index: await read('src/pages/index.astro'),
+      index: await read('src/components/LoginLanding.astro'),
       errors: await read('src/components/ErrorScreen.astro'),
     };
 
@@ -133,7 +133,7 @@ describe('secondary screens inner scrolls, dock footer and safe areas (#84)', ()
   });
 
   it('login page scrolls inside the shell with safe-area padding and keyboard hints', async () => {
-    const index = await read('src/pages/index.astro');
+    const index = await read('src/components/LoginLanding.astro');
     const pageRule = index.match(/\n  \.page\s*\{([^}]+)\}/)?.[1] ?? '';
     for (const declaration of [
       'flex: 1 1 auto;',

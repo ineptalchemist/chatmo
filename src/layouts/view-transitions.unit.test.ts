@@ -40,7 +40,7 @@ describe('D37 native cross-document view transitions and font preload (#107)', (
     const wordmarkFiles = [
       'src/components/StoriesTopBar.astro',
       'src/components/ErrorScreen.astro',
-      'src/pages/index.astro',
+      'src/components/LoginLanding.astro',
       'src/pages/profile.astro',
     ];
     for (const file of wordmarkFiles) {

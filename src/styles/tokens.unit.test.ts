@@ -702,7 +702,7 @@ describe('sign-in / landing AA guards (docs/design/landing.md section 8)', () =>
   });
 
   it('sign-in page uses the new semantic tokens, local assets and fixed markers only', async () => {
-    const page = await readFile(path.join(ROOT, 'src', 'pages', 'index.astro'), 'utf8');
+    const page = await readFile(path.join(ROOT, 'src', 'components', 'LoginLanding.astro'), 'utf8');
     for (const token of [
       'var(--gradient-camera)',
       'var(--color-ink)',

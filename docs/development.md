@@ -25,6 +25,7 @@ nix develop                     # Node 24, pnpm, mkcert, chromium, iproute2
 pnpm install                    # install dependencies
 pnpm dev                        # serve the app in the private netns
 pnpm dev:seeded                 # seed the space (alice, bob, carol, dave) then serve
+pnpm dev:preview                # fake-mode previews on http://127.0.0.1:4321 (no netns)
 pnpm e2e                        # run the Playwright browser flow in the netns
 pnpm check                      # astro check (types + templates)
 pnpm test                       # unit + protocol + node tests
@@ -216,6 +217,30 @@ The branch is gated on `import.meta.env.DEV`, so production builds drop it.
 
 Run it by exporting the variable in the shell - `CHATMO_DATA=fake pnpm dev`
 (Astro's dev server does not load `.env` into `process.env`).
+
+## Live design previews
+
+`pnpm dev:preview` (`scripts/dev-preview.mjs`) serves the app in fake data mode
+on `http://127.0.0.1:4321` outside the private netns, with
+`CHATMO_DEV_CERT_DIR`/`CHATMO_DEV_CA` unset and no PDS fixture or OAuth login.
+It runs `astro dev --host 127.0.0.1 --port 4321 --ignore-lock`, so it can run
+next to a `pnpm dev` demo server (port 443 in its namespace, or 4322).
+
+```sh
+pnpm dev:preview
+```
+
+Open in a host browser:
+
+- `http://127.0.0.1:4321/dev` - index of every `/dev/*` preview and its screens
+- `http://127.0.0.1:4321/dev/stories?screen=mobile-rail`
+- `http://127.0.0.1:4321/dev/messages?screen=desktop-thread`
+- `http://127.0.0.1:4321/dev/gallery`
+- `http://127.0.0.1:4321/dev/profile`
+- `http://127.0.0.1:4321/profile` - the fake-data profile hub
+
+`/dev/*` is blocked in production builds, and fake mode only works under
+`astro dev`; both themes follow `prefers-color-scheme`.
 
 ## Production vs development configuration
 

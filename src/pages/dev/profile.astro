@@ -1,0 +1,485 @@
+---
+// Deterministic /dev/profile previews (fixed fixture cast, no network) for the profile hub screenshot baselines.
+// Uses buildProfileView and the real Profile* components; never production data. Covered by e2e/profile.spec.ts screenshots and dev-gate units.
+import '../../styles/tokens.css';
+import '../../styles/global.css';
+import '../../styles/profile.css';
+import SparkleGroup from '../../components/SparkleGroup.astro';
+import ProfileButton from '../../components/ProfileButton.astro';
+import ProfileIdentity from '../../components/ProfileIdentity.astro';
+import ProfileFriendsIntro from '../../components/ProfileFriendsIntro.astro';
+import ProfileCircleLists from '../../components/ProfileCircleLists.astro';
+import ProfileSettings from '../../components/ProfileSettings.astro';
+import StoryDock from '../../components/StoryDock.astro';
+import type { FriendsState, PublicProfile } from '../../server/space-view';
+import { buildProfileView } from '../../server/views/profile-view';
+
+const VIEWER_DID = 'did:plc:youyouyouyouyouyouyouyou';
+const viewerProfile: PublicProfile = { displayName: 'you', handle: 'you.bsky.social' };
+
+// No avatar blobs in the preview: the real components render their
+// deterministic initials chips, so no /avatar request is needed.
+const populatedFriends: FriendsState = {
+  friends: [
+    { did: 'did:plc:bobbobbobbobbobbobbobbobb', displayName: 'Bob', handle: 'bob.bsky.social' },
+    { did: 'did:plc:carolcarolcarolcarolcaro', displayName: 'Carol', handle: 'carol.bsky.social' },
+  ],
+  incoming: [
+    {
+      did: 'did:plc:theotheotheotheotheotheo',
+      displayName: 'Theo',
+      handle: 'theo.bsky.social',
+      createdAt: '2026-12-17T16:00:00.000Z',
+    },
+  ],
+  outgoing: [
+    {
+      did: 'did:plc:julesjulesjulesjulesjules',
+      displayName: 'Jules',
+      handle: 'jules.bsky.social',
+      createdAt: '2026-12-15T10:00:00.000Z',
+    },
+  ],
+};
+
+const emptyFriends: FriendsState = { friends: [], incoming: [], outgoing: [] };
+
+const populatedView = buildProfileView({
+  viewerDid: VIEWER_DID,
+  viewerProfile,
+  friends: populatedFriends,
+});
+const emptyView = buildProfileView({
+  viewerDid: VIEWER_DID,
+  viewerProfile,
+  friends: emptyFriends,
+});
+
+interface PreviewScreen {
+  key: string;
+  frame: 'mobile' | 'desktop';
+  state: 'populated' | 'empty';
+  title: string;
+  note: string;
+}
+
+const SCREENS: PreviewScreen[] = [
+  {
+    key: 'mobile-populated',
+    frame: 'mobile',
+    state: 'populated',
+    title: 'Mobile · populated circle',
+    note: '390×844 · identity + friends intro, 1 invitation, 1 pending invite, 2 mutuals with Message, Settings and dock',
+  },
+  {
+    key: 'mobile-empty',
+    frame: 'mobile',
+    state: 'empty',
+    title: 'Mobile · empty circle',
+    note: '390×844 · 0 mutuals, no invitations, empty-circle card, Settings and dock',
+  },
+  {
+    key: 'desktop-populated',
+    frame: 'desktop',
+    state: 'populated',
+    title: 'Desktop · populated circle',
+    note: '1440×900 · 384/760 two-column hub: identity + intro left, invitations/pending/mutuals right, Settings full width',
+  },
+  {
+    key: 'desktop-empty',
+    frame: 'desktop',
+    state: 'empty',
+    title: 'Desktop · empty circle',
+    note: '1440×900 · identity + intro left, empty-circle card right, Settings full width',
+  },
+];
+
+const selectedKey = Astro.url.searchParams.get('screen');
+const selected = SCREENS.find((screen) => screen.key === selectedKey) ?? null;
+const solo = selected !== null;
+const shownScreens = (selected ? [selected] : SCREENS).map((screen) => ({
+  screen,
+  view: screen.state === 'empty' ? emptyView : populatedView,
+}));
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" href="data:," />
+    <title>chatmo - profile preview</title>
+    <link rel="preload" href="/fonts/SpaceMono-Bold.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/DMMono-Regular.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/DMMono-Medium.woff2" as="font" type="font/woff2" crossorigin />
+  </head>
+  <body class:list={['preview', { 'preview--solo': solo }]}>
+    {!solo && (
+      <header class="preview-head">
+        <p class="preview-kicker">Development preview · fixture cast</p>
+        <h1>Profile hub preview</h1>
+        <p class="preview-intro">
+          Deterministic D35/D37 fixture: you (you.bsky.social) with Bob and Carol as mutuals,
+          one invitation from Theo and one sent invite (Jules pending). The real
+          <code>buildProfileView</code> view model and <code>Profile*</code> components render the
+          hub; no auth, no network, no avatar requests, both themes follow
+          <code>prefers-color-scheme</code>.
+        </p>
+        <p class="preview-links">
+          Single screens:
+          {SCREENS.map((screen, index) => (
+            <>
+              {index > 0 && <span aria-hidden="true"> · </span>}
+              <a href={`/dev/profile?screen=${screen.key}`}>{screen.key}</a>
+            </>
+          ))}
+        </p>
+      </header>
+    )}
+
+    <div class="screens">
+      {shownScreens.map(({ screen, view }) => (
+        <section
+          class:list={['screen-block', `screen-block--${screen.frame}`]}
+          id={`screen-${screen.key}`}
+          aria-label={screen.title}
+        >
+          {!solo && (
+            <h2 class="screen-label">
+              {screen.title}
+              <span class="screen-note">{screen.note}</span>
+            </h2>
+          )}
+          <div
+            class:list={['frame', `frame--${screen.frame}`, { 'frame--solo': solo }]}
+            data-frame={screen.frame}
+          >
+            <div class="app-shell preview-shell">
+              <div class="page">
+                <header class="topbar">
+                  <a class="brand" href="/stories" aria-label="chatmo stories">
+                    chatmo
+                    <SparkleGroup variant="wordmark" />
+                  </a>
+                  <ProfileButton
+                    viewer={{ did: VIEWER_DID, profile: viewerProfile }}
+                    current
+                  />
+                </header>
+
+                {view.alerts.length > 0 && (
+                  <div class="friends-alerts">
+                    {view.alerts.map((message) => (
+                      <p class="friends-alert" role="alert">
+                        {message}
+                      </p>
+                    ))}
+                  </div>
+                )}
+
+                <div class="friends-layout">
+                  <div class="intro-col">
+                    <ProfileIdentity identity={view.identity} />
+                    <ProfileFriendsIntro mutualLabel={view.mutualLabel} />
+                  </div>
+
+                  <div class="circle-lists">
+                    {view.kind === 'ready' && (
+                      <ProfileCircleLists
+                        incoming={view.incoming}
+                        outgoing={view.outgoing}
+                        mutuals={view.mutuals}
+                        showEmpty={view.showEmpty}
+                      />
+                    )}
+                  </div>
+                </div>
+
+                <ProfileSettings />
+              </div>
+
+              <div class="friends-dock">
+                <StoryDock libraryHref="/stories" cameraHref="/stories?compose=1" />
+              </div>
+            </div>
+          </div>
+        </section>
+      ))}
+    </div>
+  </body>
+</html>
+
+<style>
+  :global(html) {
+    background: var(--color-bg);
+  }
+
+  .preview {
+    min-height: 100vh;
+    background: var(--color-bg);
+    color: var(--color-text);
+    font-family: var(--typography-family-ui);
+  }
+
+  .preview-head {
+    max-width: 1440px;
+    margin: 0 auto;
+    padding: var(--space-8) var(--space-6) var(--space-6);
+  }
+
+  .preview-kicker {
+    margin: 0 0 var(--space-2);
+    color: var(--color-berry);
+    font-size: var(--typography-size-meta);
+    font-weight: var(--typography-weight-bold);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+
+  .preview-head h1 {
+    margin: 0 0 var(--space-2);
+    font-family: var(--typography-family-wordmark);
+    font-size: var(--typography-size-wordmark);
+    line-height: var(--typography-line-height-tight);
+  }
+
+  .preview-intro {
+    max-width: 52rem;
+    margin: 0 0 var(--space-3);
+    color: var(--color-muted);
+    font-size: var(--typography-size-body);
+    line-height: var(--typography-line-height-body);
+  }
+
+  .preview-intro code {
+    color: var(--color-text);
+  }
+
+  .preview-links {
+    margin: 0;
+    color: var(--color-muted);
+    font-size: var(--typography-size-caption);
+    line-height: var(--typography-line-height-body);
+  }
+
+  .screens {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: var(--space-8);
+  }
+
+  .screen-block {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+  }
+
+  .screen-block--mobile {
+    flex: 0 0 auto;
+  }
+
+  .screen-block--desktop {
+    flex: 0 0 100%;
+    max-width: 1440px;
+  }
+
+  .screen-label {
+    margin: 0;
+    padding: 0 var(--space-6);
+    color: var(--color-text);
+    font-size: var(--typography-size-body);
+    font-weight: var(--typography-weight-bold);
+    line-height: var(--typography-line-height-tight);
+  }
+
+  .screen-note {
+    display: block;
+    margin-top: 2px;
+    color: var(--color-muted);
+    font-size: var(--typography-size-caption);
+    font-weight: var(--typography-weight-regular);
+    line-height: var(--typography-line-height-body);
+  }
+
+  .frame {
+    position: relative;
+    overflow: hidden;
+    border: 0;
+    background: var(--color-bg);
+    box-shadow: 0 0 0 var(--border-width) var(--color-hairline);
+  }
+
+  .frame--mobile {
+    width: 390px;
+    height: 844px;
+  }
+
+  .frame--desktop {
+    width: min(1440px, 100%);
+    height: 900px;
+  }
+
+  .preview--solo {
+    min-height: 0;
+    height: 100vh;
+    overflow: hidden;
+  }
+
+  .preview--solo .screens {
+    display: block;
+  }
+
+  .preview--solo .screen-block {
+    width: 100%;
+    max-width: none;
+  }
+
+  .preview--solo .screen-block--mobile,
+  .preview--solo .screen-block--desktop {
+    flex: none;
+  }
+
+  .frame--solo {
+    box-shadow: none;
+  }
+
+  .frame--desktop.frame--solo {
+    width: 100vw;
+    height: 100vh;
+  }
+
+  .frame--mobile.frame--solo {
+    margin-inline: auto;
+  }
+
+  /* The live /profile page anchors `.app-shell` to the viewport; inside a
+     preview frame anchor the same shell to the frame instead. */
+  .preview-shell {
+    position: absolute;
+    inset: 0;
+    top: 0;
+    width: 100%;
+    height: 100%;
+    max-height: none;
+    min-height: 0;
+    overflow: hidden;
+    background: var(--color-bg);
+    font-family: var(--typography-family-ui);
+  }
+
+  /* Layout rules shared verbatim with src/pages/profile.astro. */
+  .page {
+    flex: 1 1 auto;
+    min-height: 0;
+    width: 100%;
+    max-width: var(--size-viewport-desktop);
+    margin: 0 auto;
+    padding: calc(22px + var(--safe-top)) var(--space-5) var(--space-6);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+    scroll-padding-bottom: var(--space-6);
+    font-family: var(--typography-family-ui);
+  }
+
+  /* Top bar */
+  .topbar {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-4);
+    height: 23px;
+  }
+
+  .brand {
+    display: inline-flex;
+    align-items: flex-start;
+    gap: 5px;
+    color: var(--color-text);
+    font-family: var(--typography-family-wordmark);
+    font-size: var(--typography-size-wordmark-mobile);
+    font-weight: var(--typography-weight-bold);
+    line-height: 1.1;
+    letter-spacing: -0.02em;
+    text-decoration: none;
+    view-transition-name: wordmark;
+  }
+
+  /* Alerts in the new look (role="alert" stays for assistive tech) */
+  .friends-alerts {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    width: 100%;
+    max-width: 350px;
+    margin: 12px auto 0;
+  }
+
+  .friends-alerts .friends-alert {
+    margin: 0;
+    padding: var(--space-3) var(--space-4);
+    border: var(--border-width) solid var(--color-danger);
+    border-radius: var(--radius-control);
+    background: var(--color-danger-bg);
+    color: var(--color-danger);
+    font-size: var(--typography-size-body);
+    line-height: var(--typography-line-height-body);
+  }
+
+  /* Page body */
+  .friends-layout {
+    width: 100%;
+    max-width: 350px;
+    margin: 32px auto 0;
+  }
+
+  .intro-col {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  /* Footer row: the shell owns the viewport lock, so the dock sits in flow
+     below the inner-scrolling page (wrapper bottom 23px + hint 13.2px + 8px
+     gap = 44.2px above the bottom) and clears the home indicator. */
+  .friends-dock {
+    flex: none;
+    display: flex;
+    justify-content: center;
+    padding: 0 var(--space-5) calc(23px + var(--safe-bottom));
+    view-transition-name: dock;
+  }
+
+  @media (min-width: 1100px) {
+    .page {
+      padding: calc(var(--space-8) + var(--safe-top)) var(--size-gutter-desktop)
+        calc(var(--space-12) + var(--safe-bottom));
+    }
+
+    .topbar {
+      height: 26px;
+    }
+
+    .brand {
+      gap: 10px;
+      font-size: var(--typography-size-wordmark);
+    }
+
+    .friends-alerts {
+      max-width: 1208px;
+      margin: var(--space-4) 0 0;
+    }
+
+    .friends-layout {
+      display: grid;
+      grid-template-columns: minmax(0, 384fr) minmax(0, 760fr);
+      column-gap: clamp(40px, 5.56vw, 64px);
+      align-items: start;
+      max-width: 1208px;
+      margin: 54px 0 0;
+    }
+  }
+</style>

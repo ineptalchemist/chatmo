@@ -8,6 +8,9 @@ describe('/dev route gating (#67)', () => {
       '/dev/',
       '/dev/gallery',
       '/dev/stories',
+      '/dev/profile',
+      '/dev/landing',
+      '/dev/errors',
       '/dev/create-space',
       '/dev/story-scenes',
       '/dev/story-scenes/dusk.png',
@@ -25,6 +28,9 @@ describe('/dev route gating (#67)', () => {
       '/dev',
       '/dev/stories',
       '/dev/gallery',
+      '/dev/profile',
+      '/dev/landing',
+      '/dev/errors',
       '/dev/story-scenes/dusk.png',
     ]) {
       expect(devRouteBlocked(path, false)).toBe(true);

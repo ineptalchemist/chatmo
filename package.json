@@ -8,6 +8,7 @@
   "scripts": {
     "dev": "scripts/dev-netns.sh",
     "dev:seeded": "scripts/dev-netns.sh --seeded",
+    "dev:preview": "node scripts/dev-preview.mjs",
     "build": "astro build",
     "start": "node ./scripts/start.mjs",
     "check": "astro check",

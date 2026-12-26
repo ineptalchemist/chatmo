@@ -20,21 +20,24 @@ outside it, prefix `nix develop -c` (the shell provides Node 24 and pnpm).
 | Node | `src/server/lexicons.test.ts`, `src/server/payload.test.ts` | `pnpm test:node` | Lexicon schemas validate and payload limits match `docs/decisions.md` |
 | Native | `native/test/**/*.test.ts` (Vitest) | `pnpm --dir native test` | Data-layer and contract suites with injected fakes (space host, fetch, clock, secret store): session-scoped space credential cache/renewal, spaces/records/blobs, on-device identity, stories/comments/cleanup, D34 friend halves/verification/grace, invite rendezvous service-auth client, the shared-contract guard (no `src/server/` imports), pure view models per screen (including the D38 slice F profile hub identity/friends/add-friend/invites/settings sign-out), the profile screen/AppController wiring suites over the minimal in-memory fake DOM (`screens-profile.test.ts`) and the D36 hardening contracts; live two-account emulator/S23 runs are manual and recorded in `docs/native.md` |
 | End-to-end | `e2e/0*-*.spec.ts`, `e2e/1*-*.spec.ts` (Playwright; shared `e2e/helpers.ts`) | `pnpm e2e` | Browser flows against the seeded local PDS fixture inside the private netns (per-flow specs, map below): sign-in, post, story, comment, invite/accept/remove, the accepted-outgoing handshake (inviter syncs own half on next visit) and unfriend grace/hide, centered rail first card, expanded carousel selected slide and clamped next/prev, the desktop expanded story-chat panel (unchanged shadow-less card placement at bottom-right, inner `.chat-scroll`, `story chat` header/count, 10-minute grouping bubbles, desktop AA 6.76:1, empty room) and carousel scroll-focus/fullscreen behaviour, the D18 mobile expanded photo detent + 72% chat sheet at 390×844 with floating close, compact time pill, chat handle, floating bar, axis-lock/threshold/flick/touch gestures, closed-sheet inert/tab skip, focus/Escape flow, no-haptics and reduced-motion snap, no-JS `:target` open/collapse/POST fallback, comment-post landing at the newest message, empty/own-story chat, a responsive matrix (390×844, 375×667, 360×640, 320×568, 844×390 landscape, 412×732 and 390×500 keyboard-short) and no document scroll, the locked app shell/inner scrolls on `/`, `/stories` (rail, empty/no-mutuals, expired, composer, expanded), `/profile` (formerly `/friends`), 404 and 500 across the same sizes (document/body scrollHeight, root/body/shell overscroll none, shell height, approved 390×844 geometry, continuous formula/aspect scaling), the computed touch/selection/reduced-motion contract, D35 top-bar profile button (Alice avatar and Dave initials-chip fallback, 44px hit target, 3-sparkle frame vs 2-sparkle wordmark, expanded close link, lands on `/profile`), `/profile` read-only identity (name/@handle/short DID, avatar/initials, no editor), Settings `Sign out`, `/friends` 302 → `/profile`, signed-out `/profile` → `/`, invite landing `#continue` → `/profile`, invite landing `/profile`, friends states/long-list overflow, profile footer dock geometry and desktop geometry; `@handle` + proxied `/avatar/<did>` rendering on friend/invite rows, story authors and comments with initials fallback; plus HTTP checks for redirects/auth origin, headers, body caps, media and avatar proxy auth/validation/ETag/304; D32 composer submit lock (busy/disabled, repeated submit prevented), submission id preserved after validation error, and concurrent duplicate POSTs with one submission id creating one story; D35 stories dock native camera (`accept` + `capture="environment"`) and gallery library inputs, no friends label or `/stories` gallery link, 224×64 pill, popup preview/caption/Post/Cancel after a capture/pick, validation error staying in the open popup with the preserved submission id, desktop fine-pointer camera/gallery opening the popup with the normal file selector + Escape close, the no-JS `/stories?compose=1` popup form POST, and locked-shell/no-document-scroll in the popup states; D39 direct messages at `/messages` and `/messages/[peer]` (seeded Alice-Bob thread, send/reply, delete own message, non-mutual denial incl. direct POST, empty/no-mutuals states, profile `Message` link, unfriend hiding both sides) and the deterministic `/dev/messages` preview frames |
-| Screenshots | `e2e/stories.spec.ts`, `e2e/messages.spec.ts` | CI only | 12 stories states from `/dev/stories` (mobile rail, mobile expanded photo detent and chat sheet, and empty at 390×844; desktop carousel and expanded story-chat panel at 1440×900; light + dark) and 8 direct-message states from `/dev/messages` (mobile inbox/thread at 390×844, desktop inbox/thread at 1440×900; light + dark), against the committed baselines in `e2e/__screenshots__/` (the 8 messages baselines are new and pending the first Linux CI `screenshots` run; commit them from its `playwright-screenshot-results` artifact); the D35 profile button (#101) changes the normal top bar in `stories-mobile-rail-{light,dark}`, `stories-mobile-empty-{light,dark}` and `stories-desktop-carousel-{light,dark}`; the messages baselines are `messages-{mobile,desktop}-{inbox,thread}-{light,dark}.png` |
+| Screenshots | `e2e/stories.spec.ts`, `e2e/messages.spec.ts`, `e2e/profile.spec.ts`, `e2e/landing.spec.ts`, `e2e/errors.spec.ts` | CI only | 16 stories states from `/dev/stories` (mobile rail, mobile composer popup, mobile expanded photo detent and chat sheet, and empty at 390×844; desktop carousel, desktop composer popup and expanded story-chat panel at 1440×900; light + dark), 8 direct-message states from `/dev/messages` (mobile inbox/thread at 390×844, desktop inbox/thread at 1440×900; light + dark), 8 profile-hub states from `/dev/profile` (mobile/desktop populated and empty circle at 390×844 and 1440×900; light + dark), 4 landing states from `/dev/landing` (mobile and desktop at 390×844 and 1440×900; light + dark) and 8 error-screen states from `/dev/errors` (404/500 at 390×844 and 1440×900; light + dark), against the committed baselines in `e2e/__screenshots__/`; the D35 profile button (#101) changes the normal top bar in `stories-mobile-rail-{light,dark}`, `stories-mobile-empty-{light,dark}` and `stories-desktop-carousel-{light,dark}`; basenames are `stories-{mobile-rail,mobile-composer,mobile-expanded,mobile-expanded-chat,mobile-empty,desktop-carousel,desktop-composer,desktop-expanded}-{light,dark}.png`, `messages-{mobile,desktop}-{inbox,thread}-{light,dark}.png`, `profile-{mobile,desktop}-{populated,empty}-{light,dark}.png`, `landing-{mobile,desktop}-{light,dark}.png` and `errors-{mobile,desktop}-{404,500}-{light,dark}.png` |
 | Live | `scripts/live-check.mjs` | `pnpm live:check` (on demand, never CI) | A chosen live origin or local production build: public metadata/JWKS/headers/redirects/404/413 checks, then read-only signed-in pages with saved `storageState` files and, with `--mutating`, the two-account story/media/mutual/comment/unfriend flow; see [development.md](development.md#test-harness-fixture-tier-and-live-tier) |
 
 `pnpm test` runs unit + protocol + node together. Screenshot baselines are
 generated on Linux CI and committed from a CI artifact; local runs skip them
 (`pnpm e2e` still runs the per-flow specs), and baselines are
-never generated or updated locally. When a stories or messages screenshot
-changes, the `screenshots` job fails with the actual images: download the
+never generated or updated locally. When a screenshot changes, the
+`screenshots` job fails with the actual images: download the
 `playwright-screenshot-results` artifact, review the diff, and commit the
 intended `e2e/__screenshots__/*.png` files; the next run compares against
-them. The messages baselines (`messages-mobile-{inbox,thread}-{light,dark}.png`,
-`messages-desktop-{inbox,thread}-{light,dark}.png`) are generated by this job
-from `/dev/messages`; they are pending the first Linux CI `screenshots`
-artifact and are committed from it after review. CI does the mkcert
-certificate and user-namespace setup for `pnpm e2e` that
+them. The existing `stories-*` and `messages-*` baselines (the 8 messages
+baselines are `messages-mobile-{inbox,thread}-{light,dark}.png` and
+`messages-desktop-{inbox,thread}-{light,dark}.png`) are committed and compared
+by every CI `screenshots` run. The new profile, landing, error-screen and
+composer-popup baselines are generated by the same job from `/dev/profile`,
+`/dev/landing`, `/dev/errors` and `/dev/stories`; commit them from the
+`playwright-screenshot-results` artifact after the first integrated run. CI
+does the mkcert certificate and user-namespace setup for `pnpm e2e` that
 [development.md](development.md) describes for the local machine.
 
 The mobile-native responsive matrix is covered in the fixture tier:
@@ -62,15 +65,14 @@ per-flow specs described below.
 
 | Route | Page / handler | Unit / protocol coverage | E2E / screenshots |
 |---|---|---|---|
-| `/` | `src/pages/index.astro` | `login`, `oauth-binding`, `sign-in-messages`, `shell`, `social-meta`, `icons`, `view-transitions`, `mobile-polish` | `e2e/01-auth`, `e2e/03-shell`, `e2e/04-profile` |
+| `/` | `src/pages/index.astro` (`LoginLanding`) | `login`, `oauth-binding`, `sign-in-messages`, `shell`, `social-meta`, `icons`, `view-transitions`, `mobile-polish` | `e2e/01-auth`, `e2e/03-shell`, `e2e/04-profile`; `e2e/landing.spec.ts` screenshots via `/dev/landing` |
 | `POST /login` | `src/pages/login.ts` | `login`, `oauth-binding`, `request-limits` | `e2e/01-auth`, `e2e/02-http` |
 | `POST /logout` | `src/pages/logout.ts` | `session` | `e2e/01-auth`, `e2e/02-http` |
 | `GET /oauth/callback` | `src/pages/oauth/callback.ts` | `oauth-binding`, `auth-errors` | `e2e/01-auth` |
 | `GET /stories` (POST composer/comment) | `src/pages/stories.astro` | `views/stories-view`, `pages/stories-streaming`, `stories-rail`, `stories-dock-composer`, `story-expanded-carousel`, `story-cards`, `story-chat` | `e2e/05`, `06`, `07`, `09`, `10`, `11`; `stories.spec.ts` screenshots via `/dev/stories` |
-| `GET/POST /profile` | `src/pages/profile.astro` | `views/profile-view`, `profile-hub` | `e2e/04-profile`, `e2e/11-friends-handshake` |
+| `GET/POST /profile` | `src/pages/profile.astro` | `views/profile-view`, `profile-hub` | `e2e/04-profile`, `e2e/11-friends-handshake`; `e2e/profile.spec.ts` screenshots via `/dev/profile` |
 | `GET /messages` | `src/pages/messages/index.astro` | `views/messages-view`, `pages/messages-streaming`, `request-limits`, `fake-social` (D39 direct outboxes/inbox) | `e2e/12-messages`; `e2e/messages.spec.ts` screenshots via `/dev/messages` |
 | `GET/POST /messages/[peer]` | `src/pages/messages/[peer].astro` | `views/messages-view`, `pages/messages-streaming`, `request-limits` | `e2e/12-messages`; `e2e/messages.spec.ts` screenshots via `/dev/messages` |
-| `/dev/messages` | `src/pages/dev/messages.astro` | `dev-gate`, `views/messages-view` | `e2e/messages.spec.ts` screenshots |
 | `GET /friends` | `src/pages/friends.astro` | `profile-hub` (302 to `/profile`) | `e2e/04-profile` |
 | `GET /invite/[id]` | `src/pages/invite/[id].astro` | `rendezvous-web` | `e2e/04-profile` |
 | `/api/invites/[action]` | `src/pages/api/invites/[action].ts` | `rendezvous-web` | `e2e/04-profile`, `e2e/11-friends-handshake` |
@@ -83,9 +85,14 @@ per-flow specs described below.
 | `GET /avatar/[did]` | `src/pages/avatar/[did].ts` | `avatar-handler`, `blob` | `e2e/02-http`, `e2e/04-profile`, `e2e/05-stories-flow` |
 | `GET /media/[repo]/[cid]` | `src/pages/media/[repo]/[cid].ts` | `media-handler`, `blob` | `e2e/01-auth`, `e2e/02-http`, `e2e/11-friends-handshake` |
 | `/.well-known/did.json`, `/.well-known/assetlinks.json` | `src/middleware.ts` + `src/server/well-known.ts`, `assetlinks.ts` | `well-known`, `assetlinks` | `scripts/live-check.mjs` |
-| 404 / 500 | `src/pages/404.astro`, `src/pages/500.astro` | `shell`, `view-transitions`, `mobile-polish` | `e2e/03-shell` |
+| 404 / 500 | `src/pages/404.astro`, `src/pages/500.astro` | `shell`, `view-transitions`, `mobile-polish` | `e2e/03-shell`; `e2e/errors.spec.ts` screenshots via `/dev/errors` |
+| `/dev` | `src/pages/dev/index.astro` | `dev-gate` | dev only (preview index) |
 | `/dev/gallery` | `src/pages/dev/gallery.astro` | `gallery`, `dev-gate`, `profile-hub` | `e2e/03-shell` |
 | `/dev/stories` | `src/pages/dev/stories.astro` | `dev-gate`, `stories-rail` | `e2e/stories.spec.ts` screenshots, `e2e/07`, `e2e/08` |
+| `/dev/messages` | `src/pages/dev/messages.astro` | `dev-gate`, `views/messages-view` | `e2e/messages.spec.ts` screenshots |
+| `/dev/profile` | `src/pages/dev/profile.astro` | `dev-gate`, `views/profile-view` | `e2e/profile.spec.ts` screenshots |
+| `/dev/landing` | `src/pages/dev/landing.astro` | `dev-gate` | `e2e/landing.spec.ts` screenshots |
+| `/dev/errors` | `src/pages/dev/errors.astro` | `dev-gate` | `e2e/errors.spec.ts` screenshots |
 | `/dev/create-space` | `src/pages/dev/create-space.ts` | `dev-gate` | dev only |
 
 ## Where CI runs them
@@ -98,15 +105,16 @@ per-flow specs described below.
 | `test` | `pnpm test:unit`, `pnpm test:protocol`, `pnpm test:node` |
 | `native` | `pnpm --dir native install --frozen-lockfile`, `pnpm --dir native test`, `pnpm --dir native build` |
 | `e2e` | `pnpm e2e` over the per-flow specs `e2e/01-auth.spec.ts` … `e2e/12-messages.spec.ts` (not the screenshot specs) |
-| `screenshots` | `pnpm e2e e2e/stories.spec.ts e2e/messages.spec.ts` |
+| `screenshots` | `pnpm e2e e2e/stories.spec.ts e2e/messages.spec.ts e2e/profile.spec.ts e2e/landing.spec.ts e2e/errors.spec.ts` |
 
 Security scanning (CodeQL) belongs to the Security policy in
 [security.md](security.md), not this workflow.
 
 ## E2E flow specs
 
-`e2e/stories.spec.ts` and `e2e/messages.spec.ts` hold the screenshot
-baselines; the browser flows are split per flow and share `e2e/helpers.ts`
+`e2e/stories.spec.ts`, `e2e/messages.spec.ts`, `e2e/profile.spec.ts`,
+`e2e/landing.spec.ts` and `e2e/errors.spec.ts` hold the screenshot baselines;
+the browser flows are split per flow and share `e2e/helpers.ts`
 (sign-in/out, fixture members, story composer, geometry and raw-HTTPS helpers).
 The specs run in filename order with
 `workers: 1` against one seeded fixture whose app state persists across files,

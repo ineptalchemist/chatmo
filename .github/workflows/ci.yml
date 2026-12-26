@@ -211,7 +211,7 @@ jobs:
           CHATMO_DEV_CERT_DIR: ${{ runner.temp }}/chatmo-dev-cert
           CHATMO_DEV_CA: ${{ runner.temp }}/mkcert/rootCA.pem
           NODE_EXTRA_CA_CERTS: ${{ runner.temp }}/mkcert/rootCA.pem
-        run: env TMPDIR=/tmp pnpm e2e e2e/stories.spec.ts e2e/messages.spec.ts
+        run: env TMPDIR=/tmp pnpm e2e e2e/stories.spec.ts e2e/messages.spec.ts e2e/profile.spec.ts e2e/landing.spec.ts e2e/errors.spec.ts
       - name: Upload Playwright screenshot results on failure
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
