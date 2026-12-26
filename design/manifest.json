@@ -46,6 +46,28 @@
       "test": { "file": "e2e/stories.spec.ts", "title": "stories mobile composer (dark)" }
     },
     {
+      "id": "stories-mobile-chooser-light",
+      "surface": "stories",
+      "title": "Stories · mobile camera chooser (light)",
+      "route": "/dev/stories?screen=mobile-chooser",
+      "viewport": { "width": 390, "height": 844 },
+      "theme": "light",
+      "baseline": "e2e/__screenshots__/stories-mobile-chooser-light.png",
+      "spec": "docs/design-stories.md#dock",
+      "test": { "file": "e2e/stories.spec.ts", "title": "stories mobile chooser (light)" }
+    },
+    {
+      "id": "stories-mobile-chooser-dark",
+      "surface": "stories",
+      "title": "Stories · mobile camera chooser (dark)",
+      "route": "/dev/stories?screen=mobile-chooser",
+      "viewport": { "width": 390, "height": 844 },
+      "theme": "dark",
+      "baseline": "e2e/__screenshots__/stories-mobile-chooser-dark.png",
+      "spec": "docs/design-stories.md#dock",
+      "test": { "file": "e2e/stories.spec.ts", "title": "stories mobile chooser (dark)" }
+    },
+    {
       "id": "stories-mobile-expanded-light",
       "surface": "stories",
       "title": "Stories · mobile expanded photo detent (light)",
@@ -156,6 +178,28 @@
       "baseline": "e2e/__screenshots__/stories-desktop-composer-dark.png",
       "spec": "docs/design-stories.md#composer-popup-d35",
       "test": { "file": "e2e/stories.spec.ts", "title": "stories desktop composer (dark)" }
+    },
+    {
+      "id": "stories-desktop-chooser-light",
+      "surface": "stories",
+      "title": "Stories · desktop camera chooser (light)",
+      "route": "/dev/stories?screen=desktop-chooser",
+      "viewport": { "width": 1440, "height": 900 },
+      "theme": "light",
+      "baseline": "e2e/__screenshots__/stories-desktop-chooser-light.png",
+      "spec": "docs/design-stories.md#dock",
+      "test": { "file": "e2e/stories.spec.ts", "title": "stories desktop chooser (light)" }
+    },
+    {
+      "id": "stories-desktop-chooser-dark",
+      "surface": "stories",
+      "title": "Stories · desktop camera chooser (dark)",
+      "route": "/dev/stories?screen=desktop-chooser",
+      "viewport": { "width": 1440, "height": 900 },
+      "theme": "dark",
+      "baseline": "e2e/__screenshots__/stories-desktop-chooser-dark.png",
+      "spec": "docs/design-stories.md#dock",
+      "test": { "file": "e2e/stories.spec.ts", "title": "stories desktop chooser (dark)" }
     },
     {
       "id": "stories-desktop-expanded-light",
