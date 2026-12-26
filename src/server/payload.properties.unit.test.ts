@@ -13,10 +13,13 @@ import { describe, expect, it } from 'vitest';
 import * as fc from 'fast-check';
 import {
   ENC1_PREFIX,
+  HOME_MAX_LINKS,
+  HOME_MAX_PHOTOS_ALT,
   PAYLOAD_LIMITS,
   PAYLOAD_MAX_LENGTH,
   PayloadError,
   countGraphemes,
+  decodeHomePayload,
   decodeMediaPayload,
   decodeMessagePayload,
   decodePayload,
@@ -24,6 +27,7 @@ import {
   decodeProfilePayload,
   decodeStoryCommentPayload,
   decodeStoryPayload,
+  encodeHomePayload,
   encodeMediaPayload,
   encodeMessagePayload,
   encodePayload,
@@ -38,7 +42,7 @@ import {
   type PayloadKind,
 } from './payload';
 
-const KINDS = ['post', 'story', 'media', 'profile', 'storyComment', 'message'] as const satisfies readonly PayloadKind[];
+const KINDS = ['post', 'story', 'media', 'profile', 'storyComment', 'message', 'home'] as const satisfies readonly PayloadKind[];
 type Kind = (typeof KINDS)[number];
 
 interface DocLimit {
@@ -71,9 +75,19 @@ const DOC_LIMITS = {
   message: {
     text: { minGraphemes: 1, maxGraphemes: 1000, maxBytes: 4000, optional: false },
   },
+  home: {
+    theme: { minGraphemes: 0, maxGraphemes: 32, maxBytes: 128, optional: true },
+    headline: { minGraphemes: 0, maxGraphemes: 64, maxBytes: 256, optional: true },
+    status: { minGraphemes: 0, maxGraphemes: 64, maxBytes: 256, optional: true },
+    description: { minGraphemes: 0, maxGraphemes: 256, maxBytes: 2560, optional: true },
+    linkTitle: { minGraphemes: 1, maxGraphemes: 40, maxBytes: 320, optional: false },
+    linkUrl: { minGraphemes: 1, maxGraphemes: 512, maxBytes: 512, optional: false },
+    photosAlt: { minGraphemes: 0, maxGraphemes: 300, maxBytes: 1000, optional: false },
+  },
 } as const satisfies Record<Kind, Record<string, DocLimit>>;
 
-// Documented D14 record payload maxLength in UTF-8 bytes.
+// Documented record payload maxLength in UTF-8 bytes. D42 home has a 12000
+// record envelope but caps unencrypted JSON at 8900 bytes (ciphertext fits).
 const DOC_PAYLOAD_MAX_BYTES: Record<Kind, number> = {
   post: 9000,
   story: 6000,
@@ -81,6 +95,7 @@ const DOC_PAYLOAD_MAX_BYTES: Record<Kind, number> = {
   profile: 4000,
   storyComment: 9000,
   message: 12000,
+  home: 8900,
 };
 
 const ALLOWED_KEYS: Record<Kind, readonly string[]> = {
@@ -90,6 +105,7 @@ const ALLOWED_KEYS: Record<Kind, readonly string[]> = {
   profile: ['v', 'displayName', 'bio'],
   storyComment: ['v', 'text'],
   message: ['v', 'text'],
+  home: ['v', 'theme', 'headline', 'status', 'description', 'links', 'photosAlt'],
 };
 
 // ---- independent oracles -------------------------------------------------
@@ -244,6 +260,53 @@ const messageCaseArb: fc.Arbitrary<PayloadCase> = requiredTextArb.map((text) => 
   expected: { v: 1, text: oracleStripControls(text) },
 }));
 
+const homeSlugArb = fc.array(fc.constantFrom('a', 'b', 'c', '1', '2', '-'), { maxLength: 6 });
+const homeLinkArb = fc.record({
+  title: requiredTextArb,
+  url: homeSlugArb.map((parts) => `https://example.com/${parts.join('')}`),
+});
+const homeLinksArb = fc.option(fc.array(homeLinkArb, { maxLength: 3 }), { nil: undefined });
+const homePhotosAltArb = fc.option(fc.array(textArb, { maxLength: 3 }), { nil: undefined });
+
+const homeCaseArb: fc.Arbitrary<PayloadCase> = fc
+  .record({
+    theme: optionalTextArb,
+    headline: optionalTextArb,
+    status: optionalTextArb,
+    description: optionalTextArb,
+    links: homeLinksArb,
+    photosAlt: homePhotosAltArb,
+  })
+  .map(({ theme, headline, status, description, links, photosAlt }) => {
+    const input: PayloadInputByKind['home'] = {};
+    const fields: Record<string, unknown> = {};
+    for (const [field, value] of [
+      ['theme', theme],
+      ['headline', headline],
+      ['status', status],
+      ['description', description],
+    ] as const) {
+      if (value === undefined) continue;
+      (input as Record<string, unknown>)[field] = value;
+      const cleaned = oracleStripControls(value);
+      if (cleaned !== '') fields[field] = cleaned;
+    }
+    if (links !== undefined) {
+      input.links = links;
+      const cleanedLinks = links.map((link) => ({
+        title: oracleStripControls(link.title),
+        url: oracleStripControls(link.url),
+      }));
+      if (cleanedLinks.length > 0) fields.links = cleanedLinks;
+    }
+    if (photosAlt !== undefined) {
+      input.photosAlt = photosAlt;
+      const cleanedAlt = photosAlt.map((entry) => oracleStripControls(entry));
+      if (cleanedAlt.length > 0) fields.photosAlt = cleanedAlt;
+    }
+    return { kind: 'home', input, expected: { v: 1, ...fields } };
+  });
+
 const payloadCaseArb: fc.Arbitrary<PayloadCase> = fc.oneof(
   postCaseArb,
   storyCaseArb,
@@ -251,6 +314,7 @@ const payloadCaseArb: fc.Arbitrary<PayloadCase> = fc.oneof(
   profileCaseArb,
   storyCommentCaseArb,
   messageCaseArb,
+  homeCaseArb,
 );
 
 function encodeCase(c: PayloadCase): string {
@@ -267,6 +331,8 @@ function encodeCase(c: PayloadCase): string {
       return encodeStoryCommentPayload(c.input as PayloadInputByKind['storyComment']);
     case 'message':
       return encodeMessagePayload(c.input as PayloadInputByKind['message']);
+    case 'home':
+      return encodeHomePayload(c.input as PayloadInputByKind['home']);
   }
 }
 
@@ -284,6 +350,8 @@ function decodeCase(c: PayloadCase, payload: string): unknown {
       return decodeStoryCommentPayload(payload);
     case 'message':
       return decodeMessagePayload(payload);
+    case 'home':
+      return decodeHomePayload(payload);
   }
 }
 
@@ -301,6 +369,8 @@ function decodeByKind(kind: Kind, payload: string, blobCount?: number): unknown 
       return decodeStoryCommentPayload(payload);
     case 'message':
       return decodeMessagePayload(payload);
+    case 'home':
+      return decodeHomePayload(payload);
   }
 }
 
@@ -318,6 +388,8 @@ function encodeDecodedByKind(kind: Kind, decoded: Record<string, unknown>, blobC
       return encodeStoryCommentPayload(decoded as unknown as PayloadInputByKind['storyComment']);
     case 'message':
       return encodeMessagePayload(decoded as unknown as PayloadInputByKind['message']);
+    case 'home':
+      return encodeHomePayload(decoded as unknown as PayloadInputByKind['home']);
   }
 }
 
@@ -390,6 +462,58 @@ function decodedContractProblem(
           if (typeof entry !== 'string') return `field alt[${index}] is not a string`;
           const problem = limitProblem(entry, DOC_LIMITS.media.alt);
           if (problem) return `field alt[${index}] ${problem}`;
+        }
+      }
+      return undefined;
+    }
+    case 'home': {
+      for (const field of ['theme', 'headline', 'status', 'description'] as const) {
+        if (!(field in record)) continue;
+        const problem = checkField(field, DOC_LIMITS.home[field]);
+        if (problem) return problem;
+      }
+      if ('links' in record) {
+        const links = record.links;
+        if (!Array.isArray(links) || links.length === 0) {
+          return 'field links must be a non-empty array';
+        }
+        if (links.length > HOME_MAX_LINKS) return `field links has ${links.length} entries`;
+        for (let index = 0; index < links.length; index += 1) {
+          const entry = links[index];
+          if (entry === null || typeof entry !== 'object' || Array.isArray(entry)) {
+            return `field links[${index}] is not an object`;
+          }
+          const link = entry as Record<string, unknown>;
+          const keys = Object.keys(link).sort();
+          if (keys.join(',') !== 'title,url') return `field links[${index}] has keys ${keys.join(',')}`;
+          if (typeof link.title !== 'string') return `field links[${index}].title is not a string`;
+          const titleProblem = limitProblem(link.title, DOC_LIMITS.home.linkTitle);
+          if (titleProblem) return `field links[${index}].title ${titleProblem}`;
+          if (typeof link.url !== 'string') return `field links[${index}].url is not a string`;
+          const urlProblem = limitProblem(link.url, DOC_LIMITS.home.linkUrl);
+          if (urlProblem) return `field links[${index}].url ${urlProblem}`;
+          let parsed: URL;
+          try {
+            parsed = new URL(link.url);
+          } catch {
+            return `field links[${index}].url is not a URL`;
+          }
+          if (parsed.protocol !== 'https:') return `field links[${index}].url is not https`;
+        }
+      }
+      if ('photosAlt' in record) {
+        const photosAlt = record.photosAlt;
+        if (!Array.isArray(photosAlt) || photosAlt.length === 0) {
+          return 'field photosAlt must be a non-empty array';
+        }
+        if (photosAlt.length > HOME_MAX_PHOTOS_ALT) {
+          return `field photosAlt has ${photosAlt.length} entries`;
+        }
+        for (let index = 0; index < photosAlt.length; index += 1) {
+          const entry = photosAlt[index];
+          if (typeof entry !== 'string') return `field photosAlt[${index}] is not a string`;
+          const problem = limitProblem(entry, DOC_LIMITS.home.photosAlt);
+          if (problem) return `field photosAlt[${index}] ${problem}`;
         }
       }
       return undefined;
@@ -476,6 +600,53 @@ const FIELD_SPECS: readonly FieldSpec[] = [
     decode: (encoded) => decodeMessagePayload(encoded),
     expected: (cleaned) => ({ v: 1, text: cleaned as string }),
   },
+  {
+    label: 'home.theme',
+    limit: DOC_LIMITS.home.theme,
+    encode: (candidate) => encodeHomePayload({ theme: candidate }),
+    decode: (encoded) => decodeHomePayload(encoded),
+    expected: (cleaned) => (cleaned === undefined ? { v: 1 } : { v: 1, theme: cleaned }),
+  },
+  {
+    label: 'home.headline',
+    limit: DOC_LIMITS.home.headline,
+    encode: (candidate) => encodeHomePayload({ headline: candidate }),
+    decode: (encoded) => decodeHomePayload(encoded),
+    expected: (cleaned) => (cleaned === undefined ? { v: 1 } : { v: 1, headline: cleaned }),
+  },
+  {
+    label: 'home.status',
+    limit: DOC_LIMITS.home.status,
+    encode: (candidate) => encodeHomePayload({ status: candidate }),
+    decode: (encoded) => decodeHomePayload(encoded),
+    expected: (cleaned) => (cleaned === undefined ? { v: 1 } : { v: 1, status: cleaned }),
+  },
+  {
+    label: 'home.description',
+    limit: DOC_LIMITS.home.description,
+    encode: (candidate) => encodeHomePayload({ description: candidate }),
+    decode: (encoded) => decodeHomePayload(encoded),
+    expected: (cleaned) =>
+      cleaned === undefined ? { v: 1 } : { v: 1, description: cleaned },
+  },
+  {
+    label: 'home.links.title',
+    limit: DOC_LIMITS.home.linkTitle,
+    encode: (candidate) =>
+      encodeHomePayload({ links: [{ title: candidate, url: 'https://example.com/' }] }),
+    decode: (encoded) => decodeHomePayload(encoded),
+    expected: (cleaned) => ({
+      v: 1,
+      links: [{ title: cleaned as string, url: 'https://example.com/' }],
+    }),
+  },
+  {
+    label: 'home.photosAlt',
+    limit: DOC_LIMITS.home.photosAlt,
+    encode: (candidate) => encodeHomePayload({ photosAlt: [candidate] }),
+    decode: (encoded) => decodeHomePayload(encoded),
+    expected: (cleaned) => ({ v: 1, photosAlt: [cleaned as string] }),
+  },
 ];
 
 const controlNoiseArb = fc
@@ -542,7 +713,21 @@ const vChoiceArb: fc.Arbitrary<unknown> = fc.oneof(
 const jsonRecordPayloadArb: fc.Arbitrary<string> = fc
   .record({
     fields: fc.dictionary(
-      fc.constantFrom('text', 'caption', 'alt', 'displayName', 'bio', 'extra', 'x'),
+      fc.constantFrom(
+        'text',
+        'caption',
+        'alt',
+        'displayName',
+        'bio',
+        'theme',
+        'headline',
+        'status',
+        'description',
+        'links',
+        'photosAlt',
+        'extra',
+        'x',
+      ),
       jsonValueArb,
       { maxKeys: 4 },
     ),
@@ -648,7 +833,7 @@ describe('payload properties (D14)', () => {
         }
         const problem = decodedContractProblem(payloadCase.kind, record, payloadCase.blobCount);
         if (problem) throw new Error(`encoded ${payloadCase.kind} payload ${problem}`);
-        // Check every string value (including alt entries) is control-clean.
+        // Check every string value (including alt/link entries) is control-clean.
         for (const value of Object.values(record)) {
           if (typeof value === 'string' && oracleStripControls(value) !== value) {
             throw new Error(`${payloadCase.kind} encoded payload retains a stripped control character`);
@@ -657,6 +842,15 @@ describe('payload properties (D14)', () => {
             for (const entry of value) {
               if (typeof entry === 'string' && oracleStripControls(entry) !== entry) {
                 throw new Error(`${payloadCase.kind} alt entry retains a stripped control character`);
+              }
+              if (entry !== null && typeof entry === 'object' && !Array.isArray(entry)) {
+                for (const nested of Object.values(entry)) {
+                  if (typeof nested === 'string' && oracleStripControls(nested) !== nested) {
+                    throw new Error(
+                      `${payloadCase.kind} link entry retains a stripped control character`,
+                    );
+                  }
+                }
               }
             }
           }
@@ -910,6 +1104,7 @@ describe('payload deterministic edges (D14)', () => {
       profile: 4000,
       storyComment: 9000,
       message: 12000,
+      home: 12000,
     });
     expect(PAYLOAD_LIMITS).toEqual({
       post: { text: { minGraphemes: 1, maxGraphemes: 300, maxBytes: 3000 } },
@@ -924,6 +1119,15 @@ describe('payload deterministic edges (D14)', () => {
       },
       storyComment: { text: { minGraphemes: 1, maxGraphemes: 300, maxBytes: 3000 } },
       message: { text: { minGraphemes: 1, maxGraphemes: 1000, maxBytes: 4000 } },
+      home: {
+        theme: { minGraphemes: 0, maxGraphemes: 32, maxBytes: 128 },
+        headline: { minGraphemes: 0, maxGraphemes: 64, maxBytes: 256 },
+        status: { minGraphemes: 0, maxGraphemes: 64, maxBytes: 256 },
+        description: { minGraphemes: 0, maxGraphemes: 256, maxBytes: 2560 },
+        linkTitle: { minGraphemes: 1, maxGraphemes: 40, maxBytes: 320 },
+        linkUrl: { minGraphemes: 1, maxGraphemes: 512, maxBytes: 512 },
+        photosAlt: { minGraphemes: 0, maxGraphemes: 300, maxBytes: 1000 },
+      },
     });
     expect(ENC1_PREFIX).toBe('enc1:');
   });
@@ -1052,6 +1256,7 @@ describe('payload deterministic edges (D14)', () => {
       profile: { input: { displayName: 'x' }, decoded: { v: 1, displayName: 'x' } },
       storyComment: { input: { text: 'x' }, decoded: { v: 1, text: 'x' } },
       message: { input: { text: 'x' }, decoded: { v: 1, text: 'x' } },
+      home: { input: {}, decoded: { v: 1 } },
     };
     for (const kind of KINDS) {
       const max = DOC_PAYLOAD_MAX_BYTES[kind];

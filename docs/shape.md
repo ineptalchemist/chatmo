@@ -346,8 +346,8 @@ server function and render its result.
 | Local tooling | `scripts/`, documented in `docs/development.md` (including `scripts/start.mjs`, the production preflight for `pnpm start`) |
 | Tests | `src/**/*.unit.test.ts` (Vitest), `test/protocol/` (dev-env PDS), `e2e/` (Playwright via `pnpm e2e`) |
 
-Record shapes are settled for v1 in [decisions/records.md](decisions/records.md) (D14, D18: six
-collections - `post`, `story`, `media`, `profile`, `member`, `storyComment` -
+Record shapes are settled for v1 in [decisions/records.md](decisions/records.md) (D14, D18, D42: seven
+collections - `post`, `story`, `media`, `profile`, `member`, `storyComment`, `home` -
 each a typed plaintext envelope plus an opaque `payload` string, except the
 typed `member` roster record). The stories MVP lists stories and comments only:
 `post` and `media` stay in the lexicon and the space declaration, but no page

@@ -4,9 +4,10 @@
 
 import { l } from "@atproto/lex";
 import * as ChatmoMember from "./member.defs.ts";
-import * as ChatmoPost from "./post.defs.ts";
-import * as ChatmoMedia from "./media.defs.ts";
 import * as ChatmoStory from "./story.defs.ts";
+import * as ChatmoHome from "./home.defs.ts";
+import * as ChatmoMedia from "./media.defs.ts";
+import * as ChatmoPost from "./post.defs.ts";
 import * as ChatmoProfile from "./profile.defs.ts";
 import * as ChatmoStoryComment from "./storyComment.defs.ts";
 
@@ -16,7 +17,7 @@ type $nsid = typeof $nsid;
 
 export { $nsid };
 
-const main = /*#__PURE__*/ l.space("literal:self", $nsid, [/*#__PURE__*/ l.typedRef(() => ChatmoPost.main),/*#__PURE__*/ l.typedRef(() => ChatmoStory.main),/*#__PURE__*/ l.typedRef(() => ChatmoMedia.main),/*#__PURE__*/ l.typedRef(() => ChatmoProfile.main),/*#__PURE__*/ l.typedRef(() => ChatmoMember.main),/*#__PURE__*/ l.typedRef(() => ChatmoStoryComment.main)]);
+const main = /*#__PURE__*/ l.space("literal:self", $nsid, [/*#__PURE__*/ l.typedRef(() => ChatmoPost.main),/*#__PURE__*/ l.typedRef(() => ChatmoStory.main),/*#__PURE__*/ l.typedRef(() => ChatmoMedia.main),/*#__PURE__*/ l.typedRef(() => ChatmoProfile.main),/*#__PURE__*/ l.typedRef(() => ChatmoMember.main),/*#__PURE__*/ l.typedRef(() => ChatmoStoryComment.main),/*#__PURE__*/ l.typedRef(() => ChatmoHome.main)]);
 
 export { main };
 

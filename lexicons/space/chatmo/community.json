@@ -12,7 +12,8 @@
         "space.chatmo.media",
         "space.chatmo.profile",
         "space.chatmo.member",
-        "space.chatmo.storyComment"
+        "space.chatmo.storyComment",
+        "space.chatmo.home"
       ]
     }
   }

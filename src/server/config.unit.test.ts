@@ -39,6 +39,8 @@ describe('OAuth scopes', () => {
       'space:space.chatmo.community?authority=*&collection=space.chatmo.profile&action=update',
       'space:space.chatmo.community?authority=*&collection=space.chatmo.storyComment&action=create',
       'space:space.chatmo.community?authority=*&collection=space.chatmo.storyComment&action=delete',
+      'space:space.chatmo.community?authority=self&collection=space.chatmo.home&action=create',
+      'space:space.chatmo.community?authority=self&collection=space.chatmo.home&action=update',
       'space:space.chatmo.community?authority=self&collection=space.chatmo.member&action=create',
       'space:space.chatmo.community?authority=self&collection=space.chatmo.member&action=update',
       'space:space.chatmo.community?authority=self&collection=space.chatmo.member&action=delete',
@@ -67,7 +69,17 @@ describe('OAuth scopes', () => {
     expect(SCOPE).toContain('space:space.chatmo.direct?authority=self&collection=space.chatmo.message&action=create');
     expect(SCOPE).toContain('space:space.chatmo.direct?authority=self&collection=space.chatmo.message&action=delete');
     expect(SCOPE).toContain('space:space.chatmo.direct?authority=*&action=read');
-    expect(SPACE_SCOPES).toHaveLength(17);
+    expect(SPACE_SCOPES).toHaveLength(19);
+  });
+
+  it('covers the D42 home record with self create/update grants only', () => {
+    const home = SPACE_SCOPES.filter((scope) => scope.includes('collection=space.chatmo.home'));
+    expect(home).toEqual([
+      'space:space.chatmo.community?authority=self&collection=space.chatmo.home&action=create',
+      'space:space.chatmo.community?authority=self&collection=space.chatmo.home&action=update',
+    ]);
+    expect(home.some((scope) => scope.includes('action=delete'))).toBe(false);
+    expect(home.some((scope) => scope.includes('authority=*'))).toBe(false);
   });
 
   it('grants explicit blob scopes for every accepted media type and no others', () => {
@@ -115,6 +127,7 @@ describe('session scope re-consent check (D18)', () => {
       'space.chatmo.profile',
       'space.chatmo.member',
       'space.chatmo.storyComment',
+      'space.chatmo.home',
     ];
     const declaredDirect = ['space.chatmo.message'];
     const expand = (token: string, collection: string | null): string => {

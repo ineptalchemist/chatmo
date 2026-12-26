@@ -119,15 +119,19 @@ callback or app session. A native handle resolver must not default to
   (`src/server/config.ts`, `src/server/space-view.ts:337`).
 - Signing out drops that browser's `app_session` and revokes the OAuth grant
   only when no other app session remains for the DID (`src/pages/logout.ts`).
-- Consent covers `atproto`, image blob scopes, and 17 space grants: 11
+- Consent covers `atproto`, image blob scopes, and 19 space grants: 13
   own-space grants with `authority=self` and 6 cross-space grants with
   `authority=*` (read friends' spaces, profile copies, story-comment
-  create/delete, and read friends' direct-message outboxes). Read and manage
-  grants omit `collection` and let the PDS expand the published
+  create/delete, and read friends' direct-message outboxes). Own-space writes
+  cover the personal space and membership, stories, the D42 home record
+  create/update, friend roster records and the direct-message outbox. Read and
+  manage grants omit `collection` and let the PDS expand the published
   `space.chatmo.community` and `space.chatmo.direct` declarations; dormant
   post/media create grants are not requested; the seven `space.chatmo.*`
   schemas published 2026-12-25 from `chatmo.bsky.social` (#32) are joined by
-  `space.chatmo.direct` and `space.chatmo.message` (D39, published 2026-12-26).
+  `space.chatmo.direct` and `space.chatmo.message` (D39, published 2026-12-26)
+  and the not-yet-published `space.chatmo.home` (D42; pending along with the
+  updated `community` declaration).
 
 ## Spaces and credentials
 
@@ -147,9 +151,9 @@ callback or app session. A native handle resolver must not default to
 
 ## Records
 
-Six collections under the `space.chatmo.community` space type: `story`,
-`storyComment`, `profile`, `member`, plus dormant `post` and `media`
-([decisions/records.md](decisions/records.md) D14, D18).
+Seven collections under the `space.chatmo.community` space type: `story`,
+`storyComment`, `profile`, `member`, `home`, plus dormant `post` and `media`
+([decisions/records.md](decisions/records.md) D14, D18, D42).
 
 Direct messages (D39; [messages.md](messages.md)) use a separate space type
 `space.chatmo.direct` (key `any`, one collection `space.chatmo.message`) with

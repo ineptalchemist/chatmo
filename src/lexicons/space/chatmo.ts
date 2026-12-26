@@ -4,6 +4,7 @@
 
 export * as community from "./chatmo/community.ts";
 export * as direct from "./chatmo/direct.ts";
+export * as home from "./chatmo/home.ts";
 export * as inviteAbort from "./chatmo/inviteAbort.ts";
 export * as inviteAck from "./chatmo/inviteAck.ts";
 export * as inviteCancel from "./chatmo/inviteCancel.ts";

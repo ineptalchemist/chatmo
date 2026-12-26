@@ -74,8 +74,8 @@ records from the writers' PDSes with a credential. Tooling:
 
 ## Records
 
-A `space.chatmo.community` space holds six record collections: `post`, `story`,
-`media`, `profile`, `member`, `storyComment` (D14, D18). Direct messages (D39,
+A `space.chatmo.community` space holds seven record collections: `post`, `story`,
+`media`, `profile`, `member`, `storyComment`, `home` (D14, D18, D42). Direct messages (D39,
 [decisions/messages.md](decisions/messages.md)) use a separate space type,
 `space.chatmo.direct`, whose per-author spaces hold `space.chatmo.message`
 records (the same envelope, text payload; one author per space). Each content record is a typed

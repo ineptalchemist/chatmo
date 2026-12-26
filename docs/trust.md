@@ -28,7 +28,7 @@ and D34 in [decisions.md](decisions.md) / [decisions/foundations.md](decisions/f
   your PDS and space hosts directly. chatmo's server never sees them; it keeps
   only thin helpers (public client metadata/App Links, an invite
   rendezvous/mailbox, a later content-blind push relay) plus the web app.
-- **Your stories, comments, direct messages and images live on your PDS, not
+- **Your stories, comments, direct messages, home page and images live on your PDS, not
   in chatmo's database.** Direct messages live in the author's own
   `space.chatmo.direct` outbox space on the author's PDS (the peer holds a
   read-only membership). Today the web BFF keeps sessions, the friend graph and
@@ -97,7 +97,7 @@ acked rows are pruned by the 10-minute timer in
 body, handle, content, secret plaintext or token is stored or logged. Rate and
 cooldown rows survive at most their 24-hour windows.
 
-No story, comment, direct message, profile copy or media blob is stored in the app database;
+No story, comment, direct message, profile copy, home record or media blob is stored in the app database;
 those are on members' PDSes (direct messages in each author's
 `space.chatmo.direct` outbox on their PDS). Authoritative friendship halves are on members'
 PDSes/space rosters; the app database keeps only web sessions and ephemeral
@@ -131,16 +131,19 @@ chatmo asks for (`src/server/config.ts`):
   used for the OAuth flow and identity. It is not a grant to the whole Bluesky
   account (https://atproto.com/specs/oauth, checked 2026-12-23).
 - `blob:image/jpeg`, `blob:image/png`, `blob:image/webp` — image uploads.
-- 12 `space:space.chatmo.community` grants: create your personal space; read
+- 14 `space:space.chatmo.community` grants: create your personal space; read
   space records; create/delete your stories; create/delete comments; copy the
-  profile in chatmo spaces; add/remove friends on your own space; and
+  profile in chatmo spaces; create/update your own `space.chatmo.home` home
+  record (D42); add/remove friends on your own space; and
   cross-space grants (`authority=*`) for reading friends' spaces, profile
   copies, and comment create/delete. Read and manage grants omit `collection`;
   the PDS expands them from the published `space.chatmo.community` declaration
   (`_lexicon.chatmo.space` TXT -> `did:plc:yykl2qldpspy4hcqzaif4jdb`,
   published 2026-12-25). Tokens carrying the old `collection=*` wildcard are
   treated as stale and require re-consent. The legacy post/media write grants
-  are not requested.
+  are not requested. The two D42 home grants require the pending `home`
+  lexicon and updated `community` declaration to be published first (owner
+  step).
 - 5 `space:space.chatmo.direct` grants (D39 direct messages): create and
   update your own direct-message outbox space and its membership, create and
   delete your own `space.chatmo.message` records, and read direct-message
@@ -161,9 +164,9 @@ Native apps request the same space/blob scopes as a public client
 (`token_endpoint_auth_method=none`, PKCE + DPoP, no client secret); the
 architecture-gate spike was granted all 18 scopes requested at the time on
 bsky.social (2026-12-24/25), before #32 narrowed the space list and D39 added
-the five direct-message grants. The current base list is 21 scopes (`atproto`
-+ 3 blob + 17 space grants), and native metadata adds the 8 invite rendezvous
-`rpc` permissions (29 total). Native apps also request a granular `rpc`
+the five direct-message grants. The current base list is 23 scopes (`atproto`
++ 3 blob + 19 space grants), and native metadata adds the 8 invite rendezvous
+`rpc` permissions (31 total). Native apps also request a granular `rpc`
 service-auth permission for the chatmo rendezvous audience (D34); the live
 bsky.social probe on 2026-12-25 confirmed a public
 OAuth client can receive it, call `com.atproto.server.getServiceAuth`, and

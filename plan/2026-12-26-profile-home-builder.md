@@ -1,6 +1,6 @@
 # 2026-12-26 - Profile/home builder (D42)
 
-Status: design settled (owner-approved 2026-12-26); sliced into #139-#146; no code landed yet.
+Status: design settled (owner-approved 2026-12-26); sliced into #139-#146; S1 (#139) implemented (lexicons, payload contract, scopes, tests, docs); S2-S5 pending.
 Settled decision: `docs/decisions/profile-home.md` (D42). Working brief (scratch):
 `chatmo-ws/DESIGN-profile-home-builder-2026-12-26.md`.
 

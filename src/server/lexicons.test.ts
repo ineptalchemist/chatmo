@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { l, parseCid } from '@atproto/lex';
-import { post, story, media, profile, member, communitySpace, directSpace, message, storyComment, inviteCreate, inviteList, inviteClaim, inviteConfirm, inviteAbort, inviteDecline, inviteCancel, inviteAck } from './lexicons.ts';
+import { post, story, media, profile, home, member, communitySpace, directSpace, message, storyComment, inviteCreate, inviteList, inviteClaim, inviteConfirm, inviteAbort, inviteDecline, inviteCancel, inviteAck } from './lexicons.ts';
 
 const createdAt = l.currentDatetimeString();
 const did = 'did:plc:ewvi7nxzyoun6zhxrhs64oiz';
@@ -338,6 +338,70 @@ test('profile accepts the avatar max size and octet-stream', () => {
   }
 });
 
+test('valid home passes $safeParse, $validate, and $build', () => {
+  const payload = JSON.stringify({ v: 1, theme: 'chatmo', headline: 'Welcome' });
+  const value = {
+    $type: 'space.chatmo.home',
+    updatedAt: createdAt,
+    payload,
+    banner: image,
+    photos: [image, makeBlob('image/jpeg')],
+  };
+
+  const parsed = home.$safeParse(value);
+  assert.equal(parsed.success, true);
+  assert.equal(home.$validate(value), value);
+
+  const built = home.$build({ updatedAt: createdAt, payload });
+  assert.equal(built.$type, 'space.chatmo.home');
+  assert.equal(built.updatedAt, createdAt);
+  assert.equal(built.payload, payload);
+  assert.equal(built.banner, undefined);
+  assert.equal(built.photos, undefined);
+  assert.equal(home.key, 'literal:self');
+});
+
+test('home accepts each configured blob mime type, four photos and the max size', () => {
+  for (const mimeType of ['image/jpeg', 'image/png', 'image/webp', 'application/octet-stream']) {
+    const blob = makeBlob(mimeType, 10485760);
+    const value = {
+      $type: 'space.chatmo.home',
+      updatedAt: createdAt,
+      payload: emptyPayload,
+      banner: blob,
+      photos: [blob, blob, blob, blob],
+    };
+    assert.equal(home.$safeParse(value).success, true, `accepts ${mimeType}`);
+  }
+});
+
+test('invalid home records are rejected', () => {
+  const base = { $type: 'space.chatmo.home', updatedAt: createdAt, payload: emptyPayload };
+  assertRejected(home, { $type: 'space.chatmo.home', payload: emptyPayload }, 'missing updatedAt');
+  assertRejected(home, { $type: 'space.chatmo.home', updatedAt: createdAt }, 'missing payload');
+  assertRejected(home, { ...base, updatedAt: 'never' }, 'bad updatedAt format');
+  assertRejected(home, { ...base, banner: makeBlob('image/gif') }, 'unsupported banner mime type');
+  assertRejected(home, { ...base, banner: makeBlob('image/png', 10485761) }, 'banner exceeds 10 MiB');
+  assertRejected(
+    home,
+    { ...base, photos: [image, image, image, image, image] },
+    'photos maxLength 4',
+  );
+  assertRejected(home, { ...base, photos: [makeBlob('image/gif')] }, 'unsupported photo mime type');
+  assertRejected(
+    home,
+    { ...base, photos: [makeBlob('image/png', 10485761)] },
+    'photo exceeds 10 MiB',
+  );
+  assertRejected(home, { ...base, payload: 'x'.repeat(12001) }, 'payload exceeds 12000 bytes');
+  assertRejected(home, { ...base, payload: 'é'.repeat(6001) }, 'payload maxLength counts UTF-8 bytes');
+  assert.equal(
+    home.$safeParse({ ...base, payload: 'é'.repeat(6000) }).success,
+    true,
+    'payload accepts exactly 12000 UTF-8 bytes',
+  );
+});
+
 test('valid member passes $safeParse, $validate, and $build', () => {
   const value = { $type: 'space.chatmo.member', subject: did, role: 'admin', addedAt: createdAt };
 
@@ -377,7 +441,7 @@ test('invalid member records are rejected', () => {
   );
 });
 
-test('community space keeps its space type and recommends all six records', () => {
+test('community space keeps its space type and recommends all seven records', () => {
   assert.equal(communitySpace.spaceType, 'space.chatmo.community');
   assert.deepEqual(
     communitySpace.collections.map((c) => c.$type),
@@ -388,6 +452,7 @@ test('community space keeps its space type and recommends all six records', () =
       'space.chatmo.profile',
       'space.chatmo.member',
       'space.chatmo.storyComment',
+      'space.chatmo.home',
     ],
   );
 });

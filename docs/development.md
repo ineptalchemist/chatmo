@@ -336,9 +336,9 @@ snapshot (remove any `-wal`/`-shm` files), `chown chatmo:chatmo` it, then
 
 ## Publishing lexicons
 
-`lexicons/space/chatmo/` holds seventeen `space.chatmo.*` schemas: nine
-non-invite schemas (the two space types `community` and `direct`, and seven
-records `media`, `member`, `message`, `post`, `profile`, `story`,
+`lexicons/space/chatmo/` holds eighteen `space.chatmo.*` schemas: ten
+non-invite schemas (the two space types `community` and `direct`, and eight
+records `home`, `media`, `member`, `message`, `post`, `profile`, `story`,
 `storyComment`) and eight invite rendezvous XRPC method schemas
 (`inviteCreate`, `inviteList`, `inviteClaim`, `inviteConfirm`, `inviteAbort`,
 `inviteDecline`, `inviteCancel`, `inviteAck`; `inviteList` is a query, the
@@ -354,10 +354,14 @@ is green for all seven, and the publisher PDS serves the
 `com.atproto.lexicon.schema` records. The eight invite method schemas
 (`invite*.json`) were published and verified from the same account on
 2026-12-26 (#112), and the two direct-message schemas (`direct` and `message`,
-D39, #113) followed the same day: `goat lex status` is green for all seventeen
-schemas and `goat lex resolve --did` returns the publisher DID for each. The
-NSID authority is `space.chatmo`, reversed to
-`chatmo.space` (publishing guide, checked 2026-12-23).
+D39, #113) followed the same day: `goat lex status` is green for those
+seventeen published schemas and `goat lex resolve --did` returns the publisher
+DID for each. **Pending (D42, #139):** the new `home` schema and the updated
+`community` schema (whose `collections` now includes `space.chatmo.home`) are
+not yet published; publish them with `goat lex publish --update
+lexicons/space/chatmo/` before deploying the D42 scope change. The NSID
+authority is `space.chatmo`, reversed to `chatmo.space` (publishing guide,
+checked 2026-12-23).
 `space.chatmo.community` carries `"title": "chatmo"`, which a PDS shows on the
 OAuth consent screen in place of the raw NSID (Lexicon spec, checked
 2026-12-23).
@@ -408,8 +412,8 @@ Run from the repo root. Preflight needs no credentials:
 
 ```sh
 goat lex check-dns lexicons/space/chatmo/   # all lexicon schema NSIDs resolved successfully
-goat lex status lexicons/space/chatmo/      # seventeen schemas green (all published)
-goat lex lint lexicons/space/chatmo/        # community, direct and message green; older records warn missing description, invite methods warn reserved field name `id`
+goat lex status lexicons/space/chatmo/      # seventeen published schemas green; home + updated community pending publish (D42)
+goat lex lint lexicons/space/chatmo/        # home, community, direct and message green; older records warn missing description, invite methods warn reserved field name `id`
 ```
 
 The lint warnings (missing descriptions on the older records, and reserved
@@ -425,7 +429,7 @@ not keep it there either):
 export GOAT_USERNAME='<publisher handle or DID>'
 printf 'publisher app password: '; read -r -s GOAT_PASSWORD; echo
 export GOAT_PASSWORD
-goat lex publish lexicons/space/chatmo/     # expect all seventeen green (new direct/message and invite methods; existing records skipped)
+goat lex publish --update lexicons/space/chatmo/  # to publish pending home + updated community (D42); existing unchanged schemas skipped, changed community updated
 unset GOAT_USERNAME GOAT_PASSWORD
 ```
 
@@ -443,14 +447,14 @@ Verify:
 ```sh
 dig +short TXT _lexicon.chatmo.space
 goat lex resolve --did space.chatmo.post   # the publisher DID
-for nsid in community direct media member message post profile story storyComment \
+for nsid in community direct home media member message post profile story storyComment \
   inviteCreate inviteList inviteClaim inviteConfirm inviteAbort \
   inviteDecline inviteCancel inviteAck; do
   printf 'space.chatmo.%s ' "$nsid"
   goat lex resolve --did "space.chatmo.$nsid"
 done
 goat lex resolve space.chatmo.community | grep -F '"title": "chatmo"'
-goat lex status lexicons/space/chatmo/      # after publish: seventeen green
+goat lex status lexicons/space/chatmo/      # after publish: eighteen green
 goat get "at://<publisher DID>/com.atproto.lexicon.schema/space.chatmo.community"
 ```
 
@@ -470,9 +474,11 @@ The 2026-12-25 #32 follow-up is done in `src/server/config.ts`: read/manage
 grants omit `collection` and rely on the PDS expanding the published
 `space.chatmo.community` declaration at token issuance (the direct-message
 grants rely on the same mechanism for `space.chatmo.direct`, D39); the dormant
-post/media create grants were removed; `SPACE_SCOPES` now has 17 space grants
-(11 own-space, 6 cross-space: 12 `space.chatmo.community` and 5
-`space.chatmo.direct`). `scopeCoversConfig` parses expanded token scopes
+post/media create grants were removed; `SPACE_SCOPES` now has 19 space grants
+(13 own-space, 6 cross-space: 14 `space.chatmo.community` and 5
+`space.chatmo.direct`). The two D42 `space.chatmo.home` self create/update
+grants are pending publication of `home` and the updated `community`
+declaration before the scope change is deployed. `scopeCoversConfig` parses expanded token scopes
 (including resolved `authority=self` and repeated `collection` parameters) and
 deliberately requires re-consent for tokens carrying the old `collection=*`
 wildcard on read/manage grants. The next real web OAuth sign-in shows the

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { l, parseCid } from '@atproto/lex';
-import { communitySpace, directSpace, media, member, message, post, profile, story, storyComment } from './lexicons';
+import { communitySpace, directSpace, home, media, member, message, post, profile, story, storyComment } from './lexicons';
 
 const createdAt = l.currentDatetimeString();
 const did = 'did:plc:ewvi7nxzyoun6zhxrhs64oiz';
@@ -171,7 +171,7 @@ describe('lexicon validation', () => {
     ).toBe(false);
   });
 
-  it('keeps the community space type and its six recommended records', () => {
+  it('keeps the community space type and its seven recommended records', () => {
     expect(communitySpace.spaceType).toBe('space.chatmo.community');
     expect(communitySpace.collections.map((c) => c.$type)).toEqual([
       'space.chatmo.post',
@@ -180,7 +180,39 @@ describe('lexicon validation', () => {
       'space.chatmo.profile',
       'space.chatmo.member',
       'space.chatmo.storyComment',
+      'space.chatmo.home',
     ]);
+  });
+
+  it('validates home record fields, banner/photos blobs and the 12000-byte payload cap', () => {
+    const value = { $type: 'space.chatmo.home', updatedAt: createdAt, payload: emptyPayload };
+    expect(home.$safeParse(value).success).toBe(true);
+    expect(home.$validate(value)).toEqual(value);
+    const built = home.$build({ updatedAt: createdAt, payload: emptyPayload });
+    expect(built.$type).toBe('space.chatmo.home');
+    expect(home.key).toBe('literal:self');
+
+    for (const mimeType of ['image/jpeg', 'image/png', 'image/webp', 'application/octet-stream']) {
+      const blob = makeBlob(mimeType, 10485760);
+      expect(
+        home.$safeParse({
+          ...value,
+          banner: blob,
+          photos: [blob, blob, blob, blob],
+        }).success,
+      ).toBe(true);
+    }
+
+    expect(home.$safeParse({ $type: 'space.chatmo.home', payload: emptyPayload }).success).toBe(false);
+    expect(home.$safeParse({ $type: 'space.chatmo.home', updatedAt: createdAt }).success).toBe(false);
+    expect(home.$safeParse({ ...value, updatedAt: 'not-a-datetime' }).success).toBe(false);
+    expect(home.$safeParse({ ...value, banner: makeBlob('image/gif') }).success).toBe(false);
+    expect(home.$safeParse({ ...value, banner: makeBlob('image/png', 10485761) }).success).toBe(false);
+    expect(home.$safeParse({ ...value, photos: [image, image, image, image, image] }).success).toBe(false);
+    expect(home.$safeParse({ ...value, photos: [makeBlob('image/gif')] }).success).toBe(false);
+    expect(home.$safeParse({ ...value, payload: 'x'.repeat(12001) }).success).toBe(false);
+    expect(home.$safeParse({ ...value, payload: 'é'.repeat(6001) }).success).toBe(false);
+    expect(home.$safeParse({ ...value, payload: 'é'.repeat(6000) }).success).toBe(true);
   });
 
   it('validates storyComment refs, timestamps, and the 9000-byte payload cap', () => {

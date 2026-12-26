@@ -110,12 +110,13 @@ does not touch the root web package.
   `native`, `token_endpoint_auth_method` `none`, `dpop_bound_access_tokens`
   true, PKCE/authorization-code with refresh, redirect URIs
   `space.chatmo:/callback` and `<origin>/native/callback`, and a narrow scope
-  string: the shared base scopes (`BASE_SCOPES`: `atproto` + 3 blob + 17 space)
+  string: the shared base scopes (`BASE_SCOPES`: `atproto` + 3 blob + 19 space)
   plus the 8 invite rendezvous permissions
   `rpc:space.chatmo.invite<Verb>?aud=did:web:chatmo.space%23chatmo` (driven by
   `INVITE_NSIDS` so strings cannot drift). The API 37 emulator sign-in on
   production metadata (bsky.social, 2026-12-25) granted all 24 scopes then
-  listed (29 now with the five D39 direct-message grants), including all eight
+  listed (31 now with the five D39 direct-message grants and two D42 home
+  grants), including all eight
   invite `rpc` permissions; live per-NSID use of them in
   the friend flow is verified in the D38 slices. The document is
   deterministic JSON with

@@ -12,7 +12,7 @@ export class PayloadError extends Error {
   }
 }
 
-export type PayloadKind = 'post' | 'story' | 'media' | 'profile' | 'storyComment' | 'message';
+export type PayloadKind = 'post' | 'story' | 'media' | 'profile' | 'storyComment' | 'message' | 'home';
 
 export interface PostPayload {
   v: 1;
@@ -46,6 +46,30 @@ export interface MessagePayload {
   text: string;
 }
 
+export interface HomeLink {
+  title: string;
+  url: string;
+}
+
+export interface HomePayload {
+  v: 1;
+  theme?: string;
+  headline?: string;
+  status?: string;
+  description?: string;
+  links?: HomeLink[];
+  photosAlt?: string[];
+}
+
+export interface HomePayloadInput {
+  theme?: string;
+  headline?: string;
+  status?: string;
+  description?: string;
+  links?: HomeLink[];
+  photosAlt?: string[];
+}
+
 export interface PayloadByKind {
   post: PostPayload;
   story: StoryPayload;
@@ -53,6 +77,7 @@ export interface PayloadByKind {
   profile: ProfilePayload;
   storyComment: StoryCommentPayload;
   message: MessagePayload;
+  home: HomePayload;
 }
 
 export interface PayloadInputByKind {
@@ -62,6 +87,7 @@ export interface PayloadInputByKind {
   profile: { displayName: string; bio?: string };
   storyComment: { text: string };
   message: { text: string };
+  home: HomePayloadInput;
 }
 
 export type PayloadOf<K extends PayloadKind> = PayloadByKind[K];
@@ -76,7 +102,14 @@ export const PAYLOAD_MAX_LENGTH: Record<PayloadKind, number> = {
   profile: 4000,
   storyComment: 9000,
   message: 12000,
+  home: 12000,
 };
+
+// D42: home payload JSON is capped below its 12000-byte record envelope so a
+// future D14 ciphertext (5 + 4*ceil((JSON + 28)/3)) stays <= 11909 bytes.
+export const HOME_PAYLOAD_MAX_JSON_BYTES = 8900;
+export const HOME_MAX_LINKS = 6;
+export const HOME_MAX_PHOTOS_ALT = 4;
 
 export interface StringLimit {
   minGraphemes: number;
@@ -104,6 +137,15 @@ export const PAYLOAD_LIMITS = {
   },
   message: {
     text: { minGraphemes: 1, maxGraphemes: 1000, maxBytes: 4000 },
+  },
+  home: {
+    theme: { minGraphemes: 0, maxGraphemes: 32, maxBytes: 128 },
+    headline: { minGraphemes: 0, maxGraphemes: 64, maxBytes: 256 },
+    status: { minGraphemes: 0, maxGraphemes: 64, maxBytes: 256 },
+    description: { minGraphemes: 0, maxGraphemes: 256, maxBytes: 2560 },
+    linkTitle: { minGraphemes: 1, maxGraphemes: 40, maxBytes: 320 },
+    linkUrl: { minGraphemes: 1, maxGraphemes: 512, maxBytes: 512 },
+    photosAlt: { minGraphemes: 0, maxGraphemes: 300, maxBytes: 1000 },
   },
 } as const;
 
@@ -175,6 +217,74 @@ function cleanAlt(value: unknown, blobCount: number | undefined): string[] | und
   return value.map((entry, index) => {
     // Alt entries are always present strings; an empty string is allowed.
     const cleaned = cleanString(`alt[${index}]`, entry, PAYLOAD_LIMITS.media.alt, true);
+    return cleaned as string;
+  });
+}
+
+function cleanHomeLinks(value: unknown): HomeLink[] | undefined {
+  if (value === undefined) return undefined;
+  if (!Array.isArray(value)) throw new PayloadError('payload.home.links must be an array');
+  if (value.length > HOME_MAX_LINKS) {
+    throw new PayloadError(
+      `payload.home.links exceeds ${HOME_MAX_LINKS} links (got ${value.length})`,
+    );
+  }
+  if (value.length === 0) return undefined;
+  return value.map((entry, index) => {
+    const label = `home.links[${index}]`;
+    if (entry === null || typeof entry !== 'object' || Array.isArray(entry)) {
+      throw new PayloadError(`payload.${label} must be an object with title and url`);
+    }
+    const link = entry as Record<string, unknown>;
+    for (const key of Object.keys(link)) {
+      if (key !== 'title' && key !== 'url') {
+        throw new PayloadError(`payload.${label} has unknown field "${key}"`);
+      }
+    }
+    const title = cleanString(
+      `${label}.title`,
+      link.title,
+      PAYLOAD_LIMITS.home.linkTitle,
+      true,
+    ) as string;
+    const url = cleanString(
+      `${label}.url`,
+      link.url,
+      PAYLOAD_LIMITS.home.linkUrl,
+      true,
+    ) as string;
+    let parsed: URL;
+    try {
+      parsed = new URL(url);
+    } catch {
+      throw new PayloadError(`payload.${label}.url must be a valid URL`);
+    }
+    if (parsed.protocol !== 'https:') {
+      throw new PayloadError(`payload.${label}.url must use the https scheme`);
+    }
+    return { title, url };
+  });
+}
+
+function cleanHomePhotosAlt(value: unknown): string[] | undefined {
+  if (value === undefined) return undefined;
+  if (!Array.isArray(value)) {
+    throw new PayloadError('payload.home.photosAlt must be an array of strings');
+  }
+  if (value.length > HOME_MAX_PHOTOS_ALT) {
+    throw new PayloadError(
+      `payload.home.photosAlt exceeds ${HOME_MAX_PHOTOS_ALT} entries (got ${value.length})`,
+    );
+  }
+  if (value.length === 0) return undefined;
+  return value.map((entry, index) => {
+    // Photo alt entries are always present strings; an empty string is allowed.
+    const cleaned = cleanString(
+      `home.photosAlt[${index}]`,
+      entry,
+      PAYLOAD_LIMITS.home.photosAlt,
+      true,
+    );
     return cleaned as string;
   });
 }
@@ -362,6 +472,85 @@ export function decodeMessagePayload(payload: string): MessagePayload {
   return { v: 1, text };
 }
 
+function assertHomeJsonSize(payload: string): void {
+  const bytes = utf8ByteLength(payload);
+  if (bytes > HOME_PAYLOAD_MAX_JSON_BYTES) {
+    throw new PayloadError(
+      `home payload JSON exceeds ${HOME_PAYLOAD_MAX_JSON_BYTES} UTF-8 bytes (got ${bytes})`,
+    );
+  }
+}
+
+export function encodeHomePayload(input: PayloadInputByKind['home'] = {}): string {
+  if (input === null || typeof input !== 'object' || Array.isArray(input)) {
+    throw new PayloadError('home payload input must be an object');
+  }
+  const fields: Record<string, unknown> = {};
+  const theme = cleanString('home.theme', input.theme, PAYLOAD_LIMITS.home.theme, false);
+  const headline = cleanString(
+    'home.headline',
+    input.headline,
+    PAYLOAD_LIMITS.home.headline,
+    false,
+  );
+  const status = cleanString('home.status', input.status, PAYLOAD_LIMITS.home.status, false);
+  const description = cleanString(
+    'home.description',
+    input.description,
+    PAYLOAD_LIMITS.home.description,
+    false,
+  );
+  const links = cleanHomeLinks(input.links);
+  const photosAlt = cleanHomePhotosAlt(input.photosAlt);
+  if (theme !== undefined) fields.theme = theme;
+  if (headline !== undefined) fields.headline = headline;
+  if (status !== undefined) fields.status = status;
+  if (description !== undefined) fields.description = description;
+  if (links !== undefined) fields.links = links;
+  if (photosAlt !== undefined) fields.photosAlt = photosAlt;
+  const json = encodeRecord('home', fields);
+  assertHomeJsonSize(json);
+  return json;
+}
+
+export function decodeHomePayload(payload: string): HomePayload {
+  const record = parsePayloadObject('home', payload);
+  assertHomeJsonSize(payload);
+  rejectUnknownFields('home', record, [
+    'v',
+    'theme',
+    'headline',
+    'status',
+    'description',
+    'links',
+    'photosAlt',
+  ]);
+  const theme = cleanString('home.theme', record.theme, PAYLOAD_LIMITS.home.theme, false);
+  const headline = cleanString(
+    'home.headline',
+    record.headline,
+    PAYLOAD_LIMITS.home.headline,
+    false,
+  );
+  const status = cleanString('home.status', record.status, PAYLOAD_LIMITS.home.status, false);
+  const description = cleanString(
+    'home.description',
+    record.description,
+    PAYLOAD_LIMITS.home.description,
+    false,
+  );
+  const links = cleanHomeLinks(record.links);
+  const photosAlt = cleanHomePhotosAlt(record.photosAlt);
+  const out: HomePayload = { v: 1 };
+  if (theme !== undefined) out.theme = theme;
+  if (headline !== undefined) out.headline = headline;
+  if (status !== undefined) out.status = status;
+  if (description !== undefined) out.description = description;
+  if (links !== undefined) out.links = links;
+  if (photosAlt !== undefined) out.photosAlt = photosAlt;
+  return out;
+}
+
 export function encodePayload<K extends PayloadKind>(kind: K, input: PayloadInputOf<K>): string {
   switch (kind) {
     case 'post':
@@ -376,6 +565,8 @@ export function encodePayload<K extends PayloadKind>(kind: K, input: PayloadInpu
       return encodeStoryCommentPayload(input as PayloadInputByKind['storyComment']);
     case 'message':
       return encodeMessagePayload(input as PayloadInputByKind['message']);
+    case 'home':
+      return encodeHomePayload(input as PayloadInputByKind['home']);
     default:
       throw new PayloadError(`unknown payload kind: ${String(kind)}`);
   }
@@ -395,6 +586,8 @@ export function decodePayload<K extends PayloadKind>(kind: K, payload: string): 
       return decodeStoryCommentPayload(payload) as PayloadOf<K>;
     case 'message':
       return decodeMessagePayload(payload) as PayloadOf<K>;
+    case 'home':
+      return decodeHomePayload(payload) as PayloadOf<K>;
     default:
       throw new PayloadError(`unknown payload kind: ${String(kind)}`);
   }
