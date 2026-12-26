@@ -31,6 +31,26 @@ describe('mobile app shell foundation (#81, docs/design/mobile-shell.md section 
     expect(head).toContain('vv.addEventListener("scroll"');
   });
 
+  it('wires the inner-scroll memory entry after main (#138, S0)', async () => {
+    const base = await read('src/layouts/Base.astro');
+    expect(base).toContain("import { startScrollMemory } from './scroll-memory';");
+    expect(base).toContain('startScrollMemory();');
+    const memory = await read('src/layouts/scroll-memory.ts');
+    expect(memory).toContain('sessionStorage');
+    for (const selector of [
+      '.messages-page',
+      '.thread-scroll',
+      '.rail-track',
+      '.stories-empty-wrap',
+      '.rail-body',
+      '.composer-scroll',
+      '.chat-scroll',
+      '.page',
+    ]) {
+      expect(memory, selector).toContain(`'${selector}'`);
+    }
+  });
+
   it('locks the root document and defines .app-shell in global.css', async () => {
     const css = await read('src/styles/global.css');
     for (const declaration of [

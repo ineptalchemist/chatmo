@@ -1,6 +1,6 @@
 ---
 // HTML shell for every page: mobile viewport meta, theme-color, tokens/global CSS, canonical + social meta, skip link; no shared nav or container.
-// Props: title. Data: config origin + Astro.url. Covered by shell/social-meta/icons/view-transitions units and e2e/03-shell.
+// Props: title. Data: config origin + Astro.url. Covered by shell/social-meta/icons/view-transitions/scroll-memory units and e2e/03-shell, e2e/13-scroll-memory.
 import '../styles/tokens.css';
 import '../styles/global.css';
 import { loadConfig } from '../server/config';
@@ -87,5 +87,15 @@ const socialImageAlt = 'chatmo — easy chat, directly on the Atmosphere';
     <main id="main">
       <slot />
     </main>
+    <script>
+      // Progressive enhancement (S0, #138): remember the shell's inner
+      // scroller offsets across navigations in this tab (sessionStorage,
+      // keyed by pathname+search) and restore them after load or once
+      // streamed content arrives. DOM contract and behavior live in the
+      // sibling TS module; this import is bundled by Astro as the layout's
+      // progressive-enhancement entry. No-JS pages are unchanged.
+      import { startScrollMemory } from './scroll-memory';
+      startScrollMemory();
+    </script>
   </body>
 </html>

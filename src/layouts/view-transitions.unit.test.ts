@@ -30,8 +30,10 @@ describe('D37 native cross-document view transitions and font preload (#107)', (
     ]) {
       expect(base.toLowerCase(), forbidden).not.toContain(forbidden.toLowerCase());
     }
-    // Only the pre-existing inline viewport-sync progressive enhancement remains.
-    expect(base.match(/<script\b/g)?.length).toBe(1);
+    // The pre-existing inline viewport sync plus the bundled inner-scroll
+    // memory entry (src/layouts/scroll-memory.ts, S0 #138); still no
+    // router/islands/speculation and no external src in the source.
+    expect(base.match(/<script\b/g)?.length).toBe(2);
     expect(base).toContain('is:inline');
     expect(base).not.toMatch(/<script[^>]+src=/);
   });
