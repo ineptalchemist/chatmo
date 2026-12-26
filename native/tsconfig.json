@@ -21,6 +21,7 @@
     "../shared/**/*.ts",
     "../src/lexicons/**/*.ts",
     "../fixtures/**/*.json",
+    "../design/**/*.json",
     "vite.config.ts",
     "vitest.config.ts"
   ]

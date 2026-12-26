@@ -193,6 +193,30 @@ does not touch the root web package.
   regenerated and `pnpm --dir native audit --prod` passes. `security.yml` now
   audits the native package too and Dependabot watches `/native` npm updates.
 
+## Implementation status (slice D, D38)
+
+- **Screens and view models:** `native/src/views/` holds the pure typed view
+  models (onboarding/sign-in, session-restore splash, stories rail, expanded
+  story, comments sheet, time/author helpers) with explicit `now`;
+  `native/src/screens/` holds the plain-TS DOM shell (top bar + stories dock),
+  release onboarding (compiled production metadata URL, handle input, pending
+  note, fixed error states), stories rail, expanded story and D18 bottom-sheet
+  comments/chat with posting lock, fixed copy and object-URL cleanup. Styling
+  comes from `design/tokens.json` (light/dark custom properties).
+- **Data wiring:** `native/src/screens/story-runtime.ts` connects a signed-in
+  `AppSession` to `SessionSpaceCredentials` → `SpacesService` → records/blobs/
+  `IdentityService` + `FriendsService` → slice B `getStoryFeed`,
+  `listStoryComments` and `createStoryComment`; the documented
+  `createFriendsMutualDirectory` adapter derives `candidateMutuals` from
+  `FriendsService.readOwnHalf` + `candidateMutualDids` and verifies with
+  `FriendsService.verifyMutual`. Resume refreshes the feed (`visibilitychange`
+  and `@capacitor/app` app state); the old auth diagnostic log/storage
+  self-test/probe are removed from the release UI.
+- **Tests:** native Vitest suites (`views-*.test.ts`, `tokens.test.ts`,
+  `config.test.ts`, `screens-photo-urls.test.ts`,
+  `screens-story-runtime.test.ts`) run without network or DOM in addition to
+  the slice A-C data suites.
+
 ## Feature architecture (D38)
 
 Full plan and slice list: [plan/2026-12-25-native-v1.md](../plan/2026-12-25-native-v1.md).

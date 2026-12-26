@@ -27,14 +27,33 @@ its own lockfile; it does not share dependencies with the root web app.
   `_atproto.<handle>` over DoH JSON (default
   `https://cloudflare-dns.com/dns-query`). No `public.api.bsky.app` or chatmo
   resolver.
-- `src/main.ts` - minimal auth-lifetime UI: status, metadata URL + handle sign
-  in, Check session, Restore, Sign out, Storage self-test, persistence probe.
+- `src/main.ts` - native app entry (D38 slice D): compiles in the production
+  client metadata URL, renders the session-restore splash → onboarding →
+  stories rail → expanded story → comments sheet flow, and wires Android
+  resume/back/URL listeners. The old auth diagnostic status screen, storage
+  self-test and persistence probe are gone from the release flow.
+- `src/config.ts` - production client metadata URL
+  (`https://chatmo.space/native/client-metadata.json`) with optional build-time
+  `VITE_CHATMO_CLIENT_METADATA_URL` / `VITE_CHATMO_DOH_ENDPOINT` overrides.
+- `src/tokens.ts` + `src/style.css` - design tokens imported from
+  `design/tokens.json` and emitted as light/dark CSS custom properties.
+- `src/views/` - pure typed view models per screen with explicit `now`
+  (onboarding, restore splash, stories rail, expanded story, comments sheet,
+  time/author helpers); unit-tested without a DOM.
+- `src/screens/` - plain-TypeScript DOM screens (app shell, onboarding, rail,
+  story + D18 bottom-sheet chat, splash), `PhotoUrlStore` object-URL cleanup,
+  and `story-runtime.ts`: AppSession → SessionSpaceCredentials → SpacesService
+  → IdentityService + FriendsService → StoryDataService (`getStoryFeed`,
+  `listStoryComments`, `createStoryComment`, blob/avatar fetch), including the
+  documented `createFriendsMutualDirectory` adapter from slice C
+  `FriendsService` (`readOwnHalf` + `candidateMutualDids`, `verifyMutual`).
 - `android/` - generated Capacitor project with `MainActivity` (plugin
   registration + WebView hardening) and `SecretStorePlugin.kt` (AES-256-GCM
   under a non-exportable Android Keystore key, ciphertext in
   `noBackupFilesDir/chatmo-secrets`, no logging of key material).
 - `test/` - Vitest suite with a fake secret store / shared map that simulates
-  process restart.
+  process restart; view-model, token/config, photo-store and story-runtime
+  wiring tests run without network or DOM.
 
 ## Commands
 
@@ -62,11 +81,12 @@ To run it on the API 37 emulator, start `android-emulator` from the
 
 ## Configuration and limits (slice 2)
 
-- The OAuth client metadata URL is entered on the status screen (or set at build
-  time with `VITE_CHATMO_CLIENT_METADATA_URL`). The web app publishes the
+- The release onboarding flow uses the compiled production client metadata URL
+  `https://chatmo.space/native/client-metadata.json` and never asks for it;
+  `VITE_CHATMO_CLIENT_METADATA_URL` can override it at build time for dev
+  (invalid overrides fall back to production). The web app publishes the
   production metadata at `/native/client-metadata.json` (and the https
-  hand-off page `/native/callback`), derived from `CHATMO_ORIGIN`; nothing is
-  hard-coded here.
+  hand-off page `/native/callback`), derived from `CHATMO_ORIGIN`.
 - `VITE_CHATMO_DOH_ENDPOINT` overrides the DoH JSON endpoint used for the DNS
   TXT fallback. Privacy: the handle host sees the well-known request and the
   DoH provider sees `_atproto.<handle>`; chatmo servers do not.
