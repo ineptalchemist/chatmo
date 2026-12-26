@@ -44,8 +44,11 @@ import {
 import {
   FriendsService,
   createDeviceFriendsSpaceAdapter,
+  type AcceptInviteOptions,
   type FriendIdentityResolver,
   type FriendsSpaceAdapter,
+  type FriendsState,
+  type InviteResult,
 } from '../data/friends';
 import { IdentityService } from '../data/identity';
 import { InviteClient, type InviteRendezvousClient } from '../data/invites';
@@ -77,6 +80,27 @@ export interface FriendsMutualSource {
 
 export interface StoryFriendsSource extends FriendsMutualSource {
   clearMutualCache?: () => void;
+}
+
+/**
+ * Full slice C FriendsService surface used by the D38 slice F profile hub
+ * (friends list, targeted invites, accept/decline/cancel, unfriend and the
+ * opportunistic signed-in reconciliation). Kept separate from the narrow
+ * story-feed mutual source so slice B/D seams stay unchanged.
+ */
+export interface ProfileFriendsService {
+  getFriendsState(viewerDid: string): Promise<FriendsState>;
+  inviteFriend(viewerDid: string, handleOrDid: string): Promise<InviteResult>;
+  acceptInvite(
+    viewerDid: string,
+    inviterDid: string,
+    options?: AcceptInviteOptions,
+  ): Promise<void>;
+  declineInvite(viewerDid: string, inviterDid: string, inviteId?: string): Promise<void>;
+  cancelInvite(viewerDid: string, inviteeDid: string, inviteId?: string): Promise<void>;
+  unfriend(viewerDid: string, friendDid: string): Promise<void>;
+  reconcileOwnFriendChanges(viewerDid: string): Promise<void>;
+  clearMutualCache?(): void;
 }
 
 /**
@@ -262,6 +286,8 @@ export interface StoryRuntime {
   readonly spaces: SpacesService;
   readonly identity: StoryIdentity;
   readonly friends: StoryFriendsSource;
+  /** Full friends service for the profile hub (slice F); same instance as `friends` by default. */
+  readonly friendsService: ProfileFriendsService;
   readonly data: StoryDataService;
   createStory(
     upload: CreateStoryUpload,
@@ -315,6 +341,14 @@ export interface CreateStoryRuntimeOptions {
     friendState: FriendLocalStateStore;
     now: () => number;
   }) => StoryFriendsSource;
+  friendsServiceFactory?: (input: {
+    session: AppSession;
+    spaces: SpacesService;
+    identity: StoryIdentity;
+    invites: InviteRendezvousClient;
+    friendState: FriendLocalStateStore;
+    now: () => number;
+  }) => ProfileFriendsService;
 }
 
 /**
@@ -355,15 +389,16 @@ export function createStoryRuntime(
   const spaceAdapter: FriendsSpaceAdapter = createDeviceFriendsSpaceAdapter({
     spacesFor: () => spaces,
   });
-  const friends: StoryFriendsSource =
-    options.friendsFactory?.({
-      session,
-      spaces,
-      identity,
-      invites,
-      friendState,
-      now,
-    }) ??
+  const friendsInput = {
+    session,
+    spaces,
+    identity,
+    invites,
+    friendState,
+    now,
+  };
+  const friendsService: ProfileFriendsService =
+    options.friendsServiceFactory?.(friendsInput) ??
     new FriendsService({
       space: spaceAdapter,
       invites,
@@ -371,6 +406,8 @@ export function createStoryRuntime(
       identity: identity as unknown as FriendIdentityResolver,
       now,
     });
+  const friends: StoryFriendsSource =
+    options.friendsFactory?.(friendsInput) ?? (friendsService as unknown as StoryFriendsSource);
   const data = new StoryDataService({
     viewerDid: session.did,
     spaces,
@@ -387,6 +424,7 @@ export function createStoryRuntime(
     spaces,
     identity,
     friends,
+    friendsService,
     data,
     createStory(upload, options = {}) {
       return data.createStory(upload, options);
@@ -403,6 +441,13 @@ export function createStoryRuntime(
         friends.clearMutualCache?.();
       } catch {
         // best effort
+      }
+      if ((friendsService as unknown) !== (friends as unknown)) {
+        try {
+          friendsService.clearMutualCache?.();
+        } catch {
+          // best effort
+        }
       }
       const identityWithCache = identity as StoryIdentity & { clearCache?: () => void };
       try {

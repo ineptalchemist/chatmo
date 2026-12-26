@@ -276,15 +276,22 @@ does not touch the root web package.
   fallback is not needed. No extra runtime permissions, exported entry points,
   cleartext or app-backup changes are introduced.
 
-## Implementation status (slice D, D38)
+## Implementation status (slices D and F, D38)
 
 - **Screens and view models:** `native/src/views/` holds the pure typed view
-  models (onboarding/sign-in, session-restore splash, stories rail, expanded
-  story, comments sheet, time/author helpers) with explicit `now`;
-  `native/src/screens/` holds the plain-TS DOM shell (top bar + stories dock),
-  release onboarding (compiled production metadata URL, handle input, pending
-  note, fixed error states), stories rail, expanded story and D18 bottom-sheet
-  comments/chat with posting lock, fixed copy and object-URL cleanup. Styling
+  models with explicit `now`: onboarding/sign-in, session-restore splash,
+  stories rail, expanded story, comments sheet, time/author helpers, and the
+  slice F profile hub (`profile*.ts` - identity header and person rows,
+  friends list with unfriend confirmation/pending lock, add-friend handle/DID
+  validation + success/error, invites with status labels/expiry/time-left and
+  per-action pending locks, settings sign-out confirm/pending/error).
+  `native/src/screens/` holds the plain-TS DOM shell (top bar + stories dock +
+  profile button), release onboarding (compiled production metadata URL,
+  handle input, pending note, fixed error states), stories rail, expanded
+  story, D18 bottom-sheet comments/chat with posting lock, fixed copy and
+  object-URL cleanup, and the slice F profile hub screen (read-only identity
+  with avatar bytes, targeted invite form, incoming accept/decline, outgoing
+  cancel/dismiss, mutuals with remove confirmation, Settings sign-out). Styling
   comes from `design/tokens.json` (light/dark custom properties).
 - **Data wiring:** `native/src/screens/story-runtime.ts` connects a signed-in
   `AppSession` to `SessionSpaceCredentials` → `SpacesService` → records/blobs/
@@ -292,12 +299,19 @@ does not touch the root web package.
   `listStoryComments` and `createStoryComment`; the documented
   `createFriendsMutualDirectory` adapter derives `candidateMutuals` from
   `FriendsService.readOwnHalf` + `candidateMutualDids` and verifies with
-  `FriendsService.verifyMutual`. Resume refreshes the feed (`visibilitychange`
-  and `@capacitor/app` app state); the old auth diagnostic log/storage
-  self-test/probe are removed from the release UI.
-- **Tests:** native Vitest suites (`views-*.test.ts`, `tokens.test.ts`,
-  `config.test.ts`, `screens-photo-urls.test.ts`,
-  `screens-story-runtime.test.ts`) run without network or DOM in addition to
+  `FriendsService.verifyMutual`. The same runtime exposes the full slice C
+  `FriendsService` as `runtime.friendsService` (`friendsServiceFactory` seam)
+  for the profile hub; opening the hub reconciles own friend changes best
+  effort without blocking render, actions refresh the lists, and sign-out
+  calls `NativeOAuthService.signOut()` (revoke at the PDS best effort + local
+  wipe), disposes the runtime/photo stores and returns to onboarding with the
+  signed-out note. Android back/wordmark/dock return from the hub to the rail
+  and `visibilitychange`/app-state resume refreshes the active screen.
+- **Tests:** native Vitest suites run without network: `views-*.test.ts`,
+  `views-profile*.test.ts`, `tokens.test.ts`, `config.test.ts`,
+  `screens-photo-urls.test.ts`, `screens-story-runtime.test.ts`, and
+  `screens-profile.test.ts` (profile screen + AppController wiring with
+  fakes and the minimal in-memory DOM in `test/fake-dom.ts`) in addition to
   the slice A-C data suites.
 
 ## Feature architecture (D38)

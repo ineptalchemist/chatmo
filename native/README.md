@@ -39,16 +39,19 @@ its own lockfile; it does not share dependencies with the root web app.
   `design/tokens.json` and emitted as light/dark CSS custom properties.
 - `src/views/` - pure typed view models per screen with explicit `now`
   (onboarding, restore splash, stories rail, expanded story, comments sheet,
-  time/author helpers); unit-tested without a DOM.
+  profile hub identity/friends/add-friend/invites/settings, time/author
+  helpers); unit-tested without a DOM.
 - `src/screens/` - plain-TypeScript DOM screens (app shell, onboarding, rail,
-  story + D18 bottom-sheet chat, composer popup, splash), `PhotoUrlStore`
-  object-URL cleanup, `image-picker.ts` (lazy `@capacitor/camera` wrapper with
-  classified errors) and `story-runtime.ts`: AppSession →
-  SessionSpaceCredentials → SpacesService → IdentityService + FriendsService →
-  StoryDataService (`getStoryFeed`, `listStoryComments`, `createStoryComment`,
-  `createStory`, blob/avatar fetch), including the documented
-  `createFriendsMutualDirectory` adapter from slice C `FriendsService`
-  (`readOwnHalf` + `candidateMutualDids`, `verifyMutual`).
+  story + D18 bottom-sheet chat, composer popup, splash, profile hub),
+  `PhotoUrlStore` object-URL cleanup, `image-picker.ts` (lazy
+  `@capacitor/camera` wrapper with classified errors) and `story-runtime.ts`:
+  AppSession → SessionSpaceCredentials → SpacesService → IdentityService +
+  FriendsService → StoryDataService (`getStoryFeed`, `listStoryComments`,
+  `createStoryComment`, `createStory`, blob/avatar fetch), including the
+  documented `createFriendsMutualDirectory` adapter from slice C
+  `FriendsService` (`readOwnHalf` + `candidateMutualDids`, `verifyMutual`) and
+  the full `FriendsService` exposed as `runtime.friendsService` for the profile
+  hub (friends/invites/sign-out).
 - `src/views/composer.ts` - D35/D32 composer view model (picking, validated
   photo, caption draft, submit lock, success, classified errors, one
   submission id per open); `src/screens/composer-screen.ts` is the popup.
@@ -57,8 +60,9 @@ its own lockfile; it does not share dependencies with the root web app.
   under a non-exportable Android Keystore key, ciphertext in
   `noBackupFilesDir/chatmo-secrets`, no logging of key material).
 - `test/` - Vitest suite with a fake secret store / shared map that simulates
-  process restart; view-model, token/config, photo-store and story-runtime
-  wiring tests run without network or DOM.
+  process restart; view-model, token/config, photo-store, story-runtime and
+  profile screen/controller wiring tests run without network (the profile
+  screen/wiring suites use the minimal in-memory DOM in `test/fake-dom.ts`).
 
 ## Commands
 
@@ -67,7 +71,7 @@ builds from the pinned `android-env` flake (`/home/user/Projects/android-env`):
 
 ```sh
 nix develop -c bash -lc 'cd native && pnpm install --frozen-lockfile'
-nix develop -c bash -lc 'cd native && pnpm test'          # vitest run (44 tests)
+nix develop -c bash -lc 'cd native && pnpm test'          # vitest run (view models + screen wiring + data)
 nix develop -c bash -lc 'cd native && pnpm build'         # tsc --noEmit + vite build
 nix develop -c bash -lc 'cd native && pnpm sync'          # cap sync android
 nix develop -c bash -lc 'cd native && pnpm audit --prod'

@@ -1,13 +1,14 @@
-// Native app controller (D38 slices D/E): routing between the session-restore
+// Native app controller (D38 slices D/E/F): routing between the session-restore
 // splash, onboarding/sign-in, the stories rail, the expanded story, the D18
-// comments sheet and the D35 composer popup (camera/gallery pick, preview,
-// caption, D32 submit lock and submission id). Owns the signed-in
-// StoryRuntime (slice A-C wiring), photo object-URL stores and
-// refresh-on-resume. DOM is plain TypeScript. Main wires Capacitor listeners
-// to handleCallbackUrl/refreshOnResume.
+// comments sheet, the D35 composer popup (camera/gallery pick, preview,
+// caption, D32 submit lock and submission id) and the profile hub (identity,
+// friends/invites, settings sign-out). Owns the signed-in StoryRuntime
+// (slice A-C wiring), photo object-URL stores and refresh-on-resume. DOM is
+// plain TypeScript. Main wires Capacitor listeners to
+// handleCallbackUrl/refreshOnResume.
 import type { OAuthSession } from '@atproto/oauth-client';
 import { parseCallbackUrl } from '../oauth-client';
-import { AppSession, SessionManager } from '../data/session';
+import { SessionManager, type AppSession, type SessionLike } from '../data/session';
 import {
   RESTORE_SLOW_AFTER_MS,
   restoringSplashState,
@@ -70,11 +71,50 @@ import {
   type ComposerPickSource,
   type ComposerState,
 } from '../views/composer';
+import {
+  initialProfileState,
+  loadingProfileState,
+  profileFriendsUpdated,
+  profileLoadFailed,
+  profileLoaded,
+  profileRefreshing,
+  withProfileIdentity,
+  type ProfileHubState,
+  type ProfileIdentityFields,
+} from '../views/profile';
+import {
+  beginUnfriend,
+  cancelUnfriend,
+  requestUnfriend,
+  unfriendFailed,
+  unfriendSucceeded,
+} from '../views/profile-friends';
+import {
+  addFriendFailed,
+  addFriendInputChanged,
+  addFriendSucceeded,
+  pendingAddFriendTarget,
+  submitAddFriend,
+} from '../views/profile-add-friend';
+import {
+  beginInviteAction,
+  inviteActionFailed,
+  inviteActionSucceeded,
+  type InvitePendingAction,
+} from '../views/profile-invites';
+import {
+  PROFILE_SETTINGS_COPY,
+  beginSignOut,
+  cancelSignOut,
+  requestSignOut,
+  signOutFailed,
+} from '../views/profile-settings';
 import type { StrongRef } from '../data/stories';
 import { mountAppShell, type AppShellHandle } from './app-shell';
 import { mountComposerScreen, type ComposerScreenHandle } from './composer-screen';
 import { createCapacitorImagePicker, type ImagePicker } from './image-picker';
 import { mountOnboardingScreen, type OnboardingScreenHandle } from './onboarding-screen';
+import { mountProfileScreen, type ProfileScreenHandle } from './profile-screen';
 import { mountRailScreen, type RailScreenHandle } from './rail-screen';
 import { mountSplashScreen, type SplashScreenHandle } from './splash-screen';
 import { mountStoryScreen, type StoryScreenHandle } from './story-screen';
@@ -86,6 +126,8 @@ export interface AppAuth {
   startSignIn(handle: string): Promise<string>;
   handleCallback(rawUrl: string): Promise<OAuthSession>;
   restoreSession(): Promise<OAuthSession | null>;
+  /** Revoke at the PDS when possible, then wipe local secrets (D36). */
+  signOut(): Promise<{ revoked: boolean }>;
 }
 
 export interface AppControllerOptions {
@@ -97,14 +139,16 @@ export interface AppControllerOptions {
   picker?: ImagePicker;
   now?: () => number;
   isOffline?: () => boolean;
+  /** Test seam for wrapping a restored OAuth session into an AppSession. */
+  createSession?: (oauthSession: SessionLike) => AppSession;
 }
 
-type AppPhase = 'splash' | 'onboarding' | 'rail' | 'story' | 'composer';
+type AppPhase = 'splash' | 'onboarding' | 'rail' | 'profile' | 'story' | 'composer';
 
 export class AppController {
   private readonly root: HTMLElement;
   private readonly options: AppControllerOptions;
-  private readonly sessionManager = new SessionManager();
+  private readonly sessionManager: SessionManager;
   private readonly now: () => number;
   private readonly isOffline: () => boolean;
   private readonly picker: ImagePicker;
@@ -125,6 +169,10 @@ export class AppController {
   private shell: AppShellHandle | null = null;
   private railScreen: RailScreenHandle | null = null;
   private railState: StoriesRailState | null = null;
+  private profileScreen: ProfileScreenHandle | null = null;
+  private profileState: ProfileHubState | null = null;
+  private profileSeq = 0;
+  private ownProfile: ProfileIdentityFields = {};
   private storyScreen: StoryScreenHandle | null = null;
   private storyView: StoryViewState = { status: 'loading' };
   private storyTarget: StoryTarget | null = null;
@@ -144,6 +192,11 @@ export class AppController {
   constructor(options: AppControllerOptions) {
     this.options = options;
     this.root = options.root;
+    this.sessionManager = new SessionManager(
+      options.createSession
+        ? { createSession: (oauthSession) => options.createSession!(oauthSession) }
+        : {},
+    );
     this.now = options.now ?? (() => Date.now());
     this.isOffline =
       options.isOffline ??
@@ -221,13 +274,15 @@ export class AppController {
   refreshOnResume(): void {
     if (this.phase === 'rail') {
       void this.refreshRail();
+    } else if (this.phase === 'profile') {
+      void this.refreshProfile();
     } else if (this.phase === 'story') {
       void this.refreshStoryOnResume();
     }
   }
 
-  // Android hardware back: close the composer/sheet/story, otherwise leave to
-  // the platform.
+  // Android hardware back: close the composer/sheet/story, leave profile to
+  // the rail, otherwise leave to the platform.
   goBack(): boolean {
     if (this.phase === 'composer') {
       this.cancelComposer();
@@ -236,6 +291,10 @@ export class AppController {
     if (this.phase === 'story') {
       if (this.commentsSheet.open) this.closeStoryComments();
       else this.closeStory();
+      return true;
+    }
+    if (this.phase === 'profile') {
+      this.closeProfile();
       return true;
     }
     return false;
@@ -288,6 +347,8 @@ export class AppController {
       this.runtime = null;
       void this.sessionManager.clear();
     }
+    this.ownProfile = {};
+    this.profileState = null;
     this.photos?.dispose();
     this.photos = null;
     this.avatars?.dispose();
@@ -303,6 +364,7 @@ export class AppController {
       clearTimeout(this.splashSlowTimer);
       this.splashSlowTimer = null;
     }
+    this.profileSeq += 1;
     this.pickSeq += 1;
     this.composerSeq += 1;
     this.composer = closedComposerState();
@@ -313,6 +375,9 @@ export class AppController {
     this.photoUnsub = null;
     this.railScreen?.destroy();
     this.railScreen = null;
+    this.profileScreen?.destroy();
+    this.profileScreen = null;
+    this.profileState = null;
     this.storyScreen?.destroy();
     this.storyScreen = null;
     this.onboardingScreen?.destroy();
@@ -333,6 +398,7 @@ export class AppController {
     this.shell = mountAppShell({
       onStories: () => this.navigateStories(),
       onCompose: (source) => this.openComposer(source),
+      onProfile: () => this.openProfile(),
     });
     this.root.append(this.shell.element);
   }
@@ -486,6 +552,382 @@ export class AppController {
   private navigateStories(): void {
     if (this.phase === 'composer' || this.phase === 'splash' || this.phase === 'onboarding') return;
     if (this.phase === 'story') this.closeStory();
+    else if (this.phase === 'profile') this.closeProfile();
+  }
+
+  // -------------------------------------------------------------------------
+  // Profile hub (D38 slice F)
+  // -------------------------------------------------------------------------
+
+  private openProfile(): void {
+    if (this.phase !== 'rail' || !this.runtime || !this.shell) return;
+    const runtime = this.runtime;
+    this.phase = 'profile';
+    this.profileSeq += 1;
+    this.profileState = initialProfileState({
+      viewerDid: runtime.viewerDid,
+      ...this.ownProfile,
+      now: this.now(),
+    });
+    clearNode(this.shell.screen);
+    this.profileScreen = mountProfileScreen({
+      avatars: this.avatars as PhotoUrlStore,
+      onRetry: () => {
+        void this.loadProfile();
+      },
+      onAddFriendInput: (value) => this.onAddFriendInput(value),
+      onSubmitAddFriend: () => {
+        void this.submitAddFriend();
+      },
+      onAcceptInvite: (key) => {
+        void this.runInviteAction(key, 'accept');
+      },
+      onDeclineInvite: (key) => {
+        void this.runInviteAction(key, 'decline');
+      },
+      onCancelInvite: (key) => {
+        void this.runInviteAction(key, 'cancel');
+      },
+      onRequestUnfriend: (did) => this.onRequestUnfriend(did),
+      onConfirmUnfriend: () => {
+        void this.onConfirmUnfriend();
+      },
+      onCancelUnfriend: () => this.onCancelUnfriend(),
+      onRequestSignOut: () => this.onRequestSignOut(),
+      onConfirmSignOut: () => {
+        void this.confirmSignOut();
+      },
+      onCancelSignOut: () => this.onCancelSignOut(),
+    });
+    this.shell.screen.append(this.profileScreen.element);
+    this.shell.setView('profile');
+    this.renderProfile();
+    // Reconcile own friend changes opportunistically; never block the render.
+    void runtime.friendsService.reconcileOwnFriendChanges(runtime.viewerDid).catch(() => {
+      // best effort; the friends read below also reconciles
+    });
+    void this.loadProfile();
+  }
+
+  private closeProfile(): void {
+    if (this.phase !== 'profile' || !this.shell) return;
+    this.phase = 'rail';
+    this.profileSeq += 1;
+    this.profileScreen?.destroy();
+    this.profileScreen = null;
+    this.profileState = null;
+    clearNode(this.shell.screen);
+    if (this.railState) this.renderRail();
+  }
+
+  private renderProfile(): void {
+    if (this.profileState && this.profileScreen) this.profileScreen.update(this.profileState);
+  }
+
+  private async refreshProfile(): Promise<void> {
+    if (this.phase !== 'profile' || !this.runtime || !this.profileState) return;
+    await this.loadProfile();
+  }
+
+  private async loadOwnIdentity(
+    runtime: StoryRuntime,
+  ): Promise<ProfileIdentityFields> {
+    const did = runtime.viewerDid;
+    const [doc, profile] = await Promise.all([
+      runtime.identity.resolveDidDocument(did).catch(() => null),
+      runtime.identity.getPublicProfile(did).catch(() => null),
+    ]);
+    const fields: ProfileIdentityFields = {};
+    if (doc && typeof doc.handle === 'string' && doc.handle.length > 0) {
+      fields.handle = doc.handle;
+    }
+    if (profile) {
+      if (typeof profile.displayName === 'string' && profile.displayName.length > 0) {
+        fields.displayName = profile.displayName;
+      }
+      if (typeof profile.avatarCid === 'string' && profile.avatarCid.length > 0) {
+        fields.avatarCid = profile.avatarCid;
+      }
+    }
+    return fields;
+  }
+
+  private async loadProfile(): Promise<void> {
+    const runtime = this.runtime;
+    if (!runtime || this.phase !== 'profile' || !this.profileState) return;
+    const seq = ++this.profileSeq;
+    const previous = this.profileState;
+    const nowMs = this.now();
+    this.profileState =
+      previous.status === 'ready'
+        ? profileRefreshing(previous, true)
+        : loadingProfileState(previous, nowMs);
+    this.renderProfile();
+    const identityPromise = this.loadOwnIdentity(runtime).catch(
+      (): ProfileIdentityFields => ({}),
+    );
+    try {
+      const friends = await runtime.friendsService.getFriendsState(runtime.viewerDid);
+      const own = await identityPromise;
+      if (
+        seq !== this.profileSeq ||
+        this.runtime !== runtime ||
+        this.phase !== 'profile' ||
+        !this.profileState
+      ) {
+        return;
+      }
+      if (own.displayName || own.handle || own.avatarCid) {
+        this.ownProfile = { ...this.ownProfile, ...own };
+      }
+      this.profileState = profileLoaded(this.profileState, {
+        ...this.ownProfile,
+        friends,
+        now: this.now(),
+      });
+      this.renderProfile();
+    } catch (error) {
+      const own = await identityPromise;
+      if (
+        seq !== this.profileSeq ||
+        this.runtime !== runtime ||
+        this.phase !== 'profile' ||
+        !this.profileState
+      ) {
+        return;
+      }
+      if (own.displayName || own.handle || own.avatarCid) {
+        this.ownProfile = { ...this.ownProfile, ...own };
+        this.profileState = withProfileIdentity(this.profileState, this.ownProfile);
+      }
+      this.profileState = profileLoadFailed(this.profileState, error, {
+        online: !this.isOffline(),
+        now: this.now(),
+      });
+      this.renderProfile();
+    }
+  }
+
+  private async reloadProfileFriends(runtime: StoryRuntime): Promise<void> {
+    if (this.runtime !== runtime || this.phase !== 'profile' || !this.profileState) return;
+    const seq = ++this.profileSeq;
+    try {
+      const friends = await runtime.friendsService.getFriendsState(runtime.viewerDid);
+      if (
+        seq !== this.profileSeq ||
+        this.runtime !== runtime ||
+        this.phase !== 'profile' ||
+        !this.profileState
+      ) {
+        return;
+      }
+      this.profileState = profileFriendsUpdated(this.profileState, friends, this.now());
+      this.renderProfile();
+    } catch (error) {
+      if (
+        seq !== this.profileSeq ||
+        this.runtime !== runtime ||
+        this.phase !== 'profile' ||
+        !this.profileState
+      ) {
+        return;
+      }
+      this.profileState = profileLoadFailed(this.profileState, error, {
+        online: !this.isOffline(),
+        now: this.now(),
+      });
+      this.renderProfile();
+    }
+  }
+
+  private onAddFriendInput(value: string): void {
+    if (!this.profileState || this.phase !== 'profile') return;
+    const next = addFriendInputChanged(this.profileState.addFriend, value);
+    if (next === this.profileState.addFriend) return;
+    this.profileState = { ...this.profileState, addFriend: next };
+    this.renderProfile();
+  }
+
+  private async submitAddFriend(): Promise<void> {
+    const state = this.profileState;
+    const runtime = this.runtime;
+    if (!state || !runtime || this.phase !== 'profile') return;
+    const next = submitAddFriend(state.addFriend, runtime.viewerDid);
+    if (next === state.addFriend) return;
+    this.profileState = { ...state, addFriend: next };
+    this.renderProfile();
+    const target = pendingAddFriendTarget(next);
+    if (!target) return;
+    try {
+      const result = await runtime.friendsService.inviteFriend(runtime.viewerDid, target);
+      if (this.runtime !== runtime || this.phase !== 'profile' || !this.profileState) return;
+      this.profileState = {
+        ...this.profileState,
+        addFriend: addFriendSucceeded(this.profileState.addFriend, result),
+      };
+      this.renderProfile();
+      await this.reloadProfileFriends(runtime);
+    } catch (error) {
+      if (this.runtime !== runtime || this.phase !== 'profile' || !this.profileState) return;
+      this.profileState = {
+        ...this.profileState,
+        addFriend: addFriendFailed(this.profileState.addFriend, error, {
+          online: !this.isOffline(),
+        }),
+      };
+      this.renderProfile();
+    }
+  }
+
+  private async runInviteAction(key: string, action: InvitePendingAction): Promise<void> {
+    const state = this.profileState;
+    const runtime = this.runtime;
+    if (!state || !runtime || this.phase !== 'profile') return;
+    const next = beginInviteAction(state.invites, key, action);
+    if (next === state.invites) return;
+    const incomingRow =
+      action !== 'cancel'
+        ? state.invites.incoming.find((row) => row.key === key)
+        : undefined;
+    const outgoingRow =
+      action === 'cancel'
+        ? state.invites.outgoing.find((row) => row.key === key)
+        : undefined;
+    if (action !== 'cancel' && !incomingRow) return;
+    if (action === 'cancel' && !outgoingRow) return;
+    this.profileState = { ...state, invites: next };
+    this.renderProfile();
+    try {
+      if (action === 'accept' && incomingRow) {
+        await runtime.friendsService.acceptInvite(
+          runtime.viewerDid,
+          incomingRow.did,
+          incomingRow.id !== undefined ? { inviteId: incomingRow.id } : {},
+        );
+      } else if (action === 'decline' && incomingRow) {
+        await runtime.friendsService.declineInvite(
+          runtime.viewerDid,
+          incomingRow.did,
+          incomingRow.id,
+        );
+      } else if (outgoingRow) {
+        await runtime.friendsService.cancelInvite(
+          runtime.viewerDid,
+          outgoingRow.did,
+          outgoingRow.id,
+        );
+      }
+      if (this.runtime !== runtime || this.phase !== 'profile' || !this.profileState) return;
+      this.profileState = {
+        ...this.profileState,
+        invites: inviteActionSucceeded(this.profileState.invites, { action, key }),
+      };
+      this.renderProfile();
+      await this.reloadProfileFriends(runtime);
+    } catch (error) {
+      if (this.runtime !== runtime || this.phase !== 'profile' || !this.profileState) return;
+      this.profileState = {
+        ...this.profileState,
+        invites: inviteActionFailed(this.profileState.invites, error, {
+          online: !this.isOffline(),
+        }),
+      };
+      this.renderProfile();
+    }
+  }
+
+  private onRequestUnfriend(did: string): void {
+    if (!this.profileState || this.phase !== 'profile') return;
+    const next = requestUnfriend(this.profileState.friends, did);
+    if (next === this.profileState.friends) return;
+    this.profileState = { ...this.profileState, friends: next };
+    this.renderProfile();
+  }
+
+  private onCancelUnfriend(): void {
+    if (!this.profileState || this.phase !== 'profile') return;
+    const next = cancelUnfriend(this.profileState.friends);
+    if (next === this.profileState.friends) return;
+    this.profileState = { ...this.profileState, friends: next };
+    this.renderProfile();
+  }
+
+  private async onConfirmUnfriend(): Promise<void> {
+    const state = this.profileState;
+    const runtime = this.runtime;
+    if (!state || !runtime || this.phase !== 'profile') return;
+    const next = beginUnfriend(state.friends);
+    if (next === state.friends) return;
+    const did = next.pendingUnfriendDid;
+    if (!did) return;
+    this.profileState = { ...state, friends: next };
+    this.renderProfile();
+    try {
+      await runtime.friendsService.unfriend(runtime.viewerDid, did);
+      if (this.runtime !== runtime || this.phase !== 'profile' || !this.profileState) return;
+      this.profileState = {
+        ...this.profileState,
+        friends: unfriendSucceeded(this.profileState.friends, did),
+      };
+      this.renderProfile();
+      await this.reloadProfileFriends(runtime);
+    } catch (error) {
+      if (this.runtime !== runtime || this.phase !== 'profile' || !this.profileState) return;
+      this.profileState = {
+        ...this.profileState,
+        friends: unfriendFailed(this.profileState.friends, error, {
+          online: !this.isOffline(),
+        }),
+      };
+      this.renderProfile();
+    }
+  }
+
+  private onRequestSignOut(): void {
+    if (!this.profileState || this.phase !== 'profile') return;
+    const next = requestSignOut(this.profileState.settings);
+    if (next === this.profileState.settings) return;
+    this.profileState = { ...this.profileState, settings: next };
+    this.renderProfile();
+  }
+
+  private onCancelSignOut(): void {
+    if (!this.profileState || this.phase !== 'profile') return;
+    const next = cancelSignOut(this.profileState.settings);
+    if (next === this.profileState.settings) return;
+    this.profileState = { ...this.profileState, settings: next };
+    this.renderProfile();
+  }
+
+  private async confirmSignOut(): Promise<void> {
+    const state = this.profileState;
+    if (!state || this.phase !== 'profile') return;
+    const next = beginSignOut(state.settings);
+    if (next === state.settings) return;
+    this.profileState = { ...state, settings: next };
+    this.renderProfile();
+    try {
+      await this.options.auth.signOut();
+    } catch (error) {
+      if (!this.profileState || this.phase !== 'profile') return;
+      this.profileState = {
+        ...this.profileState,
+        settings: signOutFailed(this.profileState.settings, error, {
+          online: !this.isOffline(),
+        }),
+      };
+      this.renderProfile();
+      return;
+    }
+    // Sign-out completed (revoke best effort + local wipe): always leave the
+    // signed-in UI even if the member navigated away while it was pending.
+    this.completeSignOut();
+  }
+
+  private completeSignOut(): void {
+    this.teardownView();
+    this.releaseRuntime();
+    this.showOnboarding(signedOutOnboardingState(PROFILE_SETTINGS_COPY.signedOutNotice));
   }
 
   // -------------------------------------------------------------------------

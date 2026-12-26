@@ -1,8 +1,9 @@
-// Native app shell (D38 slice D/E): top bar with wordmark + profile button,
+// Native app shell (D38 slices D/E/F): top bar with wordmark + profile button,
 // the primary stories dock and the D35 composer triggers (gallery + camera)
-// wrapping either the stories rail, a story view or the composer overlay.
-// Profile hub/friends UI is slice F; the profile button is present here and
-// wired through an optional callback.
+// wrapping the stories rail, a story view, the composer overlay or the profile
+// hub. `setView('profile')` marks the top-bar profile button current
+// (aria-current="page") and drops the dock stories active state; the dock
+// stories item stays and returns to the rail.
 import type { ComposerPickSource } from '../views/composer';
 import { COMPOSER_COPY } from '../views/composer';
 import { el } from './dom';
@@ -13,7 +14,7 @@ export interface AppShellOptions {
   onCompose?(source: ComposerPickSource): void;
 }
 
-export type ShellView = 'rail' | 'story';
+export type ShellView = 'rail' | 'profile' | 'story';
 export interface AppShellHandle {
   readonly element: HTMLElement;
   readonly screen: HTMLElement;
@@ -104,6 +105,14 @@ export function mountAppShell(options: AppShellOptions): AppShellHandle {
 
   function setView(view: ShellView): void {
     element.dataset.view = view;
+    const onRail = view === 'rail';
+    storiesNav.classList.toggle('is-active', onRail);
+    if (onRail) storiesNav.setAttribute('aria-current', 'page');
+    else storiesNav.removeAttribute('aria-current');
+    const onProfile = view === 'profile';
+    profile.classList.toggle('is-active', onProfile);
+    if (onProfile) profile.setAttribute('aria-current', 'page');
+    else profile.removeAttribute('aria-current');
   }
 
   function focusComposerTrigger(source?: ComposerPickSource | null): void {
