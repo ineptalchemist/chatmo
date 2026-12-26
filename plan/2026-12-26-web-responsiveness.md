@@ -1,0 +1,468 @@
+# 2026-12-26 - Web responsiveness plan (measure, remove waits, then choose architecture)
+
+Status: **drafted; Hydrogen + Neon reviewed; execution not started**. Evidence issue:
+[#154](https://github.com/ineptalchemist/chatmo/issues/154) (Todo / P1-next /
+M). This plan is the worker handoff and decision gate for all follow-on work.
+No UI/framework decision is being made here.
+
+## Intent
+
+Make chatmo feel immediately responsive without weakening settled contracts:
+
+- pressing a control gives visible acknowledgement quickly;
+- dock/page changes reach useful content without a dead pause;
+- the server reads and writes only the data each action needs;
+- Astro SSR, `private, no-store` personalized HTML, PDS-backed authority and
+  no-JS fallbacks remain unless measured evidence triggers a new decision.
+
+The leading hypothesis is: **repeated request read graphs, serial PDS/space
+fan-out and GET-triggered maintenance dominate signed-in waits; React is not yet
+implicated and would not remove those network trips.** Slice 0 must be able to
+falsify this hypothesis.
+
+## Evidence and provenance
+
+### Source-verified on `d0719f9`
+
+- Astro 7.5.3 `ClientRouter` buffers the complete HTML response with `res.text()`
+  before swapping (D41; `plan/2026-12-26-persistent-shell.md`). Streaming helps
+  hard loads, but client navigation waits for the complete document.
+- Personalized app HTML remains `private, no-store`; prefetch is disabled.
+- `getStoryFeed` reads mutual spaces in a serial loop
+  (`src/server/space.ts:1653-1697`). Friend candidates and friend profiles are
+  also serial (`src/server/space.ts:2791-2810`, `2861-2864`), as is candidate
+  mutual verification in the DM inbox (`src/server/space.ts:2207-2216`).
+- `resolveViewer` restores OAuth once (`src/server/space-view.ts:525-558`), then
+  service methods may restore again (`src/server/space.ts:1319-1332`). Several
+  page promises repeat reconciliation/verification underneath each other.
+- Pending navigation changes `aria-busy`, explicitly with no visual change
+  (`src/layouts/swap-polish.ts:1-15`, `69-92`). Native mutation paths are POST,
+  redirect, reread and rerender; no optimistic reconciliation exists.
+
+### Existing mitigations that workers must not “discover” or regress
+
+- DM outbox reads use bounded concurrency 4 (`src/server/space.ts:244-248`,
+  `2230-2250`).
+- Public profile lookups use bounded concurrency and inflight dedupe
+  (`src/server/public-profiles.ts:330-331`, `460-509`).
+- Space credential minting is process-cached and deduplicates pending mints
+  (`src/server/space.ts:255-259`, `1334-1373`).
+- The inbox memoizes profile lookups across rows and recipients
+  (`src/pages/messages/index.astro:76-127`).
+
+### Reported probe data, not a before/after benchmark
+
+- The 2026-12-26 read-only fake-mode probe reported 15-21 ms document fetches and
+  about 45-160 ms ClientRouter lifecycle. First-route story assets/CSS/JS added
+  work. This was a dev-mode observation, not a production benchmark.
+- The D39 production smoke at commit `708a3c3f` reported `/messages` at 91-143 ms
+  TTFB and 606-891 ms load/content-ready for one mutual. The smoke notes that the
+  browser was cold while BFF/probe caches may have been warm
+  (`plan/2026-12-26-d39-live-smoke.md:32-35`, `74-77`). This repo plan is at
+  `d0719f9`; do not use the numbers as a clean before/after comparison.
+
+## Decision constraints
+
+### Hard constraints
+
+- Reports never include DIDs, cookies, OAuth state, handles, record payloads,
+  tokens or storage-state contents. Browser reports use route shapes, fixture
+  labels and aggregate counters only.
+- Do not add timing assertions to default CI/e2e until variance is understood.
+  Never weaken correctness tests to satisfy a timing gate.
+- Do not weaken mutual authorization, generate local screenshot baselines,
+  change scopes or bypass PDS behavior for a faster benchmark.
+- Keep native form/redirect behavior without JavaScript. Client enhancement is
+  progressive and reconciles to canonical server state.
+- Any cross-request cache is viewer-partitioned, bounded, disposable and never
+  authority. It cannot answer another member's request.
+- Preserve D34 security semantics: authoritative evidence remains the two PDS
+  halves; unverifiable state must fail closed for the read.
+- GET-side-effect changes require an explicit recovery/freshness decision; a
+  performance slice may not silently delay repair, cleanup or invite recovery.
+
+### Soft preferences
+
+- Preserve Astro/vanilla JS if the evidence supports it.
+- Prefer request dedupe and bounded fan-out to new services or frameworks.
+- Keep feedback “smooth, satisfying, unobtrusive”; no explanatory hint copy.
+- Use receding-horizon slices rather than one large rewrite.
+
+## Slice 0 required read map
+
+#154 must name, for every core route, the hot read graph before recommending a fix.
+
+| Route | Read graph to attribute | Existing mitigation | Leading duplicate/serial hypothesis | Counters required |
+|---|---|---|---|---|
+| `/stories` | feed, own half, mutual rosters/stories/authors/comments, viewer profile | profile/public/profile caches, credential reuse | serial mutual loop, repeated own-half/reconciliation/profile work | session restores, own-half reads, mutual verifies, story/author/comment PDS calls |
+| `/messages` | friends, direct threads/outboxes, peer probes, row/recipient profiles | bounded outbox concurrency, peer-probe cache, recipient profile memo | duplicate concurrent friend verification, repeated restore/reconcile | verifies, probes, probe hits/misses, own-half reads, profile lookups |
+| DM thread | mutual gate, own/peer outboxes, viewer/peer profile | direct probe cache, credential reuse | POST redirect → full reread; repeated verify/profile/restore | writes, probe hits/misses, list calls, response/fragment bytes |
+| `/profile` | friends, viewer profile, home card | public profile cache | sequential friend/profile/home/read preparation | own-half reads, mutual verifies, profile/home calls |
+| `/profile/home` | profile, home record/media, builder render | space/media reads reused where available | independent reads that may run serially | profile/home/blob calls and cache state |
+
+## Required metrics and scenarios
+
+Reports include commit, browser/version, origin class (fake/local/production),
+route shape, fixture shape, warm-up/run order, process restart state and raw
+samples. Report p50/p95 plus sample count; no single percentile substitutes for
+raw data and variance.
+
+### Cold/warm axes
+
+State each axis explicitly:
+
+- browser HTTP cache and route modules/CSS;
+- BFF process caches (mutual, direct probe, public profile, credentials);
+- OAuth token state and space credential mint state;
+- local PDS process/state;
+- fixture record/cardinality state.
+
+A new Playwright context controls browser state only; it does not make the BFF or
+PDS cold.
+
+### Browser metrics
+
+For hard loads and client navigations:
+
+- click/action time;
+- acknowledgement event time (baseline currently means no visible change unless
+  the page already supplies one);
+- request TTFB/transfer/bytes;
+- `astro:before-preparation`, `after-preparation`, `before-swap`, `after-swap`,
+  `page-load` times;
+- DOMContentLoaded, load, first paint, FCP;
+- route-specific content-ready marker for success, empty and error states;
+- asset/image completion separately from content-ready;
+- for mutations, optimistic/pending time, canonical response and rollback time.
+
+### Server metrics
+
+Use a development-only structured trace transport. Gate the entire helper and
+hooks on `import.meta.env.DEV && process.env.CHATMO_PERF_TRACE`; Astro must
+eliminate this path from production builds. Initialize an `AsyncLocalStorage`
+request context in `src/server/perf-trace.ts` from `src/middleware.ts`, then flush
+one NDJSON record after the response body finishes streaming to
+`CHATMO_PERF_TRACE_FILE` (or stderr with a `[perf-trace]` prefix). `middleware.ts`
+adds only the gate + wrapper; production requests stay a no-op. Do not add a
+trace endpoint.
+
+Playwright sets an opaque random `x-chatmo-perf-req` header on local/fake runs;
+the server echoes only that random id into the NDJSON line for correlation. Do
+not use a DID, cookie, handle, token or route value as the id. Live mode is
+browser-only unless the owner separately approves telemetry.
+
+`Server-Timing` alone is insufficient because hard-load response streaming may
+flush headers before slow work completes. The plan deliberately supersedes
+issue #154's earlier `Server-Timing` wording.
+
+Spans/counters:
+
+- session resolve/OAuth restore;
+- friend reconciliation and own-half repair;
+- own-half/other-half reads;
+- mutual verification hits/misses;
+- stories/feed/comments;
+- inbox/thread/direct probes and cache hits/misses;
+- profile/home lookups;
+- credential hits/mints;
+- outbound PDS/space requests by stable operation label;
+- page/view-model rendering.
+
+No trace endpoint or stored trace may expose identity or payload values.
+
+### Scenario matrix and server mode
+
+Record `serverBuild: "dev" | "standalone" | "live"` in every report.
+
+- **Fake:** run `astro dev` with `CHATMO_DATA=fake` outside netns at a free
+  `http://127.0.0.1:<port>`; unset `CHATMO_DEV_CERT_DIR`, `CHATMO_DEV_CA` and
+  `CHATMO_DEV_PLC_URL`, matching `scripts/dev-preview.mjs`. Benchmark the existing
+  populated fake fixture (6 mutuals and 1 DM thread). Do not add a fake 0-mutual
+  toggle in Slice 0.
+- **Local:** run inside `scripts/dev-netns.sh` (or a sibling `--perf` branch) on
+  `chatmo.localtest.me:443` with the seeded PDS. Benchmark Dave (0 mutuals) and
+  Alice (2 mutuals, a Bob thread and home). Do not add a 1-mutual fixture for
+  Slice 0 unless #154 is reopened with that explicit scope. Label whether the
+  local run uses Astro dev or a standalone build; never conflate Vite dev
+  transform time with production SSR.
+- **Live:** read-only GETs and client navigations only. Hard-refuse mutations.
+  Reuse `CHATMO_LIVE_STATE_A` / `statePathFor('A')`; emit `SKIP` when absent.
+  Live mode has browser timing but no server NDJSON trace without separate owner
+  approval.
+
+Run one isolated DM send in fake/local mode only: Alice → Bob,
+`POST /messages/<peer>` → redirect → reread. Restart/reseed between mutation
+trials or report one isolated sample after all read samples; never accumulate
+records across repeated trials.
+
+State all cold/warm axes explicitly:
+
+- browser cache + route modules/CSS;
+- BFF process caches;
+- OAuth token/space credential state;
+- local PDS process/state;
+- fixture record/cardinality state.
+
+A new Playwright context only controls browser state. For the pilot report use:
+- cold browser + cold BFF/PDS: fresh app + PDS + browser, first visit;
+- cold browser + warm BFF/PDS: new browser context, same running app/PDS;
+- warm browser + warm BFF/PDS: repeated soft-nav actions in one context, with one
+  warm-up excluded. Increase sample count only after the variance is known.
+
+Core routes: `/stories` rail and expanded story, `/messages` inbox and one
+thread, `/profile`, `/profile/home`, and `/home/<actor>` where fixture data
+supports them.
+
+## Execution slices
+
+### Slice 0 — repeatable baseline harness (#154; no optimization)
+
+**Goal:** make the delay attributable.
+
+Allowed paths are deliberately narrow:
+- `package.json`;
+- `scripts/perf-web.mjs` (or `scripts/performance/**`) plus one `--perf` branch in
+  `scripts/dev-netns.sh` if needed;
+- `src/server/perf-trace.ts` and `src/server/perf*.unit.test.ts` (pure tests must
+  live under `src/**/*.unit.test.ts` so Vitest runs them), plus minimal gated hooks
+  in `src/middleware.ts`, `src/server/space-view.ts`, `src/server/space.ts`, and
+  `src/server/public-profiles.ts`;
+- `docs/testing.md` and `docs/development.md`;
+- `test-results/perf/` artifacts only (gitignored; never commit reports).
+
+Do not touch `src/pages/**`, `src/components/**`, `src/layouts/**`,
+`src/server/fake-space.ts`, `e2e/__screenshots__/**`, `.github/workflows/**`, or
+application/design behavior. Reuse existing DOM markers: `[data-stories-stage]`,
+`[data-messages-stage]`, `[data-thread-stage]`, `.friends-layout` and
+`.home-editor-stage`.
+
+1. Add a documented manual command such as `pnpm perf:web --mode fake|local|live`.
+2. Emit JSON and a compact terminal/Markdown report with p50/p95 and raw samples.
+3. Record browser, BFF and PDS cache/process state plus `serverBuild` and a
+   fixture label.
+4. Add stable span/counter names and the opaque request-id transport described
+   above. Trace one request only after its streamed body completes.
+5. Normalize every URL before storage/printing: `did:*` → `:did`, CIDs → `:cid`,
+   `/home/<actor>` → `/home/:actor`, strip query values except allowlisted shape
+   keys such as `compose=1`/`carousel=1`, and omit hostnames, storageState paths,
+   cookies, handles and tokens. Unit-test the sanitizer.
+6. Add pure unit tests for aggregation, percentile calculation, redaction,
+   scenario parsing, URL normalization and report formatting under
+   `src/**/*.unit.test.ts`.
+7. Measure the one bounded DM-send path only after read samples, with fresh/
+   isolated local/fake state; live mutations are refused.
+8. Pilot enough samples to estimate variance; no default CI timing budget.
+
+Checks:
+- `nix develop -c pnpm check`;
+- `nix develop -c pnpm test` (including new unit tests, protocol and node);
+- `nix develop -c pnpm perf:web --mode fake --samples 3`;
+- `nix develop -c pnpm perf:web --mode local --samples 3`;
+- `nix develop -c pnpm perf:web --mode live --samples 3` reports a clean `SKIP`
+  when saved state is absent;
+- `node scripts/check-doc-links.mjs` and `nix develop -c pnpm design:check`;
+- targeted `TMPDIR=/tmp nix develop -c pnpm e2e e2e/02-http.spec.ts
+  e2e/12-messages.spec.ts e2e/14-router.spec.ts`, followed by one full
+  `TMPDIR=/tmp nix develop -c pnpm e2e` because tracing touches shared server
+  runtime paths.
+
+**Acceptance:** a worker can identify the top delay category and dominant
+operation count for the target routes without reading secrets. Fake mode must not
+be used to infer PDS latency. Soft navigations report FCP as `null` and record
+Astro lifecycle/content-ready events instead; currently only `aria-busy` provides
+an acknowledgement event, not a visual state.
+
+### Slice 1 — request-local deduplication
+
+**Goal:** remove duplicate work inside one request, with no cross-request
+freshness change.
+
+- scope a request context by viewer DID;
+- share OAuth/session, `readOwnHalf`, friend-state/reconciliation and mutual
+  verification promises for that render;
+- dedupe concurrent inbox/friends/profile verification;
+- share profile lookups between rows and components;
+- keep canonical mutation results from being incorrectly masked by pre-write
+  request state.
+
+`Slice 1 is low blast radius, not “zero risk.”` Reuse exact method/results only
+inside one request; invalidate or bypass the request-local value after a write
+that can change it. No authorization evidence crosses request boundaries.
+
+**Acceptance:** targeted outbound-call/span counts fall while behavior, fallback
+and authorization tests remain identical.
+
+### Slice 2a — bounded parallelism
+
+**Goal:** stop mutual/profile count from creating a serial ladder without adding
+stale reusable state.
+
+- reuse a bounded helper (initial cap 4, then tune with evidence);
+- parallelize independent per-mutual reads and page-level independent profile,
+  friends, home and feed reads;
+- use all-settled/error isolation so one peer still degrades only one row;
+- verify PDS error/rate behavior.
+
+A one-mutual benchmark is expected to be no worse; improvement may only appear
+as mutual count grows.
+
+**Acceptance:** p50/p95 improve in the several-mutual scenario, outbound-call
+count stays bounded and proportional, and per-peer error/fallback semantics hold.
+
+### Slice 2b — visible navigation pending
+
+**Goal:** acknowledge input immediately even while PDS work remains.
+
+- show a small unobtrusive pending state from `astro:before-preparation`;
+- disable the activated control without shifting layout;
+- preserve focus, `aria-busy`, announced route state and reduced motion;
+- do not couple this to optimistic protocol work.
+
+**Acceptance:** action-to-visual acknowledgement is near one paint in the test
+browser; failures and aborted/superseding navigations cannot leave a stuck state.
+
+### Slice 3 — reconciliation and GET-side-effect policy
+
+**Goal:** decide which maintenance is urgent, and make routine reads predictable
+before adding reusable caches or prefetch.
+
+Classify each existing side effect with an owner, deadline and recovery trigger:
+
+| Action | Current trigger | Urgency | Allowed recovery | Test oracle |
+|---|---|---|---|---|
+| friend/roster/own-half repair | stories/friends/thread reads | security-state dependent | explicit write/sync request, bounded recovery on read, or durable job | D34 fixture and live contract |
+| accepted-outgoing invite processing | reconciliation read | urgent after explicit acceptance | authenticated transition or bounded retry | accept/ack race tests |
+| expired story cleanup | story GET | idempotent/best effort | read cleanup or scheduled cleanup, documented | expiry/property tests |
+| profile copy into friend space | friend read/profile actions | best effort | explicit profile save + bounded retry | profile precedence/copy tests |
+| direct-space member repair | thread GET | read gating for thread | current read or explicit sync | membership/revocation tests |
+
+Making GETs prefetch-safe is a separate architecture/behavior decision, not an
+implicit result of a performance slice.
+
+**Acceptance:** routine GET effects are explicit, security gating is never
+delayed, and idempotent recovery survives crash/retry with documented deadlines.
+
+### Slice 4 — short-lived read caches after invalidation policy
+
+**Goal:** improve repeat navigation without stale security/freshness ambiguity.
+
+Before implementing, add an invalidation/freshness table for:
+
+- local accept/unfriend/invite acknowledgement;
+- profile save;
+- message send/delete;
+- counterpart external change;
+- grace cleanup and revocation;
+- process restart and TTL expiry.
+
+Cache keys include viewer, target/data kind and required epoch; TTL alone is not
+cross-user invalidation. Every cache is bounded. Document whether stale-while-
+revalidate is allowed for each fact (for example, public profile vs mutual
+gate vs direct-message content).
+
+**Acceptance:** repeat-navigation improvement is demonstrated with mutation,
+counterpart-change and stale-cache fault cases. A correctness failure retracts
+the cache while retaining Slices 1-2.
+
+### Slice 5 — canonical mutation response and optimistic UI
+
+**Goal:** acknowledge actions immediately and avoid full POST→redirect→reread when
+the canonical result can be updated directly.
+
+First consider stable fragment/JSON responses for selected POSTs: the server
+remains authoritative, the no-JS redirect still works, and enhanced clients can
+update a smaller region.
+
+Optimistic DM send is **blocked behind an idempotency decision**. `sendDirectMessage`
+currently creates an auto-keyed record and accepts no client submission id
+(`src/server/space.ts:2086-2098`). A DOM-only temporary id cannot guarantee
+exactly-once replay. First either add deterministic rkey/submission replay like
+D32 or explicitly adopt an at-most-once/reconcile-on-uncertainty contract.
+
+Start with the proven action pattern, then consider delete, comments and friend
+or profile actions separately. Profile save may be dominated by sequential
+profile-copy fan-out (`src/server/space.ts:2384-2419`), so it is not assumed to be
+a UI-state problem.
+
+**Acceptance:** visible pending/optimistic state reconciles or rolls back once;
+duplicate click, timeout, offline and validation-error cases have explicit
+tests. No-JS and redirect behavior remains intact.
+
+### Slice 6 — architecture decision after telemetry
+
+Options, in least-commitment order:
+
+1. **Stay Astro/BFF with request-model fixes:** the default path.
+2. **Framework-free partial response/fragment updates:** small authoritative
+   POST responses, preserving ClientRouter navigation.
+3. **Client-side read cache only:** a privacy/retention decision if persisted;
+   separate from server cache and from any framework.
+4. **Selective Preact/Solid/React islands:** only for surfaces where long-lived
+   local state/optimistic reconciliation is measured as the constraint.
+5. **Server islands:** only after shell-vs-body telemetry justifies extra
+   requests and island session/key handling; this revisits D37/D41.
+6. **Turbo/htmx-style partial HTML:** choose it only as an implementation means
+   for the measured partial-update need; do not add it merely as a library.
+7. **Browser-held public OAuth/direct PDS client:** a D33-scale trust/session/CORS
+   migration, not a simple performance optimization; it still performs the same
+   fan-out and does not preserve current SSR/BFF semantics automatically.
+8. **Sync/index service:** high-leverage/high-blast-radius; D39 names inbox
+   fan-out as a revisit trigger, but it challenges authority/retention decisions.
+9. **Full SPA/framework migration:** last resort if route-state needs persist
+   after all existing-architecture options are measured and exhausted.
+
+## Discriminating branch rules
+
+- Fake swap high + document fetch low → route assets/scripts/swap lifecycle,
+  not PDS code.
+- Repeated session/own-half/mutual spans → Slice 1 request-local dedupe.
+- Many serial external calls → Slice 2 bounded concurrency.
+- Few individually slow calls → parallelism yields little; caching/topology or
+  direct-client investigation is more relevant.
+- TTFB low but content-ready high → slow body/read graph amplified by
+  ClientRouter buffering.
+- Write fast but POST→redirect→reread slow → authoritative fragment/JSON
+  response and/or optimistic protocol.
+- Browser state management remains the limit after network/response work is
+  fixed → then evaluate an island/framework.
+- A cache wins latency but freshness/security tests fail → remove that cache;
+  retain request-local dedupe and bounded parallelism.
+
+## Worker ownership and reports
+
+Use one worker/issue/workspace per slice. Workers edit only the allowed files
+named in the slice and propose follow-ups rather than opening issues. Never push
+or move bookmarks; edit, `jj describe`, and report workspace/change id. #154
+owns no `.astro`, component, layout, D42/profile UI, workflow, fake-space,
+manifest or screenshot files.
+
+Each report includes:
+
+- exact command/scenario and cache/process state;
+- before/after p50/p95, raw sample path and call counts;
+- authorization/freshness/side-effect change, if any;
+- focused checks plus full required project checks;
+- unresolved uncertainty and the next discriminating experiment.
+
+Integration follows `chatmo-ws/COORDINATION.md`: fetch/rebase, one integrator,
+exact-head CI + Deploy + Security + CodeQL, then teardown.
+
+## Suggested issue sequence
+
+1. **#154** — Slice 0 read map + baseline harness.
+2. **Request-local dedupe** — Slice 1, only after #154 names the route/path.
+3. **Bounded parallelism** — Slice 2a if serial fan-out is the measured lead.
+4. **Visible pending** — Slice 2b; small independent UX slice after baseline.
+5. **D34 reconciliation/GET-side-effect decision** — Slice 3 before reusable cache.
+6. **Short-lived read cache** — Slice 4 after invalidation policy.
+7. **Canonical mutation response + idempotent optimistic UI** — Slice 5.
+8. **Architecture decision** — Slice 6 only if targets remain missed.
+
+## Out of scope
+
+- unread/receipts/push, group chat, attachments and E2EE;
+- native performance parity except where a shared protocol fix directly applies;
+- framework selection as a goal in itself;
+- replacing PDS-backed state with a chatmo message/friend database;
+- visual redesign/tokens/baselines unless a UI slice changes visible states;
+- public production telemetry or third-party analytics.
