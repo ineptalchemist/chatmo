@@ -1,8 +1,9 @@
 ---
 // Friends lists column: Invitations for you, Pending invites, Mutuals and the
 // empty-circle card. Rows carry the handle/meta/avatar fallback resolved by
-// the profile view model; every action is a native POST /profile form.
-// Props: incoming, outgoing, mutuals, showEmpty. Tests: profile-hub/tokens units; e2e/04-profile, 11-friends-handshake.
+// the profile view model; every action is a native POST /profile form, and
+// each Mutuals row links its avatar/name to the mutual's `/home/<did>` (D42).
+// Props: incoming, outgoing, mutuals, showEmpty. Tests: profile-hub/tokens/home units; e2e/04-profile, 11-friends-handshake, 15-home.
 import SparkleGroup from './SparkleGroup.astro';
 import { avatarUrl } from '../server/space-view';
 import type {
@@ -160,30 +161,36 @@ const {
     <ul class="rows-card rows-card--mutuals">
       {mutuals.map((friend) => (
         <li class="person-row person-row--mutual">
-          {friend.hasAvatar ? (
-            <img
-              class="avatar avatar--lg avatar--img"
-              src={avatarUrl(friend.did)}
-              alt=""
-              width="40"
-              height="40"
-            />
-          ) : (
-            <span
-              class:list={['avatar', 'avatar--lg', `avatar--${friend.tint}`]}
-              aria-hidden="true"
-            >
-              {friend.initial}
-            </span>
-          )}
-          <div class="person">
-            <p class="person__name">{friend.name}</p>
-            <p class="person__meta">
-              <span class="person__handle" title={friend.did}>
-                {friend.meta}
+          <a
+            class="person-link"
+            href={`/home/${friend.did}`}
+            aria-label={`Open ${friend.name}'s home`}
+          >
+            {friend.hasAvatar ? (
+              <img
+                class="avatar avatar--lg avatar--img"
+                src={avatarUrl(friend.did)}
+                alt=""
+                width="40"
+                height="40"
+              />
+            ) : (
+              <span
+                class:list={['avatar', 'avatar--lg', `avatar--${friend.tint}`]}
+                aria-hidden="true"
+              >
+                {friend.initial}
               </span>
-            </p>
-          </div>
+            )}
+            <div class="person">
+              <p class="person__name">{friend.name}</p>
+              <p class="person__meta">
+                <span class="person__handle" title={friend.did}>
+                  {friend.meta}
+                </span>
+              </p>
+            </div>
+          </a>
           <div class="row-actions">
             <a
               class="message-link"
@@ -283,6 +290,22 @@ const {
     height: 52px;
     gap: 10px;
     padding: 0 16px;
+  }
+
+  .person-link {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex: 1 1 auto;
+    min-width: 0;
+    color: inherit;
+    text-decoration: none;
+  }
+
+  .person-link:focus-visible {
+    outline: var(--border-width-strong) solid var(--color-focus);
+    outline-offset: var(--focus-offset);
+    border-radius: var(--radius-control);
   }
 
   .avatar {
@@ -625,6 +648,10 @@ const {
       height: 72px;
       gap: 14px;
       padding: 0 20px;
+    }
+
+    .person-link {
+      gap: 14px;
     }
 
     .person-row + .person-row::before {

@@ -62,6 +62,11 @@ chatmo/
 │   │   │                    thread/empty/error) with 10-min bubble grouping,
 │   │   │                    relative times, mutual/non-mutual gating and the
 │   │   │                    thread POST parser (unit tests beside it)
+│   │   ├── views/home-view.ts  pure D42 /home/[actor] view model: identity
+│   │   │                    header from getMemberProfile + fixed-order home
+│   │   │                    content (headline, status, description, https
+│   │   │                    links with rel, photos + alt, banner via blobUrl)
+│   │   │                    and the default identity state (unit tests beside it)
 │   │   ├── story-chat.ts    pure story-chat room helpers: deterministic sort,
 │   │   │                    10-min same-author grouping, counts/copy/handles,
 │   │   │                    relative times and display-name/DID fallback (D18)
@@ -131,8 +136,11 @@ chatmo/
 │   │                    (D35 top-bar avatar/initials circle framed by the
 │   │                    three-sparkle empty motif → `/profile`, 44px hit),
 │   │                    ProfileIdentity, ProfileFriendsIntro,
-│   │                    ProfileCircleLists, ProfileSettings (the four D37
-│   │                    `/profile` sections), ErrorScreen (shared 404/500 card
+│   │                    ProfileCircleLists (D42 mutual rows link the
+│   │                    avatar/name to `/home/<did>`), ProfileSettings (the
+│   │                    four D37 `/profile` sections), HomePage (D42
+│   │                    chatmo-theme home body: identity/default + content,
+│   │                    safe links, proxied images), ErrorScreen (shared 404/500 card
 │   │                    and top bar, .app-shell locked), SparkleGroup (grouped
 │   │                    decorative sparkles, D28; the empty motif can frame
 │   │                    the profile button). D39 direct-message kit:
@@ -222,6 +230,15 @@ chatmo/
 │       │                preservation, streams MessagesThread (separate
 │       │                message log + composer) and renders an error state
 │       │                without message text for non-mutual/malformed peers
+│       ├── home/[actor].astro  D42 home page at `/home/<actor>` (handle or
+│       │                DID): signed-in guard, handle resolution via
+│       │                resolveHandle, owner-or-verified-mutual gate (else
+│       │                styled 404 via rewrite, no existence leak), D37
+│       │                streaming shell (top bar + skeleton then HomePage),
+│       │                chatmo theme only, missing/undecodable home -> default
+│       │                identity view; mutual entry links on friends rows,
+│       │                comment authors, thread header and expanded story
+│       │                author label
 │       ├── invite/[id].astro  capability-link landing (nonce CSP, no-referrer,
 │       │                fragment secret kept in sessionStorage, POST accept)
 │       ├── api/invites/[action].ts, api/invites/accept.ts  app-session invite
@@ -247,7 +264,7 @@ chatmo/
 │       ├── client-metadata.json.ts   OAuth client metadata
 │       ├── jwks.json.ts            the client's public keys
 │       └── dev/gallery.astro, dev/stories.astro, dev/messages.astro,
-│                        dev/create-space.ts, dev/story-scenes/[name].ts
+│                        dev/home.astro, dev/create-space.ts, dev/story-scenes/[name].ts
 │                        development-only helpers: gallery is a manual shared-
 │                        component preview (tokens, DidBadge, Alert,
 │                        EmptyState; Nav preview removed with Nav in #106);
@@ -266,7 +283,12 @@ chatmo/
 │                        renders the deterministic D39 inbox and thread at
 │                        390/1440 from the real view models/components with a
 │                        fixed NOW and no avatar requests, the source for the
-│                        messages screenshot suite (e2e/messages.spec.ts)
+│                        messages screenshot suite (e2e/messages.spec.ts);
+│                        home preview renders the deterministic D42 home page
+│                        (mobile/desktop with content + mobile default identity
+│                        view) from buildHomeView/HomePage with local scene
+│                        art and no network, the source for e2e/home.spec.ts
+│                        screenshots
 ├── shared/              pure cross-client contracts (D38), imported by web via
 │                        the src/server re-exports and by native directly:
 │                        payload.ts (D14 helpers + limits), mutual-rules.ts
@@ -316,11 +338,13 @@ chatmo/
 │   └── seed.mjs         deterministic personal-story-space seed (D17)
 ├── e2e/                 Playwright specs and global setup: helpers.ts (shared
 │                        auth/story/geometry helpers), 01-auth.spec.ts …
-│                        11-friends-handshake.spec.ts (per-flow browser flows
-│                        incl. app-shell document-lock checks, run in filename
-│                        order against the shared fixture), stories.spec.ts
-│                        (visual regression against __screenshots__/ baselines,
-│                        Linux CI only)
+│                        11-friends-handshake.spec.ts, 12-messages.spec.ts,
+│                        13-scroll-memory.spec.ts, 15-home.spec.ts (per-flow
+│                        browser flows incl. app-shell document-lock checks, run
+│                        in filename order against the shared fixture),
+│                        stories.spec.ts, messages.spec.ts, profile.spec.ts,
+│                        home.spec.ts (visual regression against
+│                        __screenshots__/ baselines, Linux CI only)
 ├── test/protocol/       protocol tests against @atproto/dev-env (in-process PDS;
 │                        community-space + real space-service coverage)
 ├── docs/                the reference layer (this page included)
@@ -395,12 +419,12 @@ pure view models own the data work. `now` is always an explicit `TimeInput`.
 | `layouts/Base.astro` | `title` | config `origin` + `Astro.url` for canonical/social meta; D41 `<ClientRouter />` (`prefetch: false`), `astro:page-load` viewport re-sync and swap-aware scroll-memory entry (`astro:before-swap` flush / `astro:page-load` restore) | `shell`, `social-meta`, `icons`, `view-transitions`, `scroll-memory` units; `e2e/03-shell`, `e2e/13-scroll-memory`, `e2e/14-router` |
 | `StoriesTopBar.astro` | `activeCount` (`null` while D37 feed pending), `closeHref`, `wordmarkHref`, `viewer` | `StoriesView` count + viewer profile; `null` is the pending state | `stories-rail`, `profile-hub`, `view-transitions`, `mobile-polish`; `e2e/04`, `05`, `09` |
 | `StoryRail.astro` | `items` (`StoryCardItem[]`), `now`, `hrefFor`, `imageFor`, `activeIndex`, `idPrefix` | `story-cards.ts` (`groupStoryCards` / `buildStoryCards`) over `getStoryFeed` items | `stories-rail`, `mobile-polish`; `e2e/05`, `09` |
-| `StoryCard.astro` | `story` (`StoryItem`), `variant`, `own`, `now`, `href`, `imageSrc`, `imageAlt`, `id` | `StoryItem` + `story-cards.ts` time/tone/initials helpers | `story-cards`, `stories-rail`, `tokens`, `mobile-polish`; `e2e/05`, `09` |
+| `StoryCard.astro` | `story` (`StoryItem`), `variant`, `own`, `now`, `href`, `authorHref`, `imageSrc`, `imageAlt`, `id` | `StoryItem` + `story-cards.ts` time/tone/initials helpers; D42 `authorHref` links the expanded mutual author label to `/home/<did>` (rail cards stay one story anchor) | `story-cards`, `stories-rail`, `tokens`, `mobile-polish`, `home`; `e2e/05`, `09`, `14` |
 | `StoryIndicator.astro` | `count`, `active` | rail card count / selected index | `e2e/09-stories-rail`; `tokens` |
 | `StoryDock.astro` | `idPrefix`, `formId`, `composerId`, `active` (`stories`/`messages`), `chooserOpen` (previews) | D40 main-menu tab bar (`stories` \| camera popover chooser \| `messages`) on `/stories` + the `/messages` inbox; no dock on `/profile` or threads; D41 `transition:persist` shared node with `astro:page-load` active-tab sync and chooser close on nav | `stories-dock-composer`, `profile-hub`, `tokens`, `mobile-polish`; `e2e/06`, `12`, `04` |
 | `StoryComposer.astro` | `id`, `formId`, `action`, `cancelHref`, `headingId`, `imageId`, `captionId`, `submissionId`, `open`, `error`, `previewSrc`, `previewAlt`, `captionValue` | `StoriesView` composer fields + `parseStoriesPostForm` error; D41 `astro:page-load` idempotent init (delegation/current root for the persisted dock) and `data-astro-reload` form | `stories-dock-composer`, `stories-rail`, `mobile-polish`; `e2e/05`, `06` |
 | `CommentBar.astro` | `action`, `storyUri`, `storyCid`, `inputId` | slide story strongRef | `mobile-polish`; `e2e/07`, `08`, `10` |
-| `StoriesComments.astro` | `comments`, `errors`, `empty`, `headingId`, `overlay`, `now`, `chatAnchorId`, `photoAnchorId` | `StoryCommentItem[]` + `ListError[]` per slide; `story-chat.ts` grouping/copy | `story-chat`, `stories-view`, `mobile-polish`, `tokens`; `e2e/05`, `07`, `08`, `10`, `11` |
+| `StoriesComments.astro` | `comments`, `errors`, `empty`, `headingId`, `overlay`, `now`, `chatAnchorId`, `photoAnchorId` | `StoryCommentItem[]` + `ListError[]` per slide; `story-chat.ts` grouping/copy; D42 comment avatar/name link to `/home/<repo>` | `story-chat`, `stories-view`, `mobile-polish`, `tokens`, `home`; `e2e/05`, `07`, `08`, `10`, `11`, `14` |
 | `StoriesEmptyState.astro` | `title`, `body`, `ctaLabel`, `ctaHref`, `variant` (`empty`/`no-mutuals`/`expired`), `headingId` | `StoriesView` empty / no-mutuals / expired branches | `e2e/05`, `09`; `stories.spec.ts` screenshots |
 | `StoriesRailSkeleton.astro` | none | shell placeholder shown until the streamed `StoriesView` resolves | `stories-streaming`; `e2e/05` |
 | `StoryExpandedDesktop.astro` | `story`, `comments`, `commentErrors`, `now`, `commentAction`, `storyUri`, `storyCid`, `ownStory`, `imageSrc`, `imageAlt`, ids/anchors, `closeHref`, `initialDetent` | one `StoriesView` expanded slide (+ comments) | `story-expanded-carousel`, `mobile-polish`; `e2e/07`, `08`, `10` |
@@ -408,14 +432,15 @@ pure view models own the data work. `now` is always an explicit `TimeInput`.
 | `ProfileButton.astro` | `viewer`, `current`, `class` | viewer `did` + `PublicProfile` avatar/initials | `profile-hub`, `mobile-polish`; `e2e/04`, `05` |
 | `ProfileIdentity.astro` | `identity` (`ProfileIdentityView`) | `ProfileView` identity (avatar, name, `@handle`, short DID) | `profile-hub`, `tokens`; `e2e/04`, `11` |
 | `ProfileFriendsIntro.astro` | `mutualLabel` | `ProfileView` mutual count label + native invite form | `profile-hub`, `shell`, `mobile-polish`, `tokens`; `e2e/04`, `11` |
-| `ProfileCircleLists.astro` | `incoming`, `outgoing`, `mutuals`, `showEmpty` | `ProfileView` invite/mutual rows and empty-circle card; each mutual adds the D39 `Message` link (`messageHref`) | `profile-hub`, `tokens`, `messages-view`; `e2e/04`, `11`, `12` |
+| `ProfileCircleLists.astro` | `incoming`, `outgoing`, `mutuals`, `showEmpty` | `ProfileView` invite/mutual rows and empty-circle card; each mutual adds the D39 `Message` link (`messageHref`) and the D42 `/home/<did>` link on its avatar/name | `profile-hub`, `tokens`, `messages-view`, `home`; `e2e/04`, `11`, `12`, `14` |
 | `MessagesTopBar.astro` | `viewerDid`, `viewerProfile` (`Promise<PublicProfile \| null>`) | D39 wordmark + streamed `ProfileButton` | `messages-view`, `messages-streaming`, `profile-hub`; `e2e/12`, `messages.spec.ts` screenshots |
 | `MessagesSkeleton.astro` | `variant` (`inbox`/`thread`) | D39 shell loading state (pulse bars + hidden `Loading messages…` status), hidden by `:has([data-messages-stage])` / `data-thread-stage` | `messages-streaming`; `e2e/12` |
 | `MessagesInbox.astro` | `view` (`MessagesInboxView`) | `messages-view.ts` `buildMessagesInboxView`; rows / empty / no-mutuals / error card and alerts | `messages-view`, `messages-streaming`; `e2e/12`, `messages.spec.ts` screenshots |
-| `MessagesThread.astro` | `view` (`MessagesThreadView`) | `messages-view.ts` `buildMessagesThreadView`; peer header, back link, log, empty/error card, composer footer | `messages-view`, `messages-streaming`; `e2e/12`, `messages.spec.ts` screenshots |
+| `MessagesThread.astro` | `view` (`MessagesThreadView`) | `messages-view.ts` `buildMessagesThreadView`; peer header (D42 link to `/home/<peer>`), back link, log, empty/error card, composer footer | `messages-view`, `messages-streaming`, `home`; `e2e/12`, `14`, `messages.spec.ts` screenshots |
 | `MessageRow.astro` | `row` (`DirectMessageRowView`), `action` | D39 story-chat bubble row; own-message delete POST (`intent=delete`, `rkey`) | `messages-view`; `e2e/12`, `messages.spec.ts` screenshots |
 | `MessageComposer.astro` | `action`, `value?`, `inputId?` | D39 glass send form (`intent=send`, `name=text`, max 1000 graphemes, `Write a message` / `Send message`) | `messages-view`, `messages-streaming`; `e2e/12`, `messages.spec.ts` screenshots |
 | `ProfileSettings.astro` | none | `ProfileView` settings (`Sign out` POST `/logout`) | `profile-hub`, `tokens`; `e2e/04` |
+| `HomePage.astro` | `view` (`HomeView`) | `views/home-view.ts` `buildHomeView`; chatmo-theme identity + default state, fixed-order home content, safe `rel="nofollow noopener noreferrer ugc"` links, `/media` images | `home-view`, `home`; `e2e/14`, `home.spec.ts` screenshots |
 | `Alert.astro` | `message` | server action error / fixed notice copy | `e2e/01`, `04`, `05` |
 | `ErrorScreen.astro` | `statusCode`, `title`, `body`, `ctaLabel`, `ctaHref`, `signedIn`, `wordmarkHref`, `headingId` | 404/500 page props + viewer sign-in flag | `shell`, `view-transitions`, `mobile-polish`; `e2e/03-shell` |
 | `SparkleGroup.astro` | `variant` (`wordmark`/`empty`/`cluster`), `tone`, `class`, `framed` | decorative D28 motif; never rendered alone | `profile-hub`; `e2e/03`, `04` |
@@ -493,6 +518,22 @@ baselines rendered on Linux CI. Under D41 the inbox dock persists across the
 `/stories` ↔ `/messages` switch, send/delete POSTs swap the thread inline
 (no fragment redirects), and the scroll memory restores `.messages-page` /
 `.thread-scroll`.
+
+Home page (`/home/<actor>`, D42): the signed-in page resolves a handle through
+`com.atproto.identity.resolveHandle` (`SpaceView.resolveActor`) or accepts a
+DID, checks the viewer is the owner or a verified mutual via `getFriendsState`
+(non-mutual/unknown renders the styled 404 without revealing existence), then
+streams `getMemberProfile` + `getHome` (owner-repo read, gated again in
+`space.ts`) into the pure `home-view.ts` model and `HomePage` component in the
+chatmo theme. Missing/undecodable/empty homes render the default identity
+view. Entry links to `/home/<did>` appear only in mutual-only contexts:
+`Mutuals` rows (`ProfileCircleLists`), comment authors (`StoriesComments`),
+the `/messages/<peer>` thread header (`MessagesThread`) and the expanded
+story author label (`StoryCard` `authorHref`; rail cards stay one story
+anchor). `/dev/home` is the deterministic screenshot preview (fixed fixture,
+local scene art, no network) and `e2e/15-home.spec.ts` covers the browser
+flow; `e2e/home.spec.ts` compares the mobile/desktop baselines rendered on
+Linux CI.
 
 A space action (stories, comments, friends, direct messages):
 

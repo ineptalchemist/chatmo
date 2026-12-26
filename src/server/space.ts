@@ -1086,6 +1086,28 @@ export function createSpaceService(
     return space.put(record, { rkey: 'self' });
   }
 
+  // D42 `/home/<actor>`: a DID path segment is accepted as-is; a handle is
+  // resolved through the same com.atproto.identity.resolveHandle call the
+  // invite flow uses. Invalid or unresolvable values answer null (the page
+  // renders 404 without leaking whether a DID exists).
+  async function resolveActor(viewerDid: string, handleOrDid: string): Promise<string | null> {
+    const input = String(handleOrDid ?? '')
+      .trim()
+      .replace(/^@/, '');
+    if (/^did:[a-z]+:[a-zA-Z0-9._:%-]+$/i.test(input)) return input;
+    if (!/^[a-zA-Z0-9](?:[a-zA-Z0-9.-]*[a-zA-Z0-9])?\.[a-zA-Z]{2,}$/.test(input)) return null;
+    try {
+      const restored = await restoreSessionFor(viewerDid);
+      if (!restored) return null;
+      const result = (await restored.lexClient.call(resolveHandle, {
+        handle: input as `${string}.${string}`,
+      })) as { did?: string };
+      return result.did ?? null;
+    } catch {
+      return null;
+    }
+  }
+
   async function deleteHome(did: string): Promise<void> {
     const restored = await restoreSessionFor(did);
     if (!restored) throw new Error('sign-in session unavailable');
@@ -3027,6 +3049,7 @@ export function createSpaceService(
     getHome,
     putHome,
     deleteHome,
+    resolveActor,
     createCommunitySpace,
     listMembers,
     getBlob,

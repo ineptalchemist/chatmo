@@ -132,6 +132,20 @@ out." The visual contract, geometry, tokens and contrast ratios are in
   are members-only, never described as private or encrypted. Entry is the
   `Message` link on each `Mutuals` row on `/profile`. The visual contract is
   in `docs/design/messages.md` section 10.2.
+- Home page at `/home/<actor>` (D42): a signed-in member's customizable home,
+  opened by a mutual (or the owner) from the member's name/avatar on the
+  friends list (`Mutuals` rows), comment authors in the story chat sheet, the
+  `/messages/<peer>` thread header and the expanded story card author label.
+  The page renders in the chatmo theme only: identity header (avatar, display
+  name, `@handle`, short DID, bio), then the member's home content in fixed
+  order — banner, headline, status, description, up to six https links
+  (`rel="nofollow noopener noreferrer ugc"`) and up to four photos with alt
+  text served through `/media/<repo>/<cid>`. A member with no home record (or
+  an undecodable one) gets the default identity view (identity + bio and the
+  quiet `no home page yet — just their identity.` note). Signed-out visits
+  redirect to `/`; an unknown actor, a non-mutual or an unknown DID answers
+  404 without revealing existence. The visual contract is in
+  `docs/design/home.md` section 10.3.
 - Story cards (rail and expanded mobile/desktop author rows) and comments
   show the author's display name with a secondary `@handle` when known (the
   handle itself when no display name, short DID otherwise) and their avatar

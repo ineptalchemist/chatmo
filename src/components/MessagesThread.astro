@@ -32,7 +32,11 @@ const action = messageThreadHref(peerDid);
       messages
     </a>
     {view.kind !== 'error' && (
-      <div class="peer-card">
+      <a
+        class="peer-card"
+        href={`/home/${view.peer.did}`}
+        aria-label={`Open ${view.peer.name}'s home`}
+      >
         {view.peer.hasAvatar ? (
           <img
             class="peer-avatar peer-avatar--img"
@@ -57,7 +61,7 @@ const action = messageThreadHref(peerDid);
           <h1 class="peer-name" id="thread-page-heading">{view.peer.name}</h1>
           <p class="peer-meta" title={view.peer.did}>{view.peer.meta}</p>
         </div>
-      </div>
+      </a>
     )}
   </div>
 
@@ -186,6 +190,21 @@ const action = messageThreadHref(peerDid);
     box-shadow:
       inset 0 0 0 var(--border-width) var(--color-hairline),
       var(--elevation-friends-row);
+    color: inherit;
+    text-decoration: none;
+  }
+
+  .peer-card:focus-visible {
+    outline: var(--border-width-strong) solid var(--color-focus);
+    outline-offset: var(--focus-offset);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .peer-card:hover {
+      box-shadow:
+        inset 0 0 0 var(--border-width) var(--color-boundary),
+        var(--elevation-friends-row);
+    }
   }
 
   .peer-avatar {

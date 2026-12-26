@@ -289,10 +289,13 @@ export interface SpaceView {
   ): Promise<SpaceWriteOutput>;
   getProfile(did: string, subject?: string): Promise<ProfileItem | null>;
   listProfiles(did: string): Promise<ProfileItem[]>;
-  // D42 profile/home builder: read/write the member's own space.chatmo.home.
+  // D42 home read/write: read/write the member's own space.chatmo.home.
   getHome(viewerDid: string, subjectDid: string): Promise<HomeItem | null>;
   putHome(did: string, input: HomeWriteInput): Promise<SpaceWriteOutput>;
   deleteHome(did: string): Promise<void>;
+  // D42 `/home/<actor>`: resolve a handle (com.atproto.identity.resolveHandle,
+  // the same path invites use) or accept a DID; null when invalid/unresolvable.
+  resolveActor(viewerDid: string, handleOrDid: string): Promise<string | null>;
   // D42 resolved member identity for display: public handle + space profile
   // displayName/avatar with the public Bluesky profile fallback, merged per
   // field; never throws into page rendering.

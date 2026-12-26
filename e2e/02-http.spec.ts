@@ -159,7 +159,7 @@ test('security headers cover pages, redirects, errors and keep media caching', a
   expectBaseline(redirect.headers(), "frame-ancestors 'none'");
 
   await signIn(page, 'alice');
-  for (const path of ['/stories', '/profile']) {
+  for (const path of ['/stories', '/profile', '/home/alice.test']) {
     const response = await page.goto(path);
     expect(response?.status()).toBe(200);
     expectBaseline(response?.headers() ?? {}, "frame-ancestors 'none'");

@@ -68,6 +68,18 @@ const PAGES: PreviewPageLink[] = [
     ],
   },
   {
+    slug: 'home',
+    name: 'Home page',
+    href: '/dev/home',
+    description:
+      'D42 home page preview via buildHomeView and the real HomePage component: identity header + bio with a sample home (banner, headline, status, description, link, 2 photos) and the default identity view with no home, chatmo theme only.',
+    screens: [
+      { key: 'mobile-home', title: 'Mobile · home with content' },
+      { key: 'desktop-home', title: 'Desktop · home with content' },
+      { key: 'no-home', title: 'Mobile · default identity view' },
+    ],
+  },
+  {
     slug: 'landing',
     name: 'Sign-in landing',
     href: '/dev/landing',
@@ -120,7 +132,7 @@ const PAGES: PreviewPageLink[] = [
   },
 ];
 
-const FAKE_MODE_ROUTES = ['/', '/stories', '/messages', '/profile'];
+const FAKE_MODE_ROUTES = ['/', '/stories', '/messages', '/profile', '/home/alice.test'];
 ---
 
 <!doctype html>

@@ -1,0 +1,402 @@
+---
+// D42 home page body: chatmo-theme identity header plus the member's home
+// content (banner, headline, status, description, links, photos) or the
+// default identity view when there is no home record. Renders only the pure
+// HomeView; all text is escaped by Astro, links carry the D42 rel and images
+// already point at /media/<repo>/<cid> (or a dev-preview local scene).
+// Props: view (HomeView). Tests: home-view/home units; e2e/15-home.
+import type { HomeView } from '../server/views/home-view';
+
+interface Props {
+  view: HomeView;
+}
+
+const { view } = Astro.props;
+const { identity } = view;
+const home = view.kind === 'home' ? view.home : null;
+---
+
+<section
+  class="home-view"
+  data-home-theme={view.theme}
+  data-home-kind={view.kind}
+  aria-labelledby="home-name"
+>
+  <article class="home-card">
+    {home?.bannerSrc && (
+      <div class="home-banner">
+        <img class="home-banner__img" src={home.bannerSrc} alt="" />
+      </div>
+    )}
+
+    <div class="home-identity-block">
+      <div class="home-identity">
+        {identity.hasAvatar && identity.avatarSrc ? (
+          <img
+            class="home-avatar home-avatar--img"
+            src={identity.avatarSrc}
+            alt=""
+            width="64"
+            height="64"
+          />
+        ) : (
+          <span
+            class:list={['home-avatar', `home-avatar--${identity.tint}`]}
+            aria-hidden="true"
+          >
+            {identity.initials}
+          </span>
+        )}
+        <div class="home-identity__text">
+          <h1 class="home-identity__name" id="home-name">{identity.name}</h1>
+          {identity.handle && <p class="home-identity__handle">{identity.handle}</p>}
+          <p class="home-identity__did" title={identity.did}>{identity.shortDid}</p>
+        </div>
+      </div>
+      {identity.bio && <p class="home-bio">{identity.bio}</p>}
+    </div>
+
+    {home ? (
+      <div class="home-content">
+        {home.headline && <h2 class="home-headline">{home.headline}</h2>}
+        {home.status && <p class="home-status">{home.status}</p>}
+        {home.description && <p class="home-description">{home.description}</p>}
+        {home.links.length > 0 && (
+          <ul class="home-links" aria-label="Links">
+            {home.links.map((link) => (
+              <li class="home-links__item">
+                <a
+                  class="home-link"
+                  href={link.url}
+                  rel={link.rel}
+                  target="_blank"
+                >
+                  <span class="home-link__title">{link.title}</span>
+                  <span class="home-link__mark" aria-hidden="true">↗</span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        )}
+        {home.photos.length > 0 && (
+          <ul
+            class:list={['home-photos', { 'home-photos--single': home.photos.length === 1 }]}
+            aria-label="Photos"
+          >
+            {home.photos.map((photo) => (
+              <li class="home-photos__item">
+                <img class="home-photo" src={photo.src} alt={photo.alt} />
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    ) : (
+      <p class="home-default-note">no home page yet — just their identity.</p>
+    )}
+  </article>
+</section>
+
+<style>
+  .home-view {
+    width: 100%;
+    max-width: var(--size-profile-column-w);
+    margin: 0 auto;
+    font-family: var(--typography-family-ui);
+  }
+
+  .home-card {
+    overflow: hidden;
+    border-radius: var(--radius-card);
+    background: var(--color-surface);
+    box-shadow:
+      inset 0 0 0 var(--border-width) var(--color-hairline),
+      var(--elevation-friends-row);
+  }
+
+  .home-banner {
+    width: 100%;
+    aspect-ratio: 3 / 1;
+    max-height: 220px;
+    overflow: hidden;
+    background: var(--color-hairline);
+  }
+
+  .home-banner__img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .home-identity-block {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    padding: var(--size-profile-card-pad);
+  }
+
+  .home-identity {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    min-width: 0;
+  }
+
+  .home-avatar {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: var(--size-profile-identity-avatar);
+    height: var(--size-profile-identity-avatar);
+    overflow: hidden;
+    border-radius: var(--radius-pill);
+    color: var(--palette-light-ink);
+    font-size: 24px;
+    font-weight: var(--typography-weight-bold);
+    line-height: 1;
+  }
+
+  .home-avatar--img {
+    display: block;
+    object-fit: cover;
+  }
+
+  .home-avatar--gold {
+    background: var(--palette-dark-gold);
+  }
+
+  .home-avatar--foam {
+    background: var(--palette-dark-foam);
+  }
+
+  .home-avatar--rose {
+    background: var(--palette-dark-rose);
+  }
+
+  .home-avatar--iris {
+    background: var(--palette-dark-iris);
+  }
+
+  .home-identity__text {
+    min-width: 0;
+  }
+
+  .home-identity__name {
+    margin: 0;
+    color: var(--color-text);
+    font-family: var(--typography-family-wordmark);
+    font-size: var(--typography-size-nameplate);
+    font-weight: var(--typography-weight-bold);
+    line-height: var(--typography-line-height-tight);
+    overflow-wrap: anywhere;
+  }
+
+  .home-identity__handle {
+    margin: 4px 0 0;
+    color: var(--color-muted);
+    font-size: var(--typography-size-caption);
+    line-height: var(--typography-line-height-tight);
+    overflow-wrap: anywhere;
+  }
+
+  .home-identity__did {
+    margin: 2px 0 0;
+    color: var(--color-muted);
+    font-size: var(--typography-size-hint);
+    line-height: var(--typography-line-height-tight);
+    overflow-wrap: anywhere;
+  }
+
+  .home-bio {
+    margin: 0;
+    color: var(--color-text);
+    font-size: var(--typography-size-caption);
+    line-height: var(--typography-line-height-body);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  .home-content {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    padding: var(--space-4) var(--size-profile-card-pad) var(--space-5);
+    border-top: var(--border-width) solid var(--color-hairline);
+  }
+
+  .home-headline {
+    margin: 0;
+    color: var(--color-text);
+    font-family: var(--typography-family-wordmark);
+    font-size: var(--typography-size-nameplate);
+    font-weight: var(--typography-weight-bold);
+    line-height: var(--typography-line-height-tight);
+    overflow-wrap: anywhere;
+  }
+
+  .home-status {
+    align-self: flex-start;
+    margin: 0;
+    padding: var(--space-1) var(--space-3);
+    border: var(--border-width) solid var(--color-hairline);
+    border-radius: var(--radius-pill);
+    background: var(--color-bg);
+    color: var(--color-berry);
+    font-size: var(--typography-size-caption);
+    font-weight: var(--typography-weight-bold);
+    line-height: var(--typography-line-height-tight);
+    overflow-wrap: anywhere;
+  }
+
+  .home-description {
+    margin: 0;
+    color: var(--color-text);
+    font-size: var(--typography-size-body);
+    line-height: var(--typography-line-height-body);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  .home-links {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .home-links__item {
+    min-width: 0;
+  }
+
+  .home-link {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    min-height: var(--size-hit-target);
+    padding: var(--space-2) var(--space-3);
+    border: var(--border-width) solid var(--color-hairline);
+    border-radius: var(--radius-control);
+    background: var(--color-bg);
+    color: var(--color-berry);
+    font-size: var(--typography-size-body);
+    font-weight: var(--typography-weight-bold);
+    line-height: var(--typography-line-height-tight);
+    text-decoration: none;
+  }
+
+  .home-link__title {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .home-link__mark {
+    flex: none;
+    font-size: var(--typography-size-caption);
+  }
+
+  .home-link:focus-visible {
+    outline: var(--border-width-strong) solid var(--color-focus);
+    outline-offset: var(--focus-offset);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .home-link:hover {
+      border-color: var(--color-boundary);
+    }
+  }
+
+  .home-link:active {
+    filter: brightness(0.95);
+  }
+
+  .home-photos {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-2);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .home-photos--single {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .home-photos__item {
+    min-width: 0;
+  }
+
+  .home-photo {
+    display: block;
+    width: 100%;
+    aspect-ratio: 1 / 1;
+    object-fit: cover;
+    border: var(--border-width) solid var(--color-hairline);
+    border-radius: var(--radius-control);
+    background: var(--color-hairline);
+  }
+
+  .home-default-note {
+    margin: 0;
+    padding: 0 var(--size-profile-card-pad) var(--space-5);
+    color: var(--color-muted);
+    font-size: var(--typography-size-caption);
+    line-height: var(--typography-line-height-body);
+  }
+
+  @media (min-width: 1100px) {
+    .home-view {
+      max-width: var(--size-messages-column-w);
+    }
+
+    .home-card {
+      border-radius: var(--radius-card-desktop);
+    }
+
+    .home-banner {
+      max-height: 180px;
+    }
+
+    .home-identity-block {
+      padding: var(--size-profile-card-pad-desktop);
+      gap: var(--space-4);
+    }
+
+    .home-identity {
+      gap: 16px;
+    }
+
+    .home-identity__name {
+      font-size: var(--typography-size-wordmark);
+    }
+
+    .home-identity__handle {
+      font-size: var(--typography-size-body);
+    }
+
+    .home-content {
+      padding: var(--space-5) var(--size-profile-card-pad-desktop) var(--size-profile-card-pad-desktop);
+      gap: var(--space-4);
+    }
+
+    .home-headline {
+      font-size: var(--typography-size-wordmark);
+    }
+
+    .home-photos {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .home-photo {
+      aspect-ratio: 16 / 9;
+    }
+
+    .home-default-note {
+      padding: 0 var(--size-profile-card-pad-desktop) var(--size-profile-card-pad-desktop);
+    }
+  }
+</style>

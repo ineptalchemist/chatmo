@@ -28,6 +28,7 @@ const COMPONENTS = [
   'StoryDock',
   'StoryIndicator',
   'ErrorScreen',
+  'HomePage',
 ] as const;
 
 const STATES: ReadonlyArray<readonly [string, string]> = [
@@ -66,6 +67,8 @@ const STATES: ReadonlyArray<readonly [string, string]> = [
   ['StoryDock', 'chooser-open'],
   ['StoryIndicator', 'position-3-of-4'],
   ['ErrorScreen', '500-signed-in'],
+  ['HomePage', 'with-home'],
+  ['HomePage', 'no-home'],
 ];
 
 describe('/dev/gallery live component contract (#130)', () => {
@@ -93,12 +96,14 @@ describe('/dev/gallery live component contract (#130)', () => {
     expect((gallery.match(/<ProfileCircleLists\b/g) ?? []).length).toBe(2);
     expect((gallery.match(/<StoriesEmptyState\b/g) ?? []).length).toBe(3);
     expect((gallery.match(/<StoryComposer\b/g) ?? []).length).toBe(2);
+    expect((gallery.match(/<HomePage\b/g) ?? []).length).toBe(2);
   });
 
   it('builds the chat, circle and story states from the pure view models and explicit props', async () => {
     const gallery = await read('src/pages/dev/gallery.astro');
 
     expect(gallery).toContain("import { buildProfileView } from '../../server/views/profile-view';");
+    expect(gallery).toContain("import { buildHomeView } from '../../server/views/home-view';");
     expect(gallery).toContain('buildMessagesInboxView(');
     expect(gallery).toContain('buildMessagesThreadView(');
     expect(gallery).toContain('notMutual: true');
@@ -140,6 +145,7 @@ describe('/dev/gallery live component contract (#130)', () => {
     expect(gallery).toContain('href="/dev/stories?screen=mobile-rail"');
     expect(gallery).toContain('href="/dev/stories?screen=desktop-expanded"');
     expect(gallery).toContain('href="/dev/messages"');
+    expect(gallery).toContain('href="/dev/home?screen=mobile-home"');
   });
 
   it('stays deterministic: fixed NOW, local assets, no wall clock, network or avatar requests', async () => {

@@ -1,0 +1,297 @@
+---
+// D42 home page at `/home/<actor>` (actor = handle or DID): signed-in guard,
+// handle/DID resolution, owner-or-verified-mutual gate (anything else renders
+// the styled 404 without leaking existence), then a D37 streaming shell that
+// flushes the top bar/skeleton and streams the pure HomeView (chatmo theme
+// only; missing/undecodable home -> default identity view). Data:
+// resolveViewer, resolveActor, getFriendsState, getMemberProfile, getHome.
+// Tests: views/home-view unit, home unit; e2e/15-home, home.spec.ts screenshots.
+import Base from '../../layouts/Base.astro';
+import SparkleGroup from '../../components/SparkleGroup.astro';
+import ProfileButton from '../../components/ProfileButton.astro';
+import HomePage from '../../components/HomePage.astro';
+import {
+  resolveViewer,
+  type PublicProfile,
+} from '../../server/space-view';
+import { logServerError } from '../../server/user-errors';
+import { buildHomeView, type HomeView } from '../../server/views/home-view';
+
+const session = await resolveViewer(Astro.cookies.get('sid')?.value);
+if (!session) return Astro.redirect('/');
+const { did, view } = session;
+
+async function notFound(): Promise<Response> {
+  Astro.response.status = 404;
+  return await Astro.rewrite('/404');
+}
+
+const rawActor = Astro.params.actor ?? '';
+let resolvedActor: string | null = null;
+try {
+  resolvedActor = await view.resolveActor(did, rawActor);
+} catch {
+  resolvedActor = null;
+}
+if (!resolvedActor) return await notFound();
+const subjectDid = resolvedActor;
+
+const isOwner = subjectDid === did;
+if (!isOwner) {
+  let mutual = false;
+  try {
+    const friends = await view.getFriendsState(did);
+    mutual = friends.friends.some((friend) => friend.did === subjectDid);
+  } catch (error) {
+    logServerError('could not check mutuals for a home page', error);
+    mutual = false;
+  }
+  if (!mutual) return await notFound();
+}
+
+// D35 profile button and the home reads stream after the shell flushes.
+const viewerProfilePromise: Promise<PublicProfile | null> = view
+  .getMemberProfile(did)
+  .catch(() => null);
+
+const homeViewPromise: Promise<HomeView> = (async () => {
+  const profilePromise = view.getMemberProfile(did, subjectDid).catch((error) => {
+    logServerError('could not load a member profile for a home page', error);
+    return null;
+  });
+  const homePromise = view.getHome(did, subjectDid).catch((error) => {
+    logServerError('could not load a home page', error);
+    return null;
+  });
+  const [profile, home] = await Promise.all([profilePromise, homePromise]);
+  return buildHomeView({
+    viewerDid: did,
+    subjectDid,
+    profile,
+    home,
+  });
+})();
+---
+
+<Base title="chatmo - home">
+  <div class="app-shell home-screen">
+    <div class="page">
+      <header class="topbar">
+        <a class="brand" href="/stories" aria-label="chatmo stories">
+          chatmo
+          <SparkleGroup variant="wordmark" />
+        </a>
+        {viewerProfilePromise.then((profile) => (
+          <span class="profile-slot">
+            <ProfileButton viewer={{ did, profile }} />
+          </span>
+        ))}
+      </header>
+
+      <div class="home-skeleton" role="status">
+        <span class="visually-hidden">Loading home…</span>
+        <div class="home-skeleton__banner" aria-hidden="true"></div>
+        <div class="home-skeleton__identity" aria-hidden="true">
+          <span class="home-skeleton__avatar"></span>
+          <span class="home-skeleton__lines">
+            <span class="home-skeleton__bar home-skeleton__bar--name"></span>
+            <span class="home-skeleton__bar home-skeleton__bar--meta"></span>
+          </span>
+        </div>
+        <span class="home-skeleton__bar home-skeleton__bar--lede" aria-hidden="true"></span>
+      </div>
+
+      {homeViewPromise.then((homeView) => (
+        <div class="home-stage" data-home-stage={homeView.kind}>
+          <HomePage view={homeView} />
+        </div>
+      ))}
+    </div>
+  </div>
+</Base>
+
+<style>
+  .home-screen {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    min-height: 0;
+    background: var(--color-bg);
+    font-family: var(--typography-family-ui);
+  }
+
+  .page {
+    flex: 1 1 auto;
+    min-height: 0;
+    width: 100%;
+    max-width: var(--size-viewport-desktop);
+    margin: 0 auto;
+    padding: calc(22px + var(--safe-top)) var(--space-5) var(--space-6);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+    scroll-padding-bottom: var(--space-6);
+    font-family: var(--typography-family-ui);
+  }
+
+  .topbar {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-4);
+    height: 23px;
+  }
+
+  .brand {
+    display: inline-flex;
+    align-items: flex-start;
+    gap: 5px;
+    color: var(--color-text);
+    font-family: var(--typography-family-wordmark);
+    font-size: var(--typography-size-wordmark-mobile);
+    font-weight: var(--typography-weight-bold);
+    line-height: 1.1;
+    letter-spacing: -0.02em;
+    text-decoration: none;
+    view-transition-name: wordmark;
+  }
+
+  .profile-slot {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    margin-block: -10px;
+  }
+
+  .home-stage {
+    width: 100%;
+    margin-top: 32px;
+  }
+
+  /* D37 loading shell: hidden once the streamed home stage lands. */
+  .home-skeleton {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    width: 100%;
+    max-width: var(--size-profile-column-w);
+    margin: 32px auto 0;
+    padding: var(--size-profile-card-pad);
+    border-radius: var(--radius-card);
+    background: var(--color-surface);
+    box-shadow:
+      inset 0 0 0 var(--border-width) var(--color-hairline),
+      var(--elevation-friends-row);
+  }
+
+  .home-screen:has([data-home-stage]) .home-skeleton {
+    display: none;
+  }
+
+  .home-skeleton__banner {
+    height: 104px;
+    border-radius: var(--radius-control);
+    background: var(--color-hairline);
+    animation: home-skeleton-pulse 1.6s var(--motion-ease-out) infinite alternate;
+  }
+
+  .home-skeleton__identity {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+
+  .home-skeleton__avatar {
+    flex: none;
+    width: var(--size-profile-identity-avatar);
+    height: var(--size-profile-identity-avatar);
+    border-radius: var(--radius-pill);
+    background: var(--color-hairline);
+    animation: home-skeleton-pulse 1.6s var(--motion-ease-out) infinite alternate;
+  }
+
+  .home-skeleton__lines {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: var(--space-2);
+    min-width: 0;
+  }
+
+  .home-skeleton__bar {
+    display: block;
+    border-radius: var(--radius-pill);
+    background: var(--color-hairline);
+    animation: home-skeleton-pulse 1.6s var(--motion-ease-out) infinite alternate;
+  }
+
+  .home-skeleton__bar--name {
+    width: 42%;
+    height: 18px;
+  }
+
+  .home-skeleton__bar--meta {
+    width: 32%;
+    height: 11px;
+  }
+
+  .home-skeleton__bar--lede {
+    width: 76%;
+    height: 12px;
+  }
+
+  @keyframes home-skeleton-pulse {
+    from {
+      opacity: 0.55;
+    }
+
+    to {
+      opacity: 1;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .home-skeleton__banner,
+    .home-skeleton__avatar,
+    .home-skeleton__bar {
+      animation: none;
+    }
+  }
+
+  @media (min-width: 1100px) {
+    .page {
+      padding: calc(var(--space-8) + var(--safe-top)) var(--size-gutter-desktop)
+        calc(var(--space-12) + var(--safe-bottom));
+    }
+
+    .topbar {
+      height: 26px;
+    }
+
+    .brand {
+      gap: 10px;
+      font-size: var(--typography-size-wordmark);
+    }
+
+    .profile-slot {
+      margin-block: -7.6px;
+    }
+
+    .home-stage {
+      margin-top: 40px;
+    }
+
+    .home-skeleton {
+      max-width: var(--size-messages-column-w);
+      margin-top: 40px;
+      padding: var(--size-profile-card-pad-desktop);
+      border-radius: var(--radius-card-desktop);
+    }
+
+    .home-skeleton__banner {
+      height: 160px;
+    }
+  }
+</style>

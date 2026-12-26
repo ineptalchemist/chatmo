@@ -769,6 +769,15 @@ export const fakeSpaceView: SpaceView = {
     homes.delete(did);
   },
 
+  async resolveActor(_viewerDid, handleOrDid) {
+    const input = String(handleOrDid ?? '')
+      .trim()
+      .replace(/^@/, '');
+    if (/^did:[a-z]+:[a-zA-Z0-9._:%-]+$/i.test(input)) return input;
+    if (!/^[a-zA-Z0-9](?:[a-zA-Z0-9.-]*[a-zA-Z0-9])?\.[a-zA-Z]{2,}$/.test(input)) return null;
+    return fakeHandles.get(input.toLowerCase()) ?? null;
+  },
+
   async createCommunitySpace(did) {
     if (!communitySpace) {
       communitySpace = `at:space/${did}/space.chatmo.community/self`;

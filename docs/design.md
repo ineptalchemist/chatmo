@@ -30,6 +30,9 @@ retired and `src/styles/tokens.css` is generated from
   The profile hub (`/profile`, D35: read-only identity, friends and settings)
   moves the `09 Friends` handoff to `/profile` — see
   [section 10](design/profile.md#10-profile-hub-and-friends-formerly-friends).
+  The home page (`/home/<actor>`, D42: chatmo-theme home content or default
+  identity view) — see
+  [section 10.3](design/home.md#103-home-page-d42).
 
 This is the index. The spec lives in the per-surface files under `design/`;
 every section number is stable and referenced from docs and code. Read the
@@ -48,6 +51,7 @@ sheet previews every entry (see
 | [design/errors.md](design/errors.md) | §9 | Not-found / error screens (404, 500) |
 | [design/profile.md](design/profile.md) | §10, §10.1 | Profile hub and friends at `/profile` (identity, friends, settings, profile button) |
 | [design/messages.md](design/messages.md) | §10.2 | Direct messages at `/messages` (D39), including the D40 inbox dock |
+| [design/home.md](design/home.md) | §10.3 | Home page at `/home/<actor>` (D42): chatmo theme, identity/default states, entry links |
 | [design/stories-mobile.md](design/stories-mobile.md) | §12.1, §12.2, §12.5, §12.6 | Mobile stories: rail, expanded photo/chat sheet, posting submit lock, main-menu dock, camera chooser and composer popup |
 | [design/mobile-shell.md](design/mobile-shell.md) | §12, §12.3, §12.4 | Mobile-native app shell (viewport, safe areas, overscroll), profile/login/error shell rows, touch/keyboard polish and responsive verification |
 

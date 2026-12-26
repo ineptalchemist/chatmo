@@ -2211,6 +2211,17 @@ describe('real space service against the dev-env PDS', () => {
     expect(await service.getHome(alice.did, alice.did)).toBeNull();
   });
 
+  it('D42 resolveActor resolves handles through resolveHandle and passes DIDs through', async () => {
+    const { service, people } = await setupPersonal(['alice', 'bob']);
+    const { alice, bob } = people;
+
+    expect(await service.resolveActor(bob.did, alice.handle)).toBe(alice.did);
+    expect(await service.resolveActor(bob.did, `@${alice.handle.toUpperCase()}`)).toBe(alice.did);
+    expect(await service.resolveActor(bob.did, alice.did)).toBe(alice.did);
+    expect(await service.resolveActor(bob.did, 'not a handle')).toBeNull();
+    expect(await service.resolveActor(bob.did, 'missing-handle.test')).toBeNull();
+  });
+
   it('D42 profile save fans the profile copy out to verified friends best-effort', async () => {
     const { service, people, spaceUris } = await setupPersonal(['alice', 'bob', 'carol']);
     const { alice, bob, carol } = people;

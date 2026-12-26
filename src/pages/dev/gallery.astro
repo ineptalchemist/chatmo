@@ -26,15 +26,18 @@ import StoriesRailSkeleton from '../../components/StoriesRailSkeleton.astro';
 import StoryDock from '../../components/StoryDock.astro';
 import StoryIndicator from '../../components/StoryIndicator.astro';
 import ErrorScreen from '../../components/ErrorScreen.astro';
+import HomePage from '../../components/HomePage.astro';
 import {
   storyRecordUri,
   type DirectMessageItem,
   type DirectThreadItem,
   type FriendsState,
+  type HomeItem,
   type PublicProfile,
   type StoryCommentItem,
   type StoryItem,
 } from '../../server/space-view';
+import { buildHomeView } from '../../server/views/home-view';
 import {
   buildMessagesInboxView,
   buildMessagesThreadView,
@@ -254,6 +257,53 @@ const emptyCircle =
         showEmpty: emptyProfileView.showEmpty,
       }
     : { incoming: [], outgoing: [], mutuals: [], showEmpty: true };
+
+// D42 home fixtures: local scene art, no avatar requests; the external href
+// is assembled without a literal URL so the gallery source stays network-free.
+const HOME_OWNER_DID = 'did:plc:k72mqx4v5tz2b3n7w6r4yf2a';
+const homeProfile: PublicProfile = {
+  displayName: 'Alice',
+  handle: 'alice.test',
+  bio: 'Community garden volunteer.',
+};
+const homeBanner = { cid: 'bafkreigallerybanner', mimeType: 'image/png', size: 74 };
+const homePhotoA = { cid: 'bafkreigalleryphotoa', mimeType: 'image/png', size: 74 };
+const homePhotoB = { cid: 'bafkreigalleryphotob', mimeType: 'image/png', size: 74 };
+const homeItem: HomeItem = {
+  did: HOME_OWNER_DID,
+  rkey: 'self',
+  updatedAt: '2026-12-14T12:00:00.000Z',
+  payload: {
+    v: 1,
+    theme: 'chatmo',
+    headline: "Alice's balcony garden",
+    status: 'Watering at dusk',
+    description:
+      'Tomatoes, herbs and a stubborn courgette on the third-floor balcony. Say hi if you pass by.',
+    links: [{ title: 'Community garden', url: 'https:' + '//example.org/garden' }],
+    photosAlt: ['Coral tomato seedlings', 'Teal watering can'],
+  },
+  banner: homeBanner,
+  photos: [homePhotoA, homePhotoB],
+};
+const homeScenes: Record<string, string> = {
+  [homeBanner.cid]: '/dev/story-scenes/dusk.png',
+  [homePhotoA.cid]: '/dev/story-scenes/garden.png',
+  [homePhotoB.cid]: '/dev/story-scenes/sea.png',
+};
+const homeView = buildHomeView({
+  viewerDid: YOU_DID,
+  subjectDid: HOME_OWNER_DID,
+  profile: homeProfile,
+  home: homeItem,
+  mediaUrl: (_repo, cid) => homeScenes[cid] ?? '/dev/story-scenes/dusk.png',
+});
+const homeDefaultView = buildHomeView({
+  viewerDid: YOU_DID,
+  subjectDid: HOME_OWNER_DID,
+  profile: homeProfile,
+  home: null,
+});
 
 // D35/D37 stories fixtures: fixed NOW, local scene assets only.
 const BLOB = {
@@ -633,6 +683,32 @@ const storyComments: StoryCommentItem[] = [
       </div>
     </section>
 
+    <section class="gallery-section" data-gallery-section="home" aria-labelledby="home-kit-heading">
+      <h2 id="home-kit-heading">Home page (D42)</h2>
+      <p class="section-note">
+        Built from <code>buildHomeView</code>; the chatmo theme only, links use
+        <code>rel="nofollow noopener noreferrer ugc"</code>, images use local scene art in the
+        preview.
+      </p>
+      <div class="spec-grid">
+        <article class="spec-card" data-gallery-component="HomePage" data-gallery-state="with-home">
+          <h3>HomePage · with home</h3>
+          <p class="spec-note">banner, identity + bio, headline, status, description, link and 2 photos</p>
+          <div class="spec-stage">
+            <HomePage view={homeView} />
+          </div>
+        </article>
+
+        <article class="spec-card" data-gallery-component="HomePage" data-gallery-state="no-home">
+          <h3>HomePage · no home</h3>
+          <p class="spec-note">default identity view: identity + bio and the quiet no-home note</p>
+          <div class="spec-stage">
+            <HomePage view={homeDefaultView} />
+          </div>
+        </article>
+      </div>
+    </section>
+
     <section class="gallery-section" data-gallery-section="stories" aria-labelledby="stories-kit-heading">
       <h2 id="stories-kit-heading">Stories kit (D18/D35/D37)</h2>
       <p class="section-note">
@@ -880,6 +956,8 @@ const storyComments: StoryCommentItem[] = [
         <li><a href="/dev/stories?screen=empty">StoriesEmptyState · full empty screen</a></li>
         <li><a href="/dev/stories">/dev/stories preview index</a></li>
         <li><a href="/dev/messages">MessagesInbox / MessagesThread · /dev/messages preview</a></li>
+        <li><a href="/dev/home?screen=mobile-home">HomePage · mobile home</a></li>
+        <li><a href="/dev/home">/dev/home preview index</a></li>
       </ul>
     </section>
   </div>

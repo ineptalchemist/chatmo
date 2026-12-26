@@ -1,6 +1,7 @@
 ---
 // Story card for the rail and expanded slide: image, author handle, compact time-left label, own-story badge.
-// Props: story (StoryItem), variant, own, now, href, imageSrc, imageAlt, id. Helpers in story-cards.ts; covered by story-cards/stories-rail/tokens/mobile-polish units and e2e/05, 09.
+// D42: an optional authorHref makes the author label a link to the mutual's `/home/<did>` when the card itself is not a link (expanded slide); rail cards stay one story anchor.
+// Props: story (StoryItem), variant, own, now, href, authorHref, imageSrc, imageAlt, id. Helpers in story-cards.ts; covered by story-cards/stories-rail/tokens/mobile-polish/home units and e2e/05, 09.
 import { avatarUrl, blobUrl, type StoryItem } from '../server/space-view';
 import { profileSecondaryHandle } from '../server/profile-display';
 import {
@@ -16,6 +17,9 @@ interface Props {
   own?: boolean;
   now: TimeInput;
   href?: string;
+  // D42 entry link to the author's home page (mutual-only contexts; ignored
+  // when the whole card is itself a link, since anchors cannot nest).
+  authorHref?: string;
   // Dev-preview fixtures only: use a local scene asset instead of blobUrl().
   imageSrc?: string;
   imageAlt?: string;
@@ -28,6 +32,7 @@ const {
   own = false,
   now,
   href,
+  authorHref,
   imageSrc,
   imageAlt,
   id,
@@ -68,6 +73,8 @@ const rootClass = [
   .filter(Boolean)
   .join(' ');
 const Tag = href ? 'a' : 'article';
+const authorLink = !href && !own && authorHref ? authorHref : undefined;
+const AuthorTag = authorLink ? 'a' : 'div';
 ---
 
 <Tag class={rootClass} id={id} href={href}>
@@ -87,7 +94,11 @@ const Tag = href ? 'a' : 'article';
       <span class="scrim scrim--bottom" aria-hidden="true"></span>
     </>
   )}
-  <div class="author-row">
+  <AuthorTag
+    class:list={['author-row', { 'author-row--link': Boolean(authorLink) }]}
+    href={authorLink}
+    aria-label={authorLink ? `Open ${authorLabel(story)}'s home` : undefined}
+  >
     {story.author?.avatar ? (
       <img
         class:list={['avatar', `avatar--${tone}`, 'avatar--img']}
@@ -104,7 +115,7 @@ const Tag = href ? 'a' : 'article';
       {authorHandle && <span class="author-handle">{authorHandle}</span>}
       {caption && <span class="caption">{caption}</span>}
     </div>
-  </div>
+  </AuthorTag>
   {variant === 'expanded' && caption && (
     <section class="alt-block" aria-label="Alt text">
       <span class="alt-rule" aria-hidden="true"></span>
@@ -245,6 +256,17 @@ const Tag = href ? 'a' : 'article';
     gap: var(--space-3);
     min-width: 0;
     padding: var(--card-pad);
+  }
+
+  .author-row--link {
+    color: inherit;
+    text-decoration: none;
+  }
+
+  .author-row--link:focus-visible {
+    outline: var(--border-width-strong) solid var(--color-focus);
+    outline-offset: calc(-1 * var(--focus-offset));
+    border-radius: var(--radius-control);
   }
 
   .avatar {

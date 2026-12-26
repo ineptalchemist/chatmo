@@ -20,6 +20,7 @@ The reference layer for chatmo. Start with concepts, then architecture and shape
 | [design/errors.md](design/errors.md) | Design: not-found / error screens 404 and 500 (§9) |
 | [design/profile.md](design/profile.md) | Design: profile hub and friends at `/profile` (§10, §10.1) |
 | [design/messages.md](design/messages.md) | Design: direct messages at `/messages` (§10.2) |
+| [design/home.md](design/home.md) | Design: home page at `/home/<actor>` (§10.3) |
 | [design/stories-mobile.md](design/stories-mobile.md) | Design: mobile stories — rail, expanded photo/chat sheet, posting submit lock, main-menu dock, camera chooser and composer popup (§12.1, §12.2, §12.5, §12.6) |
 | [design/mobile-shell.md](design/mobile-shell.md) | Design: mobile-native app shell, profile/login/error shell rows, touch/keyboard polish and responsive verification (§12, §12.3, §12.4) |
 | [design-stories.md](design-stories.md) | The stories main screen spec: rail/expanded/dock geometry, states, routes, components (v1.7 mobile + v1.8 desktop v2) |

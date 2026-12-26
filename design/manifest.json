@@ -410,6 +410,72 @@
       "designRef": "chatmo-design/design/exports/html/friends/"
     },
     {
+      "id": "home-mobile-home-light",
+      "surface": "home",
+      "title": "Home · mobile with content (light)",
+      "route": "/dev/home?screen=mobile-home",
+      "viewport": { "width": 390, "height": 844 },
+      "theme": "light",
+      "baseline": "e2e/__screenshots__/home-mobile-home-light.png",
+      "spec": "docs/design/home.md#103-home-page-d42",
+      "test": { "file": "e2e/home.spec.ts", "title": "home mobile with content (light)" }
+    },
+    {
+      "id": "home-mobile-home-dark",
+      "surface": "home",
+      "title": "Home · mobile with content (dark)",
+      "route": "/dev/home?screen=mobile-home",
+      "viewport": { "width": 390, "height": 844 },
+      "theme": "dark",
+      "baseline": "e2e/__screenshots__/home-mobile-home-dark.png",
+      "spec": "docs/design/home.md#103-home-page-d42",
+      "test": { "file": "e2e/home.spec.ts", "title": "home mobile with content (dark)" }
+    },
+    {
+      "id": "home-mobile-no-home-light",
+      "surface": "home",
+      "title": "Home · mobile default identity view (light)",
+      "route": "/dev/home?screen=no-home",
+      "viewport": { "width": 390, "height": 844 },
+      "theme": "light",
+      "baseline": "e2e/__screenshots__/home-mobile-no-home-light.png",
+      "spec": "docs/design/home.md#103-home-page-d42",
+      "test": { "file": "e2e/home.spec.ts", "title": "home mobile no home (light)" }
+    },
+    {
+      "id": "home-mobile-no-home-dark",
+      "surface": "home",
+      "title": "Home · mobile default identity view (dark)",
+      "route": "/dev/home?screen=no-home",
+      "viewport": { "width": 390, "height": 844 },
+      "theme": "dark",
+      "baseline": "e2e/__screenshots__/home-mobile-no-home-dark.png",
+      "spec": "docs/design/home.md#103-home-page-d42",
+      "test": { "file": "e2e/home.spec.ts", "title": "home mobile no home (dark)" }
+    },
+    {
+      "id": "home-desktop-home-light",
+      "surface": "home",
+      "title": "Home · desktop with content (light)",
+      "route": "/dev/home?screen=desktop-home",
+      "viewport": { "width": 1440, "height": 900 },
+      "theme": "light",
+      "baseline": "e2e/__screenshots__/home-desktop-home-light.png",
+      "spec": "docs/design/home.md#103-home-page-d42",
+      "test": { "file": "e2e/home.spec.ts", "title": "home desktop with content (light)" }
+    },
+    {
+      "id": "home-desktop-home-dark",
+      "surface": "home",
+      "title": "Home · desktop with content (dark)",
+      "route": "/dev/home?screen=desktop-home",
+      "viewport": { "width": 1440, "height": 900 },
+      "theme": "dark",
+      "baseline": "e2e/__screenshots__/home-desktop-home-dark.png",
+      "spec": "docs/design/home.md#103-home-page-d42",
+      "test": { "file": "e2e/home.spec.ts", "title": "home desktop with content (dark)" }
+    },
+    {
       "id": "landing-mobile-light",
       "surface": "landing",
       "title": "Landing · mobile sign-in (light)",

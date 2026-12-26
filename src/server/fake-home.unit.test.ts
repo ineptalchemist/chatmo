@@ -108,6 +108,18 @@ describe('fake SpaceView home fixture (D42)', () => {
     await expect(fakeSpaceView.deleteHome(dave)).resolves.toBeUndefined();
   });
 
+  it('resolves actor handles and DIDs for the home route, null otherwise', async () => {
+    expect(await fakeSpaceView.resolveActor(bob, 'alice.test')).toBe(alice);
+    expect(await fakeSpaceView.resolveActor(bob, '@Alice.Test')).toBe(alice);
+    expect(await fakeSpaceView.resolveActor(bob, alice)).toBe(alice);
+    expect(await fakeSpaceView.resolveActor(bob, 'did:plc:not-in-fixture')).toBe(
+      'did:plc:not-in-fixture',
+    );
+    expect(await fakeSpaceView.resolveActor(bob, 'nobody.test')).toBeNull();
+    expect(await fakeSpaceView.resolveActor(bob, 'not a handle')).toBeNull();
+    expect(await fakeSpaceView.resolveActor(bob, '')).toBeNull();
+  });
+
   it('rejects invalid home payloads, blobs, keep indexes and non-allowlisted writers', async () => {
     await expect(
       fakeSpaceView.putHome(outsider, { headline: 'Nope' }),

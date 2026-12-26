@@ -1,0 +1,421 @@
+---
+// Deterministic /dev/home previews (fixed fixture cast, local scene assets, no
+// network, no avatar requests) for the D42 home page screenshot baselines.
+// Uses buildHomeView, the real HomePage component and the chatmo theme; never
+// production data. Covered by e2e/home.spec.ts screenshots and dev-gate units.
+import '../../styles/tokens.css';
+import '../../styles/global.css';
+import SparkleGroup from '../../components/SparkleGroup.astro';
+import ProfileButton from '../../components/ProfileButton.astro';
+import HomePage from '../../components/HomePage.astro';
+import type { HomeItem, PublicProfile } from '../../server/space-view';
+import { buildHomeView, type HomeView } from '../../server/views/home-view';
+
+const VIEWER_DID = 'did:plc:youyouyouyouyouyouyouyou';
+const ALICE_DID = 'did:plc:k72mqx4v5tz2b3n7w6r4yf2a';
+const viewerProfile: PublicProfile = { displayName: 'you', handle: 'you.bsky.social' };
+
+// No avatar blobs in the preview: HomePage/ProfileButton render deterministic
+// initials chips, so no /avatar request is made.
+const aliceProfile: PublicProfile = {
+  displayName: 'Alice',
+  handle: 'alice.test',
+  bio: 'Community garden volunteer.',
+};
+
+const BANNER = { cid: 'bafkreipreviewbanner', mimeType: 'image/png', size: 74 };
+const PHOTO_A = { cid: 'bafkreipreviewphotoa', mimeType: 'image/png', size: 74 };
+const PHOTO_B = { cid: 'bafkreipreviewphotob', mimeType: 'image/png', size: 74 };
+
+const aliceHome: HomeItem = {
+  did: ALICE_DID,
+  rkey: 'self',
+  updatedAt: '2026-12-14T12:00:00.000Z',
+  payload: {
+    v: 1,
+    theme: 'chatmo',
+    headline: "Alice's balcony garden",
+    status: 'Watering at dusk',
+    description:
+      'Tomatoes, herbs and a stubborn courgette on the third-floor balcony. Say hi if you pass by.',
+    links: [{ title: 'Community garden', url: 'https://example.org/garden' }],
+    photosAlt: ['Coral tomato seedlings', 'Teal watering can'],
+  },
+  banner: BANNER,
+  photos: [PHOTO_A, PHOTO_B],
+};
+
+// Local scene art replaces /media blobs so the preview stays offline while
+// exercising the real banner/photo layout.
+const previewScenes: Record<string, string> = {
+  [BANNER.cid]: '/dev/story-scenes/dusk.png',
+  [PHOTO_A.cid]: '/dev/story-scenes/garden.png',
+  [PHOTO_B.cid]: '/dev/story-scenes/sea.png',
+};
+
+const HOME_VIEW: HomeView = buildHomeView({
+  viewerDid: VIEWER_DID,
+  subjectDid: ALICE_DID,
+  profile: aliceProfile,
+  home: aliceHome,
+  mediaUrl: (_repo, cid) => previewScenes[cid] ?? '/dev/story-scenes/dusk.png',
+});
+
+const NO_HOME_VIEW: HomeView = buildHomeView({
+  viewerDid: VIEWER_DID,
+  subjectDid: ALICE_DID,
+  profile: aliceProfile,
+  home: null,
+});
+
+interface PreviewScreen {
+  key: string;
+  frame: 'mobile' | 'desktop';
+  state: 'home' | 'no-home';
+  title: string;
+  note: string;
+}
+
+const SCREENS: PreviewScreen[] = [
+  {
+    key: 'mobile-home',
+    frame: 'mobile',
+    state: 'home',
+    title: 'Mobile · home with content',
+    note: '390×844 · banner, identity header + bio, headline, status pill, description, external link, 2-photo grid, chatmo theme, top bar with profile button',
+  },
+  {
+    key: 'desktop-home',
+    frame: 'desktop',
+    state: 'home',
+    title: 'Desktop · home with content',
+    note: '1440×900 · 720px centered column, banner, identity header + bio, headline, status, description, link, 2-photo grid',
+  },
+  {
+    key: 'no-home',
+    frame: 'mobile',
+    state: 'no-home',
+    title: 'Mobile · default identity view',
+    note: '390×844 · no home record: identity header + bio and the quiet no-home note, chatmo theme',
+  },
+];
+
+const selectedKey = Astro.url.searchParams.get('screen');
+const selected = SCREENS.find((screen) => screen.key === selectedKey) ?? null;
+const solo = selected !== null;
+const shownScreens = (selected ? [selected] : SCREENS).map((screen) => ({
+  screen,
+  view: screen.state === 'home' ? HOME_VIEW : NO_HOME_VIEW,
+}));
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" href="data:," />
+    <title>chatmo - home preview</title>
+    <link rel="preload" href="/fonts/SpaceMono-Bold.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/DMMono-Regular.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/DMMono-Medium.woff2" as="font" type="font/woff2" crossorigin />
+  </head>
+  <body class:list={['preview', { 'preview--solo': solo }]}>
+    {!solo && (
+      <header class="preview-head">
+        <p class="preview-kicker">Development preview · fixture cast</p>
+        <h1>Home page preview</h1>
+        <p class="preview-intro">
+          Deterministic D42 fixture: Alice (alice.test) with a sample home — banner, headline,
+          status, description, one external link and two photos — plus the default identity view
+          when a member has no home record. The real <code>buildHomeView</code> view model and
+          <code>HomePage</code> component render the chatmo theme with local scene art; no auth, no
+          network, no avatar requests, both themes follow <code>prefers-color-scheme</code>.
+        </p>
+        <p class="preview-links">
+          Single screens:
+          {SCREENS.map((screen, index) => (
+            <>
+              {index > 0 && <span aria-hidden="true"> · </span>}
+              <a href={`/dev/home?screen=${screen.key}`}>{screen.key}</a>
+            </>
+          ))}
+        </p>
+      </header>
+    )}
+
+    <div class="screens">
+      {shownScreens.map(({ screen, view }) => (
+        <section
+          class:list={['screen-block', `screen-block--${screen.frame}`]}
+          id={`screen-${screen.key}`}
+          aria-label={screen.title}
+        >
+          {!solo && (
+            <h2 class="screen-label">
+              {screen.title}
+              <span class="screen-note">{screen.note}</span>
+            </h2>
+          )}
+          <div
+            class:list={['frame', `frame--${screen.frame}`, { 'frame--solo': solo }]}
+            data-frame={screen.frame}
+          >
+            <div class="app-shell preview-shell">
+              <div class="page">
+                <header class="topbar">
+                  <a class="brand" href="/stories" aria-label="chatmo stories">
+                    chatmo
+                    <SparkleGroup variant="wordmark" />
+                  </a>
+                  <span class="profile-slot">
+                    <ProfileButton viewer={{ did: VIEWER_DID, profile: viewerProfile }} />
+                  </span>
+                </header>
+
+                <div class="home-stage" data-home-stage={view.kind}>
+                  <HomePage view={view} />
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+      ))}
+    </div>
+  </body>
+</html>
+
+<style>
+  :global(html) {
+    background: var(--color-bg);
+  }
+
+  .preview {
+    min-height: 100vh;
+    background: var(--color-bg);
+    color: var(--color-text);
+    font-family: var(--typography-family-ui);
+  }
+
+  .preview-head {
+    max-width: 1440px;
+    margin: 0 auto;
+    padding: var(--space-8) var(--space-6) var(--space-6);
+  }
+
+  .preview-kicker {
+    margin: 0 0 var(--space-2);
+    color: var(--color-berry);
+    font-size: var(--typography-size-meta);
+    font-weight: var(--typography-weight-bold);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+
+  .preview-head h1 {
+    margin: 0 0 var(--space-2);
+    font-family: var(--typography-family-wordmark);
+    font-size: var(--typography-size-wordmark);
+    line-height: var(--typography-line-height-tight);
+  }
+
+  .preview-intro {
+    max-width: 52rem;
+    margin: 0 0 var(--space-3);
+    color: var(--color-muted);
+    font-size: var(--typography-size-body);
+    line-height: var(--typography-line-height-body);
+  }
+
+  .preview-intro code {
+    color: var(--color-text);
+  }
+
+  .preview-links {
+    margin: 0;
+    color: var(--color-muted);
+    font-size: var(--typography-size-caption);
+    line-height: var(--typography-line-height-body);
+  }
+
+  .screens {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: var(--space-8);
+  }
+
+  .screen-block {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+  }
+
+  .screen-block--mobile {
+    flex: 0 0 auto;
+  }
+
+  .screen-block--desktop {
+    flex: 0 0 100%;
+    max-width: 1440px;
+  }
+
+  .screen-label {
+    margin: 0;
+    padding: 0 var(--space-6);
+    color: var(--color-text);
+    font-size: var(--typography-size-body);
+    font-weight: var(--typography-weight-bold);
+    line-height: var(--typography-line-height-tight);
+  }
+
+  .screen-note {
+    display: block;
+    margin-top: 2px;
+    color: var(--color-muted);
+    font-size: var(--typography-size-caption);
+    font-weight: var(--typography-weight-regular);
+    line-height: var(--typography-line-height-body);
+  }
+
+  .frame {
+    position: relative;
+    overflow: hidden;
+    border: 0;
+    background: var(--color-bg);
+    box-shadow: 0 0 0 var(--border-width) var(--color-hairline);
+  }
+
+  .frame--mobile {
+    width: 390px;
+    height: 844px;
+  }
+
+  .frame--desktop {
+    width: min(1440px, 100%);
+    height: 900px;
+  }
+
+  .preview--solo {
+    min-height: 0;
+    height: 100vh;
+    overflow: hidden;
+  }
+
+  .preview--solo .screens {
+    display: block;
+  }
+
+  .preview--solo .screen-block {
+    width: 100%;
+    max-width: none;
+  }
+
+  .preview--solo .screen-block--mobile,
+  .preview--solo .screen-block--desktop {
+    flex: none;
+  }
+
+  .frame--solo {
+    box-shadow: none;
+  }
+
+  .frame--desktop.frame--solo {
+    width: 100vw;
+    height: 100vh;
+  }
+
+  .frame--mobile.frame--solo {
+    margin-inline: auto;
+  }
+
+  /* The live /home/[actor] page anchors `.app-shell` to the viewport; inside a
+     preview frame anchor the same shell to the frame instead. */
+  .preview-shell {
+    position: absolute;
+    inset: 0;
+    top: 0;
+    width: 100%;
+    height: 100%;
+    max-height: none;
+    min-height: 0;
+    overflow: hidden;
+    background: var(--color-bg);
+    font-family: var(--typography-family-ui);
+  }
+
+  /* Layout rules shared verbatim with src/pages/home/[actor].astro. */
+  .page {
+    flex: 1 1 auto;
+    min-height: 0;
+    width: 100%;
+    max-width: var(--size-viewport-desktop);
+    margin: 0 auto;
+    padding: calc(22px + var(--safe-top)) var(--space-5) var(--space-6);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+    scroll-padding-bottom: var(--space-6);
+    font-family: var(--typography-family-ui);
+  }
+
+  .topbar {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-4);
+    height: 23px;
+  }
+
+  .brand {
+    display: inline-flex;
+    align-items: flex-start;
+    gap: 5px;
+    color: var(--color-text);
+    font-family: var(--typography-family-wordmark);
+    font-size: var(--typography-size-wordmark-mobile);
+    font-weight: var(--typography-weight-bold);
+    line-height: 1.1;
+    letter-spacing: -0.02em;
+    text-decoration: none;
+    view-transition-name: wordmark;
+  }
+
+  .profile-slot {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    margin-block: -10px;
+  }
+
+  .home-stage {
+    width: 100%;
+    margin-top: 32px;
+  }
+
+  @media (min-width: 1100px) {
+    .page {
+      padding: calc(var(--space-8) + var(--safe-top)) var(--size-gutter-desktop)
+        calc(var(--space-12) + var(--safe-bottom));
+    }
+
+    .topbar {
+      height: 26px;
+    }
+
+    .brand {
+      gap: 10px;
+      font-size: var(--typography-size-wordmark);
+    }
+
+    .profile-slot {
+      margin-block: -7.6px;
+    }
+
+    .home-stage {
+      margin-top: 40px;
+    }
+  }
+</style>

@@ -84,6 +84,7 @@ const detent = initialDetent === 'comments' ? 'comments' : 'photo';
       variant="expanded"
       own={ownStory}
       now={now}
+      authorHref={ownStory ? undefined : `/home/${story.repo}`}
       imageSrc={imageSrc}
       imageAlt={imageAlt}
       id={photoAnchorId}
