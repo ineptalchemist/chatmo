@@ -183,8 +183,8 @@ therefore cannot be signed into the attacker's account.
 
 The standalone adapter sets `bodySizeLimit` to 12 MiB (a 10 MiB image plus
 multipart overhead; the 10 MiB limit lives once in
-`shared/media-limits.ts`, re-exported by `src/server/media-limits.ts`). `POST /login`, `/logout` and `/profile` are
-capped at 64 KiB in middleware, checked from `Content-Length` and by a capped
+`shared/media-limits.ts`, re-exported by `src/server/media-limits.ts`). `POST /login`, `/logout`, `/profile` and `/messages` (and its
+subpaths) are capped at 64 KiB in middleware, checked from `Content-Length` and by a capped
 stream read when no length is sent; over-limit requests get a plain-text `413`.
 A `/stories` upload that exceeds the adapter limit also answers a plain-text
 `413` instead of a 500 page (`src/server/request-limits.ts`). Story images are
@@ -222,6 +222,15 @@ preflights this in `scripts/start.mjs` before the server listens; starting
 the same validation on first config use. Errors name the variable and never
 print the key value, and production never reads or writes `.dev-keys/` (only
 development uses the generated dev key file).
+
+Per-IP invite-create rate buckets read a literal `CF-Connecting-IP` header
+before falling back to the adapter's socket address (`rendezvousClientIp`,
+`src/server/rendezvous-xrpc.ts`). Production runs behind a Cloudflare named
+tunnel (`docs/smoke-test.md`), which sets that header. A deployment not behind
+a trusted proxy that overwrites it must strip client-supplied
+`CF-Connecting-IP` before the app (or adjust `rendezvousClientIp`); otherwise
+the per-IP bucket can be rotated by the caller (per-DID and pending caps
+still apply).
 
 ## The rules that keep it true
 

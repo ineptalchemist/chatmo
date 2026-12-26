@@ -342,8 +342,9 @@ members' repos (`src/server/public-profiles.ts`, issue #76).
   origin with no port so `client_id` is valid. It needs outbound HTTPS to
   members' PDSes and space hosts, plus the client private key and a persistent
   data directory. Its request body limits are 12 MiB globally (a 10 MiB story
-  image plus multipart overhead) and 64 KiB on `/login`, `/logout` and
-  `/profile` (`src/server/request-limits.ts`, `src/middleware.ts`).
+  image plus multipart overhead) and 64 KiB on `/login`, `/logout`, `/profile`
+  and `/messages` (and its subpaths) (`src/server/request-limits.ts`,
+  `src/middleware.ts`).
 - **Response caching (D37, #107):** HTML stays `Cache-Control: private,
   no-store` and member-only `/media` and `/avatar` stay `private, no-cache`
   with ETag/304 revalidation (`src/server/security-headers.ts`,

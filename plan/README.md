@@ -3,6 +3,10 @@
 Working notes from design sessions, newest first. Unlike `docs/`, these carry
 the status of unfinished work and may go stale.
 
+- [`2026-12-26-light-audit.md`](2026-12-26-light-audit.md) -
+  Light audit with two GLM flash read-only agents (web perimeter + D39/space data
+  and logging): verified low/note findings, #125/#126 follow-ups and the docs
+  fixes.
 - [`2026-12-26-spaces-write-access.md`](2026-12-26-spaces-write-access.md) -
   Spaces research after the D39 smoke: write access is a host writer-set/tracking
   control, not a local write gate; spec/PDS evidence, what chatmo controls and the

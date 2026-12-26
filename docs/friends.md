@@ -393,7 +393,8 @@ from the same publisher account as the record schemas (2026-12-26, #112); see
 
 ### Limits and retention (v1 defaults; configurable)
 
-- Per inviter DID: 20 creates/day, 5 pending outgoing invites; per IP limit;
+- Per inviter DID: 20 creates/day, 5 pending outgoing invites; per IP limit
+  (literal `CF-Connecting-IP` else socket address; `docs/security.md`);
   dedupe pending `(inviter, invitee)`; 24 h cooldown after decline/cancel
   with the same pair; up to 5 active open-link invites; list pagination and
   rate limits; uniform errors so creation is not a DID-existence oracle.
