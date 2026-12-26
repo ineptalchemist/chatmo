@@ -157,6 +157,7 @@ function createFriendEnv(initialNow: number = Date.now()): FriendEnv {
 function createTestService(
   friendEnv: FriendEnv = createFriendEnv(),
   unavailableDids: Set<string> = new Set(),
+  openLegacyCommunitySpace?: (lexClient: Client, viewerDid: string) => SpaceRefString | null,
 ): SpaceView {
   const getOAuthClient = async () => ({
     restore: async (did: string) => {
@@ -173,6 +174,7 @@ function createTestService(
     friendLocalState: friendEnv.local,
     legacyFriends: friendEnv.legacy,
     now: () => friendEnv.clock.now,
+    ...(openLegacyCommunitySpace ? { openLegacyCommunitySpace } : {}),
   });
 }
 
@@ -252,13 +254,15 @@ interface CommunityFixture {
 }
 
 async function setupCommunity({ includeDave = false } = {}): Promise<CommunityFixture> {
-  const service = createTestService();
+  let sharedSpaceUri: SpaceRefString | undefined;
+  const service = createTestService(createFriendEnv(), new Set(), () => sharedSpaceUri ?? null);
   const alice = await createAccount('alice');
   const bob = await createAccount('bob');
   const carol = await createAccount('carol');
   const dave = includeDave ? await createAccount('dave') : undefined;
 
   const spaceUri = (await service.createCommunitySpace(alice.did)) as SpaceRefString;
+  sharedSpaceUri = spaceUri;
   await putMembers(alice, spaceUri, [alice, bob, carol, ...(dave ? [dave] : [])]);
 
   // The roster lives in the authority's repo as space.chatmo.member records.

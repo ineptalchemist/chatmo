@@ -1,7 +1,7 @@
 // Server-only space work: community/personal spaces, stories, comments, D39
 // direct-message outboxes and friend lifecycle hooks. All credentials stay in
 // this module's scope: pages only receive the data they render.
-// Tests: space-methods.unit.test.ts, space-blob.unit.test.ts, direct-messages.unit.test.ts, stories.unit.test.ts, timeline.unit.test.ts, test/protocol/*.test.ts.
+// Tests: space-methods.unit.test.ts, space-blob.unit.test.ts, space-authority.unit.test.ts, direct-messages.unit.test.ts, stories.unit.test.ts, timeline.unit.test.ts, test/protocol/*.test.ts.
 import { createHash } from 'node:crypto';
 import {
   Client,
@@ -218,6 +218,19 @@ export function isSpaceAlreadyExistsError(error: unknown): boolean {
   return candidate.error === 'SpaceAlreadyExists' || candidate.name === 'SpaceAlreadyExists';
 }
 
+// Issue #126: the legacy community-space lookup must only ever open a space
+// whose authority is the viewer (`at:space/<did>/<spaceType>/<skey>`). Never
+// fall back to another authority's space of the same type.
+export function selectOwnCommunitySpace(
+  spaces: readonly { space: string }[],
+  did: string,
+  spaceType: string,
+): SpaceRefString | null {
+  const ownPrefix = `at:space/${did}/${spaceType}/`;
+  const match = spaces.find((s) => s.space.startsWith(ownPrefix));
+  return (match?.space as SpaceRefString | undefined) ?? null;
+}
+
 // Short-TTL, bounded probe cache for the inbox (positive and negative) because
 // a peer-outbox probe costs a delegation token, credential exchange and list.
 export const DIRECT_PROBE_TTL_MS = 15_000;
@@ -250,6 +263,13 @@ export interface SpaceServiceDeps {
     lexClient: Client,
     viewerDid: string,
   ) => Pick<SpaceClient<typeof communitySpace>, 'getBlob'> | null;
+  // Test seam: legacy shared-space fixtures open one space owned by another
+  // account for every member (never set in production; production opens only
+  // selectOwnCommunitySpace).
+  openLegacyCommunitySpace?: (
+    lexClient: Client,
+    viewerDid: string,
+  ) => SpaceRefString | null;
   // Test seam: open the personal space that holds the requested blob.
   openPersonalBlobSpace?: (
     lexClient: Client,
@@ -392,13 +412,15 @@ export function createSpaceService(
     });
     if (!session) return null;
     const lexClient = new Client(session);
-    const { spaces } = await lexClient.call(listSpaces, { spaceType: communitySpace.spaceType });
-    const ownPrefix = `at:space/${did}/${communitySpace.spaceType}/`;
-    const target =
-      spaces.find((s) => s.space.startsWith(ownPrefix)) ??
-      spaces.find((s) => s.space.includes(communitySpace.spaceType));
+    const target = deps.openLegacyCommunitySpace
+      ? deps.openLegacyCommunitySpace(lexClient, did)
+      : selectOwnCommunitySpace(
+          (await lexClient.call(listSpaces, { spaceType: communitySpace.spaceType })).spaces,
+          did,
+          communitySpace.spaceType,
+        );
     if (!target) return null;
-    const space = SpaceClient.openSpace(communitySpace, target.space, {
+    const space = SpaceClient.openSpace(communitySpace, target, {
       agent: lexClient.agent,
       didResolver: getDidResolver(),
       credentialProvider: credentialProviderFor(lexClient.agent),
