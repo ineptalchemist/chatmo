@@ -8,9 +8,10 @@ signing, full WebView navigation lockdown and logging audit). The owner
 release keystore signs the release APK; production App Links serve its
 fingerprint and verify on the emulator and the Galaxy S23 Ultra; the
 auth-shell release smoke passed on both (2026-12-25) and #96 is closed.
-Feature slices (shared contracts, data layer, screens, composer, profile hub)
-are planned in
-[plan/2026-12-25-native-v1.md](../plan/2026-12-25-native-v1.md); iOS signing
+Feature slices A-G (shared contracts, data layer, stories/comments,
+friends/invites, screens, composer, profile hub, live two-account
+verification) landed on main (2026-12-26); the plan is
+[plan/2026-12-25-native-v1.md](../plan/2026-12-25-native-v1.md). iOS signing
 is deferred to #102. The architecture context is D33
 ([decisions/native-and-friends.md](decisions/native-and-friends.md)) and the
 shared mutual-rule contract is [friends.md](friends.md).
@@ -345,6 +346,51 @@ Full plan and slice list: [plan/2026-12-25-native-v1.md](../plan/2026-12-25-nati
 - **Tests:** native Vitest suites with injected fakes and the shared fixtures;
   the `native` CI job; live two-account emulator/S23 runs in the final slice.
 
+## Live two-account verification (D38 slice G, 2026-12-26)
+
+Signed release APK built from main `f7210b3e` (cert SHA-256 `6e35a635…c7bf`),
+run on the API 37 emulator and the Galaxy S23 Ultra with the two throwaway
+accounts (`chatmotest1`, `chatmotest2`):
+
+- **Onboarding and sign-in:** handle on the onboarding card -> system browser
+  (Chrome Custom Tabs on the emulator, Brave on the S23) -> bsky.social consent
+  (24 scopes) -> restore splash -> rail. After a sign-out the onboarding card
+  shows "you've been signed out."
+- **Composer:** dock GALLERY opens the system photo picker (Android Photo
+  Picker on the emulator, Samsung's picker on the S23), the picked photo is
+  previewed in the D35 composer, a caption is typed, and Post story puts the
+  story card on the rail with a 23h badge. Camera capture (`takePhoto`) was not
+  exercised.
+- **Story view and comments:** the own story opens with its photo and caption;
+  "start the chat" opens the comments sheet; a comment posts and lists.
+- **Invite, accept, mutual:** profile hub -> invite by handle creates a pending
+  invite (awaiting, expires in 7d, cancel button); after switching accounts
+  the invitee sees "invitations for you" and accepts; the inviter's profile
+  hub on next open shows 1 mutual (and the invitee shows 1 mutual with the
+  inviter). The invitee's rail then shows "1 from your circle" with the
+  inviter's story, opens it, sees the inviter's comment and posts a comment;
+  the inviter sees both comments.
+- **Restore:** force-stop + relaunch shows the restore splash and returns to
+  the rail with the story card and photo.
+- **Space credential renewal:** about ten minutes after sign-in (600 s
+  credential lifetime, 60 s renewal margin), opening the story and the
+  comments sheet still loads the media and both messages.
+- **Sign-out:** profile hub -> sign out -> confirmation -> onboarding; the next
+  sign-in (same or other account) completes normally.
+- **Camera audit follow-up:** `content query content://space.chatmo.camera.provider`
+  from adb fails with a SecurityException (provider not exported);
+  `/sdcard/Android/data/space.chatmo/{cache,files}` is empty after gallery
+  picks.
+- **Logcat:** sweeps on both devices after the flows show no callback code or
+  state, tokens, DPoP material or DID; only the system's truncated
+  `dat=space.chatmo:/...` intent line.
+- **On the S23:** the new build installs in place, `pm get-app-links` still
+  reports `chatmo.space: verified`, sign-in via Brave works, and the gallery
+  pick opens the Samsung photo picker and previews the photo.
+
+Not exercised in this pass: camera capture (`takePhoto`), access-token
+refresh/rotation (1 h access token), decline/cancel invite, unfriend.
+
 ## OAuth client and secret storage
 
 The native app is a public OAuth client (PKCE + DPoP) calling PDSes and space
@@ -480,15 +526,23 @@ without secrets:
       completed the callback from persisted pending state (DID
       `did:plc:lkzmlapznsuzcahflwzyk5le`, 24 scopes). The Galaxy S23 Ultra
       signed in through Brave Custom Tabs normally.
-- [ ] Session restore after force-stop; access-token refresh/rotation; space
-      credential exchange and renewal (~10 min lifetime). **2026-12-25:**
-      restore after force-stop is verified on the signed release APK (emulator
-      and S23); refresh/rotation and space credential exchange and renewal wait
-      for the D38 direct data layer.
-- [ ] Story flow: upload blob, create story, read feed, fetch media (matching
-      bytes), comment.
-- [ ] Friend flow: invite via rendezvous using service-auth (`rpc` scope) and
-      own-half accept.
+- [x] Session restore after force-stop; space credential exchange and renewal
+      (~10 min lifetime). **2026-12-25:** restore after force-stop is verified
+      on the signed release APK (emulator and S23). **2026-12-26, D38 slice
+      G:** on the emulator the signed-in session survives force-stop and the
+      rail reloads the story card and photo; about ten minutes after sign-in
+      (past the 600 s credential lifetime and 60 s renewal margin) the story
+      view and comments sheet still load the media and comments.
+- [ ] Access-token refresh/rotation (1 h access token).
+- [x] Story flow: upload blob, create story, read feed, fetch media, comment.
+      **2026-12-26, D38 slice G** (emulator): gallery pick -> composer preview
+      -> Post story -> rail card -> story view and photo -> comment; the
+      mutual's account reads the story and comments and posts a comment the
+      owner sees.
+- [x] Friend flow: invite via rendezvous using service-auth (`rpc` scope) and
+      own-half accept. **2026-12-26, D38 slice G** (emulator): invite by
+      handle -> invitee accepts -> both profiles show 1 mutual -> the invitee's
+      rail shows the inviter's story.
 - [x] Sign-out revokes the grant at the PDS and wipes local storage.
       **2026-12-25:** signed release APK on the emulator and S23 logs "Signed
       out; grant revoked at PDS; local secrets wiped"; relaunch shows Signed
@@ -516,12 +570,10 @@ without secrets:
 
 ## Open follow-ups
 
-- #93 slice 3 evidence on the signed release APK (emulator + S23, 2026-12-25):
-  pending-auth force-stop cold start, session restore, sign-out/revoke, logcat
-  sweep, App Links verification (`pm get-app-links`), backup exclusion. Still
-  to exercise once the D38 data layer and screens exist: access-token
-  refresh/rotation, space credential exchange and renewal, story/media flow,
-  friend invite service-auth.
+- #93: slice G live two-account verification passed on the signed release APK
+  from main `f7210b3e` (emulator + S23, 2026-12-26; evidence above). Still to
+  exercise: access-token refresh/rotation (1 h access token), camera capture
+  (`takePhoto`), invite decline/cancel and unfriend.
 - #96 closed 2026-12-25: release keystore, signed release APK
   (`CHATMO_RELEASE_*` in an out-of-repo 0600 file), production
   `CHATMO_ANDROID_SIGNING_SHA256`, and App Links verified on emulator and S23.
