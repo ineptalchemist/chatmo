@@ -6,8 +6,13 @@ Direct messages at `/messages` (§10.2, D39). Part of the [design index](../desi
 
 Direct messages (`/messages` inbox and `/messages/<peer>` thread) reuse the
 profile hub's card/surface system and the D18 story-chat bubble rhythm; they add
-no new colour or geometry tokens, no client framework and no script. D40
-(2026-12-26) adds the shared main-menu dock to the inbox only.
+no new colour or geometry tokens, no client framework and no page-specific
+script. D40
+(2026-12-26) adds the shared main-menu dock to the inbox only. D41 adds the
+Base ClientRouter: the inbox dock is a persisted `transition:persist` node,
+thread send/delete POSTs redirect without fragments so they swap inline, and
+the `sessionStorage` inner-scroll memory restores `.messages-page` and
+`.thread-scroll` per `pathname+search`.
 
 - **Routes and layout:** signed-in `GET /messages` is the inbox (signed-out
   redirects to `/`); `GET /messages/<peer>` is the 1:1 thread, where `<peer>` is
@@ -32,10 +37,14 @@ no new colour or geometry tokens, no client framework and no script. D40
   `min(15.5rem, calc(100vw - 2rem))` and `1fr auto 1fr` grid (see
   [stories-mobile.md §12.6](stories-mobile.md#126-main-menu-dock-camera-chooser-and-composer-popup-d35-d40-100));
   the wordmark still goes home to `/stories` and the top-bar avatar stays
-  the `/profile` entry. The dock is only on the inbox: `/messages/<peer>`
-  threads render no dock and keep their own `MessageComposer` footer bar.
-  `.messages-page` inner scroll keeps safe-area bottom padding above the
-  dock footer row (no document scroll, D12 shell rules).
+  the `/profile` entry. Under D41 the dock is the same `StoryDock` component
+  with `transition:persist`, so its DOM survives the client-side
+  `/stories` ↔ `/messages` switch and its active tab/chooser state is synced
+  on `astro:page-load` (inbox = `messages` active). The dock is only on the
+  inbox: `/messages/<peer>` threads render no dock and keep their own
+  `MessageComposer` footer bar. `.messages-page` inner scroll keeps safe-area
+  bottom padding above the dock footer row (no document scroll, D12 shell
+  rules) and its scroll position is restored per URL by the D41 scroll memory.
 - **Inbox:** heading eyebrow berry dot `messages` + right `N conversations`
   (`1 conversation` singular), Space Mono `direct messages` title, lede
   `1:1 conversations with your mutuals. members-only.` Thread rows are a
@@ -65,7 +74,10 @@ no new colour or geometry tokens, no client framework and no script. D40
   message…` placeholder, `maxlength="1000"`, `autocapitalize="sentences"`,
   `enterkeyhint="send"`, gradient 44px send circle with `Send message` aria
   label and hidden `intent=send`; it preserves the draft value when a POST
-  fails. Empty thread shows the chat-bubble icon with `no messages yet` /
+  fails. Under D41 send/delete POSTs swap the thread inline (their redirects
+  carry no fragment), `MessageRow`'s delete form stays a normal native POST,
+  and `.thread-scroll` offsets are restored by the sessionStorage scroll
+  memory. Empty thread shows the chat-bubble icon with `no messages yet` /
   `start the chat — say something nice.` above the composer. A failed/non-mutual
   thread read renders an error card and never renders message text.
 - **Entry point:** each `Mutuals` row on `/profile` gains a `Message` link
@@ -82,4 +94,8 @@ no new colour or geometry tokens, no client framework and no script. D40
   and "members-only", never "private" or "encrypted". Load/send/delete errors
   surface as fixed copy: `Couldn't load your messages.`, `Couldn't send your
   message. Try again.`, `Couldn't delete that message. Try again.`, and
-  `that person is no longer in your circle.` for a non-mutual.
+  `that person is no longer in your circle.` for a non-mutual. Under D41
+  client-side navigation keeps the old screen visible while the streamed
+  thread/inbox response buffers (skeleton on hard loads), the persisted dock
+  keeps focus across tab swaps, and the router's route announcer covers the
+  rest.

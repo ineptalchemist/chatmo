@@ -23,6 +23,17 @@ password — approve access on your server.`). Native form `POST /login`,
 The account's host does not matter - bsky.social, Blacksky, Northsky behave the
 same, because the handle resolves to that member's server.
 
+**Navigation (D41):** signed-in app pages (`/stories`, `/messages`, `/profile`)
+swap client-side through Astro's `<ClientRouter />` (`prefetch: false`), so
+the main-menu dock (and later the shared top bar) persists between screens
+and components keep their state. The old screen stays visible while the
+streamed response buffers; the D37 skeleton only appears on hard loads.
+Sign-in and sign-out stay full-document navigations (`data-astro-reload`),
+and inner scroll positions (`/profile`, inbox, thread, chat sheet, rail) are
+restored per URL from `sessionStorage`. Story and comment posts that land on
+the expanded view with a fragment also stay full-document; message send/delete
+and `/profile` friend actions swap inline.
+
 If sign-in cannot start or finish, the page returns to `/` with a fixed,
 friendly alert (`role="alert"`): missing handle ("enter your handle to
 continue."), a handle that could not be resolved ("couldn't find that handle —

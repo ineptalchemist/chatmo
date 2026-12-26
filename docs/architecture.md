@@ -260,11 +260,19 @@ resolved by promise expressions in the template after the first flush. The
 `Base` head, top bar (count skeleton), no-JS fallback, `StoriesRailSkeleton`,
 dock and hidden composer flush first; the rail/expanded carousel or empty/
 expired/error body then streams in, and CSS `:has()` swaps the skeleton and
-applies the expanded layout once the carousel arrives. No client framework,
-ClientRouter, server islands or speculation/prefetch are added: navigation
-stays native links/forms, HTML remains `private, no-store`, `/dev/stories`
-previews stay deterministic, and the no-JS path still renders the rail/slides,
-expanded states, `?compose=1` popup and comment forms.
+applies the expanded layout once the carousel arrives. No client UI
+framework, server islands or speculation/prefetch are added, and HTML stays
+`private, no-store`; `/dev/stories` previews stay deterministic and the no-JS
+path still renders the rail/slides, expanded states, `?compose=1` popup and
+comment forms. D41 (2026-12-26) adds Astro's `<ClientRouter />` in `Base`
+with `prefetch: false`: server routes, middleware and view models are
+unchanged, cold loads keep the streaming shell, and client-side navigations
+buffer the whole streamed response (old screen stays visible until it
+completes). The shared D40 dock is persisted with `transition:persist`
+(then an extracted shared top bar), scripts re-initialize idempotently on
+`astro:page-load`, inner scroll restores from `sessionStorage`, and
+`/login`, `/logout` and story/comment POST forms with fragment redirects use
+`data-astro-reload` (see D41 in `docs/decisions/story-screens.md`).
 
 ## Profiles, handles and avatars
 

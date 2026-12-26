@@ -118,4 +118,7 @@ from the CI `playwright-screenshot-results` artifact in a follow-up round.
   navigation or interaction polish needs vanilla JS; no client
   router/framework in D40. Revisit triggers also include more tabs or
   cross-document View Transitions / native popover missing in a target
-  browser.
+  browser. **Follow-up (2026-12-26): D41 settles the persistent shell —
+  Astro `<ClientRouter />` + `transition:persist` on the shared dock, with
+  `prefetch: false` and `data-astro-reload` guardrails; D40's no-client-router
+  presentation clause is superseded, the rest of D40's dock design stands.**

@@ -265,7 +265,15 @@ viewports/themes are valid, and `src/styles/tokens.css` matches
 `design/tokens.json` (the `node scripts/build-tokens.mjs --check` comparison).
 
 `/dev/*` is blocked in production builds, and fake mode only works under
-`astro dev`; both themes follow `prefers-color-scheme`.
+`astro dev`; both themes follow `prefers-color-scheme`. The `/dev` preview
+pages do not use `Base.astro` (they render their own deterministic frames), so
+they do not mount the D41 `<ClientRouter />`; the real app routes do, and
+`CHATMO_DATA=fake pnpm dev` serves them with the same router/guardrail
+contract as the PDS fixture. When touching navigation, scripts or inner
+scrollers in a slice (D41), run the click-driven e2e flows as well as `pnpm
+check`/`pnpm test`: script init moves to `astro:page-load`, forms with
+fragment redirects carry `data-astro-reload`, and inner scroll restores from
+`sessionStorage`.
 
 ## Production vs development configuration
 

@@ -118,7 +118,8 @@ block; overflow: hidden; isolation: isolate`) carries `data-detent="photo|commen
   and `start the chat — say something nice.` (same for own stories); load
   errors keep the Alert with `Some messages could not be loaded.`.
 - **States/gestures (one inline progressive script in
-  `StoryExpandedCarousel`):** pointer/touch axis lock at 8px; horizontal
+  `StoryExpandedCarousel`, initialized idempotently on `astro:page-load` under
+  D41 with a per-root guard and single document/window listeners):** pointer/touch axis lock at 8px; horizontal
   story scrolling stays native at the photo detent and never raises the
   sheet; vertical drag up from the photo, down from the sheet header, or
   down from the message list at `scrollTop <= 0` moves the sheet with
@@ -142,7 +143,10 @@ block; overflow: hidden; isolation: isolate`) carries `data-detent="photo|commen
   to `storyChatExpandedHref` (`/stories?story=<story>&carousel=1#story-chat-<slug>`),
   so JS lands with `data-detent="comments"` and the newest message visible
   (the canonical hash is then updated to the slide anchor), while no-JS POST
-  still records the comment and `:target` opens the sheet. Own stories use
+  still records the comment and `:target` opens the sheet. Under D41 both the
+  comment and story POST forms carry `data-astro-reload` so the redirect's
+  fragment survives as a full-document navigation (ClientRouter would drop
+  the redirected hash; those posts land on expanded stories with no dock). Own stories use
   the same photo, handle, sheet, bubbles, empty copy and enabled composer
   (#90); comments on own stories appear alongside friends' comments (D30).
 - **Desktop echo:** desktop expanded geometry is unchanged — 920×584 card at
@@ -180,7 +184,8 @@ block; overflow: hidden; isolation: isolate`) carries `data-detent="photo|commen
 - **Submit lock:** the first composer `submit` marks the form
   `data-submitting="true"` and `aria-busy="true"`, disables `Post story`
   (`opacity: 0.6`, `cursor: progress`), and cancels further submit events
-  while pending; `pageshow` from bfcache clears the state. Label/copy stay
+  while pending; `pageshow` from bfcache clears the state. The composer form
+  also carries `data-astro-reload` under D41 (fragment redirect). Label/copy stay
   `Post story`; no layout/screenshot change. Without JS the idempotent
   submission id still de-duplicates repeated POSTs.
 - **Verification:** unit helper/fake-space idempotency, protocol sequential +
@@ -209,9 +214,13 @@ trigger are the D40 target. Measured D35 popup geometry is kept on the
   on a `1fr auto 1fr` grid (tab · camera · tab), centered with the `16px`
   `.stories-dock` bottom padding + safe-area inset. Active tab: `color.text`
   label + centered `0.25rem` berry dot under it + `aria-current="page"`;
-  inactive label `color.muted`; plain links, no JS tabs, dock keeps
-  `view-transition-name: dock` so it persists/morphs across the
-  `/stories` ↔ `/messages` switch under D37 cross-document View Transitions.
+  inactive label `color.muted`; plain links, no JS tabs. Under D41 the shared
+  dock is one `transition:persist` node (same component/styles on `/stories`
+  and the `/messages` inbox), so its DOM survives the client-side
+  `/stories` ↔ `/messages` switch; an idempotent `astro:page-load` handler
+  syncs the active tab (`aria-current` + dot) and closes an open chooser on
+  navigation. The dock keeps `view-transition-name: dock` for full loads and
+  cross-document morphs under D37/D41.
   No `friends` label and no hint copy (`tap to share` / `click to share`
   removed; D40 rule: the affordance carries its own meaning). Zoom stays
   enabled (no `maximum-scale` / `user-scalable=no`).
@@ -257,7 +266,13 @@ trigger are the D40 target. Measured D35 popup geometry is kept on the
   object URLs), clears sibling inputs and opens the popup; fine-pointer
   desktops open the chooser popover and the normal file dialog from either
   row; Cancel/Escape/backdrop close, clear inputs/preview and restore focus;
-  Cancel keeps modifier/middle-click navigation native. No-JS fallback: the
+  Cancel keeps modifier/middle-click navigation native. Under D41 its
+  initialization runs idempotently on `astro:page-load`: it resolves the
+  current `.story-composer` root/form at event time (delegation or
+  current-root lookup) because a persisted dock's hidden inputs and
+  `data-composer-trigger` labels live in the persisted node while each swapped
+  page has a new composer root. The composer form carries `data-astro-reload`
+  so the success redirect's `#story-slide-<slug>` fragment survives. No-JS fallback: the
   `<noscript>` `Share a story` link (and the empty-state CTA) opens the same
   server-rendered popup at `/stories?compose=1`, whose native form POSTs
   normally; the separate `?compose=1` composer page body is retired.

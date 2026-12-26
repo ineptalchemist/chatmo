@@ -145,8 +145,10 @@ chatmo/
 │   │                    page renders a bare Base shell with its own top bar.
 │   ├── layouts/Base.astro  HTML shell: mobile-native viewport meta +
 │   │                    light/dark theme-color, inline visualViewport
-│   │                    sync script, skip link, token imports; no shared
-│   │                    nav or container (pages own their chrome)
+│   │                    sync script (re-run on astro:page-load under D41),
+│   │                    D41 <ClientRouter /> (prefetch false), skip link,
+│   │                    token imports; no shared nav or container (pages
+│   │                    own their chrome)
 │   ├── styles/          tokens.css (generated from design/tokens.json by
 │   │                    scripts/build-tokens.mjs, D19), global.css
 │   │                    (viewport/safe-area vars, html/body lock, .app-shell),
@@ -352,6 +354,26 @@ typed `member` roster record). The stories MVP lists stories and comments only:
 writes or links to them yet. After v1 launch, new content means a new NSID,
 not a shape change (D8).
 
+## Client-side navigation (D41)
+
+`Base.astro` mounts Astro's `<ClientRouter />` with `prefetch: false`
+(`astro.config.mjs`). Same-origin app-page links and forms swap client-side;
+`data-astro-reload` keeps `/login`, `/logout` and story/comment POST forms
+whose redirect carries a fragment as full-document navigations. Server
+routes, middleware and view models are unchanged; HTML stays `private,
+no-store`; cold loads keep their streaming shells, while client navigations
+buffer the streamed response and keep the old screen visible until it
+completes. The shared D40 dock is the first `transition:persist` node
+(then one extracted shared top bar/wordmark + `ProfileButton`). Page scripts
+re-initialize idempotently on `astro:page-load` with single document/window
+listeners, the Base viewport sync re-runs after swaps, and a small
+`sessionStorage` inner-scroll memory restores `.page`, `.messages-page`,
+`.thread-scroll`, `.chat-scroll` and the rail/expanded track offsets per
+`pathname+search`. Full decision and slices S0-S4:
+[decisions/story-screens.md](decisions/story-screens.md#d41---persistent-shell-astro-clientrouter-and-transitionpersist-prefetch-off-guardrails-2026-12-26)
+and [plan/2026-12-26-persistent-shell.md](../plan/2026-12-26-persistent-shell.md);
+implementation is pending.
+
 ## Component contracts
 
 The render-only layer. Props are the complete component input; pages and the
@@ -359,19 +381,19 @@ pure view models own the data work. `now` is always an explicit `TimeInput`.
 
 | Component | Props | View-model field / data source | Unit / e2e coverage |
 |---|---|---|---|
-| `layouts/Base.astro` | `title` | config `origin` + `Astro.url` for canonical/social meta | `shell`, `social-meta`, `icons`, `view-transitions` units; `e2e/03-shell` |
+| `layouts/Base.astro` | `title` | config `origin` + `Astro.url` for canonical/social meta; D41 `<ClientRouter />` (`prefetch: false`) and `astro:page-load` viewport re-sync | `shell`, `social-meta`, `icons`, `view-transitions` units; `e2e/03-shell` |
 | `StoriesTopBar.astro` | `activeCount` (`null` while D37 feed pending), `closeHref`, `wordmarkHref`, `viewer` | `StoriesView` count + viewer profile; `null` is the pending state | `stories-rail`, `profile-hub`, `view-transitions`, `mobile-polish`; `e2e/04`, `05`, `09` |
 | `StoryRail.astro` | `items` (`StoryCardItem[]`), `now`, `hrefFor`, `imageFor`, `activeIndex`, `idPrefix` | `story-cards.ts` (`groupStoryCards` / `buildStoryCards`) over `getStoryFeed` items | `stories-rail`, `mobile-polish`; `e2e/05`, `09` |
 | `StoryCard.astro` | `story` (`StoryItem`), `variant`, `own`, `now`, `href`, `imageSrc`, `imageAlt`, `id` | `StoryItem` + `story-cards.ts` time/tone/initials helpers | `story-cards`, `stories-rail`, `tokens`, `mobile-polish`; `e2e/05`, `09` |
 | `StoryIndicator.astro` | `count`, `active` | rail card count / selected index | `e2e/09-stories-rail`; `tokens` |
-| `StoryDock.astro` | `idPrefix`, `formId`, `composerId`, `active` (`stories`/`messages`), `chooserOpen` (previews) | D40 main-menu tab bar (`stories` \| camera popover chooser \| `messages`) on `/stories` + the `/messages` inbox; no dock on `/profile` or threads | `stories-dock-composer`, `profile-hub`, `tokens`, `mobile-polish`; `e2e/06`, `12`, `04` |
-| `StoryComposer.astro` | `id`, `formId`, `action`, `cancelHref`, `headingId`, `imageId`, `captionId`, `submissionId`, `open`, `error`, `previewSrc`, `previewAlt`, `captionValue` | `StoriesView` composer fields + `parseStoriesPostForm` error | `stories-dock-composer`, `stories-rail`, `mobile-polish`; `e2e/05`, `06` |
+| `StoryDock.astro` | `idPrefix`, `formId`, `composerId`, `active` (`stories`/`messages`), `chooserOpen` (previews) | D40 main-menu tab bar (`stories` \| camera popover chooser \| `messages`) on `/stories` + the `/messages` inbox; no dock on `/profile` or threads; D41 `transition:persist` shared node with `astro:page-load` active-tab sync and chooser close on nav | `stories-dock-composer`, `profile-hub`, `tokens`, `mobile-polish`; `e2e/06`, `12`, `04` |
+| `StoryComposer.astro` | `id`, `formId`, `action`, `cancelHref`, `headingId`, `imageId`, `captionId`, `submissionId`, `open`, `error`, `previewSrc`, `previewAlt`, `captionValue` | `StoriesView` composer fields + `parseStoriesPostForm` error; D41 `astro:page-load` idempotent init (delegation/current root for the persisted dock) and `data-astro-reload` form | `stories-dock-composer`, `stories-rail`, `mobile-polish`; `e2e/05`, `06` |
 | `CommentBar.astro` | `action`, `storyUri`, `storyCid`, `inputId` | slide story strongRef | `mobile-polish`; `e2e/07`, `08`, `10` |
 | `StoriesComments.astro` | `comments`, `errors`, `empty`, `headingId`, `overlay`, `now`, `chatAnchorId`, `photoAnchorId` | `StoryCommentItem[]` + `ListError[]` per slide; `story-chat.ts` grouping/copy | `story-chat`, `stories-view`, `mobile-polish`, `tokens`; `e2e/05`, `07`, `08`, `10`, `11` |
 | `StoriesEmptyState.astro` | `title`, `body`, `ctaLabel`, `ctaHref`, `variant` (`empty`/`no-mutuals`/`expired`), `headingId` | `StoriesView` empty / no-mutuals / expired branches | `e2e/05`, `09`; `stories.spec.ts` screenshots |
 | `StoriesRailSkeleton.astro` | none | shell placeholder shown until the streamed `StoriesView` resolves | `stories-streaming`; `e2e/05` |
 | `StoryExpandedDesktop.astro` | `story`, `comments`, `commentErrors`, `now`, `commentAction`, `storyUri`, `storyCid`, `ownStory`, `imageSrc`, `imageAlt`, ids/anchors, `closeHref`, `initialDetent` | one `StoriesView` expanded slide (+ comments) | `story-expanded-carousel`, `mobile-polish`; `e2e/07`, `08`, `10` |
-| `StoryExpandedCarousel.astro` | `slides` (`ExpandedCarouselSlide[]`), `now`, `selectedIndex`, `idPrefix`, `commentInputId`, `commentsHeadingId`, `closeHref`, `initialDetent` | `StoriesView` expanded slides + selected index; DOM contract in `story-expanded-carousel.ts` | `story-expanded-carousel`, `mobile-polish`; `e2e/07`, `08`, `10` |
+| `StoryExpandedCarousel.astro` | `slides` (`ExpandedCarouselSlide[]`), `now`, `selectedIndex`, `idPrefix`, `commentInputId`, `commentsHeadingId`, `closeHref`, `initialDetent` | `StoriesView` expanded slides + selected index; DOM contract in `story-expanded-carousel.ts`; D41 `astro:page-load` per-root init, single document/window listeners, comment form `data-astro-reload` | `story-expanded-carousel`, `mobile-polish`; `e2e/07`, `08`, `10` |
 | `ProfileButton.astro` | `viewer`, `current`, `class` | viewer `did` + `PublicProfile` avatar/initials | `profile-hub`, `mobile-polish`; `e2e/04`, `05` |
 | `ProfileIdentity.astro` | `identity` (`ProfileIdentityView`) | `ProfileView` identity (avatar, name, `@handle`, short DID) | `profile-hub`, `tokens`; `e2e/04`, `11` |
 | `ProfileFriendsIntro.astro` | `mutualLabel` | `ProfileView` mutual count label + native invite form | `profile-hub`, `shell`, `mobile-polish`, `tokens`; `e2e/04`, `11` |
@@ -399,6 +421,10 @@ browser --POST /login--> app --authorize--> member's PDS (consent)
 app stores the session in SQLite, sets an opaque sid cookie, redirects to /stories
 ```
 
+The `POST /login` form carries `data-astro-reload` under D41 (the 302 to the
+PDS authorize URL is cross-origin), so sign-in is always a full-document
+navigation. `POST /logout` likewise reloads to `/?signedout=1`.
+
 Stories (`/stories`): the signed-in viewer's personal space
 (`at:space/<did>/space.chatmo.community/self`) is created lazily on first load
 (`createCommunitySpace`), their own stories and friends' stories are listed,
@@ -408,7 +434,12 @@ computes `StoriesView` in `src/server/views/stories-view.ts` (pure, explicit
 `now`, discriminated union), validates the composer/comment POST once with
 `parseStoriesPostForm`, flushes Base/top bar/skeleton/dock/composer first, and
 streams the rail/slides, top-bar count and profile button in when the promise
-reads settle; no-JS and `/dev/stories` keep working unchanged.
+reads settle; no-JS and `/dev/stories` keep working unchanged. Under D41
+client-side navigations swap `/stories` through the Base ClientRouter
+(buffering the streamed body; old screen stays until it completes), persist
+the shared dock across `/stories` ↔ `/messages`, keep story/comment POSTs
+full-document (`data-astro-reload`) for their fragment redirects, and restore
+inner scroll from the sessionStorage memory.
 
 Profile hub (`/profile`): mutual reads (feed, comments, avatars, blobs, friend
 list) verify both authority roster halves through `mutual-rules.ts` and
@@ -446,7 +477,10 @@ A non-mutual or malformed peer renders the error state and never message text.
 `/dev/messages` is the deterministic screenshot preview (fixed NOW, real view
 models/components, no network); `e2e/12-messages.spec.ts` covers the browser
 flow and `e2e/messages.spec.ts` compares the mobile/desktop inbox/thread
-baselines rendered on Linux CI.
+baselines rendered on Linux CI. Under D41 the inbox dock persists across the
+`/stories` ↔ `/messages` switch, send/delete POSTs swap the thread inline
+(no fragment redirects), and the scroll memory restores `.messages-page` /
+`.thread-scroll`.
 
 A space action (stories, comments, friends, direct messages):
 

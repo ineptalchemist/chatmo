@@ -51,7 +51,7 @@ D40 (2026-12-26) makes `/stories` the app home/main menu: the bottom dock is
 the main-menu tab bar (`stories` link | centre camera chooser | `messages`
 link) shared with the `/messages` inbox; `/messages/<peer>` threads,
 `/profile` and expanded stories render no dock.
-Browser-native by default — CSS scroll-snap, links and forms; no client
+Browser-native by default — CSS scroll-snap, links and forms; no client UI
 framework. J11/D27 allows one tiny vanilla script bundled from
 `src/components/story-expanded-carousel.ts` (imported by
 `StoryExpandedCarousel.astro`'s `<script>`) for scroll focus, arrow/hash sync,
@@ -63,7 +63,14 @@ D18 confirmations 2026-12-24). D18 (#91, 2026-12-24) replaces the mobile
 expanded scrollport/sticky bar with a near-full-height photo detent, floating
 close, compact time pill, chat handle and 72% story-chat sheet, and presents
 every story as a temporary chat room on mobile and in the desktop echo
-(D30/D31).
+(D30/D31). D41 (2026-12-26) adds Astro's `<ClientRouter />` in `Base.astro`
+with `prefetch: false`, so same-origin app-page links/forms swap client-side;
+the shared D40 dock is `transition:persist` (then one extracted shared top
+bar/wordmark + `ProfileButton`); scripts re-initialize idempotently on
+`astro:page-load`; `/login`, `/logout` and story/comment POST forms whose
+redirects carry fragments stay full-document (`data-astro-reload`); and a
+small `sessionStorage` script restores inner scroll offsets. Server contract,
+streaming shells, `private, no-store` and the no-JS path are unchanged.
 
 ## 1. Route and state model
 
@@ -79,7 +86,7 @@ every story as a temporary chat room on mobile and in the desktop echo
 | expired | `?story=...` target expired or missing | expired-state card + link back to `/stories` |
 | error / permission | a space read or comment write failed | `role="alert"` banner card, rail/expanded preserved |
 | composer | dock camera chooser pick/capture (desktop: either chooser row opens the file dialog) | in-page composer popup over the rail: preview, caption, `Post story`, `Cancel` (D35, D40) |
-| pending | form submitted | native browser loading; buttons carry `disabled`+`aria-busy` on re-render |
+| pending | form submitted | client-side swap (D41) buffers the streamed response and keeps the old screen visible; hard loads use the browser loading/progress and re-rendered buttons carry `disabled`+`aria-busy` on failure |
 
 - `?story=` query: repo DID + record rkey of an active story; the owner is the
   space authority (D18 owner-only stories). Unknown or non-active values land
@@ -142,6 +149,19 @@ The streaming boundary in `stories.astro` is deliberate:
   DOM keeps the shell first, so the no-JS path (plain links/forms) and the
   deterministic `/dev/stories` previews are unchanged. HTML stays
   `private, no-store`; comments/lexicons and D29/D31/D35 are untouched.
+- **Persistent shell (D41):** the server contract above does not change - no
+  route, middleware or view-model edits, HTML stays `private, no-store`, and
+  cold loads keep this streaming shell. `Base` mounts Astro's
+  `<ClientRouter />` with `prefetch: false`, so clicking a rail/card/tab link
+  swaps client-side: the router waits for the whole streamed response
+  (`res.text()`), so the old screen stays visible until the reply completes
+  and the skeleton paints only on hard loads/reloads. The shared dock is
+  `transition:persist` across `/stories` ↔ `/messages` (no dock on expanded
+  `/stories?story=`); composer/carousel scripts re-initialize idempotently on
+  `astro:page-load`; story and comment POST forms carry `data-astro-reload`
+  so their `#story-slide-<slug>` / `#story-chat-<slug>` redirects keep the
+  fragment as full-document navigations; inner scroll offsets restore via the
+  D41 `sessionStorage` memory.
 
 ## 2. Mobile layout (390×844)
 
@@ -262,9 +282,12 @@ The streaming boundary in `stories.astro` is deliberate:
   hit area (≥44px).
 - **Active tab:** active label is primary `color.text` with a centered
   `0.25rem` berry dot under it and `aria-current="page"` on its link;
-  inactive label is `color.muted`. Plain links, no JS tabs; the dock keeps
-  `view-transition-name: dock` so it persists/morphs across the
-  `/stories` ↔ `/messages` switch under D37 cross-document View Transitions.
+  inactive label is `color.muted`. Plain links, no JS tabs; under D41 the dock
+  is one `transition:persist` node across the client-side `/stories` ↔
+  `/messages` switch (same `StoryDock` component/styles) and its active tab
+  (`aria-current` + dot) plus any open chooser is synced on `astro:page-load`;
+  it keeps `view-transition-name: dock` for full loads/cross-document morphs
+  (D37/D41).
 - **Camera button:** `3.5rem` circle, rose→iris gradient, soft halo ring,
   camera icon in `ink` (≥ 4.5:1 over the gradient). It is a native HTML
   popover trigger (`popover` / `popovertarget`) opening a CSS chooser card
@@ -765,8 +788,12 @@ header STORY CHAT + 8 messages; grouped bubbles scroll inside .chat-scroll.
 4. Every action is a link or a form POST: open story, close expanded view,
    switch main-menu tabs (`stories` / `messages` plain links, D40), open the
    camera chooser popover (`take a photo` / `choose from gallery`, native
-   popover), comment submit, story delete/expired retry. No fetch, no client
-   router. Click-to-expand
+   popover), comment submit, story delete/expired retry. D41's Base
+   `<ClientRouter />` (`prefetch: false`) swaps same-origin app links/forms
+   client-side - no hand-rolled fetch/router and no UI framework; story and
+   comment POST forms whose redirects carry fragments (and `/login`/`/logout`)
+   carry `data-astro-reload` and stay full-document navigations. Without JS
+   every control is a plain link/form. Click-to-expand
    near-fullscreen is additive: comments stay usable and the same links/forms
    work in both states.
 5. `:target` may style the anchored card/slide on desktop and the mobile chat
@@ -804,6 +831,17 @@ header STORY CHAT + 8 messages; grouped bubbles scroll inside .chat-scroll.
    sheet open scrolled to the newest message (and updates the canonical hash
    to the slide anchor); without JS the POST still records the comment and
    `:target` opens the sheet. The floating comment bar stays above the sheet.
+   Under D41 the comment/story POST forms carry `data-astro-reload` so the
+   redirect's fragment survives as a full-document navigation.
+10. **Swap-aware initialization (D41):** page scripts initialize idempotently
+    on `astro:page-load` (once-guards; single document/window listeners) -
+    composer root/trigger binding by delegation or current-root lookup because
+    the persisted dock keeps its hidden inputs/labels while each page has a
+    new `.story-composer` root; the expanded carousel keeps its per-root
+    `data-enhanced` guard with one document `keydown` and window `resize`
+    listener; the Base viewport sync runs again after swaps; the dock active
+    tab syncs from `location.pathname`. The router treats `<html>` attributes
+    as replaced on swap and does not re-run already-executed scripts.
 
 ## 5. Component map (J3 kit + J4 wiring + J5 desktop v2; J6 cleanup; J8 carousel)
 
@@ -829,16 +867,16 @@ read-only identity header, the friends content (POST intents), Settings with
 | `src/server/views/stories-view.ts` (D37 pure helper) | `StoriesView` union (`feed`/`expanded`/`empty`/`no-mutuals`/`expired`/`error`), `selectStories`, `storyKey`, `storiesTargetFromRequest`, `parseStoryTargetParam`, `buildStoriesView`, `parseStoriesPostForm` | pure explicit-`now` page view model carrying only each state's data + shell facts (`activeMutualCount`, fixed alert copy); composer/comment POST `ok`/`error` validation once (intent, D32 id, comment fields, first non-empty image, 10 MiB cap, JPEG/PNG/WebP magic bytes) with fixed `ERROR_COPY`; unit tests in `stories-view.unit.test.ts` |
 | `src/components/StoriesRailSkeleton.astro` (D37) | none | shell-first rail placeholder using the existing mobile 306×480 / desktop 360×560 token sizes, surface/hairline/radius tokens and `elevation-dock`/`elevation-desktop-card`, `role="status"` + visually-hidden loading copy; hidden by the page's `:has()` rule once streamed content is present |
 | `src/pages/dev/stories.astro` | `?screen=<key>`; fixed `NOW`, fixture cast/scenes (maya/theo/omar/jules/noor/ines/priya, 7 mutuals; own optional) | deterministic 390/1440 frames + state gallery; `mobile-expanded`, `mobile-expanded-chat`, `mobile-expanded-empty-chat`, `desktop-expanded` and `desktop-expanded-empty` render the shared `StoryExpandedCarousel` (maya first with 8 fixture comments including two same-author continuation groups, ALT text, prefixed unique ids) and the D18 photo detent / 72% chat sheet / desktop echo, solo mobile keeps its 390px pin; D35 adds `mobile-composer` and `desktop-composer` popup frames plus state-gallery cards for popup preview, validation error and desktop file selector; D40 implementation slice updates the previews/frames for the main-menu tab bar (stories/messages active), the open camera chooser popover and the `/messages` inbox dock (plus `/dev/messages`), and refreshes baselines; both themes via `colorScheme` |
-| `src/components/StoriesTopBar.astro` | `activeCount: number \| null`, `closeHref?: string`, `wordmarkHref?: string` (default `/stories`), `viewer?: { did: string; profile?: PublicProfile \| null }` (D35 profile button) | wordmark + two-sparkle group, `ACTIVE NOW` row, D35 `ProfileButton` on the normal top bar (avatar/initials circle framed by the three-sparkle empty motif, 44px hit target → `/profile`, negative block margins keep the row height), optional inline-SVG close link in the expanded view (visual 32/36px in a padded 44px hit box); D37 `activeCount={null}` renders the pending hairline bar while the streamed count arrives (hidden via `:has()`); desktop 56px horizontal gutter (`size.gutterDesktop`) and `elevation.desktop.close` |
-| `src/components/ProfileButton.astro` (D35) | `viewer: { did, profile? }`, `current?: boolean`, `class?: string` | top-bar profile link: `href="/profile"`, `aria-label="Your profile"`, optional `aria-current="page"`; 32px avatar circle (`size.profileAvatar`) from proxied `/avatar/<did>` with deterministic initials-chip fallback (`profileInitial`/`avatarTint`), framed by `<SparkleGroup variant="empty" framed>` (3 decorative sparkles: 16/9/6px, `--size-profile-sparkle-*`), 44px hit target, `:active` 0.94; no script, no text label |
+| `src/components/StoriesTopBar.astro` | `activeCount: number \| null`, `closeHref?: string`, `wordmarkHref?: string` (default `/stories`), `viewer?: { did: string; profile?: PublicProfile \| null }` (D35 profile button) | wordmark + two-sparkle group, `ACTIVE NOW` row, D35 `ProfileButton` on the normal top bar (avatar/initials circle framed by the three-sparkle empty motif, 44px hit target → `/profile`, negative block margins keep the row height), optional inline-SVG close link in the expanded view (visual 32/36px in a padded 44px hit box); D37 `activeCount={null}` renders the pending hairline bar while the streamed count arrives (hidden via `:has()`); desktop 56px horizontal gutter (`size.gutterDesktop`) and `elevation.desktop.close`; D41 slice S3 extracts one shared top bar/wordmark + `ProfileButton` and persists it across `/stories`, `/messages` and `/profile` (profile button `aria-current` synced on `astro:page-load`) |
+| `src/components/ProfileButton.astro` (D35) | `viewer: { did, profile? }`, `current?: boolean`, `class?: string` | top-bar profile link: `href="/profile"`, `aria-label="Your profile"`, optional `aria-current="page"` (synced on `astro:page-load` when the D41 shared top bar persists across pages); 32px avatar circle (`size.profileAvatar`) from proxied `/avatar/<did>` with deterministic initials-chip fallback (`profileInitial`/`avatarTint`), framed by `<SparkleGroup variant="empty" framed>` (3 decorative sparkles: 16/9/6px, `--size-profile-sparkle-*`), 44px hit target, `:active` 0.94; no script, no text label |
 | `src/components/StoryRail.astro` | `items: StoryCardItem[]`, `now: TimeInput`, `hrefFor?: (item) => string`, `imageFor?: (item) => {src, alt?}`, `activeIndex?: number` (default 0), `idPrefix?: string` | centered scroll-snap track (symmetric `--rail-pad`, centered items/cards), card anchors, inline-SVG prev/next arrows at the 48px viewport edges (desktop shadow token); default card links use the canonical expanded URL; no `desktop` prop — CSS breakpoint only |
-| `src/components/StoryExpandedCarousel.astro` (J8/J11/D18) | `slides: ExpandedCarouselSlide[]` (`story`, `own?`, `comments?`, `commentErrors?`, `imageSrc?`, `imageAlt?`), `now: TimeInput`, `selectedIndex?: number` (default 0), `idPrefix?: string`, `commentInputId?` (`comment-text`), `commentsHeadingId?` (`comments-heading`), `closeHref?` (`/stories`), `initialDetent?: 'photo' \| 'comments'` (default `photo`) | browser-native expanded carousel: labelled region (`Expanded stories`) + focusable `x mandatory` track; one slide per active story with `id="<prefix>story-slide-<slug>"`, per-slide photo/chat anchors, `aria-roledescription="slide"` and `Story N of M: <author>` label; mobile slides are full-width, desktop slides are continuous `min(920px, 100% - 224px)` cards with 28px gap and symmetric padding; scroll auto-focus (`data-active`/`data-selected`, active chrome vs recessed neighbors), carousel-level clamped `a.expanded-arrow--prev/next` anchors (24px viewport edges, hidden/`aria-disabled` at ends), click inactive neighbor to center, click active card to near-fullscreen (`data-fullscreen`, matching-width comment bar visible, 44px `Exit fullscreen` collapse button, Escape/backdrop/collapse restore); its `<script>` imports the sibling progressive-enhancement TS module `src/components/story-expanded-carousel.ts` (no deps/network, live `/stories` hash only) that resolves all three anchor kinds, manages the D18 sheet detent/inert/focus/gestures and posts-landing; composes `StoryExpandedDesktop` per slide with unique input/heading/photo/chat ids; no `.expanded-peeks` |
-| `src/components/story-expanded-carousel.ts` (D37 extracted module) | `initStoryExpandedCarousels(root?)`, `resolveInitialSlide`, `settleDetent`, `progressForDetent`, `axisLock`, `arrowStatesAt`, `resolveDesktopLayout`, `isLiveStoriesPath`, `clampIndex`, `clampProgress` + D18 constants | documented DOM contract (`.expanded-carousel`, `.expanded-track`/`.expanded-slide`, arrows/collapse, `.expanded-inner`/`.stories-comments` sheet) and the behavior extracted from the former inline script; pure helpers unit-tested in `story-expanded-carousel.unit.test.ts` (axis lock/snap/flick math, hash/comment-landing target resolution, clamped arrows, no-framework/no-haptics contract) |
+| `src/components/StoryExpandedCarousel.astro` (J8/J11/D18) | `slides: ExpandedCarouselSlide[]` (`story`, `own?`, `comments?`, `commentErrors?`, `imageSrc?`, `imageAlt?`), `now: TimeInput`, `selectedIndex?: number` (default 0), `idPrefix?: string`, `commentInputId?` (`comment-text`), `commentsHeadingId?` (`comments-heading`), `closeHref?` (`/stories`), `initialDetent?: 'photo' \| 'comments'` (default `photo`) | browser-native expanded carousel: labelled region (`Expanded stories`) + focusable `x mandatory` track; one slide per active story with `id="<prefix>story-slide-<slug>"`, per-slide photo/chat anchors, `aria-roledescription="slide"` and `Story N of M: <author>` label; mobile slides are full-width, desktop slides are continuous `min(920px, 100% - 224px)` cards with 28px gap and symmetric padding; scroll auto-focus (`data-active`/`data-selected`, active chrome vs recessed neighbors), carousel-level clamped `a.expanded-arrow--prev/next` anchors (24px viewport edges, hidden/`aria-disabled` at ends), click inactive neighbor to center, click active card to near-fullscreen (`data-fullscreen`, matching-width comment bar visible, 44px `Exit fullscreen` collapse button, Escape/backdrop/collapse restore); its `<script>` imports the sibling progressive-enhancement TS module `src/components/story-expanded-carousel.ts` (no deps/network, live `/stories` hash only; D41 initializes it idempotently on `astro:page-load` and the comment form carries `data-astro-reload`) that resolves all three anchor kinds, manages the D18 sheet detent/inert/focus/gestures and posts-landing; composes `StoryExpandedDesktop` per slide with unique input/heading/photo/chat ids; no `.expanded-peeks` |
+| `src/components/story-expanded-carousel.ts` (D37 extracted module) | `initStoryExpandedCarousels(root?)`, `resolveInitialSlide`, `settleDetent`, `progressForDetent`, `axisLock`, `arrowStatesAt`, `resolveDesktopLayout`, `isLiveStoriesPath`, `clampIndex`, `clampProgress` + D18 constants | documented DOM contract (`.expanded-carousel`, `.expanded-track`/`.expanded-slide`, arrows/collapse, `.expanded-inner`/`.stories-comments` sheet) and the behavior extracted from the former inline script; D41 runs init from `astro:page-load` with a per-root `data-enhanced` guard and single document `keydown`/window `resize` listeners (no duplicate per-root hooks); pure helpers unit-tested in `story-expanded-carousel.unit.test.ts` (axis lock/snap/flick math, hash/comment-landing target resolution, clamped arrows, no-framework/no-haptics contract) |
 | `src/components/StoryCard.astro` | `story: StoryItem`, `variant?: 'rail' \| 'expanded'`, `own?: boolean`, `now: TimeInput`, `href?: string`, `imageSrc?`, `imageAlt?`, `id?: string` | 306×480 / 350×624 rail-mobile, 360×560 rail-desktop cards and the desktop expanded card filling its track slide (920×584 at 1440, 800×584 at 1024 across `expanded` ≥720px container): image, time pill, author row, scrim, anchor `id`; desktop v2 cards use 30px radius, rail cards keep the lighter `elevation.desktop.card` (`0 6px 16px`, D26) while the expanded card is `box-shadow: none` (D25); the card scrim is 32% of the card height with 63% ink (`glass.scrim.card`, solid through its lower 60%, D26); the expanded variant carries the desktop v2 name plate, time pill, top/bottom scrims (112px solid 60% / 200px solid 30%, `rgba(25,23,36,0.63)`, horizontally masked behind the name plate / ALT TEXT at 45%→80% / 62%→86% with the right side clear, no right scrim, D25/D26) and `ALT TEXT` section whose max-width reserves the bottom-right comments panel (all inside the `expanded` container query; hidden on mobile), while mobile keeps the 36px author row + caption; composed by `StoryExpandedDesktop` |
 | `src/components/StoryExpandedDesktop.astro` (J5/D18) | `story: StoryItem`, `comments: StoryCommentItem[]`, `commentErrors?: ListError[]`, `now: TimeInput`, `commentAction: string`, `storyUri?`, `storyCid?`, `ownStory?: boolean`, `imageSrc?`, `imageAlt?`, `commentInputId?` (`comment-text`), `commentsHeadingId?` (`comments-heading`), `photoAnchorId?`, `chatAnchorId?`, `closeHref?`, `initialDetent?: 'photo' \| 'comments'` | responsive expanded composition with one DOM: `StoryCard variant="expanded"` + floating close pill + `StoriesComments` + `CommentBar`, wrapped in `.expanded-stage` (size container `expanded-mobile`; D18 `.expanded-inner` with detent vars and `data-detent`/`data-dragging`); mobile D18 = 374×828 photo at (8,8) over hidden top bar, floating ×, top-left compact pill, author bottom 154px, chat handle, floating 350×64 bar, 72% chat sheet (390×608 at y=236; 28% peek) with `.chat-scroll` inner scroll; desktop `@container expanded (min-width: 720px)` = unchanged D25/D27 overlay (920×584/800×584, fullscreen 1320×780/976×780, ALT TEXT, compact 320×220 story-chat panel right-24/bottom-20, matching bar y=716) |
 | `src/components/StoryIndicator.astro` | `count: number`, `active: number` | rose pill + muted dots row (decorative, clamped `active`, `role="img"` label) |
-| `src/components/StoryDock.astro` | D40 target (implementation slice updates props): `idPrefix?: string`, `formId?: string` (default `<prefix>story-composer-form`), `composerId?: string` (default `<prefix>story-composer`), `active?: 'stories' \| 'messages'` | main-menu tab bar on `/stories` and the `/messages` inbox only (D40; no dock on `/profile`, message threads or expanded stories): `<nav>` glass pill with `stories` link → `/stories`, centre camera button (native `popover`/`popovertarget` trigger), `messages` link → `/messages`; active link gets `aria-current="page"`, `color.text` label and a centered `0.25rem` berry dot, inactive label `color.muted`; rem geometry (label `0.875rem`, pill `4rem` high, radius `2rem`, camera `3.5rem`, dot `0.25rem`), width `min(15.5rem, calc(100vw - 2rem))`, grid `1fr auto 1fr`, `view-transition-name: dock`; CSS chooser card above the dock with two `<label>` rows wrapping hidden file inputs (`accept="image/jpeg,image/png,image/webp"`, `name="image"`, `form` linked to the composer): `take a photo` with `capture="environment"`, `choose from gallery` without capture; desktop (`(hover: hover) and (pointer: fine)`) opens the normal file dialog from either row; no hint copy, no `friends`/`gallery` labels, no active page state before D40; desktop v2 dock/camera shadows, mobile keeps dock/glow; one hidden `.dock-file-input` rule and the global `.visually-hidden` utility (#106) |
-| `src/components/StoryComposer.astro` | `id?: string` (`story-composer`), `formId?: string` (`story-composer-form`), `action?: string`, `cancelHref?: string` (default `/stories`), `headingId?`, `imageId?` (`story-image`), `captionId?` (`story-caption`), `submissionId?: string`, `open?: boolean`, `error?: string`, `previewSrc?: string`, `previewAlt?`, `captionValue?: string` | D35 in-page composer popup over `/stories` (`role="dialog"`, `aria-modal="true"`, `data-open="true"` grid overlay with `glass.scrim.card` scrim and 350px surface panel, 26px mobile / 30px desktop corners, inner `.composer-scroll`): 4:3 object-URL preview, desktop file selector, optional caption (200 maxlength, 16px mobile/touch floor), hidden D32 submission id, `Post story` / `Cancel`; progressive inline script opens from chooser/file changes, closes on Cancel/Escape/backdrop, clears previews, and on fine-pointer desktops opens the popup and clicks the popup's normal file selector (D40 chooser feeds the same inputs); validation errors render inside the open popup as `role="alert"`; submit lock (`data-submitting`, `aria-busy`, disabled `Post story` while pending) and bfcache reset; JPEG/PNG/WebP only |
+| `src/components/StoryDock.astro` | `idPrefix?: string`, `formId?: string` (default `<prefix>story-composer-form`), `composerId?: string` (default `<prefix>story-composer`), `active?: 'stories' \| 'messages'` | main-menu tab bar on `/stories` and the `/messages` inbox only (D40; no dock on `/profile`, message threads or expanded stories): `<nav>` glass pill with `stories` link → `/stories`, centre camera button (native `popover`/`popovertarget` trigger), `messages` link → `/messages`; active link gets `aria-current="page"`, `color.text` label and a centered `0.25rem` berry dot, inactive label `color.muted`; rem geometry (label `0.875rem`, pill `4rem` high, radius `2rem`, camera `3.5rem`, dot `0.25rem`), width `min(15.5rem, calc(100vw - 2rem))`, grid `1fr auto 1fr`, `view-transition-name: dock`; CSS chooser card above the dock with two `<label>` rows wrapping hidden file inputs (`accept="image/jpeg,image/png,image/webp"`, `name="image"`, `form` linked to the composer): `take a photo` with `capture="environment"`, `choose from gallery` without capture; desktop (`(hover: hover) and (pointer: fine)`) opens the normal file dialog from either row; no hint copy, no `friends`/`gallery` labels; desktop v2 dock/camera shadows, mobile keeps dock/glow; one hidden `.dock-file-input` rule and the global `.visually-hidden` utility (#106); D41 adds `transition:persist` (shared node across `/stories` ↔ `/messages`), active-tab sync on `astro:page-load`, and closes an open chooser on navigation |
+| `src/components/StoryComposer.astro` | `id?: string` (`story-composer`), `formId?: string` (`story-composer-form`), `action?: string`, `cancelHref?: string` (default `/stories`), `headingId?`, `imageId?` (`story-image`), `captionId?` (`story-caption`), `submissionId?: string`, `open?: boolean`, `error?: string`, `previewSrc?: string`, `previewAlt?`, `captionValue?: string` | D35 in-page composer popup over `/stories` (`role="dialog"`, `aria-modal="true"`, `data-open="true"` grid overlay with `glass.scrim.card` scrim and 350px surface panel, 26px mobile / 30px desktop corners, inner `.composer-scroll`): 4:3 object-URL preview, desktop file selector, optional caption (200 maxlength, 16px mobile/touch floor), hidden D32 submission id, `Post story` / `Cancel`; progressive inline script opens from chooser/file changes, closes on Cancel/Escape/backdrop, clears previews, and on fine-pointer desktops opens the popup and clicks the popup's normal file selector (D40 chooser feeds the same inputs); validation errors render inside the open popup as `role="alert"`; submit lock (`data-submitting`, `aria-busy`, disabled `Post story` while pending) and bfcache reset; JPEG/PNG/WebP only; D41 initializes its script idempotently on `astro:page-load` (delegation/current-root lookup for the persisted dock's inputs/labels) and the form carries `data-astro-reload` |
 | `src/components/CommentBar.astro` | `action: string`, `storyUri?: string`, `storyCid?: string`, `inputId?: string` | 350 mobile / slide-width desktop (920×64 at 1440, 800×64 at 1024; 1320×64 fullscreen) glass bar, 16px mobile/touch input + 14px desktop, 44/48px inline-SVG send, desktop dock/send shadows, whole-bar `:focus-within` ring; copy `Write a message` label, `write a message…` placeholder, `Send message` send aria, same fields/routes |
 | `src/components/StoriesComments.astro` | `comments: StoryCommentItem[]`, `errors?: ListError[]`, `empty?: boolean`, `headingId?: string`, `overlay?: boolean`, `now?: TimeInput`, `chatAnchorId?`, `photoAnchorId?` | shared story-chat room: mobile D18 bottom sheet (26px top corners, surface fill, `elevation.sheet`, translated 100%/visibility hidden when closed, `:target`/data-detent opens, `.sheet-head` drag header with grip + chat icon + uppercase `story chat` + `N messages` + 44px collapse anchor, `.chat-scroll` as the only scroll region with 106px bottom padding, focusable `tabindex="0"`/`aria-label="Messages"`); `overlay` variant is the desktop 320px bottom-right panel inside the `expanded` container query (20px corners, `glass.scrim.panel`, capped 220px, inner `.chat-scroll`, no mobile header controls); both render the `role="log" aria-relevant="additions"` list grouped by same author within 10 min into first-row bubbles (avatar image or pastel initial) + continuation bubbles, `<time>` relative labels, transparent desktop bubbles + hairline outline for AA, empty copy `no messages yet` / `start the chat — say something nice.`, and `Alert` on load errors |
 | `src/server/story-chat.ts` (D18 helper) | `STORY_CHAT_GROUP_WINDOW_MS`, `STORY_CHAT_COPY`, `sortStoryComments`, `storyChatRows(comments, now)`, `storyChatCount`, `storyChatHandleLabel`, `storyChatHandleAriaLabel`, `chatRelativeTime`, `chatDisplayName` | pure story-chat grouping/formatting: deterministic order, 10-minute same-author grouping (`groupStart`/`continuation`), message count/copy/handle labels, relative times and display-name/DID fallback shared by mobile sheet and desktop panel |
@@ -883,9 +921,13 @@ inbox dock frames — the implementation slice refreshes baselines from CI).
   `Nothing in the circle right now`, one line inviting the first share, camera
   CTA (dock stays). Never blank.
 - **No mutuals:** `Your circle is empty` + invite CTA linking `/profile` (D35).
-- **Loading/pending:** initial loads are SSR-complete (no spinners); form
-  submissions rely on native browser progress, with `disabled` + `aria-busy`
-  on the submitting button in the re-rendered response if it fails.
+- **Loading/pending:** cold loads are SSR-complete with the shell streaming
+  first (no spinners); under D41 client-side navigations buffer the streamed
+  response and keep the old screen visible until it completes (skeleton only
+  on hard loads; an explicit pending affordance is S4 polish). Form
+  submissions rely on the same swap (or native browser progress on
+  `data-astro-reload` forms), with `disabled` + `aria-busy` on the submitting
+  button in the re-rendered response if it fails.
 - **Expired story:** `?story=` target with `expiresAt <= now` or missing →
   `This story has expired` card + `Back to the circle` link to `/stories`.
   Comments of expired stories are never rendered (D18).
@@ -969,7 +1011,8 @@ inbox dock frames — the implementation slice refreshes baselines from CI).
   progressive-enhancement script for the expanded desktop carousel only
   (scroll-focus active slide, clamped arrow re-pointing, live `/stories` hash
   and near-fullscreen); anything else requiring JS waits for an explicit
-  decision.
+  decision (D41 is that decision for the Base ClientRouter, persisted dock
+  active sync, swap-aware script re-init and inner-scroll memory only).
 - **Retiring old surfaces** — J6 removed `/feed`, `/post`, `/members`,
   `PostCard`, `MemberList`, `MemberRow` and the old story-ring UI
   (`StoryRing`, `StoryViewer`, `StoryComments`); server legacy modules and
@@ -985,8 +1028,10 @@ keyboard and selection polish (section 12.4).
 
 - `src/layouts/Base.astro` serves the edge-to-edge viewport meta
   (`viewport-fit=cover, interactive-widget=resizes-content`; zoom enabled),
-  the light/dark `theme-color` metas and the inline `visualViewport` sync
-  script (`--app-height`, `--app-offset-top`, skipped while scale !== 1).
+  the light/dark `theme-color` metas, the inline `visualViewport` sync
+  script (`--app-height`, `--app-offset-top`, skipped while scale !== 1; D41
+  re-runs it on `astro:page-load` after swaps) and the D41
+  `<ClientRouter />` (`prefetch: false`).
 - `src/styles/global.css` locks `html`/`body` (`block-size: 100%`,
   `overflow: hidden`, `overscroll-behavior: none`,
   `background: var(--color-bg)`) and defines `--safe-*`, `--app-height`

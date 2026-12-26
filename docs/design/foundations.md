@@ -20,11 +20,15 @@ to share.
 3. **All mono, provisional.** One monospace family carries every text role.
    Two OFL stand-ins are chosen (section 2); the direction is revisited after
    living with it.
-4. **Browser-native interaction.** CSS scroll-snap, links and forms only — no
-   client framework; the one exception is the expanded carousel's small
-   progressive-enhancement script (D27), and every flow still works without JS.
-   D40 keeps the main-menu dock browser-native too: plain tab links, and the
-   camera chooser is a native HTML popover + CSS card.
+4. **Browser-native interaction.** CSS scroll-snap, links and forms first — no
+   client UI framework; every flow still works without JS. The expanded
+   carousel's small progressive-enhancement script (D27) is one addition, and
+   D41 adds Astro's `<ClientRouter />` in Base (vanilla runtime, `prefetch:
+   false`) so app-page links and forms swap client-side and shared chrome can
+   persist with `transition:persist` (D40 dock first, then a shared top bar);
+   page scripts re-initialize idempotently on `astro:page-load`. D40 keeps the
+   main-menu dock controls browser-native: plain tab links, and the camera
+   chooser is a native HTML popover + CSS card.
 5. **Exclusivity made visible.** No public-network metrics or Bluesky chrome;
    the UI feels like a small circle, not a feed. Access is members-only and
    exclusive.
@@ -321,22 +325,31 @@ properties into `src/styles/tokens.css`.
   item at initial load (symmetric padding); the expanded desktop script's
   scroll focus and near-fullscreen transitions are progressive enhancement and
   collapse under `prefers-reduced-motion: reduce`.
-- **Cross-document page transitions (D37, #107):** navigation stays
-  browser-native with zero client JS. `src/styles/global.css` opts into
-  cross-document View Transitions (`@view-transition { navigation: auto; }`)
-  and turns them off under `@media (prefers-reduced-motion: reduce)` with
+- **Page transitions and persistent shell (D37/D40/D41, #107):**
+  `src/styles/global.css` opts into cross-document View Transitions
+  (`@view-transition { navigation: auto; }`) and turns them off under
+  `@media (prefers-reduced-motion: reduce)` with
   `@view-transition { navigation: none; }` (the global animation/transition
   collapse does not cover view-transition pseudo-elements). Only the wordmark
   (`wordmark`) and the bottom dock (`dock`) share stable
   `view-transition-name`s; everything else crossfades. D40 relies on the
   `dock` name so the main-menu bar persists/morphs across the `/stories` ↔
-  `/messages` inbox switch; routes without the dock (message thread, `/profile`,
-  expanded story) have no dock name. Browsers without cross-document View
-  Transitions ignore the at-rule and keep instant navigation. MDN lists
-  `@view-transition` as Baseline 2026 (newly available
+  `/messages` inbox switch on full loads; routes without the dock (message
+  thread, `/profile`, expanded story) have no dock name. Browsers without
+  cross-document View Transitions ignore the at-rule and keep instant
+  navigation. MDN lists `@view-transition` as Baseline 2026 (newly available
   since December 2026) — <https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/At-rules/@view-transition>
-  (checked 2026-12-25). No Astro `<ClientRouter/>`, server islands or
-  speculation prefetch are used (D37).
+  (checked 2026-12-25). D41 (2026-12-26) mounts Astro's `<ClientRouter />` in
+  `Base.astro` with `prefetch: false` (`astro.config.mjs`), so app-page
+  links/forms swap client-side through the native View Transition API (same
+  names) with instant-swap fallback; persisted shared chrome (D40 dock first,
+  then shared top bar) keeps its DOM with `transition:persist`. `/login`,
+  `/logout` and story/comment POST forms with fragment redirects carry
+  `data-astro-reload` and stay full-document navigations (D41). HTML stays
+  `private, no-store`, streaming shells stay for cold loads (client
+  navigations buffer the streamed body and keep the old screen visible until
+  it completes), and the no-JS path is unchanged. Server islands and
+  speculation prefetch remain rejected (D37/D41).
 
 ## 5. Light / Dark
 
@@ -450,7 +463,12 @@ scene gradients in dev mode) is theme-independent by design.
   progressive enhancement only (center hash/selection, rAF scroll focus +
   arrow/hash sync on live `/stories`, keyboard stepping, neighbor click focus,
   near-fullscreen); without JS the anchors, snap, forms and CSS selected/
-  `:target` styling still work. No fetch, no framework, no client router.
+  `:target` styling still work. The script is progressive enhancement only,
+  initialized idempotently on `astro:page-load` under D41 (per-root guard,
+  single document/window listeners); no hand-rolled fetch/router and no UI
+  framework. D41's Base ClientRouter swaps app-page links/forms with
+  `prefetch: false`; story/comment POSTs with fragment redirects stay
+  full-document (`data-astro-reload`).
 - Fonts are self-hosted (Space Mono + DM Mono, OFL licences) with
   `font-display: swap` and a `ui-monospace` fallback stack; `Base.astro`
   preloads Space Mono Bold and DM Mono Regular/Medium. The wordmark
@@ -505,7 +523,9 @@ scene gradients in dev mode) is theme-independent by design.
   `/stories` and the `/messages` inbox only: `stories` link (`/stories`,
   active there) | centre camera | `messages` link (`/messages`, active there).
   Active tab = `color.text` label + centered `0.25rem` berry dot +
-  `aria-current="page"`; inactive = `color.muted`; plain links, no JS tabs.
+  `aria-current="page"`; inactive = `color.muted`; plain links, with active
+  tab state synced on `astro:page-load` when the dock is persisted by D41's
+  ClientRouter (`transition:persist`; no JS tabs).
   Geometry/typography in `rem` (label `0.875rem`, pill height `4rem`, camera
   `3.5rem`, radius `2rem`, dot `0.25rem`), width
   `min(15.5rem, calc(100vw - 2rem))` on a `1fr auto 1fr` grid; the camera is a
@@ -519,6 +539,22 @@ scene gradients in dev mode) is theme-independent by design.
   [stories-mobile.md §12.6](stories-mobile.md#126-main-menu-dock-camera-chooser-and-composer-popup-d35-d40-100),
   [messages.md §10.2](messages.md#102-direct-messages-d39-116) and
   [profile.md §10.1](profile.md#101-profile-hub-spec-and-geometry-d35-101).
+- **Persistent shell (D41):** `Base.astro` mounts Astro's `<ClientRouter />`
+  (`prefetch: false` in `astro.config.mjs`), so same-origin links/forms swap
+  client-side while HTML stays `private, no-store` and cold loads keep the D37
+  streaming shell (client navigations buffer the response and keep the old
+  screen visible until it completes). The shared D40 dock is the first
+  `transition:persist` node, then one extracted shared top bar/wordmark +
+  `ProfileButton`; active tab/`aria-current` and the open camera chooser are
+  synced on `astro:page-load`. `/login`, `/logout` and story/comment POSTs
+  whose redirect carries a fragment use `data-astro-reload` (full document);
+  message send/delete and `/profile` friend POSTs swap inline. Scripts
+  (composer, expanded carousel, Base viewport sync) re-initialize idempotently
+  on `astro:page-load` with single document/window listeners, and a small
+  `sessionStorage` inner-scroll memory script restores `.page`,
+  `.messages-page`, `.thread-scroll`, `.chat-scroll` and rail/expanded
+  `scrollLeft` per `pathname+search`. Full details and fallback in D41
+  (`decisions/story-screens.md`).
 - The old warm tokens (`--bg #faf7f2`, `--accent #a8431f`, …) are retired
   with this document; screenshot baselines are refreshed on Linux CI.
 - Marked token provenance: `ADJUSTED` (changed from the mockup for

@@ -347,6 +347,11 @@ islands' caching beats the personalized no-store model, PDS reads become fast
 enough that the streaming skeleton is unnecessary, or Firefox ships
 cross-document View Transitions.
 
+Amended by D41 (2026-12-26): the "Reject Astro `<ClientRouter/>`" clause is
+superseded - app pages mount `<ClientRouter />` with `prefetch: false` and
+persist the shared dock. The typed page view models, streaming shells,
+`private, no-store`, no server islands and native View Transitions stand.
+
 ## D40 - Main menu: /stories dock tab bar, camera chooser, rem/fluid units (2026-12-26)
 
 Decision (2026-12-26, owner-approved; sketch artifact `pk1bsa0sz5gc` v2):
@@ -416,3 +421,142 @@ Revisit when: a client router/framework is wanted for app-like navigation
 (SPA shell), compose-message lands and the messages-tab centre action diverges
 from the camera chooser, more tabs are added, or cross-document View
 Transitions or the native popover API is missing in a target browser.
+
+Superseded in part by D41 (2026-12-26): the "no client router / presentation
+stays browser-native" milestone is superseded - app pages mount
+`<ClientRouter />` and the dock persists across the `/stories` <-> `/messages`
+switch. The dock design, camera chooser, active tab, rem/fluid units, no-hint
+rule and view-transition names stand.
+
+## D41 - Persistent shell: Astro ClientRouter and transition:persist, prefetch off, guardrails (2026-12-26)
+
+Decision (2026-12-26, owner-approved; research in
+[plan/2026-12-26-persistent-shell.md](../../plan/2026-12-26-persistent-shell.md)):
+app pages mount Astro's `<ClientRouter />` from `Base.astro` with
+`prefetch: false`, persist the shared D40 main-menu dock (then a shared top
+bar) with `transition:persist`, and keep the D37 server contract unchanged.
+This supersedes D37's "Reject Astro `<ClientRouter/>`" clause and D40's
+no-client-router presentation clause; the rest of D37 and D40 stands.
+
+- **Router and prefetch.** `Base.astro` renders `<ClientRouter />` (Astro 7.5.3,
+  already installed - Astro's own framework-free runtime) for the app pages it
+  wraps: `/`, `/stories`, `/profile`, `/messages` and `/messages/<peer>`, plus
+  404/500. `/invite/[id]` and `/native/callback` do not use `Base` and stay out
+  of scope. `astro.config.mjs` sets `prefetch: false`: HTML is
+  `private, no-store`, so the router's default hover/tap prefetch would fan
+  out full personalized renders and PDS reads with no cache reuse. Same-origin
+  links and forms swap client-side; modified clicks, downloads, targets,
+  cross-origin URLs and `data-astro-reload` stay native, and fetch failures or
+  non-HTML responses fall back to a real navigation.
+- **Persisted chrome.** The shared D40 dock (`StoryDock` on `/stories` and the
+  `/messages` inbox) is one component with one scoped stylesheet, so it gets
+  `transition:persist` first (slice S2) and keeps its DOM and state across the
+  `/stories` <-> `/messages` switch. Persisted content is not refreshed, so an
+  idempotent `astro:page-load` handler syncs the active tab (`aria-current` +
+  berry dot from `location.pathname`) and closes an open camera chooser on
+  navigation. Slice S3 extracts one shared top bar/wordmark + `ProfileButton`
+  and persists it across `/stories`, `/messages` and `/profile` (syncing the
+  profile button's `aria-current`); until then pages keep their own top bars.
+  The dock still renders on `/stories` and the `/messages` inbox only - no dock
+  on `/profile`, message threads or expanded stories (D40).
+- **Server contract unchanged.** No route, middleware or view-model changes.
+  HTML stays `private, no-store`; streaming shells stay for cold loads and
+  reloads. Client-side navigations fetch HTML and wait for the whole response
+  (`res.text()`), so the streamed body is buffered and the old screen stays
+  visible until the response completes - the D37 skeleton paints only on hard
+  loads (recorded as a UX note; an explicit pending `aria-busy` affordance is
+  slice S4 polish, not required for the first slices). Same-origin redirects
+  are followed by the fetch; non-2xx HTML (404/500) swaps the styled error
+  screen on client navigation.
+- **Guardrails (`data-astro-reload`).** Full-document navigation stays where a
+  router swap would break the contract:
+  - `/login` form (`LoginLanding`) - the POST 302s to the member's PDS/OAuth
+    authorize URL (cross-origin), which the router's fetch cannot follow.
+  - `/logout` forms - a full reload keeps the session transition and the
+    `/?signedout=1` notice predictable (profile settings and 404 sign-out).
+  - story composer and comment POST forms - they redirect to
+    `/stories?...&carousel=1#story-slide-<slug>` / `#story-chat-<slug>`, and
+    ClientRouter's redirect handling keeps only the original form/link hash
+    (empty) over the redirected URL's hash. Those posts land on the expanded
+    view, which has no dock anyway (D18 landing and existing e2e URL
+    assertions stay intact).
+
+  Message send/delete and `/profile` friend/invite POSTs redirect without
+  fragments and stay inline swaps. If a later slice adds a verified
+  hash-preserving handler for the fragment redirects, the story/comment
+  `data-astro-reload` can be dropped.
+- **Swap-aware, idempotent scripts.** Astro marks scripts already executed and
+  does not re-run them after a swap unless `data-astro-rerun`, and previously
+  attached `document`/`window` listeners survive. Component scripts move to
+  idempotent initialization on `astro:page-load` (and initial load) with
+  once-guards and single global listeners:
+  - `StoryComposer` resolves its `.story-composer` root and trigger binding by
+    delegation or current-root lookup at event time, because a persisted dock's
+    hidden inputs and `data-composer-trigger` labels live in the persisted node
+    while each swapped page has a new root and `formId` target; an open chooser
+    closes on navigation.
+  - `story-expanded-carousel.ts` keeps its per-root `data-enhanced` guard, adds
+    per-root init from `astro:page-load`, and registers document `keydown` and
+    window `resize` listeners once (or tears the old root down) instead of once
+    per visited root.
+  - `Base`'s `visualViewport` sync is called again on `astro:page-load`: the
+    swap replaces every `<html>` attribute, wiping the inline `--app-height` /
+    `--app-offset-top` style, and the already-run inline script is skipped.
+  - the dock active-tab sync runs on `astro:page-load`; scripts stay vanilla
+    progressive enhancement (no UI framework, no extra fetch/network beyond
+    the router). Without JavaScript the router script is absent and the plain
+    links/forms, `:target` sheet and `?compose=1` fallback keep working.
+- **Inner-scroll memory (S0).** The router tracks only document scroll (always
+  0 in the locked shell) and sets `history.scrollRestoration = "manual"`; it
+  never sees chatmo's inner scrollers. A small progressive `sessionStorage`
+  script saves and restores the scroll offsets of `.messages-page`,
+  `.thread-scroll`, `.page`, `.chat-scroll`, and the rail/expanded track's
+  horizontal `scrollLeft`, keyed by `pathname+search` (restoring after the
+  streamed content resolves, e.g. when the skeleton hides or the stage is
+  present). Restore is best-effort and session-scoped (no persistence, no
+  PII). Focus is only restored by the router when the active element was
+  inside a persisted node, so the shared dock keeps focus across tab swaps and
+  Astro's route announcer (`aria-live`) plus the S4 focus checks cover the
+  rest.
+- **Native View Transitions stay where they apply.** The
+  `@view-transition { navigation: auto; }` CSS and reduced-motion off switch
+  remain for full loads and cross-document navigations, with the tiny
+  `wordmark`/`dock` `view-transition-name` set (D37/D40). Same-document swaps
+  use the native View Transition API through Astro with those names; browsers
+  without it fall back to Astro's instant swap. The implementation slice
+  verifies swaps honour `prefers-reduced-motion` and keeps the
+  `@view-transition` CSS checks.
+- **Slices (from the research).** S0 inner-scroll memory + unit/e2e; S1
+  router core (`Base`, `prefetch: false`, guardrails, swap-aware scripts,
+  unit/e2e rewrite); S2 persistent dock + active sync + composer binding; S3
+  shared top bar + persistence; S4 polish (pending affordance,
+  announcer/focus checks, bundle measurement). Tests move in those slices:
+  rewrite `view-transitions.unit.test.ts`, the script-contract units and
+  click-driven e2e flows; add dock node-identity, back/forward active state,
+  inline message send, inner-scroll restore and full-load sign-in e2e.
+- **Fallback.** If persisted-dock/composer coupling or cross-page scoped
+  styles cannot stay simple, fall back to the research's Option 2: a small
+  hand-rolled same-origin GET-link fetch+swap router plus S0 scroll memory,
+  accepting that form actions full-load the shell (optionally plus Option 3c
+  optimistic send). If Astro's router runtime is rejected outright, keep D40's
+  JS-free presentation and S0.
+
+Because: the owner approved the persistent shell on 2026-12-26 - components
+should persist between actions for a native app feel. Astro's router is the
+framework-free maintained path that already handles history, redirects,
+FormData POSTs, script dedupe and persisted-node matching, so a hand-rolled
+router would reimplement the same edge cases and still need the same
+swap-aware script and shared-top-bar work.
+
+Supersedes: D37's "Reject Astro `<ClientRouter/>`" clause (its revisit trigger
+"an interaction needs SPA navigation" is met) and D40's no-client-router
+presentation clause; the rest of D37 (typed page view models, streaming
+shells, `private, no-store`, no server islands, no speculation prefetch,
+native View Transitions where still used) and the rest of D40 (main-menu dock
+tabs/geometry/chooser/active tab/no hint copy) stand.
+
+Revisit when: Astro's router changes or a simpler persistent-shell primitive
+ships, cross-browser View Transition support shifts, a mid-navigation pending
+state is needed while buffered streams wait, prefetch policy changes (HTML
+caching makes prefetch viable), persisted dock/top-bar/composer coupling
+cannot stay simple, or native apps (D33) take over navigation.

@@ -18,7 +18,13 @@ top bar with the wordmark `SparkleGroup` and the D35 profile button; Base
 renders no shared nav) wrapped in `.app-shell` with the inner-scrolling
 `.page` filling the shell — mobile-first for the 390×844 frame with desktop
 composed from the same CSS at ≥1100px, light/dark by `prefers-color-scheme`,
-self-hosted fonts, native form POSTs only (no script, no external request).
+self-hosted fonts, native form POSTs only (no page-specific script, no
+external request; Base mounts the D41 ClientRouter, `/profile` POSTs redirect
+without fragments so they swap inline, and the D41 scroll memory restores
+`.page`). D41 slice S3 extracts one shared top bar/wordmark + `ProfileButton`
+and persists it across `/stories`, `/messages` and `/profile` (with the
+profile button's `aria-current` synced on `astro:page-load`); until then
+`/profile` keeps its own top bar.
 D40 (2026-12-26) removes the D35 link-mode dock and its shell footer row from
 `/profile`: `/profile` renders no dock (the main-menu dock lives on `/stories`
 and the `/messages` inbox only), the wordmark still goes home to `/stories`
@@ -29,6 +35,8 @@ D35 (2026-12-25) makes this the profile hub: a read-only identity header
 `Sign out` moves into a Settings section, the top-right decorative sparkle
 cluster is replaced by the profile button, the body limit and every friends
 form post to `/profile`, and `/friends` retires to a redirect to `/profile`.
+Under D41 the Settings `Sign out` form (`POST /logout`) carries
+`data-astro-reload` so sign-out stays a full-document navigation.
 
 ### 10.1 Profile hub spec and geometry (D35, #101)
 
@@ -36,7 +44,8 @@ form post to `/profile`, and `/friends` retires to a redirect to `/profile`.
   visitors redirect to `/` (302). `/friends` returns 302 → `/profile` (signed
   out, the browser then lands on `/`). All friends POSTs target `/profile`
   (body cap 64 KiB via `SMALL_BODY_PATHS`) and redirect back to `/profile` on
-  success; the invite landing's `#continue` link points to `/profile` with the
+  success (inline swaps under D41; no fragment); the invite landing's
+  `#continue` link points to `/profile` with the
   copy `Go to profile`. No dock is rendered on `/profile` (D40); the wordmark
   goes home to `/stories` and the top-bar profile button is the entry.
 - **Identity header (`identity`):** surface card (`color.surface`, decorative
@@ -84,7 +93,8 @@ form post to `/profile`, and `/friends` retires to a redirect to `/profile`.
 - **Profile button (`ProfileButton`, top bar right):** a 44×44px
   (`size.hitTarget`) anchor linking to `/profile`, accessible name
   `Your profile` (`aria-label`; `aria-current="page"` on `/profile`), no
-  visible label. Centered inside is the viewer's 32px avatar circle
+  visible label. Under D41 the shared top bar keeps the button's
+  `aria-current` synced on `astro:page-load`. Centered inside is the viewer's 32px avatar circle
   (`size.profileAvatar`, 1px `glass.border`, pill clip): proxied
   `/avatar/<did>` image when available, otherwise the deterministic initials
   chip (`sizeCaption` bold ink on the fixed dark pastel). The three-sparkle
@@ -337,8 +347,10 @@ form post to `/profile`, and `/friends` retires to a redirect to `/profile`.
 - **Verification:** `src/styles/tokens.unit.test.ts` guards the new token
   values, muted/berry/boundary/danger/glass ratios, ink on the camera gradient
   both stops both themes, ink on all four avatar pastels (gold 10.77, foam
-  10.37, rose 10.45, iris 8.43) and the profile hub structure (no script, no
-  external request, tokens/forms/settings sign-out/no dock (D40)); `src/layouts/shell.unit.test.ts`
+  10.37, rose 10.45, iris 8.43) and the profile hub structure (no page script,
+  no external request, tokens/forms/settings sign-out/no dock (D40)); under D41
+  the shell check moves to the Base ClientRouter and the profile checks cover
+  the shared persisted top bar/profile button state; `src/layouts/shell.unit.test.ts`
   guards the app-shell wrapper, inner-scroll/safe-area rules and keyboard
   hints (the D35 profile footer-dock row is retired by D40; the
   implementation slice drops the dock assertions); `e2e/04-profile.spec.ts` and

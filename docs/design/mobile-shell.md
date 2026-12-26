@@ -16,14 +16,19 @@ This supersedes the earlier "no `theme-color`" handoff notes in
 [section 8](landing.md#8-sign-in--landing) and
 [section 10](profile.md#10-profile-hub-and-friends-formerly-friends).
 
-- **Head (`src/layouts/Base.astro`):** viewport meta
+- **Head (`src/layouts/Base.astro`):** viewport meta (D41 mounts
+  `<ClientRouter />` here with `prefetch: false`)
   `width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content`
   (zoom stays enabled: never `maximum-scale` or `user-scalable=no`); light/dark
   `theme-color` metas `#FAF4ED` / `#191724`; one inline
   progressive-enhancement script syncs `--app-height` and `--app-offset-top`
   from `visualViewport` on `resize`/`scroll`, skipping while
-  `visualViewport.scale !== 1` so pinch zoom is untouched. Without JavaScript
-  the `100dvh` fallback keeps every screen usable.
+  `visualViewport.scale !== 1` so pinch zoom is untouched; under D41 it is
+  also re-invoked on `astro:page-load`, because a ClientRouter swap replaces
+  every `<html>` attribute (wiping the inline styles) and does not re-run the
+  inline script. Without JavaScript the `100dvh` fallback keeps every screen
+  usable. `Base.astro` also mounts the D41 `<ClientRouter />` (`prefetch:
+  false`); `/invite/[id]` and `/native/callback` do not use `Base`.
 - **Root contract (`src/styles/global.css`):** `:root` defines
   `--safe-top/right/bottom/left` from `env(safe-area-inset-*, 0px)`,
   `--app-height: 100dvh` and `--app-offset-top: 0px`. `html` and `body` are
@@ -47,6 +52,21 @@ This supersedes the earlier "no `theme-color`" handoff notes in
   `.composer-scroll` and short-height `.rail-body`). The `.stories-screen` shell itself is no longer a
   scroller; slice 3 refines the expanded-story `.expanded-inner` scroller and
   slice 4 the friends/login/error rows; no global `touchmove` blocking applies.
+- **Persistent shell and inner-scroll memory (D41):** the router tracks only
+  document scroll (always 0 in the locked shell), so a small progressive
+  `sessionStorage` script saves and restores inner offsets keyed by
+  `pathname+search`: `.page`, `.messages-page`, `.thread-scroll`,
+  `.chat-scroll` (scrollTop) and the rail/expanded tracks' horizontal
+  `scrollLeft`, restoring after the streamed content resolves. The D40 dock is
+  persisted across `/stories` ↔ `/messages` with `transition:persist` (then an
+  extracted shared top bar across `/stories`, `/messages`, `/profile`) and
+  its active tab/chooser state is synced on `astro:page-load`. Navigation
+  buffers the streamed body (old screen stays until the response completes);
+  the D37 skeleton remains a hard-load state. `/login`, `/logout` and
+  story/comment POST forms with fragment redirects use `data-astro-reload`;
+  message send/delete and `/profile` friend POSTs swap inline. Document lock,
+  safe areas, overscroll rules, the `100dvh` fallback and the no-JS path are
+  unchanged.
 
 ### 12.3 Profile hub (formerly friends), login and errors (slice 4, #84)
 
@@ -84,7 +104,8 @@ This supersedes the earlier "no `theme-color`" handoff notes in
   touch, keyboard and native-feel polish and responsive verification in
   section 12.4.
 - **Verification:** `src/layouts/shell.unit.test.ts` guards the viewport meta,
-  both theme-color metas, the inline viewport sync script, the `global.css`
+  both theme-color metas, the inline viewport sync script (including the D41
+  `astro:page-load` re-sync), the `global.css`
   root/shell contract and `.app-shell` usage on all route roots;
   `src/components/stories-rail.unit.test.ts` guards the slice 2 rail container,
   shared `--rail-card-w` formula, aspect ratio, scrollers and short-height

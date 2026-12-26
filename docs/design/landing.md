@@ -10,10 +10,15 @@ the approved `08 Login` handoff in `chatmo-design` commit
 (`design/exports/html/login/`, read-only). It is a bare `Base` shell (its own
 top bar, no shared `Nav` in Base) — mobile-first for the 390×844 frame with desktop composed
 from the same CSS at ≥1100px, light/dark by `prefers-color-scheme`, self-hosted
-fonts, native form POST only (no script, no external request).
+fonts, native form POST only (no page-specific script, no external request;
+Base mounts the D41 ClientRouter and the `/login` form carries
+`data-astro-reload` so the cross-origin OAuth redirect stays a full-document
+navigation).
 
 - **Route and form:** `GET /` redirects signed-in viewers to `/stories`.
-  Signed-out visitors get the sign-in card with `POST /login` and the single
+  Signed-out visitors get the sign-in card with `POST /login` (form carries
+  `data-astro-reload` under D41: the 302 to the PDS/OAuth authorize URL is
+  cross-origin and stays a full-document redirect) and the single
   required text field `name="handle"` (`id="handle"`, placeholder
   `maya.bsky.social`; `autocomplete="username"`, `autocapitalize="none"`,
   `autocorrect="off"`, `spellcheck="false"`, `enterkeyhint="go"`,
@@ -139,7 +144,9 @@ fonts, native form POST only (no script, no external request).
     `aria-hidden` row).
   - Handoff preview-only Google Fonts link and `?theme=` script are not copied:
     self-hosted Space Mono Bold + DM Mono from `public/fonts/`, theme only via
-    `prefers-color-scheme`, no script tags, no external requests.
+    `prefers-color-scheme`, no external requests or third-party scripts (the
+    only scripts are the shared Base shell — the viewport sync and D41
+    ClientRouter — plus `/login`'s `data-astro-reload` full-document opt-out).
   - Decorative border/hairline values are reused tokens (`color.hairline` for
     the cards, `glass.border` for the art, `glass.scrim.overlayHairline` for
     the badge/submit stroke); not control boundaries.

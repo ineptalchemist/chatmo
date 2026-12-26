@@ -10,10 +10,10 @@ Working notes from design sessions, newest first.
 the status of unfinished work and may go stale.
 
 - [`2026-12-26-persistent-shell.md`](2026-12-26-persistent-shell.md) -
-  persistent shell research (D41 draft): ClientRouter + `transition:persist`
-  vs hand-rolled fetch+swap vs incremental wins; recommends ClientRouter with
-  prefetch off, script swap-aware, shared dock/top-bar persistence and scroll
-  memory; open questions and draft decision.
+  persistent shell research from #136, decided as D41 (2026-12-26): Astro
+  ClientRouter + `transition:persist` on the shared dock (then top bar),
+  `prefetch: false`, `data-astro-reload` guardrails, swap-aware scripts and
+  inner-scroll memory; slices S0-S4 pending, open questions resolved in D41.
 - [`2026-12-26-main-menu-dock.md`](2026-12-26-main-menu-dock.md) -
   D40 `/stories` main-menu dock: tab bar on `/stories` + `/messages` inbox,
   camera chooser popover, rem/fluid units, no hint copy; design settled,

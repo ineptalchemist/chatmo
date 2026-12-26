@@ -15,7 +15,13 @@ surface card (mobile `radius.card` + `elevation.dock`, desktop
 1440×900), a berry `sizeMeta` status code, the `sizeWordmarkMobile` /
 `sizeWordmark` heading, `sizeBody` muted copy and a berry pill CTA
 (`hitTarget` 44px). Both themes come from `prefers-color-scheme`; there is no
-client script and no external request.
+page-specific client script and no external request. Base mounts the D41
+`<ClientRouter />` (`prefetch: false`), so the error screen's links swap
+client-side; its `POST /logout` sign-out form carries `data-astro-reload` and
+stays a full-document navigation. A client-side navigation that receives a
+404/500 HTML response swaps the styled error screen like any page (the HTTP
+status is preserved for hard loads and HTTP clients); error pages keep working
+without JS.
 
 - **404 (`src/pages/404.astro`)** always responds with HTTP status 404
   (`Astro.response.status = 404`) and renders the friendly members-only copy

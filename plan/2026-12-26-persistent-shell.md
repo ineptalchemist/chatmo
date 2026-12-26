@@ -1,15 +1,19 @@
 # 2026-12-26 - Persistent shell for app-like feel (ClientRouter vs hand-rolled fetch+swap)
 
-Status: research / draft for a future D41 (issue #136). Docs-only; no code
-changed. Workspace: `chatmo-ws/persistent-shell-research`.
+Status: decided as D41 (2026-12-26, issue #137; owner-approved);
+implementation slices S0-S4 stand below and are pending. Original research
+from issue #136, docs-only; no code changed. Workspace:
+`chatmo-ws/persistent-shell-research`.
 
 Owner direction (2026-12-26, issue #136): components should persist between
 actions so navigation feels native. Preference: no-framework JS if it stays
-simple. Priority: dock / top bar / scroll / state persist. D40 stays JS-free
-(tab links + cross-document View Transitions + `view-transition-name: dock`);
-this note is the next step and needs an evidence-backed choice before code.
-D40's implementation slice (shared main-menu dock) is still pending in this
-workspace, so persistent-dock slices land after it.
+simple. Priority: dock / top bar / scroll / state persist. D40 was JS-free
+at the time (plain tab links + `view-transition-name: dock`); this note is
+the next step and needs an evidence-backed choice before code. Decision
+record: `docs/decisions/story-screens.md` D41 (index row in
+`docs/decisions.md`). D40's main-menu dock implementation landed in #135
+(`5a9d66d5`), so the persistent-dock slices (S2+) build on the shared
+`StoryDock`.
 
 ## What exists today
 
@@ -370,11 +374,13 @@ What must be true before code:
 1. **Owner approves D41** superseding D37's "Reject `<ClientRouter/>`" and
    D40's no-router line, with the D37 revisit trigger (SPA shell) recorded as
    met. The rest of D37 (typed view models, streaming, no-store, no server
-   islands, native VT where still used) stays.
+   islands, native VT where still used) stays. **Done (2026-12-26, issue
+   #137): D41 settled.**
 2. **D40's shared dock is implemented first** (`StoryDock` tab bar on
    `/stories` and `/messages` inbox) so the persisted node is one component
    with one scoped stylesheet; persistence across different top-bar
-   components waits for a shared top-bar extraction.
+   components waits for a shared top-bar extraction. **Done (#135,
+   `5a9d66d5`).**
 3. **Router guardrails are in place:** `prefetch: false`; `data-astro-reload`
    on `/login` (and `/logout` if desired) and on story/comment forms whose
    redirect carries a fragment (or a verified hash-preserving fix); no
@@ -388,7 +394,8 @@ What must be true before code:
    and the script-contract units; add persistence/back-forward/scroll/sign-in
    e2e and update the click-driven flows; update D37/D40 index/revisit text
    and `docs/design/*`, `docs/shape.md`, `docs/testing.md` in the
-   implementation slice (not touched here).
+   implementation slice (not touched here). **Docs updated by D41;
+   `docs/testing.md` and tests stay for the implementation slices.**
 6. **Server contract unchanged:** no route/middleware/view-model changes;
    HTML stays `private, no-store`; streaming stays for cold loads/reloads
    (D41 documents that client-side navigations buffer the streamed body and
@@ -400,6 +407,21 @@ Astro's router runtime), fall back to **Option 2 limited to GET links** plus
 Option 3a/3c, explicitly accepting that POST actions still full-load the
 shell.
 
+## Status after D41 (2026-12-26)
+
+D41 (`docs/decisions/story-screens.md`) settles Option 1: Astro
+`<ClientRouter />` in `Base.astro`, `prefetch: false`, `transition:persist`
+on the shared dock then the extracted shared top bar, `data-astro-reload`
+guardrails (`/login`, `/logout`, story/comment POST forms with fragment
+redirects), swap-aware idempotent scripts on `astro:page-load`, inner-scroll
+memory (S0), and the unchanged server contract. The slices below keep their
+scope and order (S0-S4); none is implemented in this docs-only change.
+Resolved open questions are recorded in D41: streaming UX (old screen stays
+while the streamed body buffers; S4 may add a pending affordance), fragment
+redirects (`data-astro-reload`), top bar persistence (one shared top bar in
+S3), and 404/500 (styled error HTML swaps like any page; status stays for
+hard loads). Bundle size remains unmeasured (S4).
+
 ## Open questions / unverified
 
 - **No running-app verification:** this workspace has no `node_modules` and
@@ -407,34 +429,32 @@ shell.
   source tarballs. Persisted dock + composer trigger/file-input behavior and
   `aria-current` sync need a browser spike (Playwright/Chromium) before
   committing.
-- **Streaming UX:** is keeping the old screen frozen for the full streamed
-  response acceptable, or is an explicit pending state needed? The D37
-  skeleton is only seen on hard loads.
-- **Fragment redirects:** confirm `data-astro-reload` on the story/comment
-  forms is acceptable (those posts already land on the expanded view without
-  the dock), or budget a custom form handler to keep the hash.
-- **Scroll/focus scope:** which scrollers/state matter most — inbox/thread
-  scrollTop, rail horizontal scrollLeft, expanded slide/comment sheet, draft
-  preservation? ClientRouter does not track inner scrollers; 3a can cover
-  offsets only, not DOM state.
-- **Top bar persistence:** whether to extract one shared top bar for all
-  routes (`StoriesTopBar`, `MessagesTopBar`, profile header, login/error) and
-  how the `/profile` `current` state and stories `ACTIVE NOW` row fit into a
-  shared component.
-- **404/500 and auth expiry:** same-origin redirects work via fetch follow;
-  404/500 HTML would be swapped with the status hidden (url keeps the path);
-  decide whether to force full reload for non-2xx (`astro:before-swap`
-  cannot see status; fetch wrapper would have to be custom) or accept the
-  styled error screen.
+- **Streaming UX:** resolved in D41 - the old screen stays frozen while the
+  streamed response buffers (the D37 skeleton is only seen on hard loads);
+  an explicit pending `aria-busy` state is optional S4 polish.
+- **Fragment redirects:** resolved in D41 - `data-astro-reload` on the
+  story/comment forms (those posts already land on the expanded view without
+  the dock); a verified hash-preserving handler can drop the opt-out later.
+- **Scroll/focus scope:** resolved in D41 - sessionStorage offsets for
+  `.messages-page`, `.thread-scroll`, `.page`, `.chat-scroll` and rail/expanded
+  horizontal scrollLeft keyed by `pathname+search` (S0); DOM state/drafts are
+  not persisted.
+- **Top bar persistence:** resolved in D41 - slice S3 extracts one shared top
+  bar/wordmark + `ProfileButton` for `/stories`, `/messages` and `/profile`
+  and syncs `aria-current` on `astro:page-load`.
+- **404/500 and auth expiry:** resolved in D41 - same-origin redirects work
+  via fetch follow; non-2xx HTML swaps the styled error screen (HTTP status
+  remains for hard loads and HTTP clients); no status-specific swap code.
 - **Bundle size** of the built router with `prefetch: false` (tree-shaking)
-  was not measured — no install/build here.
-- **D40 status:** the main-menu dock (D40) is design-settled but not yet
-  implemented in this workspace; slices assume it lands first.
+  was not measured - no install/build here; measure in S4.
+- **D40 status:** the main-menu dock landed in #135 (`5a9d66d5`); S2 builds
+  on the shared `StoryDock`.
 
-## Draft decision text for D41 (future; do not add to docs/decisions yet)
+## Decision text adopted (now in docs/decisions/story-screens.md D41)
 
-> **D41 - Persistent shell: Astro ClientRouter with persisted shared chrome
-> (2026-12-26, draft).** Adopt Astro's `<ClientRouter />` in `Base.astro` with
+> **D41 - Persistent shell: Astro ClientRouter and transition:persist,
+> prefetch off, guardrails (2026-12-26).** Adopt Astro's `<ClientRouter />` in
+> `Base.astro` with
 > `prefetch: false`, keeping the D37 typed page view models, streaming shells,
 > `private, no-store` HTML, and native View Transitions where they still
 > apply. Persist the shared D40 main-menu dock with `transition:persist`
