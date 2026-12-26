@@ -59,6 +59,14 @@ space".
 - Delete: the author deletes their own message record; the next load drops it
   on both sides. No edits, receipts, typing, expiry or push in v1 (poll on
   load, D5).
+- Read-only membership is a host tracking control, not a local write gate: a
+  peer's own PDS accepts records the peer writes into their own repo under the
+  author's space, but the author's space host refuses the write notification
+  (the peer never joins the writer set). D39 does not rely on it: each outbox
+  is read from its authority's repo only, and the chatmo OAuth grant allows
+  `space.chatmo.message` writes only at `authority=self` (proposal 0016
+  §Baseline policies, checked 2026-12-26; [concepts](../concepts.md) Access
+  control).
 - Friends: `addMemberInOwnSpace` / `removeMemberFromOwnSpace` also add/remove
   the peer in the actor's direct space (best effort, missing-space tolerant);
   this covers accept, unfriend and the D34 grace cleanup. Re-friending

@@ -49,6 +49,17 @@ Reading a space needs a **space credential**:
 The authority decides whether to issue. Membership is binary; apps layer roles
 on top.
 
+Write access is a host tracking control, not a local write gate: a member's
+`write` flag (or `publicWrite`) decides whether the space host tracks that
+account's repo in the writer set (`listWriters`) and notifies syncers of its
+writes (proposal 0016, checked 2026-12-26). A PDS still accepts records an
+account writes into its own repo under any space; the host rejects the write
+notification (403, not retried) when the repo is not authorized, leaving it
+out of the writer set. Views decide which repos they include: chatmo reads the
+authority's repo for owner data, roster-derived commenter repos for story
+comments, and only the outbox authority's repo for direct messages (D39);
+writer-set entries are never a trust input.
+
 ## Addressing
 
 `at:space/{authority}/{spaceType}/{skey}/{author}/{collection}/{rkey}`

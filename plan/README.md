@@ -3,6 +3,10 @@
 Working notes from design sessions, newest first. Unlike `docs/`, these carry
 the status of unfinished work and may go stale.
 
+- [`2026-12-26-spaces-write-access.md`](2026-12-26-spaces-write-access.md) -
+  Spaces research after the D39 smoke: write access is a host writer-set/tracking
+  control, not a local write gate; spec/PDS evidence, what chatmo controls and the
+  docs correction.
 - [`2026-12-26-d39-live-smoke.md`](2026-12-26-d39-live-smoke.md) -
   D39 direct-message live two-account smoke on production: outbox/skey,
   read-only membership, computed-URI read, delete/inbox/timings, unfriend

@@ -105,7 +105,7 @@ checked; production DB/log inspection was not available).
 |---|---|---|---|
 | 1 | **Consent shows the scopes** | Fresh sign-in as A; inspect the PDS consent screen and `GET /client-metadata.json` scope. | Scope lists `atproto`, the three image blob grants, 12 `space:space.chatmo.community` grants and the 5 `space:space.chatmo.direct` grants (own-space `read_self` + `manage=create`, own-space `read_self` + `manage=update`, `space.chatmo.message` create, `space.chatmo.message` delete, and `authority=*` read); wording says direct messages / members-only, never "private" or "encrypted". Stale-scope web sessions sign in again. |
 | 2 | **New space type and `dm-<hex>` skey** | A opens `/messages/<B-did>` via B's `Message` link on `/profile` and sends the first message; inspect `listSpaces({ spaceType: "space.chatmo.direct" })` and the created record. | A's outbox is `at:space/<A-did>/space.chatmo.direct/dm-<32 lowercase hex>` (sha256 of the sorted DIDs, each followed by a NUL byte, then `space.chatmo.direct`; first 16 bytes lowercase hex); authority A; members A read+write and B read-only; record is `space.chatmo.message` (key `tid`) with payload `{"v":1,"text":"..."}` in A's repo; nothing is written to `space.chatmo.community`. |
-| 3 | **Read-only member accepted, write refused** | B signs in and opens `/messages/<A-did>`; then run an authenticated probe as B against A's outbox. | B's thread lists A's message through the read-only membership; a B credential can `space.list` A's outbox but `space.create`/`put`/`delete` of a `space.chatmo.message` (and any membership change) is refused by the space host / scopes. B can still write only in B's own outbox. Record the refusal status/error. |
+| 3 | **Read-only member accepted, write refused** | B signs in and opens `/messages/<A-did>`; then run an authenticated probe as B against A's outbox. | B's thread lists A's message through the read-only membership; a B credential can `space.list` A's outbox, but writes to A's repo (`space.create`/`put`/`delete` with `repo` = A) and membership changes are refused (403 / authority error). B's own-repo writes under A's authority space are accepted locally by B's PDS; A's host refuses the write notification, so B never joins A's writer set (`listWriters` stays [A]). Chatmo reads only A's repo in A's outbox. Record the refusal status/error and `listWriters`. |
 | 4 | **Computed-URI read** | B opens A's thread (no pointer/lookup record exists); watch server logs/trace and the merge. | B reads `at:space/<A-did>/space.chatmo.direct/<dm-hex>/<A-did>/space.chatmo.message/<rkey>` plus B's own outbox at the same `dm-<hex>` skey and sees the thread; the peer outbox is probed with first-page `space.list` only, never `getSpace`. |
 | 5 | **Reply, delete, inbox and latency** | B replies; both accounts reload `/messages/<peer>` and `/messages`; A and B delete their own messages; time `/messages` on a cold first load and a warm reload. | Thread merges both outboxes ascending `(createdAt, uri)`; inbox rows are newest last-message first with preview and relative time; deleting an own message removes it on both reloads while a peer rkey delete is a no-op; no server-side message store is created. Record cold/warm inbox TTFB and total render; flag if cold first load exceeds ~2 s or the probe fan-out grows with mutual count (first load pays delegation + credential + list per peer; probe cache is short-TTL). |
 | 6 | **Non-mutual and unfriend revocation timing** | C (not mutual) opens A's thread and tries a direct POST send; A unfriends B; watch both UIs and time a credential minted before the unfriend against B's read. | C sees the not-mutual error card and no message text; direct send is refused (fixed error, nothing written). After unfriend, both UIs hide the thread immediately and inbox rows disappear; a **new credential mint is refused immediately**; an already-issued **cached credential** (<= 600 s, 60 s renewal margin, plus the BFF credential cache) can keep reading for **up to ~10 min** - record the actual denial time. The actor's view of the counterpart's outbox ends at the counterpart's D34 grace cleanup (>= 2 syncs + 24 h; usually not waited in a smoke run - note UI hide + timing evidence). |
@@ -118,11 +118,12 @@ works and writes to the peer's repo/membership are refused; computed-URI read,
 merged thread, delete/peer-delete no-op, inbox and sub-second inbox loads
 verified; unfriend hides both UIs at once, a fresh credential mint is refused
 immediately (`SpaceNotFound`), and a held credential was denied 608 s after
-mint (`401 JwtExpired`, ~600 s after unfriend). Deviations: full-access
-(password) sessions can write their own repo inside another authority's space
-despite read-only membership (the PDS gates on OAuth scopes, not memberspace
-write); the consent page shows only the grouped Spaces summary; no separate
-third account.
+mint (`401 JwtExpired`, ~600 s after unfriend). Expected PDS behavior (not a
+D39 gap): own-repo writes under another authority's space are accepted by the
+writer's PDS while the author's host refuses the write notification, so the
+writer never joins the writer set; write membership is a host tracking
+control, not a local write gate. Deviations: the consent page shows only the
+grouped Spaces summary; no separate third account.
 
 ## Gates and preconditions
 
