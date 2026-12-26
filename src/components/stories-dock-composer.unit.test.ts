@@ -63,6 +63,12 @@ describe('D40 main-menu dock: tab bar, camera chooser and composer popup contrac
     expect(dock).toContain('data-dock-popover="compose"');
     expect(dock).toContain('class="dock-centre-icon"');
     expect(dock).toContain('view-transition-name: dock-centre-icon;');
+    // Pixel parity: the icon wrapper must shrink inside the button's 1rem
+    // side padding exactly like the pre-D43 direct <svg> flex item (22x26
+    // glyph box at a 16px root) and the svgs fill the wrapper; the D43
+    // restructure otherwise enlarged the /stories camera icon.
+    expect(dock).toContain('flex: 0 1 auto;\n    min-width: 0;\n    width: 1.625rem;');
+    expect(dock).toContain('.camera-button svg {\n    width: 100%;\n    height: 100%;');
     expect(dock).toContain('view-transition-name: dock;');
     expect(dock).toContain('var(--gradient-camera)');
     expect(dock).toContain('var(--gradient-compose)');

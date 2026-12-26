@@ -492,14 +492,21 @@ const resolvedRecipients = streamedRecipients === null ? (recipients as ComposeR
     display: inline-flex;
     align-items: center;
     justify-content: center;
+    /* D43 pixel parity: as the button's flex item the icon must shrink like
+       the pre-D43 direct <svg> child did (the button's 1rem side padding
+       leaves a 22px content box, so the 1.625rem icon box renders 22x26 and
+       the glyph scales 22/24 - the baselined /stories camera size). min-width
+       0 lets the wrapper shrink with the svg filling it. */
+    flex: 0 1 auto;
+    min-width: 0;
     width: 1.625rem;
     height: 1.625rem;
     view-transition-name: dock-centre-icon;
   }
 
   .camera-button svg {
-    width: 1.625rem;
-    height: 1.625rem;
+    width: 100%;
+    height: 100%;
   }
 
   .dock-centre-icon[data-centre-mode='camera'] .centre-icon--compose,
