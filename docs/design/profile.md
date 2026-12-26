@@ -57,7 +57,9 @@ D35 (2026-12-25) makes this the profile hub: a read-only identity header
 cluster is replaced by the profile button, the body limit and every friends
 form post to `/profile`, and `/friends` retires to a redirect to `/profile`.
 Under D41 the Settings `Sign out` form (`POST /logout`) carries
-`data-astro-reload` so sign-out stays a full-document navigation.
+`data-astro-reload` so sign-out stays a full-document navigation. The bare
+`/settings` framework landed separately in D42 #145, but is unlinked and does
+not replace or absorb this `/profile` Sign out row.
 
 ### 10.1 Profile hub spec and geometry (D35, #101)
 
@@ -123,9 +125,10 @@ Under D41 the Settings `Sign out` form (`POST /logout`) carries
   + `End this session on this device.` (`sizeHint` 11px, `color.muted`), and
   the moved glass `Sign out` pill on the right (native `POST /logout`, 44px
   hit target, `glass.fill`/`glass.border`, `elevation.dock` / desktop
-  `elevation.desktop.close`, `color.text` caption bold). The section is the
-  reserved home for later session management (#86) and account deletion
-  (#97); those rows are not built.
+  `elevation.desktop.close`, `color.text` caption bold). The section stays on
+  `/profile`; it is not an entry to the separate `/settings` framework. Session
+  management (#86) and account deletion (#97) are reserved there by #145's pure
+  registry, but no surfaced `/settings` rows or profile links are built in v1.
 - **Profile button (`ProfileButton`, top bar right):** a 44×44px
   (`size.hitTarget`) anchor linking to `/profile`, accessible name
   `Your profile` (`aria-label`; `aria-current="page"` on `/profile`), no

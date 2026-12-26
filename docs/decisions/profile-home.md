@@ -4,7 +4,7 @@ Profile/home builder (D42). Status: settled for v1. Part of the [decisions index
 
 ## D42 - Profile/home builder: `space.chatmo.home` record, chatmo theme, profile editing (2026-12-26)
 
-Decision (2026-12-26, owner-approved from `chatmo-ws/DESIGN-profile-home-builder-2026-12-26.md` rev 3; slices #139-#143, roadmap #144-#146, plan `plan/2026-12-26-profile-home-builder.md`): every member gets an editable **home page** - content, links, banner and photos - shown to mutuals when they open the member's profile, as a new `space.chatmo.home` record in the member's own personal space. The same builder edits the member's chatmo identity (`space.chatmo.profile`: display name, bio, avatar), and a set chatmo profile takes precedence over the public Bluesky profile on chatmo surfaces. v1 renders homes in the chatmo theme only. Theme presets, a settings page and a dedicated profile page/mechanism are roadmap notes, not v1.
+Decision (2026-12-26, owner-approved from `chatmo-ws/DESIGN-profile-home-builder-2026-12-26.md` rev 3; slices #139-#143, roadmap #144-#146, plan `plan/2026-12-26-profile-home-builder.md`): every member gets an editable **home page** - content, links, banner and photos - shown to mutuals when they open the member's profile, as a new `space.chatmo.home` record in the member's own personal space. The same builder edits the member's chatmo identity (`space.chatmo.profile`: display name, bio, avatar), and a set chatmo profile takes precedence over the public Bluesky profile on chatmo surfaces. v1 renders homes in the chatmo theme only. Theme presets, a settings page and a dedicated profile page/mechanism are roadmap notes, not v1. The #145 bare `/settings` framework has now landed: authenticated and directly addressable, but unlinked and intentionally without surfaced settings UI.
 
 ### Records and visibility
 
@@ -54,7 +54,9 @@ v1 home pages render in the chatmo theme: the same `design/tokens.json` colour r
 ### Roadmap notes (not v1)
 
 - chatmo theme settings (#144): member-selectable home themes from chatmo-authored presets (palette ideas: `rose`, `iris`, `foam`, `gold`, `berry`, `night`).
-- chatmo settings page (#145): a dedicated settings surface (#86, #97 will want a home).
+- chatmo settings page (#145): **framework landed** as authenticated, unlinked
+  `/settings`; a pure typed registry reserves session management (#86) and account
+  deletion (#97), while the route remains a bare empty state with no surfaced UI.
 - chatmo profile page/mechanism (#146): a dedicated member profile surface or mechanism separate from the `/profile` hub and the home page.
 
 Because: members have no self-expression beyond the space profile's display name and bio and no way to open another member's profile page; a separate home record leaves the existing identity record and its copies intact while the new page carries the customization.

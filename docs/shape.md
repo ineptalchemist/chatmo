@@ -79,6 +79,11 @@ chatmo/
 │   │   │                    (displayName, bio, avatar keep/remove/replace,
 │   │   │                    field errors, draft preservation, fixed error
 │   │   │                    copy; unit tests beside it)
+│   │   ├── views/settings-view.ts  pure #145 settings-section registry and
+│   │   │                    empty/ready view state; stable safe `id` + title +
+│   │   │                    summary + ready/reserved state, with sessions and
+│   │   │                    account deletion reserved but not actionable in v1
+│   │   │                    (unit tests beside it; no Astro/session/PDS/clock)
 │   │   ├── story-chat.ts    pure story-chat room helpers: deterministic sort,
 │   │   │                    10-min same-author grouping, counts/copy/handles,
 │   │   │                    relative times and display-name/DID fallback (D18)
@@ -167,7 +172,9 @@ chatmo/
 │   │                    avatar/name to `/home/<did>`), ProfileHomeCard (D42
 │   │                    `/profile` "Your home" preview + Edit home/View
 │   │                    entry), ProfileSettings (the
-│   │                    four D37 `/profile` sections), HomePage (D42
+│   │                    four D37 `/profile` sections), SettingsFramework
+│   │                    (#145 bare `.settings-stage`: Settings heading + empty
+│   │                    state, no controls/scripts/navigation), HomePage (D42
 │   │                    chatmo-theme home body: identity/default + content,
 │   │                    safe links, proxied images), ProfileEditor (D42
 │   │                    `/profile/home` "Your profile" form: display name,
@@ -266,6 +273,12 @@ chatmo/
 │       │                View → /home/<did>);
 │       │                displayName/@handle/truncated-DID mapping and proxied
 │       │                avatars, docs/design/profile.md section 10
+│       ├── settings.astro  authenticated bare `GET /settings` (#145): signed-out
+│       │                → `/`, Base + `.settings-page` geometry, pure
+│       │                `buildSettingsView()` + `SettingsFramework`, stable
+│       │                empty state; reserved `sessions` and `account-deletion`
+│       │                metadata stays non-rendered, route owns no POST/form/script
+│       │                or identity read and is not linked from app navigation
 │       ├── friends.astro  retired `/friends` route: 302 redirect to /profile
 │       │                (D35, #101) with a plain fallback link
 │       ├── messages/index.astro  D39 direct-message inbox at `/messages`

@@ -1,0 +1,49 @@
+---
+// Bare D42 #145 settings framework: semantic empty state only; reserved
+// registry metadata is deliberately not surfaced as controls. Props: SettingsView.
+// Tests: settings route + settings-view units.
+import type { SettingsView } from '../server/views/settings-view';
+
+interface Props {
+  view: SettingsView;
+}
+
+const { view } = Astro.props;
+---
+
+<section
+  class="settings-stage"
+  data-settings-state={view.kind}
+  aria-labelledby="settings-title"
+>
+  <h1 id="settings-title">Settings</h1>
+  {view.kind === 'empty' && <p>Settings sections will appear here.</p>}
+</section>
+
+<style is:global>
+  .settings-stage {
+    width: 100%;
+    max-width: var(--size-profile-column-w);
+    margin: 56px auto 0;
+    font-family: var(--typography-family-ui);
+  }
+
+  .settings-stage h1 {
+    color: var(--color-text);
+    font-size: var(--typography-size-display);
+    line-height: var(--typography-line-height-display);
+  }
+
+  .settings-stage p {
+    margin-top: var(--space-3);
+    color: var(--color-muted);
+    font-size: var(--typography-size-body);
+  }
+
+  @media (min-width: 1100px) {
+    .settings-stage {
+      max-width: var(--size-profile-layout-w);
+      margin: 64px 0 0;
+    }
+  }
+</style>
