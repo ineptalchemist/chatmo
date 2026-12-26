@@ -3,7 +3,7 @@
 Status: settled and implemented for the web BFF (D34, 2026-12-25;
 #95/#98/#99). Web BFF reads verify friendships from authority rosters +
 membership for the mutual rule (feed, comments, avatars, blobs, friend list;
-`src/server/mutual-rules.ts` and `space.ts`). The thin rendezvous service,
+`shared/mutual-rules.ts` (re-exported by `src/server/mutual-rules.ts`) and `space.ts`). The thin rendezvous service,
 service-auth verifier, native XRPC routes, web-session API, capability-link
 landing and the web UI invite/accept/decline/cancel/unfriend flow are
 implemented; legacy SQLite friend rows are read-only migration input until
@@ -81,8 +81,8 @@ not something the host enforces.
 ## Mutual-rule contract (#95)
 
 Shared by the web BFF and native clients, with shared conformance fixtures
-(`fixtures/mutual-rules.json`, pure evaluator `src/server/mutual-rules.ts`;
-unit coverage in `mutual-rules.unit.test.ts`).
+(`fixtures/mutual-rules.json`, pure evaluator `shared/mutual-rules.ts`,
+re-exported by `src/server/mutual-rules.ts`; unit coverage in `mutual-rules.unit.test.ts`).
 
 ### Verification predicate
 

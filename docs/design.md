@@ -1515,7 +1515,7 @@ block; overflow: hidden; isolation: isolate`) carries `data-detent="photo|commen
 - **Composer form:** the live composer popup over `/stories` (D35; formerly
   the `/stories?compose=1` page) renders a hidden
   13-character TID-shaped `submissionId` generated per request
-  (`src/server/story-submission.ts`); `/dev/stories` previews omit it. The
+  (`shared/story-submission.ts`, re-exported by `src/server/story-submission.ts`); `/dev/stories` previews omit it. The
   server uses a valid posted `submissionId` as the story record's explicit
   rkey and returns the existing `{uri, cid}` on a replay or a concurrent
   `RecordAlreadyExists`; missing/invalid ids keep the server-generated TID

@@ -158,7 +158,7 @@ there is no server-side message store.
 
 Content records are a plaintext typed envelope (timestamps, strong refs, blob
 refs) plus one opaque `payload` string - today a JSON object such as
-`{"v":1,"text":"..."}`, validated and normalized by `src/server/payload.ts`
+`{"v":1,"text":"..."}`, validated and normalized by `shared/payload.ts` (re-exported by `src/server/payload.ts`)
 with explicit grapheme and UTF-8 byte limits and control-character stripping.
 `enc1:` is reserved for a future encryption layer; the envelope seams keep that
 a per-space policy rather than a rewrite (D11, D16). `member` is a typed roster
@@ -179,7 +179,8 @@ mutual rule themselves (#95). Pending invites are ephemeral delivery state in
 the thin chatmo rendezvous; the target has no server `pending_membership` queue.
 
 Web BFF reads verify mutual edges from authority rosters (feed, comments,
-avatars, blobs, friend list) via `src/server/mutual-rules.ts` and `space.ts`.
+avatars, blobs, friend list) via `shared/mutual-rules.ts` (re-exported by
+`src/server/mutual-rules.ts`) and `space.ts`.
 The thin rendezvous is implemented (#98, 2026-12-25) in
 `src/server/rendezvous.ts` (separate SQLite store and state machine),
 `src/server/service-auth.ts` (native service-auth JWT verifier),

@@ -408,7 +408,7 @@ become transitional web-BFF state until the migration lands.
 - **Decision:**
   - Each live composer render carries a fresh hidden `submissionId`, a
     13-character TID-shaped id generated server-side (`newStorySubmissionId`
-    and `isStorySubmissionId` in `src/server/story-submission.ts`). A valid
+    and `isStorySubmissionId` in `shared/story-submission.ts`, re-exported by `src/server/story-submission.ts`). A valid
     posted id is passed to `createOwnStory` as an optional fifth argument and
     used as the story record's explicit rkey, so the lexicon `tid` key shape
     and record fields are unchanged.

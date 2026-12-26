@@ -330,7 +330,7 @@ server function and render its result.
 
 | Change | Lives in |
 |---|---|
-| A new record type | `lexicons/space/chatmo/*.json` + `pnpm lex:build`, a payload kind/limits in `src/server/payload.ts`, a scope in `config.ts` |
+| A new record type | `lexicons/space/chatmo/*.json` + `pnpm lex:build`, a payload kind/limits in `shared/payload.ts` (re-exported by `src/server/payload.ts`), a scope in `config.ts` |
 | A record shape change | `lexicons/` and `payload.ts` (D14 is settled; after v1 launch new content is a new NSID, D8) |
 | A new space operation | `src/server/space.ts` (and `fake-space.ts`), exposed by a page |
 | Sign-in / session behavior | `src/server/oauth.ts`, `oauth-binding.ts`, `stores.ts`, `session.ts`, `db.ts`, `pages/login.ts`, `pages/oauth/callback.ts`, `pages/logout.ts` |

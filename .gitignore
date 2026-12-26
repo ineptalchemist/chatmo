@@ -17,8 +17,8 @@ result/
 *.key
 credentials.json
 
-# local dev data
-data/
+# local dev data (root only: native/src/data is source)
+/data/
 *.sqlite
 *.sqlite-journal
 
