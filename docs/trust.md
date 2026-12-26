@@ -1,9 +1,11 @@
 # Trust model: what chatmo can access
 
-Status: current for the hybrid model (2026-12-25): the web app runs the
+Status: current for the hybrid model (2026-12-26): the web app runs the
 confidential-client BFF (D9) and its D34 PDS-backed friend flow (invite
-rendezvous + own-half writes, #99); native apps are planned as direct public
-OAuth clients with device-held credentials (D33/D36), not built yet. This is
+rendezvous + own-half writes, #99); the native Android app (D38, `native/`) is
+a direct public OAuth client with device-held credentials (D33/D36), built and
+live-verified on the emulator and the S23 (`docs/native.md`); iOS is later
+(#102). This is
 the plain-language version of the trust boundaries in
 [architecture.md](architecture.md) and the settled choices D9, D10, D16, D33
 and D34 in [decisions.md](decisions.md) / [decisions/foundations.md](decisions/foundations.md) and
@@ -20,8 +22,8 @@ and D34 in [decisions.md](decisions.md) / [decisions/foundations.md](decisions/f
   inside the permissions you approved. That is a real credential: a chatmo
   operator or anyone who compromises the server can use it within those
   permissions until you revoke the grant.
-- **In native apps (D33/D36, planned), your OAuth tokens and DPoP key stay on
-  your device** (Android Keystore-wrapped secret storage; iOS Keychain later),
+- **In the native app (D33/D36/D38, Android v1), your OAuth tokens and DPoP
+  key stay on your device** (Android Keystore-wrapped secret storage; iOS Keychain later),
   and the app calls
   your PDS and space hosts directly. chatmo's server never sees them; it keeps
   only thin helpers (public client metadata/App Links, an invite
@@ -64,7 +66,7 @@ There is no separate chatmo password. Your identity is your AT Protocol DID.
 | **You (your PDS)** | Hold your repo, blobs and personal space; approve or revoke OAuth grants; delete your records/space data | — |
 | **Web app server / operator (D9 BFF)** | Hold web OAuth sessions while granted; read and write chatmo space content for web users in the approved scopes, including both sides of 1:1 direct-message threads in plaintext; upload web image blobs; drive the web UI and, per signed-in member, that member's own friend half; read the web app database (`oauth_session`, `app_session`, `friend_local_state` cleanup observations; legacy `friend_invite`/`pending_membership` rows until drained and dropped); read public profile data (DID document handle/PDS, public `app.bsky.actor.profile/self` record and avatar blob) through public endpoints | See your AT Protocol password; post to your Bluesky feed or read feed/DMs; change your handle or password; act as a native app user (D33); apply another member's friend half or read non-chatmo data through chatmo |
 | **chatmo thin helpers (D33/D34)** | Serve `did:web:chatmo.space` and the invite rendezvous for web and native users (minimal invite metadata: DIDs, status, timestamps, responder DID, capability-secret hash, hashed IP rate bucket; no content); later public native metadata/App Links and content-blind push; host the lexicon authority; serve the web BFF | Hold native OAuth tokens or space credentials; read native stories/comments/images; own the authoritative friend graph; keep native sessions alive without the PDS |
-| **Native app on your device (D33, planned)** | Hold your OAuth session and DPoP key (Keystore/Keychain); call your PDS and space hosts directly; render your stories, comments and media | Act outside the granted scopes; read spaces where you are not a member through the app |
+| **Native app on your device (D33/D36/D38, Android v1)** | Hold your OAuth session and DPoP key (Keystore/Keychain); call your PDS and space hosts directly; render your stories, comments and media | Act outside the granted scopes; read spaces where you are not a member through the app |
 | **Other members** | Read content shared in spaces they are members of (mutuals), including direct messages in either author's outbox while they are the read-only peer and still a verified mutual; see your rows in their friend lists; as space members, read the owner's roster records (allowed by the space model) | Read spaces they are not a member of through the app |
 | **PDS / space host** | Store and read your plaintext records and blobs (including direct-message outboxes); issue delegation tokens and space credentials; for direct messages the author's PDS is the outbox's space host and the peer's PDS can read the author's outbox through the peer's credential | — |
 | **Hosting providers** | Linode runs the VPS (disk encryption at rest) and Cloudflare terminates TLS and proxies chatmo.space; either can observe what the app server handles | — |
@@ -108,7 +110,7 @@ in-memory TTL cache, never persisted in `data/chatmo.sqlite`. The web browser
 receives an opaque `sid` cookie; OAuth tokens, delegation tokens and space
 credentials never go to the browser (`docs/architecture.md`).
 
-**Native device (D33/D36, planned):** pending OAuth state, access/refresh
+**Native device (D33/D36/D38, Android v1):** pending OAuth state, access/refresh
 tokens and the DPoP key are kept in Android Keystore-wrapped encrypted storage
 (AES-256-GCM under a non-exportable Keystore key; iOS Keychain later), not
 WebView IndexedDB; they are excluded from backups, decrypted only in app

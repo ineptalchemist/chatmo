@@ -1,9 +1,12 @@
 # 2026-12-25 - Architecture gate: direct native clients and a thin server
 
-Status: working note. The settled choice is D33 in
-[`docs/decisions/native-and-friends.md`](../docs/decisions/native-and-friends.md). No native app code lives in this
-repository yet; the web app still implements the D9 confidential-client BFF.
-This note records what the gate proved, what it did not, and the follow-ups.
+Status: working note, superseded in part (2026-12-26): the native app is now
+built in `native/` (D38 slices A-G) and live-verified on the emulator and S23
+(`docs/native.md`); the web app still implements the D9 confidential-client
+BFF. The settled choice is D33 in
+[`docs/decisions/native-and-friends.md`](../docs/decisions/native-and-friends.md).
+This note keeps the original gate record: what it proved, what it did not, and
+the follow-ups.
 
 ## What was tested
 

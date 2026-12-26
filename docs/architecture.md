@@ -35,7 +35,7 @@ SQLite database holds only app state. There is no community server, media
 bucket, feed indexer, sync stream or chat service in v1.
 
 
-### Native direct clients (D33, planned)
+### Native direct clients (D33/D38, Android v1 built)
 
 ```
 native app (Android/iOS, public OAuth client)
@@ -68,7 +68,7 @@ access (#95).
 | Piece | What it is | Who runs it |
 |---|---|---|
 | Web app (D9 BFF; hybrid in D33) | Pages, OAuth client, session store, credential cache, blob proxy, the view over spaces | us (one shared instance) |
-| Native app (D33, planned) | Public OAuth client on Android/iOS; device-held DPoP key and tokens; direct PDS/space calls | the member (app store build) |
+| Native app (D33/D38, Android v1) | Public OAuth client on Android/iOS; device-held DPoP key and tokens; direct PDS/space calls | the member (app store build) |
 | Thin server helpers (D33/D34) | `did:web:chatmo.space` + invite rendezvous (implemented, `src/server/rendezvous.ts`, `/xrpc/*`, `/api/invites/*`, `/invite/<id>`); public native client metadata + App Links, later content-blind push relay (planned) | us |
 | Member's PDS | OAuth provider; stores that member's repos and blobs; hosts their personal space | the member's PDS host (bsky.social, Blacksky, ...) |
 | Personal space | Access boundary `at:space/<did>/space.chatmo.community/self`; authority is the account DID | hosted by the member's PDS |
@@ -83,7 +83,7 @@ friend's comment sits in the commenter's repo *inside the owner's space*
 
 ## Sign-in and sessions
 
-The web BFF flow below is implemented; native sign-in (D33, planned) uses a
+The web BFF flow below is implemented; native sign-in (D33/D38, Android v1) uses a
 public OAuth client (PKCE + DPoP) with device-held tokens and no server-side
 callback or app session. A native handle resolver must not default to
 `public.api.bsky.app`.

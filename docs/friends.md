@@ -7,9 +7,10 @@ membership for the mutual rule (feed, comments, avatars, blobs, friend list;
 service-auth verifier, native XRPC routes, web-session API, capability-link
 landing and the web UI invite/accept/decline/cancel/unfriend flow are
 implemented; legacy SQLite friend rows are read-only migration input until
-drained and dropped. Native integration is designed under D38 (direct
-rendezvous calls via service-auth, targeted invites only in v1); the native
-app is not built yet.
+drained and dropped. Native integration is implemented under D38 (direct
+rendezvous calls via service-auth, targeted invites only in v1;
+`native/src/data/friends.ts`, `invites.ts`, `native/src/screens/profile-screen.ts`)
+and live-verified on the emulator and the S23 (2026-12-26, `docs/native.md`).
 Related: D33 (native direct clients), D17/D18 (personal story spaces and the
 original handshake), issues #89, #95, #98, #99, #77, #32, #93, #96, #97.
 Direct messages (D39, [messages.md](messages.md)) are mutual-gated and live in
