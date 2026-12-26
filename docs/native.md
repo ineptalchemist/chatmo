@@ -404,8 +404,8 @@ without secrets:
 - #96 closed 2026-12-25: release keystore, signed release APK
   (`CHATMO_RELEASE_*` in an out-of-repo 0600 file), production
   `CHATMO_ANDROID_SIGNING_SHA256`, and App Links verified on emulator and S23.
-- #112: publish the 8 `space.chatmo.invite*` XRPC method lexicons (authored in
-  `lexicons/space/chatmo/`; owner publishes with `goat`).
+- #112 closed 2026-12-26: the 8 `space.chatmo.invite*` XRPC method lexicons were
+  published from `chatmo.bsky.social` and verified with `goat`.
 - D38 feature slices ([plan/2026-12-25-native-v1.md](../plan/2026-12-25-native-v1.md)):
   shared contracts, native data layer, screens, composer, profile hub, live
   two-account verification.
