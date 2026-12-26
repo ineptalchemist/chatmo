@@ -54,10 +54,11 @@ SHA with its tag in a comment (Dependabot updates the pins).
 `.gitleaks.toml` (picked up by gitleaks auto-detection, no flags needed). The
 config extends the default ruleset (`[extend] useDefault = true` - nothing is
 disabled) and adds exactly one rule-scoped allowlist: the `generic-api-key`
-rule ignores secrets shaped like an AT Protocol TID (`^[a-z0-9]{12}$`). Those
-are the synthetic record keys in `fixtures/feed.json` and the server unit
-tests, which gitleaks otherwise reads as high-entropy API keys (key name
-contains "key", entropy ~3.58).
+rule ignores secrets shaped like an AT Protocol TID (`^[a-z0-9]{12,13}$`:
+12-character synthetic keys and 13-character TID-shaped keys). Those are the
+record keys in `fixtures/feed.json`, `fixtures/messages.json`,
+`scripts/seed.mjs` and the server unit tests, which gitleaks otherwise reads
+as high-entropy API keys (key name contains "key", entropy ~3.58).
 
 Decision: an allowlist, not `.gitleaksignore` fingerprints - ignore entries
 embed commit SHAs and break on every jj rebase. Rule-scoped and TID-shaped
@@ -66,8 +67,8 @@ only: no global rule disabling, no broad paths.
 Keep future edits in the same shape:
 
 - Allowlists stay scoped to one rule and TID-shaped; a real secret is not a
-  bare 12-char lowercase-alnum value (a hex `api_key` still trips the scan -
-  negative control verified 2026-12-19).
+  bare 12-13 char lowercase-alnum TID-shaped value (a hex `api_key` still
+  trips the scan - negative control verified 2026-12-19).
 - Allowlist regexes target the extracted secret: `regexTarget: match`/`line`
   only apply in git-history scans, so a line-based allowlist would leave the
   same findings in `gitleaks dir` runs.

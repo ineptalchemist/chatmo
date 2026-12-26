@@ -2,13 +2,15 @@
 #
 # All default gitleaks rules stay active. The single allowlist below is scoped
 # to the `generic-api-key` rule only and clears its false positives on
-# synthetic AT Protocol record keys (TIDs): 12-character lowercase-alnum
-# values such as "3lbc7e6r2t8m". gitleaks reads them as high-entropy "key"
-# values (the key name contains "key", entropy ~3.58). Real secrets never
-# look like a bare 12-char lowercase-alnum TID, and nothing else is allowed
-# through:
+# AT Protocol record keys (TIDs): TID-shaped lowercase-alnum values - the
+# 12-character synthetic keys such as "3lbc7e6r2t8m" used in tests and the
+# 13-character keys such as "3ldm2a3b4c5d6" in the D39 message fixtures/seed.
+# gitleaks reads them as high-entropy "key" values (the key name contains
+# "key", entropy ~3.58). Real secrets are not bare 12-13 char lowercase-alnum
+# TIDs, and nothing else is allowed through:
 #
 #   fixtures/feed.json          "rkey": "3lbc7e6r2t8m"
+#   fixtures/messages.json      "rkey": "3ldm2a3b4c5d6"
 #   src/server/*.unit.test.ts   item.rkey === '3lbc7e6r2t8m'
 #   src/server/*.unit.test.ts   at://did:plc:<did>/space.chatmo.post/<tid>
 #
@@ -29,7 +31,7 @@ id = "generic-api-key"
 description = "synthetic ATProto TID record keys in fixtures and tests"
 regexTarget = "secret"
 regexes = [
-  '''^[a-z0-9]{12}$''',
+  '''^[a-z0-9]{12,13}$''',
 ]
 
 [[rules.allowlists]]
