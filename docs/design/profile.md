@@ -15,13 +15,14 @@ computed by the pure `src/server/views/profile-view.ts` view model (ready /
 load-error union, friends POST parser) and shared group-heading/rows-card
 primitives in `src/styles/profile.css`. It is a bare `Base` shell (its own
 top bar with the wordmark `SparkleGroup` and the D35 profile button; Base
-renders no shared nav) wrapped in `.app-shell`
-with the shared `StoryDock` in link mode (`libraryHref="/stories"`,
-`cameraHref="/stories?compose=1"`; no `friends` label, D35) in a shell footer
-row below the inner-scrolling `.page` — mobile-first for the 390×844 frame
-with desktop composed from the same CSS at ≥1100px, light/dark by
-`prefers-color-scheme`, self-hosted fonts, native form POSTs only (no script,
-no external request).
+renders no shared nav) wrapped in `.app-shell` with the inner-scrolling
+`.page` filling the shell — mobile-first for the 390×844 frame with desktop
+composed from the same CSS at ≥1100px, light/dark by `prefers-color-scheme`,
+self-hosted fonts, native form POSTs only (no script, no external request).
+D40 (2026-12-26) removes the D35 link-mode dock and its shell footer row from
+`/profile`: `/profile` renders no dock (the main-menu dock lives on `/stories`
+and the `/messages` inbox only), the wordmark still goes home to `/stories`
+and the top-bar avatar remains the profile entry.
 
 D35 (2026-12-25) makes this the profile hub: a read-only identity header
 (avatar, display name, `@handle`, short DID) sits above the friends content,
@@ -36,8 +37,8 @@ form post to `/profile`, and `/friends` retires to a redirect to `/profile`.
   out, the browser then lands on `/`). All friends POSTs target `/profile`
   (body cap 64 KiB via `SMALL_BODY_PATHS`) and redirect back to `/profile` on
   success; the invite landing's `#continue` link points to `/profile` with the
-  copy `Go to profile`. The dock keeps no `friends` label and no active page
-  state.
+  copy `Go to profile`. No dock is rendered on `/profile` (D40); the wordmark
+  goes home to `/stories` and the top-bar profile button is the entry.
 - **Identity header (`identity`):** surface card (`color.surface`, decorative
   `color.hairline` inset edge, `elevation.friends.row`, `radius.card` 26px
   mobile / `radius.cardDesktop` 30px desktop), flex row with 14px gap (16px
@@ -61,8 +62,9 @@ form post to `/profile`, and `/friends` retires to a redirect to `/profile`.
   (384px wide) at the top; the intro follows after 32px (24px mobile).
 - **Friends content:** the contract in the bullets below (copy, groups, POST
   intents, states, errors, long-list scroll, avatars/handles, desktop grid)
-  is unchanged from the approved handoff; the old `.friends-layout`,
-  `.friends-dock`, `.friends-alerts` classes are kept. The friends title is
+  is unchanged from the approved handoff; the old `.friends-layout` and
+  `.friends-alerts` classes are kept (`.friends-dock` is retired by D40, see
+  mobile geometry below). The friends title is
   now `<h2>` (`your circle`) under the identity `<h1>`; the grid itself stays
   at y=112 desktop / y=77 mobile and the right-hand `.circle-lists` column at
   x=504 (760px wide) desktop.
@@ -135,8 +137,8 @@ form post to `/profile`, and `/friends` retires to a redirect to `/profile`.
   `src/components/stories-rail.unit.test.ts`, `shell.unit.test.ts`,
   `mobile-polish.unit.test.ts`, `tokens.unit.test.ts`,
   `profile-display.unit.test.ts` and `server/fake-social.unit.test.ts` cover
-  the framed sparkle tokens, profile-page shell/dock, shared chips, and
-  `getMemberProfile`. `e2e/04-profile.spec.ts` and
+  the framed sparkle tokens, profile-page shell (no dock on `/profile`, D40),
+  shared chips, and `getMemberProfile`. `e2e/04-profile.spec.ts` and
   `e2e/11-friends-handshake.spec.ts` cover avatar vs initials profile
   buttons and their 44px hit target, the 3-sparkle frame and 2-sparkle
   wordmark, the expanded close link, landing on `/profile`, read-only identity
@@ -179,12 +181,11 @@ form post to `/profile`, and `/friends` retires to a redirect to `/profile`.
     meta adds ` · sent <date>`
   - `Mutuals` (one card, one row per mutual), quiet `remove`
   - desktop footnote: `no feed · no strangers · just your circle`
-  - shared `StoryDock` in link mode on `/profile` (D35 hides the `friends`
-    label): `gallery` link → `/stories`, camera cradle link →
-    `/stories?compose=1`; `/stories` itself uses the file-control dock (below,
-    [section 12.6](stories-mobile.md#126-stories-dock-native-capturegallery-and-composer-popup-d35-100));
-    hint `tap to share` on mobile and `click to share` on desktop from the dock
-    component.
+  - no dock on `/profile` (D40): the D35 link-mode dock (`gallery` →
+    `/stories`, camera → `/stories?compose=1`) and the `tap`/`click to share`
+    hint are retired. The main-menu dock (`stories` | camera chooser |
+    `messages`) renders on `/stories` and the `/messages` inbox only
+    ([stories-mobile.md §12.6](stories-mobile.md#126-main-menu-dock-camera-chooser-and-composer-popup-d35-d40-100)).
   - Vocabulary: members-only / personal space / exclusive; never private or
     confidential. The wordmark is `chatmo` (D29).
 - **Mobile geometry (390×844, mobile-first):** `.page` is the inner scroll row
@@ -207,12 +208,11 @@ form post to `/profile`, and `/friends` retires to a redirect to `/profile`.
   line boxes, so measured positions are within a few px of the handoff
   coordinates (the 390×844 frame is content-driven, like
   [section 8](landing.md#8-sign-in--landing)).
-  Dock: `.friends-dock` is a `flex: none` shell footer row (`display: flex;
-  justify-content: center; padding: 0 var(--space-5) calc(23px +
-  var(--safe-bottom))`) below `.page`, so it is in flow (not fixed), clears
-  the home indicator and lifts with the keyboard. With zero insets the footer
-  row is ~108.2px tall, preserving the approved dock top `y=736` at 390×844;
-  long lists scroll inside `.page` above it.
+  Dock: none (D40). The D35 `.friends-dock` shell footer row below `.page`
+  (`flex: none`, centered, safe-area bottom padding, preserving dock top
+  `y=736` at 390×844) is removed, so `.page` fills the shell and its inner
+  scroll keeps `scroll-padding-bottom: var(--space-6)` with no dock
+  clearance; long lists scroll inside `.page`.
 - **Desktop (≥1100px):** page padding `calc(var(--space-8) + var(--safe-top))
   var(--size-gutter-desktop) calc(var(--space-12) + var(--safe-bottom))`
   (32px/56px/48px at zero insets; the old 132px fixed-dock clearance is gone);
@@ -226,9 +226,8 @@ form post to `/profile`, and `/friends` retires to a redirect to `/profile`.
   `sizeFriendsTitleDesktop` 46px; lede `sizeBody` 14px; input 60px tall;
   submit circle 48×48; accept 88×41/42, quiet buttons 44px tall; avatars 44px
   incoming/mutual and 36px pending; desktop dates (`invited`/`sent` + short
-  month date, lower-case) become visible; `brand-note` footnote shown. Dock
-  centered at `x=608` (D35 224px wide), `y=792` (unchanged by the footer row
-  at 900px; in flow below `.page`).
+  month date, lower-case) become visible; `brand-note` footnote shown. No
+  dock on `/profile` (D40); the desktop page layout is otherwise unchanged.
 - **Data mapping (handles + profiles, issue #76):** `FriendInfo` and
   `FriendInviteInfo` carry `did`, optional `handle`, `displayName` and
   `avatar` blob metadata. The server resolves `handle` from the DID document
@@ -251,7 +250,8 @@ form post to `/profile`, and `/friends` retires to a redirect to `/profile`.
   `color.bg`; cards `color.surface` with decorative `color.hairline` edge;
   primary text `color.text`; secondary text/placeholder/hint/lede/note/meta/
   quiet actions `color.muted`; eyebrow/group accent/count/active nav/empty CTA
-  `color.berry`; gradient buttons and the dock camera `gradient.camera` with
+  `color.berry`; gradient buttons (and the `/stories` / `/messages` dock
+  camera) use `gradient.camera` with
   `color.ink` label/arrow in both themes; input control boundary
   `color.boundary` (focus `color.focus`); danger alert `color.danger` on
   `color.danger-bg`; row separators decorative `color.hairline`; glass sign-out
@@ -338,11 +338,12 @@ form post to `/profile`, and `/friends` retires to a redirect to `/profile`.
   values, muted/berry/boundary/danger/glass ratios, ink on the camera gradient
   both stops both themes, ink on all four avatar pastels (gold 10.77, foam
   10.37, rose 10.45, iris 8.43) and the profile hub structure (no script, no
-  external request, tokens/forms/settings sign-out/dock); `src/layouts/shell.unit.test.ts`
-  guards the app-shell wrapper, inner-scroll/safe-area rules, footer dock and
-  keyboard hints; `e2e/04-profile.spec.ts` and `e2e/11-friends-handshake.spec.ts`
-  cover the copy/roles, the full invite →
+  external request, tokens/forms/settings sign-out/no dock (D40)); `src/layouts/shell.unit.test.ts`
+  guards the app-shell wrapper, inner-scroll/safe-area rules and keyboard
+  hints (the D35 profile footer-dock row is retired by D40; the
+  implementation slice drops the dock assertions); `e2e/04-profile.spec.ts` and
+  `e2e/11-friends-handshake.spec.ts` cover the copy/roles, the full invite →
   accept → mutuals → remove flow, empty/incoming/pending/mutuals states and
-  long-list internal scroll, the footer dock geometry (y=736 mobile, y=792
-  desktop), the locked document across the mobile/desktop viewport matrix and
-  the desktop 1440×900 layout.
+  long-list internal scroll, the absence of a dock on `/profile` (D40), the
+  locked document across the mobile/desktop viewport matrix and the desktop
+  1440×900 layout.

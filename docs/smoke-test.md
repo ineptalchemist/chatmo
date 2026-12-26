@@ -223,7 +223,7 @@ build described above, so steps 1-4 below are still unverified.)
 
    | Do | Pass when |
    |---|---|
-   | `/stories` - first signed-in load | the page renders (empty state with Invite friends CTA → `/profile`, gallery/camera dock available, no own story yet); no space-creation error |
+   | `/stories` - first signed-in load | the page renders (empty state with Invite friends CTA → `/profile`, main-menu dock available — `stories` active, camera chooser, `messages` tab, no hint copy, no own story yet); no space-creation error |
    | `/stories` - upload one image with a caption | the story appears under Your story and in the viewer, served through `/media/...` |
    | `/profile` - see read-only identity (name, handle, short DID), the stories top-bar profile button (avatar circle framed by three sparkles) and Settings `Sign out`; `/friends` redirects to `/profile` | identity and profile button render; friends list and sign-out live on `/profile`; `/friends` lands on `/profile` |
    | `/profile` - invite a second test account by handle | the invite is pending in the rendezvous only (no space write yet) |

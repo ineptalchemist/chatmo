@@ -6,7 +6,8 @@ Direct messages at `/messages` (§10.2, D39). Part of the [design index](../desi
 
 Direct messages (`/messages` inbox and `/messages/<peer>` thread) reuse the
 profile hub's card/surface system and the D18 story-chat bubble rhythm; they add
-no new colour or geometry tokens, no client framework and no script.
+no new colour or geometry tokens, no client framework and no script. D40
+(2026-12-26) adds the shared main-menu dock to the inbox only.
 
 - **Routes and layout:** signed-in `GET /messages` is the inbox (signed-out
   redirects to `/`); `GET /messages/<peer>` is the 1:1 thread, where `<peer>` is
@@ -19,6 +20,22 @@ no new colour or geometry tokens, no client framework and no script.
   `size.gutterDesktop` gutters. POST forms target `/messages/<peer>` and the
   `/messages` path family is capped at 64 KiB through `SMALL_BODY_PATHS`
   (prefix subpaths included).
+- **Inbox dock (D40):** the `/messages` inbox carries the shared main-menu
+  dock as a `flex: none` shell footer row below `.messages-page`:
+  `stories` link → `/stories` | centre camera | `messages` link → `/messages`
+  with `aria-current="page"`, primary `color.text` label and a centered
+  `0.25rem` berry dot; the inactive `stories` label is `color.muted`. The
+  camera opens the same two-row chooser popover (`take a photo` /
+  `choose from gallery` → `StoryComposer`) as `/stories`; the messages-tab
+  centre action may later become **compose message** (D40 revisit trigger).
+  Dock geometry is in `rem` with the fluid width
+  `min(15.5rem, calc(100vw - 2rem))` and `1fr auto 1fr` grid (see
+  [stories-mobile.md §12.6](stories-mobile.md#126-main-menu-dock-camera-chooser-and-composer-popup-d35-d40-100));
+  the wordmark still goes home to `/stories` and the top-bar avatar stays
+  the `/profile` entry. The dock is only on the inbox: `/messages/<peer>`
+  threads render no dock and keep their own `MessageComposer` footer bar.
+  `.messages-page` inner scroll keeps safe-area bottom padding above the
+  dock footer row (no document scroll, D12 shell rules).
 - **Inbox:** heading eyebrow berry dot `messages` + right `N conversations`
   (`1 conversation` singular), Space Mono `direct messages` title, lede
   `1:1 conversations with your mutuals. members-only.` Thread rows are a

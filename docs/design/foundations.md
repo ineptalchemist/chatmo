@@ -23,6 +23,8 @@ to share.
 4. **Browser-native interaction.** CSS scroll-snap, links and forms only — no
    client framework; the one exception is the expanded carousel's small
    progressive-enhancement script (D27), and every flow still works without JS.
+   D40 keeps the main-menu dock browser-native too: plain tab links, and the
+   camera chooser is a native HTML popover + CSS card.
 5. **Exclusivity made visible.** No public-network metrics or Bluesky chrome;
    the UI feels like a small circle, not a feed. Access is members-only and
    exclusive.
@@ -30,6 +32,8 @@ to share.
    cradle recur; sparkles always ship as a group of 2-3 from the same
    four-point path, never a lone sparkle (D28), and there is no third
    competing shape.
+7. **Affordances carry their own meaning.** No explanatory hint copy under a
+   control (D40 drops the dock's `tap/click to share` hint).
 
 ## 2. Typography
 
@@ -64,7 +68,10 @@ legibility review after some use.
 
 Sizes come from the v1.7 desktop exports (24px wordmark) and are approximated
 for the 390px mobile frame. Root font size is the browser default; tokens live
-in `design/tokens.json` (`typography.*`).
+in `design/tokens.json` (`typography.*`). D40 (2026-12-26) expresses typography
+sizes and dock geometry in `rem` so they scale with the browser's root font
+size; the px values below are their 16px-root equivalents and browser zoom
+stays enabled (never `maximum-scale`/`user-scalable=no`).
 
 | Token | Size | Line-height | Weight | Used for |
 |---|---:|---:|---:|---|
@@ -78,7 +85,7 @@ in `design/tokens.json` (`typography.*`).
 | `sizeDescription` | 13px | 1.55 (`lineHeightDescription`) | 400 | Desktop v2 expanded `ALT TEXT` description |
 | `sizeEyebrow` | 9px, 0.8px tracking (`letterSpacingEyebrow`) | 1.2 | 700 → DM Mono Medium 500 | Desktop v2 overlay eyebrows (`ALT TEXT`, `N COMMENTS`) and comment timestamps — uppercase eyebrows, AA contrast enforced despite the small size |
 | `sizeComment` | 11.5px | 1.35 (`lineHeightComment`) | 700 name / 400 text | Desktop v2 compact comments panel name and text |
-| `sizeHint` | 11px | 1.2 | 400 | `tap/click to share` hint under the dock — uses `muted`; sign-in hint/note/footer |
+| `sizeHint` | 11px | 1.2 | 400 | sign-in hint/note/footer and profile field hints — uses `muted`; the D35 dock hint is retired (D40) |
 | `sizeDisplay` | 28px | 1.12 (`lineHeightDisplay`) | 700 (Space Mono Bold) | Sign-in / landing title (`come on in`) on mobile |
 | `sizeDisplayDesktop` | 36px | 1.12 (`lineHeightDisplay`) | 700 (Space Mono Bold) | Sign-in / landing title on desktop (≥1100px) |
 | `sizePostcardHeadline` | 46px | 1.12 (`lineHeightDisplay`) | 700 (Space Mono Bold) | Desktop landing postcard hero headline |
@@ -100,7 +107,7 @@ exports (sampled programmatically, 2026-12-21).
 | text | `#575279` | `#E0DEF4` | Primary text, wordmark |
 | ink | `#191724` | `#191724` | Glyphs/icons on pastel fills |
 | muted | `#6E6A87` (adj.) | `#908CAA` | Secondary text (AA-adjusted) |
-| muted.soft | `#797593` | `#908CAA` (same as muted) | Decorative/large-text only; not the 11px hint |
+| muted.soft | `#797593` | `#908CAA` (same as muted) | Decorative/large-text only; not small hint text |
 | berry (accent) | `#933E6E` | `#E390B4` | Links, active row, focus |
 | rose | `#D7827E` | `#EBBCBA` | Sparkles, dots, gradient start |
 | rose.strong | `#B4637A` | `#EB6F92` | Unread dot; large-text rose |
@@ -215,8 +222,8 @@ Computed with the WCAG relative-luminance formula (scripted check,
 
 - Light muted `#797593` (4.02:1) → **`#6E6A87`** (4.72:1 on bg, 4.96:1 on
   surface). The original stays as `muted.soft` for decorative/large text only
-  and is **not** used for the 11px dock hint (`StoryDock` uses `muted`); dark
-  `muted.soft` follows dark `muted` (`#908CAA`).
+  and is **not** used for small hint text (the D35 dock hint used `muted` and
+  is retired by D40; dark `muted.soft` follows dark `muted` (`#908CAA`)).
 - Light control boundary was unsampled in the exports → **`#87829F`** chosen
   for ≥ 3:1 (dark `#7E7A99`).
 - Light danger was unsampled → **`#A03C63`** on `#FBF1F3` (berry-family).
@@ -270,10 +277,12 @@ properties into `src/styles/tokens.css`.
   x=20-ish; desktop gap 32px).
 - **Radius:** card 26px on mobile (full rounded corners since v1.1, no notch);
   desktop v2 cards (carousel and expanded overlay) use 30px
-  (`radius.cardDesktop`), dock / comment bar 32px (fully rounded 64px-tall
-  pills), time pill / camera button / dots `9999px`, non-pill controls 12px.
-  **Concave cradle:** the dock's scoop around the camera button (~24px) is the
-  single intentional concave motif.
+  (`radius.cardDesktop`), dock pill `2rem` (32px at a 16px root) and comment
+  bar 32px (fully rounded 64px-tall pills; the D40 dock pill is `4rem` tall),
+  camera button `3.5rem` (56px at a 16px root) with the active-tab dot
+  `0.25rem` (4px at a 16px root), time pill / dots `9999px`, non-pill
+  controls 12px. **Concave cradle:** the dock's scoop around the camera button
+  (~24px) is the single intentional concave motif.
 - **Border:** 1px everywhere; hairlines use `hairline`, control boundaries use
   `boundary` (≥ 3:1). Focus rings are 2px.
 - **Elevation:** mobile keeps the soft `0 8px 24px` dock/comment-bar shadow
@@ -319,9 +328,12 @@ properties into `src/styles/tokens.css`.
   `@view-transition { navigation: none; }` (the global animation/transition
   collapse does not cover view-transition pseudo-elements). Only the wordmark
   (`wordmark`) and the bottom dock (`dock`) share stable
-  `view-transition-name`s; everything else crossfades. Browsers without
-  cross-document View Transitions ignore the at-rule and keep instant
-  navigation. MDN lists `@view-transition` as Baseline 2026 (newly available
+  `view-transition-name`s; everything else crossfades. D40 relies on the
+  `dock` name so the main-menu bar persists/morphs across the `/stories` ↔
+  `/messages` inbox switch; routes without the dock (message thread, `/profile`,
+  expanded story) have no dock name. Browsers without cross-document View
+  Transitions ignore the at-rule and keep instant navigation. MDN lists
+  `@view-transition` as Baseline 2026 (newly available
   since December 2026) — <https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/At-rules/@view-transition>
   (checked 2026-12-25). No Astro `<ClientRouter/>`, server islands or
   speculation prefetch are used (D37).
@@ -339,10 +351,14 @@ scene gradients in dev mode) is theme-independent by design.
 - **Contrast:** the table in section 3 is the bar; AA everywhere (light
   primary text 6.66:1, dark 13.39:1 (AAA)).
 - **Hit areas:** every interactive target is at least 44×44px (`size.hitTarget`
-  44px), including dock labels (padded to the full 64px dock height), rail and
+  44px), including dock tabs (padded to the full `4rem` dock height) and the
+  `3.5rem` camera button, rail and
   expanded-carousel arrows, the near-fullscreen collapse button, close button
   (visual 32px mobile / 36px desktop circle in a padded 44×44px hit box) and
-  comment send button (44px mobile / 48px desktop).
+  comment send button (44px mobile / 48px desktop). The active main-menu tab
+  is never colour-only: `aria-current="page"` plus the `0.25rem` berry dot;
+  the D40 camera chooser is a native popover (platform light dismiss, Escape
+  and focus return).
 - **Focus:** `:focus-visible` gets a 2px berry ring with 2px offset on every
   interactive element; the rail cards, close link and comment input included.
   The slide-width comment bar draws one ring around the whole bar on
@@ -485,6 +501,23 @@ scene gradients in dev mode) is theme-independent by design.
   Copy: `chatmo — easy chat on the Atmosphere` /
   `24-hour stories and comments for your circle. Members-only, no feed, no
   strangers — just your people.`
+- **Main-menu dock (D40):** the bottom dock is a `<nav>` glass pill on
+  `/stories` and the `/messages` inbox only: `stories` link (`/stories`,
+  active there) | centre camera | `messages` link (`/messages`, active there).
+  Active tab = `color.text` label + centered `0.25rem` berry dot +
+  `aria-current="page"`; inactive = `color.muted`; plain links, no JS tabs.
+  Geometry/typography in `rem` (label `0.875rem`, pill height `4rem`, camera
+  `3.5rem`, radius `2rem`, dot `0.25rem`), width
+  `min(15.5rem, calc(100vw - 2rem))` on a `1fr auto 1fr` grid; the camera is a
+  native HTML popover trigger with a CSS chooser card (`take a photo` input
+  `capture="environment"` / `choose from gallery` input; both feed the D35
+  `StoryComposer` popup, desktop uses the normal file dialog). No hint copy.
+  `/profile`, `/messages/<peer>` threads and expanded stories render no dock.
+  The implementation slice updates `design/tokens.json`, `src/styles/`, the
+  components, previews, manifest and tests; the design task only records the
+  contract here and in [stories-mobile.md §12.6](stories-mobile.md#126-main-menu-dock-camera-chooser-and-composer-popup-d35-d40-100),
+  [messages.md §10.2](messages.md#102-direct-messages-d39-116) and
+  [profile.md §10.1](profile.md#101-profile-hub-spec-and-geometry-d35-101).
 - The old warm tokens (`--bg #faf7f2`, `--accent #a8431f`, …) are retired
   with this document; screenshot baselines are refreshed on Linux CI.
 - Marked token provenance: `ADJUSTED` (changed from the mockup for

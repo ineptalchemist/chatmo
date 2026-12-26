@@ -59,12 +59,15 @@ This supersedes the earlier "no `theme-color`" handoff notes in
   Keyboard hints: login `autocorrect="off"` + `enterkeyhint="go"`; profile
   invite `autocorrect="off"` + `enterkeyhint="send"` (existing
   autocomplete/autocapitalize/spellcheck kept).
-- **Profile dock footer (`.friends-dock`):** out of `position: fixed` and
-  sits in the shell footer row (`flex: none; display: flex;
-  justify-content: center; padding: 0 var(--space-5) calc(23px +
-  var(--safe-bottom))`), preserving dock top `y=736` at 390×844 and `y=792`
-  at 1440×900 while lifting with the keyboard and clearing the home
-  indicator.
+- **Profile dock footer (`.friends-dock`) — superseded by D40 (2026-12-26):**
+  `/profile` renders no dock; the D35 link-mode dock and its shell footer row
+  (previously `flex: none; display: flex; justify-content: center; padding:
+  0 var(--space-5) calc(23px + var(--safe-bottom))`, preserving dock top
+  `y=736` at 390×844 and `y=792` at 1440×900) are retired. `.page` fills the
+  shell with its safe-area padding and no dock clearance. The D40 main-menu
+  dock (`stories` | camera | `messages`) is a shell footer row on `/stories`
+  and the `/messages` inbox only (see
+  [stories-mobile.md §12.6](stories-mobile.md#126-main-menu-dock-camera-chooser-and-composer-popup-d35-d40-100)).
 - **Errors:** `ErrorScreen` keeps `.app-shell.error-screen` and makes
   `.error-stage` the flex inner scroller (`flex: 1 1 auto; min-height: 0`)
   with `calc(var(--space-12) + var(--safe-top)) var(--space-5)
@@ -77,7 +80,7 @@ This supersedes the earlier "no `theme-color`" handoff notes in
   browser tabs) the approved 390×844 geometry and the 1440×900 desktop layouts
   are unchanged. Slice 1 covers the shared foundation; slice 2 adds top-bar
   and dock safe-area padding and the rail's container sizing; slice 3 adds the
-  mobile expanded scrollport/sticky bar; slice 4 covers the profile/login/error inner scrolls, footer dock and safe padding; slice 5 (#85) adds the
+  mobile expanded scrollport/sticky bar; slice 4 covers the profile/login/error inner scrolls, profile footer dock (retired by D40) and safe padding; slice 5 (#85) adds the
   touch, keyboard and native-feel polish and responsive verification in
   section 12.4.
 - **Verification:** `src/layouts/shell.unit.test.ts` guards the viewport meta,
@@ -86,7 +89,7 @@ This supersedes the earlier "no `theme-color`" handoff notes in
   `src/components/stories-rail.unit.test.ts` guards the slice 2 rail container,
   shared `--rail-card-w` formula, aspect ratio, scrollers and short-height
   fallback. The shell unit tests also guard the #84 friends/login/error
-  inner-scroll, dock-footer and keyboard-hint rules.
+  inner-scroll, profile dock-footer (retired by D40) and keyboard-hint rules.
   `e2e/03-shell.spec.ts`, `e2e/09-stories-rail.spec.ts` and
   `e2e/07-stories-expanded-mobile.spec.ts` assert the document is locked
   (`documentElement.scrollHeight === body.scrollHeight === innerHeight`),
@@ -102,8 +105,10 @@ This supersedes the earlier "no `theme-color`" handoff notes in
   (signed in and out), 500, `/stories`, the composer and `/profile` (the
   former `/friends` hub, D35) at 390×844, 375×667, 360×640, 320×568,
   844×390 and 1440×900, plus friends
-  states/long-list overflow, dock footer geometry (y=736 / y=792), inner-scroll
-  padding/overscroll and desktop 1440×900 login/profile geometry.
+  states/long-list overflow, dock footer geometry (the D35 profile row is
+  retired by D40; `/stories` and the `/messages` inbox carry the main-menu
+  dock), inner-scroll padding/overscroll and desktop 1440×900
+  login/profile geometry.
 
 ### 12.4 Mobile polish and responsive verification (slice 5, #85)
 
@@ -154,6 +159,12 @@ This supersedes the earlier "no `theme-color`" handoff notes in
   `100cqh`, aspect ratio 306:480) and D18's mobile expanded geometry derives
   from the shell insets/height (`--photo-inset: 8px`, `--sheet-height: 72%`,
   floating bar `min(350px, 100% - 40px)`) with no per-viewport shape table.
+  D40 (2026-12-26) adds the one deliberate viewport-derived width: the
+  main-menu dock is `min(15.5rem, calc(100vw - 2rem))` on a `1fr auto 1fr`
+  grid with rem geometry (label `0.875rem`, height `4rem`, camera `3.5rem`,
+  radius `2rem`, active dot `0.25rem`); it is the only allowed `100vw` clamp
+  (the no-`100vw` guard excludes the dock), and browser zoom stays enabled
+  (viewport meta unchanged, never `maximum-scale`/`user-scalable=no`).
 - **Breakpoint audit:** every discrete query is a structural mode switch or a
   documented overflow/readability fallback; there are no per-device width or
   size tables:
@@ -171,7 +182,9 @@ This supersedes the earlier "no `theme-color`" handoff notes in
 - **Verification:** `src/styles/mobile-polish.unit.test.ts` guards the
   touch/hover/pressed/selection/reduced-motion contract, keyboard hints,
   scroller overscroll/scroll-padding, fluid formulas, the media/container
-  allowlist and the absence of `100vw` clamps. `src/layouts/shell.unit.test.ts`
+  allowlist and the absence of `100vw` clamps (D40's dock
+  `min(15.5rem, calc(100vw - 2rem))` is the single documented exception; the
+  implementation slice updates that guard). `src/layouts/shell.unit.test.ts`
   and `src/components/stories-rail.unit.test.ts` keep the shell and rail
   contracts. `e2e/03-shell.spec.ts`, `e2e/04-profile.spec.ts`,
   `e2e/07-stories-expanded-mobile.spec.ts` and `e2e/09-stories-rail.spec.ts`

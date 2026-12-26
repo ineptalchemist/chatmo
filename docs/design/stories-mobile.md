@@ -1,9 +1,9 @@
 # Design: stories mobile
 
 Mobile stories surfaces: stories rail, expanded story photo/chat sheet, story
-posting submit lock and the stories dock/composer popup (§12.1, §12.2, §12.5,
-§12.6). Part of the [design index](../design.md); the full stories screen spec
-is [`design-stories.md`](../design-stories.md).
+posting submit lock and the main-menu dock/camera chooser/composer popup
+(§12.1, §12.2, §12.5, §12.6). Part of the [design index](../design.md); the
+full stories screen spec is [`design-stories.md`](../design-stories.md).
 
 ### 12.1 Stories rail (slice 2, #82)
 
@@ -41,7 +41,7 @@ approved 390×844 geometry and desktop 1440×900 stay unchanged.
   (`scroll-padding-bottom: var(--space-4)` in the popup). The empty wrap
   top-aligns its card; the composer popup overlays the dock rather than
   replacing the page (D35,
-  [section 12.6](stories-mobile.md#126-stories-dock-native-capturegallery-and-composer-popup-d35-100)).
+  [section 12.6](stories-mobile.md#126-main-menu-dock-camera-chooser-and-composer-popup-d35-d40-100)).
 - **Short viewports (`max-height: 559px`):** the shell stays locked and
   `.rail-body` becomes `flex: 1 1 0; overflow-y: auto; overscroll-behavior:
   contain`; `.story-rail` keeps a 240px viewport and the card clamps to
@@ -188,29 +188,47 @@ block; overflow: hidden; isolation: isolate`) carries `data-detent="photo|commen
   [plan/2026-12-24-story-submission-idempotency.md](../../plan/2026-12-24-story-submission-idempotency.md).
   Story deletion remains follow-up #92.
 
-### 12.6 Stories dock native capture/gallery and composer popup (D35, #100)
+### 12.6 Main-menu dock, camera chooser and composer popup (D35, D40, #100)
 
-Implemented from owner direction D35 (2026-12-25); design lives in the
-existing kit (no separate handoff). Text/geometry below measured on the
-`/dev/stories` previews at 390×844 and 1440×900 (same DOM/CSS as `/stories`).
+Implemented from owner direction D35 (2026-12-25) and reworked by D40
+(owner-approved 2026-12-26, design settled; the implementation slice follows
+this spec). The D35 composer popup, D32 lock and desktop file-dialog
+behaviour below are unchanged; the dock composition, labels, hint and camera
+trigger are the D40 target. Measured D35 popup geometry is kept on the
+`/dev/stories` previews at 390×844 and 1440×900.
 
-- **Dock (`StoryDock`):** glass pill **224×64** on mobile and desktop
-  (`size.dockW` 224px, `size.dockH` 64px; rebalanced from 286×64), centered
-  (x=83..307 at 390; x=608..832 at 1440) with the 16px `.stories-dock`
-  bottom padding + `.story-dock` 8px gap and 11px hint under it. Grid
-  `1fr calc(var(--size-camera-button) + var(--space-4)) 1fr`; 56px camera
-  centered (x=167, y=746.8 in the preview) inside the concave `color.bg`
-  cradle; gallery label fills the left cell (75×62 visual, full 62px hit
-  height). The `friends` label is not rendered; no active state, no
-  `/stories` link on `/stories`. Both controls are `<label>` elements
-  wrapping visually hidden native file inputs (`name="image"`,
-  `accept="image/jpeg,image/png,image/webp"`, `form="<prefix>story-composer-form"`):
-  gallery = photo library; camera adds `capture="environment"` so mobile
-  opens the device camera. Desktop `(hover: hover) and (pointer: fine)` keeps
-  the normal file dialog: the trigger opens the popup and clicks the popup's
-  `#story-image` selector. `/profile` (D35) uses command/link mode
-  (`libraryHref="/stories"`, `cameraHref="/stories?compose=1"`) and keeps
-  the same 224×64 pill; its desktop dock x=608 (y=792) replaces 577.
+- **Dock (`StoryDock`) — main-menu tab bar (D40):** rendered on `/stories`
+  and the `/messages` inbox only. A `<nav>` glass pill with `stories` link
+  (`/stories`, active there) | centre camera button | `messages` link
+  (`/messages`, active there). `/messages/<peer>` threads, `/profile` and the
+  expanded `/stories?story=` view render no dock (D40 retires the D35
+  link-mode dock and `.friends-dock` footer row on `/profile`). Geometry in
+  `rem`: pill height `4rem`, pill radius `2rem`, camera `3.5rem`, label
+  `0.875rem`, active dot `0.25rem`; width fluid
+  `min(15.5rem, calc(100vw - 2rem))` (≈248px at a 16px root, up from 224px)
+  on a `1fr auto 1fr` grid (tab · camera · tab), centered with the `16px`
+  `.stories-dock` bottom padding + safe-area inset. Active tab: `color.text`
+  label + centered `0.25rem` berry dot under it + `aria-current="page"`;
+  inactive label `color.muted`; plain links, no JS tabs, dock keeps
+  `view-transition-name: dock` so it persists/morphs across the
+  `/stories` ↔ `/messages` switch under D37 cross-document View Transitions.
+  No `friends` label and no hint copy (`tap to share` / `click to share`
+  removed; D40 rule: the affordance carries its own meaning). Zoom stays
+  enabled (no `maximum-scale` / `user-scalable=no`).
+- **Camera chooser (D40):** the centre camera button is a native HTML
+  popover trigger (`popover` / `popovertarget`) with a CSS chooser card
+  above the dock; the platform provides light dismiss, Escape and focus
+  return (no script). Two rows, each a `<label>` wrapping a visually hidden
+  native file input (`name="image"`,
+  `accept="image/jpeg,image/png,image/webp"`,
+  `form="<prefix>story-composer-form"`): `take a photo` carries
+  `capture="environment"` (device camera on mobile); `choose from gallery`
+  is the photo-library input without capture. On desktop
+  (`(hover: hover) and (pointer: fine)`) the same two-row chooser opens the
+  normal file dialog (`capture` is ignored). Either row feeds the existing
+  `StoryComposer` popup below; same chooser on both tabs for now, the
+  messages-tab centre action may later become **compose message** (D40
+  revisit trigger).
 - **Composer popup (`StoryComposer`):** in-page `role="dialog"`
   `aria-modal="true"` overlay (`position: absolute; inset: 0; z-index: 20`)
   over the locked `.app-shell`, scrim `glass.scrim.card` 63% ink; outer
@@ -235,10 +253,10 @@ existing kit (no separate handoff). Text/geometry below measured on the
   `pageshow`; validation errors keep the popup open with the error copy as a
   `role="alert"` child (global danger tokens), preserving the posted id.
 - **Progressive script (inline, vanilla, no framework/fetch/external URL):**
-  change on dock/popup file inputs previews the first file (revoking old
+  change on chooser/popup file inputs previews the first file (revoking old
   object URLs), clears sibling inputs and opens the popup; fine-pointer
-  trigger clicks open the popup and invoke the popup file selector;
-  Cancel/Escape/backdrop close, clear inputs/preview and restore focus;
+  desktops open the chooser popover and the normal file dialog from either
+  row; Cancel/Escape/backdrop close, clear inputs/preview and restore focus;
   Cancel keeps modifier/middle-click navigation native. No-JS fallback: the
   `<noscript>` `Share a story` link (and the empty-state CTA) opens the same
   server-rendered popup at `/stories?compose=1`, whose native form POSTs
@@ -255,26 +273,26 @@ existing kit (no separate handoff). Text/geometry below measured on the
   decorative; the opaque surface panel carries all text. File selector
   button text berry on surface 6.41:1 / 7.00:1. All ≥ 4.5:1 normal text and
   ≥ 3:1 control boundaries.
-- **Tokens:** `size.dockW` 286px → 224px; `size.composerW` added 350px
-  (reused from the old composer card width and now the popup panel);
-  existing `size.dockH` 64, `size.cameraButton` 56, `radius.card` /
-  `radius.cardDesktop`, `elevation.dock` and `glass.scrim.card` unchanged.
-- **Verification:** `src/components/stories-dock-composer.unit.test.ts`
-  guards the dock/input/popup/state contract; `stories-rail.unit.test.ts`,
-  `mobile-polish.unit.test.ts`, `tokens.unit.test.ts` and
-  `shell.unit.test.ts` are updated for the popup scroller/token/profile dock;
-  `e2e/05-stories-flow.spec.ts` and `e2e/06-stories-dock.spec.ts` cover touch
-  and desktop dock activation (camera
-  `capture` + `accept`, gallery native library input, no `/stories` gallery
-  link or friends label, 224×64 pill), file-pick preview popup over the
-  locked shell, D32 lock/preserved id, validation error staying in the open
-  popup, desktop popup file selector + Escape, no-JS fallback POST, and the
-  viewport matrix. `/dev/stories` adds `mobile-composer`,
-  `desktop-composer` and state-gallery popup preview/error/desktop cards.
-  Screenshot baselines change for the dock geometry in
-  `stories-mobile-rail-{light,dark}`, `stories-mobile-empty-{light,dark}`
-  and `stories-desktop-carousel-{light,dark}` (refresh from the CI
-  screenshots artifact after merge). Real-device camera/library sheets
-  (iOS Safari, Android Chrome; iOS capture may deliver HEIC) are a manual
-  follow-up recorded in the task report — Playwright cannot open native
-  pickers.
+- **Tokens (D40 target — implementation slice updates `design/tokens.json`
+  and generated CSS; this design task changes no tokens):** D40 replaces the
+  fixed dock values with rem/fluid geometry: label `0.875rem`, `size.dockH`
+  `4rem`, `size.cameraButton` `3.5rem`, dock pill radius `2rem`, active tab
+  dot `0.25rem`, dock width `min(15.5rem, calc(100vw - 2rem))` on a
+  `1fr auto 1fr` grid; typography sizes become rem at their 16px-root
+  equivalents. D35 had set `size.dockW` 286px → 224px and added
+  `size.composerW` 350px; `size.composerW`, `radius.card` /
+  `radius.cardDesktop`, `elevation.dock`, `glass.scrim.card` and the composer
+  popup tokens stay.
+- **Verification:** D35's dock assertions are superseded by the D40 target
+  (implementation slice updates `src/components/stories-dock-composer.unit.test.ts`,
+  `mobile-polish.unit.test.ts` for rem/fluid units, the single allowed dock
+  `100vw` clamp, `aria-current`/active dot and the native popover chooser,
+  `shell.unit.test.ts` and the profile no-dock contract). D35's composer
+  popup checks stand (file-pick preview popup over the locked shell, D32
+  lock/preserved id, validation error staying in the open popup, desktop
+  popup file selector + Escape, no-JS fallback POST). The implementation
+  slice adds `/messages` inbox dock coverage (`e2e/messages.spec.ts`) and
+  refreshes the dock-visible screenshot baselines from the Linux CI
+  screenshots artifact; real-device camera/library sheets (iOS Safari,
+  Android Chrome; iOS capture may deliver HEIC) remain a manual follow-up
+  recorded in the task report — Playwright cannot open native pickers.

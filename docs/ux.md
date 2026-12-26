@@ -35,18 +35,24 @@ out." The visual contract, geometry, tokens and contrast ratios are in
 
 ## Inside
 
-- Stories at `/stories`, the signed-in home: a rail of your friends' current
+- Stories at `/stories`, the signed-in home and app main menu: a rail of your
+  friends' current
   stories (one large image card per person, your own story first as "your
   story", with the first card centered and following cards to the right), an
   expanded story carousel at `/stories?story=<repo>/<rkey>` (one full-width
   scroll-snap slide per active story, opening centered on the selected story;
   native swipe on mobile, clamped prev/next arrows on desktop), and a bottom
-  dock with `gallery` (opens the phone's photo library to pick an existing
-  photo for a story; the wordmark returns to `/stories`), the camera button
-  (opens the device camera directly on mobile) and the former `friends` label
-  hidden for now (D35). The composer is an in-page popup over `/stories`
-  (image preview, caption, `Post story`; desktop camera opens the same popup
-  with a file selector and caption; JPEG/PNG/WebP only, no video). Each
+  dock that is the main-menu tab bar shared with the `/messages` inbox (D40):
+  `stories` (link → `/stories`, active here; primary label + `0.25rem` berry
+  dot under it, `aria-current="page"`) | centre camera button | `messages`
+  (link → `/messages`, active in the inbox). The camera opens a native
+  popover chooser card above the dock — `take a photo` (`capture="environment"`)
+  and `choose from gallery`, both feeding the story composer popup; desktop
+  uses the same chooser with the normal file dialog. There is no `gallery`
+  label and no `tap to share` / `click to share` hint copy (D40: the
+  affordance carries it); the wordmark returns to `/stories`. The composer is
+  an in-page popup over `/stories`
+  (image preview, caption, `Post story`; JPEG/PNG/WebP only, no video). Each
   expanded slide has its own story-chat room and comment bar (your own story
   uses the same room/bar and your comments appear alongside friends'). D18
   (2026-12-24) presents every story as a temporary chat room: on mobile the
@@ -72,7 +78,8 @@ out." The visual contract, geometry, tokens and contrast ratios are in
   form at `/stories?compose=1`).
 - Profile at `/profile` (D35): the signed-in hub reached from the profile
   button at the right of the top bar (the viewer's own avatar circle framed by
-  the three-sparkle group). Shows a read-only identity header (avatar, display
+  the three-sparkle group). It renders no dock (D40); the wordmark goes home
+  to `/stories`. Shows a read-only identity header (avatar, display
   name, `@handle`, short DID), then the circle screen content moved from
   `/friends`: the `your circle` heading (now an `<h2>` under the identity
   `<h1>`), real mutual count, ledger copy and
@@ -98,7 +105,9 @@ out." The visual contract, geometry, tokens and contrast ratios are in
 - Direct messages at `/messages` (D39): the signed-in inbox lists 1:1 threads
   with verified mutuals that have at least one message, newest last-message
   first, with each mutual's avatar/name/handle, last-message preview and
-  relative time; signed-out visits redirect to `/`. A thread lives at
+  relative time; signed-out visits redirect to `/`. The inbox carries the
+  D40 main-menu dock (`stories` | camera | `messages`, with `messages` active
+  here); a thread has no dock and keeps its composer bar. A thread lives at
   `/messages/<peer-did>` and shows the two outboxes merged oldest-first as a
   story-chat-style bubble log (10-minute same-author grouping, relative
   times), a peer header with a `messages` back link, and a glass composer bar

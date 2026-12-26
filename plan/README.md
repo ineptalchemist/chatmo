@@ -3,6 +3,10 @@
 Working notes from design sessions, newest first. Unlike `docs/`, these carry
 the status of unfinished work and may go stale.
 
+- [`2026-12-26-main-menu-dock.md`](2026-12-26-main-menu-dock.md) -
+  D40 `/stories` main-menu dock: tab bar on `/stories` + `/messages` inbox,
+  camera chooser popover, rem/fluid units, no hint copy; design settled,
+  implementation slice pending.
 - [`2026-12-26-light-audit.md`](2026-12-26-light-audit.md) -
   Light audit with two GLM flash read-only agents (web perimeter + D39/space data
   and logging): verified low/note findings, #125/#126 follow-ups and the docs

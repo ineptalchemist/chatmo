@@ -47,6 +47,10 @@ header and the screen fills the locked `.app-shell` (section 8). Every page
 renders its own top bar (the shared `Nav` was removed in #106); sign-out is
 reached via the top-bar profile button to `/profile`, whose settings hold
 `Sign out` (D35; no sign-out control is added to the stories mockup).
+D40 (2026-12-26) makes `/stories` the app home/main menu: the bottom dock is
+the main-menu tab bar (`stories` link | centre camera chooser | `messages`
+link) shared with the `/messages` inbox; `/messages/<peer>` threads,
+`/profile` and expanded stories render no dock.
 Browser-native by default — CSS scroll-snap, links and forms; no client
 framework. J11/D27 allows one tiny vanilla script bundled from
 `src/components/story-expanded-carousel.ts` (imported by
@@ -74,7 +78,7 @@ every story as a temporary chat room on mobile and in the desktop echo
 | expanded | `?story=<repo>/<rkey>` on an active story | top bar + expanded carousel of all active stories (selected slide centered) |
 | expired | `?story=...` target expired or missing | expired-state card + link back to `/stories` |
 | error / permission | a space read or comment write failed | `role="alert"` banner card, rail/expanded preserved |
-| composer | dock camera/gallery capture or pick (desktop: camera opens the popup) | in-page composer popup over the rail: preview, caption, `Post story`, `Cancel` (D35) |
+| composer | dock camera chooser pick/capture (desktop: either chooser row opens the file dialog) | in-page composer popup over the rail: preview, caption, `Post story`, `Cancel` (D35, D40) |
 | pending | form submitted | native browser loading; buttons carry `disabled`+`aria-busy` on re-render |
 
 - `?story=` query: repo DID + record rkey of an active story; the owner is the
@@ -86,16 +90,15 @@ every story as a temporary chat room on mobile and in the desktop echo
   302, so the selected slide opens centered. Fragments are never sent to the
   server, which is why the marker exists; rail card links and post/comment
   redirects use the canonical URL directly (D24).
-- Composer trigger (D35): the dock's `gallery` label opens the phone's photo
-  library and the camera button opens the device camera directly (native file
-  inputs, `accept="image/jpeg,image/png,image/webp"`, camera carries
-  `capture="environment"`). Once a photo is chosen the composer popup opens
-  over the rail with the image preview, caption, `Post story` and `Cancel`;
-  cancelling returns to the rail. On desktop (`hover: hover` + fine pointer,
-  where `capture` is ignored) the camera button opens the composer popup with
-  the file selector and caption field, and `gallery` opens the same popup/file
-  selector. The separate `?compose=1` page state is retired; keep a no-JS
-  fallback.
+- Composer trigger (D35, D40): the dock's centre camera button opens a native
+  HTML popover chooser card above the dock with two rows, `take a photo`
+  (native file input with `capture="environment"`) and `choose from gallery`
+  (plain photo-library file input), both `accept="image/jpeg,image/png,image/webp"`.
+  Either row opens the composer popup over the rail with the image preview,
+  caption, `Post story` and `Cancel`; cancelling returns to the rail. On
+  desktop (`hover: hover` + fine pointer, where `capture` is ignored) the same
+  chooser opens the normal file dialog from either row. The separate
+  `?compose=1` page state is retired; keep a no-JS fallback.
 
 ### Presentation layer and streaming boundary (D37)
 
@@ -153,8 +156,8 @@ The streaming boundary in `stories.astro` is deliberate:
 | +----------------+ +---------|       |
 |  ● ○ ○                               |  indicator: active rose pill + dots
 +--------------------------------------+
-|   gallery   ( camera )               |  dock: glass pill (gallery + camera; friends hidden)
-|          tap to share                |  hint, 11px muted
+|   stories   ( camera )   messages    |  dock: main-menu tab bar; active label +
+|              ●                        |  berry dot under it, no hint copy (D40)
 +--------------------------------------+
 ```
 
@@ -226,7 +229,7 @@ The streaming boundary in `stories.astro` is deliberate:
 - **Your story card**: when the viewer has an active story it is the first
   card, labelled `your story` instead of the author name, and opens the
   expanded view like any other. When they have none, no placeholder card —
-  the dock camera/gallery are the entry (D35).
+  the dock's camera chooser is the entry (D35, D40).
 - **Indicator** under the rail (`StoryIndicator`): active position as an
   elongated rose pill, others as 8px muted dots. Decorative in v1 — with no JS
   the dots cannot track scroll; they reflect the server-rendered focus card
@@ -247,40 +250,52 @@ The streaming boundary in `stories.astro` is deliberate:
 ### Dock
 
 - Glass pill, centered, 16px above the safe-area bottom; concave cradle scoops
-  around the centered camera button. D35 hides the right `friends` label
-  until a purpose is chosen; the pill rebalances around `gallery` + camera:
-  **224×64** (`size.dockW` 224px, `size.dockH` 64px) on mobile and desktop
-  (x=83..307 at 390, x=608..832 at 1440), grid
-  `1fr calc(var(--size-camera-button) + var(--space-4)) 1fr`, so the 56px
-  camera stays at the pill center (camera x=167..223 at 390) and the gallery
-  label fills the left cell (75×62 visual inside the 64px pill). Previous
-  geometry was 286×64 around gallery + camera + friends.
-- `gallery` (left, bold 14px, fills the full pill height with a ≥ 44px hit
-  target): opens the phone's photo library to pick an existing photo for a
-  story (D35). It is no longer a `/stories` link and carries no active state -
-  the wordmark returns home.
-- Camera button: 56px circle, rose→iris gradient, soft halo ring, camera icon
-  in `ink` (≥ 4.5:1 over the gradient). On mobile it opens the device camera
-  directly (`capture="environment"` on an image file input); on desktop it
-  opens the composer popup with the file selector and caption. Image-only
-  (JPEG/PNG/WebP), no video (owner, 2026-12-21).
-- Hint `tap to share` under the dock, 11px `muted` (`#6E6A87` light 4.72:1 on
-  bg / 4.96:1 on surface; `#908CAA` dark) — `muted.soft` is decorative /
-  large-text only and must not be used for this 11px hint. Desktop swaps the
-  text to `click to share` (`StoryDock`).
+  around the centered camera button. D40 (2026-12-26, owner-approved sketch
+  `pk1bsa0sz5gc` v2) makes it the main-menu tab bar on `/stories` and the
+  `/messages` inbox only: `<nav>` with `stories` link → `/stories` (active
+  there) | centre camera | `messages` link → `/messages` (active there).
+  Geometry/typography in `rem` (browser zoom stays enabled): pill height
+  `4rem`, radius `2rem`, camera `3.5rem`, label `0.875rem`, active dot
+  `0.25rem`; width fluid `min(15.5rem, calc(100vw - 2rem))` (≈248px at a
+  16px root, up from 224px) on a `1fr auto 1fr` grid (tab · camera · tab), so
+  the camera stays centered and each tab fills its cell with a full-height
+  hit area (≥44px).
+- **Active tab:** active label is primary `color.text` with a centered
+  `0.25rem` berry dot under it and `aria-current="page"` on its link;
+  inactive label is `color.muted`. Plain links, no JS tabs; the dock keeps
+  `view-transition-name: dock` so it persists/morphs across the
+  `/stories` ↔ `/messages` switch under D37 cross-document View Transitions.
+- **Camera button:** `3.5rem` circle, rose→iris gradient, soft halo ring,
+  camera icon in `ink` (≥ 4.5:1 over the gradient). It is a native HTML
+  popover trigger (`popover` / `popovertarget`) opening a CSS chooser card
+  above the dock (platform light dismiss, Escape, focus return; no script),
+  with two rows: `take a photo` (`<label>` wrapping a hidden file input with
+  `capture="environment"` and `accept="image/jpeg,image/png,image/webp"`) and
+  `choose from gallery` (plain photo-library file input, same `accept`). On
+  desktop (`(hover: hover) and (pointer: fine)`) the same chooser opens the
+  normal file dialog. Image-only (JPEG/PNG/WebP), no video (owner,
+  2026-12-21). Same chooser on both tabs for now; the messages-tab centre
+  action may later become **compose message** (D40 revisit trigger).
+- **No hint copy:** the D35 `tap to share` / `click to share` hint under the
+  dock is removed (D40 design rule: no explanatory hint text — the affordance
+  carries it). No `friends`/`gallery` dock labels remain.
+- **`/profile` has no dock (D40):** the D35 link-mode dock (`gallery` →
+  `/stories`, camera → `/stories?compose=1`) and its footer row are retired;
+  the wordmark goes home to `/stories` and the top-bar avatar is the profile
+  entry. `/messages/<peer>` threads and expanded stories also render no dock.
 
 ### Composer popup (D35)
 
-- **Trigger and open state.** On mobile the dock's gallery/camera labels wrap
-  visually hidden native file inputs (`name="image"`, `form` pointing at the
-  composer form; camera carries `capture="environment"`). Picking or
-  capturing a file opens `StoryComposer` over the rail as a `role="dialog"`
-  `aria-modal="true"` popup labelled by its `Share a story` heading, with an
-  object-URL preview. On desktop (`(hover: hover) and (pointer: fine)`) the
-  camera or gallery label prevents the label default, opens the popup and
-  triggers the popup's own normal file selector (`#story-image`) so the
-  desktop keeps the standard file dialog; the popup's file field stays
-  visible on desktop. Server-rendered open states (validation error, and the
+- **Trigger and open state.** On mobile the camera chooser's two rows
+  (`take a photo` / `choose from gallery`) wrap visually hidden native file
+  inputs (`name="image"`, `form` pointing at the composer form; `take a
+  photo` carries `capture="environment"`). Picking or capturing a file opens
+  `StoryComposer` over the rail as a `role="dialog"` `aria-modal="true"`
+  popup labelled by its `Share a story` heading, with an object-URL preview.
+  On desktop (`(hover: hover) and (pointer: fine)`) the same chooser opens
+  the normal file dialog from either row and the popup's own file selector
+  (`#story-image`) stays visible; no script is needed for the chooser
+  popover itself. Server-rendered open states (validation error, and the
   no-JS `?compose=1` fallback link in `<noscript>`) render the same popup with
   `data-open="true"`; without JS the form still POSTs normally and Cancel is
   a `/stories` link. Escape, a backdrop click (`event.target === root`) or
@@ -340,7 +355,8 @@ and neighboring slides stay visible in the side gutters; see the desktop
 section below. Slides are labelled (`aria-roledescription="slide"`,
 `Story N of M: <author>`) in a labelled carousel region (`Expanded stories`),
 and the track itself is focusable/keyboard-scrollable (`tabindex="0"`).
-The dock's camera/gallery controls are rail-only, so expanded has no composer
+The main-menu dock (and its camera chooser) renders on the `/stories` rail
+and the `/messages` inbox only (D40), so expanded has no dock or composer
 conflict (D35); an unknown/expired story still renders the expired state;
 per-slide comment load errors render the existing Alert in that slide.
 
@@ -500,7 +516,7 @@ header STORY CHAT + 8 messages; grouped bubbles scroll inside .chat-scroll.
 |                   | 360x560 | | 360x560 |  gap 32, y=144        |
 |                   +--------+ +--------+                        |
 |                          ● ○ ○                                 |
-|        ( gallery   ( camera )           )   click to share     |
+|        ( stories ( camera ) messages )                         |
 +----------------------------------------------------------------+
 ```
 
@@ -516,8 +532,10 @@ header STORY CHAT + 8 messages; grouped bubbles scroll inside .chat-scroll.
   previous/next card's `#anchor` inside the scroll container, which browsers
   scroll natively. Hidden below the desktop breakpoint. A centered position
   indicator sits under the rail (y≈729).
-- Dock identical to mobile (224×64) plus `click to share` hint; desktop
-  camera/gallery opens the composer popup with the normal file selector.
+- Dock identical to mobile: main-menu tab bar (`stories` | camera |
+  `messages`) with D40 rem/fluid geometry, no hint copy; desktop camera opens
+  the same two-row chooser, where either row opens the composer popup with
+  the normal file selector.
 - **Expanded desktop — continuous scroll-focus track (J11/D27), building on
   the v1.8 desktop v2 overlay (J5/D25), in J8's expanded carousel:** at
   ≥1024px (and the 1440×900 `[data-frame='desktop']` preview frame) the
@@ -681,7 +699,7 @@ header STORY CHAT + 8 messages; grouped bubbles scroll inside .chat-scroll.
     in a 44px padded hit box at the top bar's right end; desktop top bar uses
     the 56px horizontal gutter (`size.gutterDesktop`) and
     `elevation.desktop.close`, with 44px arrow hit targets
-    (`elevation.desktop.arrow`) and the 224×64 dock (`elevation.desktop.dock` /
+    (`elevation.desktop.arrow`) and the main-menu dock (`elevation.desktop.dock` /
     `camera`). In near-fullscreen the slide also shows a 44px glass collapse
     button (`aria-label="Exit fullscreen"`, `title="Exit fullscreen (Esc)"`)
     just left of the time pill. No new sign-out control: sign-out is reached
@@ -745,8 +763,10 @@ header STORY CHAT + 8 messages; grouped bubbles scroll inside .chat-scroll.
    arrows and live URL hash (progressive enhancement only; the fragment anchor
    and server-rendered selected slide remain authoritative without JS).
 4. Every action is a link or a form POST: open story, close expanded view,
-   gallery (photo library) / camera (capture; desktop composer popup),
-   comment submit, story delete/expired retry. No fetch, no client router. Click-to-expand
+   switch main-menu tabs (`stories` / `messages` plain links, D40), open the
+   camera chooser popover (`take a photo` / `choose from gallery`, native
+   popover), comment submit, story delete/expired retry. No fetch, no client
+   router. Click-to-expand
    near-fullscreen is additive: comments stay usable and the same links/forms
    work in both states.
 5. `:target` may style the anchored card/slide on desktop and the mobile chat
@@ -800,15 +820,15 @@ page (`src/pages/profile.astro`) is specified in `docs/design/profile.md` sectio
 (D37: `profile-view.ts` view model + ProfileIdentity/ProfileFriendsIntro/
 ProfileCircleLists/ProfileSettings components):
 read-only identity header, the friends content (POST intents), Settings with
-`Sign out` (POST `/logout`) and the link-mode dock; `src/pages/friends.astro`
-redirects to it.
+`Sign out` (POST `/logout`) and no dock (D35 link-mode dock retired by D40);
+`src/pages/friends.astro` redirects to it.
 
 | Path | Props | Responsibility |
 |---|---|---|
 | `src/pages/stories.astro` (J4/J5/J8/D32/D35/D37) | viewer did; `viewPromise: Promise<StoriesView>`; `now`; shell `closeHref`; composer popup state + validation `composeError`; generated/preserved `submissionId` | resolve session, parse the POST with `parseStoriesPostForm(form)`, redirect clean `?story=` GETs from the param shape, start the feed/comments/friends/profile reads without awaiting them in frontmatter, flush the shell (Base head, top bar count skeleton, `noscript`, `StoriesRailSkeleton`, dock, hidden composer), then switch on the streamed `view.kind` (`feed` rail / `expanded` carousel / `empty` / `no-mutuals` / `expired` / `error` alerts), stream the top-bar count and viewer profile, hide the skeleton with CSS `:has()`, preserve the D32 submission id and `?compose=1` no-JS fallback; expanded state renders `StoryExpandedCarousel` and a desktop grid cell for the top bar + carousel |
 | `src/server/views/stories-view.ts` (D37 pure helper) | `StoriesView` union (`feed`/`expanded`/`empty`/`no-mutuals`/`expired`/`error`), `selectStories`, `storyKey`, `storiesTargetFromRequest`, `parseStoryTargetParam`, `buildStoriesView`, `parseStoriesPostForm` | pure explicit-`now` page view model carrying only each state's data + shell facts (`activeMutualCount`, fixed alert copy); composer/comment POST `ok`/`error` validation once (intent, D32 id, comment fields, first non-empty image, 10 MiB cap, JPEG/PNG/WebP magic bytes) with fixed `ERROR_COPY`; unit tests in `stories-view.unit.test.ts` |
 | `src/components/StoriesRailSkeleton.astro` (D37) | none | shell-first rail placeholder using the existing mobile 306×480 / desktop 360×560 token sizes, surface/hairline/radius tokens and `elevation-dock`/`elevation-desktop-card`, `role="status"` + visually-hidden loading copy; hidden by the page's `:has()` rule once streamed content is present |
-| `src/pages/dev/stories.astro` | `?screen=<key>`; fixed `NOW`, fixture cast/scenes (maya/theo/omar/jules/noor/ines/priya, 7 mutuals; own optional) | deterministic 390/1440 frames + state gallery; `mobile-expanded`, `mobile-expanded-chat`, `mobile-expanded-empty-chat`, `desktop-expanded` and `desktop-expanded-empty` render the shared `StoryExpandedCarousel` (maya first with 8 fixture comments including two same-author continuation groups, ALT text, prefixed unique ids) and the D18 photo detent / 72% chat sheet / desktop echo, solo mobile keeps its 390px pin; D35 adds `mobile-composer` and `desktop-composer` popup frames plus state-gallery cards for popup preview, validation error, desktop file selector and the 224×64 gallery/camera dock; both themes via `colorScheme` |
+| `src/pages/dev/stories.astro` | `?screen=<key>`; fixed `NOW`, fixture cast/scenes (maya/theo/omar/jules/noor/ines/priya, 7 mutuals; own optional) | deterministic 390/1440 frames + state gallery; `mobile-expanded`, `mobile-expanded-chat`, `mobile-expanded-empty-chat`, `desktop-expanded` and `desktop-expanded-empty` render the shared `StoryExpandedCarousel` (maya first with 8 fixture comments including two same-author continuation groups, ALT text, prefixed unique ids) and the D18 photo detent / 72% chat sheet / desktop echo, solo mobile keeps its 390px pin; D35 adds `mobile-composer` and `desktop-composer` popup frames plus state-gallery cards for popup preview, validation error and desktop file selector; D40 implementation slice updates the previews/frames for the main-menu tab bar (stories/messages active), the open camera chooser popover and the `/messages` inbox dock (plus `/dev/messages`), and refreshes baselines; both themes via `colorScheme` |
 | `src/components/StoriesTopBar.astro` | `activeCount: number \| null`, `closeHref?: string`, `wordmarkHref?: string` (default `/stories`), `viewer?: { did: string; profile?: PublicProfile \| null }` (D35 profile button) | wordmark + two-sparkle group, `ACTIVE NOW` row, D35 `ProfileButton` on the normal top bar (avatar/initials circle framed by the three-sparkle empty motif, 44px hit target → `/profile`, negative block margins keep the row height), optional inline-SVG close link in the expanded view (visual 32/36px in a padded 44px hit box); D37 `activeCount={null}` renders the pending hairline bar while the streamed count arrives (hidden via `:has()`); desktop 56px horizontal gutter (`size.gutterDesktop`) and `elevation.desktop.close` |
 | `src/components/ProfileButton.astro` (D35) | `viewer: { did, profile? }`, `current?: boolean`, `class?: string` | top-bar profile link: `href="/profile"`, `aria-label="Your profile"`, optional `aria-current="page"`; 32px avatar circle (`size.profileAvatar`) from proxied `/avatar/<did>` with deterministic initials-chip fallback (`profileInitial`/`avatarTint`), framed by `<SparkleGroup variant="empty" framed>` (3 decorative sparkles: 16/9/6px, `--size-profile-sparkle-*`), 44px hit target, `:active` 0.94; no script, no text label |
 | `src/components/StoryRail.astro` | `items: StoryCardItem[]`, `now: TimeInput`, `hrefFor?: (item) => string`, `imageFor?: (item) => {src, alt?}`, `activeIndex?: number` (default 0), `idPrefix?: string` | centered scroll-snap track (symmetric `--rail-pad`, centered items/cards), card anchors, inline-SVG prev/next arrows at the 48px viewport edges (desktop shadow token); default card links use the canonical expanded URL; no `desktop` prop — CSS breakpoint only |
@@ -817,8 +837,8 @@ redirects to it.
 | `src/components/StoryCard.astro` | `story: StoryItem`, `variant?: 'rail' \| 'expanded'`, `own?: boolean`, `now: TimeInput`, `href?: string`, `imageSrc?`, `imageAlt?`, `id?: string` | 306×480 / 350×624 rail-mobile, 360×560 rail-desktop cards and the desktop expanded card filling its track slide (920×584 at 1440, 800×584 at 1024 across `expanded` ≥720px container): image, time pill, author row, scrim, anchor `id`; desktop v2 cards use 30px radius, rail cards keep the lighter `elevation.desktop.card` (`0 6px 16px`, D26) while the expanded card is `box-shadow: none` (D25); the card scrim is 32% of the card height with 63% ink (`glass.scrim.card`, solid through its lower 60%, D26); the expanded variant carries the desktop v2 name plate, time pill, top/bottom scrims (112px solid 60% / 200px solid 30%, `rgba(25,23,36,0.63)`, horizontally masked behind the name plate / ALT TEXT at 45%→80% / 62%→86% with the right side clear, no right scrim, D25/D26) and `ALT TEXT` section whose max-width reserves the bottom-right comments panel (all inside the `expanded` container query; hidden on mobile), while mobile keeps the 36px author row + caption; composed by `StoryExpandedDesktop` |
 | `src/components/StoryExpandedDesktop.astro` (J5/D18) | `story: StoryItem`, `comments: StoryCommentItem[]`, `commentErrors?: ListError[]`, `now: TimeInput`, `commentAction: string`, `storyUri?`, `storyCid?`, `ownStory?: boolean`, `imageSrc?`, `imageAlt?`, `commentInputId?` (`comment-text`), `commentsHeadingId?` (`comments-heading`), `photoAnchorId?`, `chatAnchorId?`, `closeHref?`, `initialDetent?: 'photo' \| 'comments'` | responsive expanded composition with one DOM: `StoryCard variant="expanded"` + floating close pill + `StoriesComments` + `CommentBar`, wrapped in `.expanded-stage` (size container `expanded-mobile`; D18 `.expanded-inner` with detent vars and `data-detent`/`data-dragging`); mobile D18 = 374×828 photo at (8,8) over hidden top bar, floating ×, top-left compact pill, author bottom 154px, chat handle, floating 350×64 bar, 72% chat sheet (390×608 at y=236; 28% peek) with `.chat-scroll` inner scroll; desktop `@container expanded (min-width: 720px)` = unchanged D25/D27 overlay (920×584/800×584, fullscreen 1320×780/976×780, ALT TEXT, compact 320×220 story-chat panel right-24/bottom-20, matching bar y=716) |
 | `src/components/StoryIndicator.astro` | `count: number`, `active: number` | rose pill + muted dots row (decorative, clamped `active`, `role="img"` label) |
-| `src/components/StoryDock.astro` | `idPrefix?: string`, `formId?: string` (default `<prefix>story-composer-form`), `composerId?: string` (default `<prefix>story-composer`), `libraryHref?: string`, `cameraHref?: string` (link mode on the profile hub `/profile`) | D35: no active page state and no `friends` label; glass pill 224×64 rebalanced around `gallery` + centered camera; gallery is a `<label>` wrapping the hidden photo-library file input (`accept="image/jpeg,image/png,image/webp"`, `name="image"`, `form` linked to the composer), camera is a `<label>` wrapping the hidden capture input (`capture="environment"`) on `/stories`; link mode keeps anchor controls for routes without a composer; `tap/click to share` hint (`muted`); desktop v2 dock/camera shadows, mobile keeps dock/glow; one hidden `.dock-file-input` rule and the global `.visually-hidden` utility (#106) |
-| `src/components/StoryComposer.astro` | `id?: string` (`story-composer`), `formId?: string` (`story-composer-form`), `action?: string`, `cancelHref?: string` (default `/stories`), `headingId?`, `imageId?` (`story-image`), `captionId?` (`story-caption`), `submissionId?: string`, `open?: boolean`, `error?: string`, `previewSrc?: string`, `previewAlt?`, `captionValue?: string` | D35 in-page composer popup over `/stories` (`role="dialog"`, `aria-modal="true"`, `data-open="true"` grid overlay with `glass.scrim.card` scrim and 350px surface panel, 26px mobile / 30px desktop corners, inner `.composer-scroll`): 4:3 object-URL preview, desktop file selector, optional caption (200 maxlength, 16px mobile/touch floor), hidden D32 submission id, `Post story` / `Cancel`; progressive inline script opens from dock triggers/file changes, closes on Cancel/Escape/backdrop, clears previews, and on fine-pointer desktops opens the popup and clicks the popup's normal file selector; validation errors render inside the open popup as `role="alert"`; submit lock (`data-submitting`, `aria-busy`, disabled `Post story` while pending) and bfcache reset; JPEG/PNG/WebP only |
+| `src/components/StoryDock.astro` | D40 target (implementation slice updates props): `idPrefix?: string`, `formId?: string` (default `<prefix>story-composer-form`), `composerId?: string` (default `<prefix>story-composer`), `active?: 'stories' \| 'messages'` | main-menu tab bar on `/stories` and the `/messages` inbox only (D40; no dock on `/profile`, message threads or expanded stories): `<nav>` glass pill with `stories` link → `/stories`, centre camera button (native `popover`/`popovertarget` trigger), `messages` link → `/messages`; active link gets `aria-current="page"`, `color.text` label and a centered `0.25rem` berry dot, inactive label `color.muted`; rem geometry (label `0.875rem`, pill `4rem` high, radius `2rem`, camera `3.5rem`, dot `0.25rem`), width `min(15.5rem, calc(100vw - 2rem))`, grid `1fr auto 1fr`, `view-transition-name: dock`; CSS chooser card above the dock with two `<label>` rows wrapping hidden file inputs (`accept="image/jpeg,image/png,image/webp"`, `name="image"`, `form` linked to the composer): `take a photo` with `capture="environment"`, `choose from gallery` without capture; desktop (`(hover: hover) and (pointer: fine)`) opens the normal file dialog from either row; no hint copy, no `friends`/`gallery` labels, no active page state before D40; desktop v2 dock/camera shadows, mobile keeps dock/glow; one hidden `.dock-file-input` rule and the global `.visually-hidden` utility (#106) |
+| `src/components/StoryComposer.astro` | `id?: string` (`story-composer`), `formId?: string` (`story-composer-form`), `action?: string`, `cancelHref?: string` (default `/stories`), `headingId?`, `imageId?` (`story-image`), `captionId?` (`story-caption`), `submissionId?: string`, `open?: boolean`, `error?: string`, `previewSrc?: string`, `previewAlt?`, `captionValue?: string` | D35 in-page composer popup over `/stories` (`role="dialog"`, `aria-modal="true"`, `data-open="true"` grid overlay with `glass.scrim.card` scrim and 350px surface panel, 26px mobile / 30px desktop corners, inner `.composer-scroll`): 4:3 object-URL preview, desktop file selector, optional caption (200 maxlength, 16px mobile/touch floor), hidden D32 submission id, `Post story` / `Cancel`; progressive inline script opens from chooser/file changes, closes on Cancel/Escape/backdrop, clears previews, and on fine-pointer desktops opens the popup and clicks the popup's normal file selector (D40 chooser feeds the same inputs); validation errors render inside the open popup as `role="alert"`; submit lock (`data-submitting`, `aria-busy`, disabled `Post story` while pending) and bfcache reset; JPEG/PNG/WebP only |
 | `src/components/CommentBar.astro` | `action: string`, `storyUri?: string`, `storyCid?: string`, `inputId?: string` | 350 mobile / slide-width desktop (920×64 at 1440, 800×64 at 1024; 1320×64 fullscreen) glass bar, 16px mobile/touch input + 14px desktop, 44/48px inline-SVG send, desktop dock/send shadows, whole-bar `:focus-within` ring; copy `Write a message` label, `write a message…` placeholder, `Send message` send aria, same fields/routes |
 | `src/components/StoriesComments.astro` | `comments: StoryCommentItem[]`, `errors?: ListError[]`, `empty?: boolean`, `headingId?: string`, `overlay?: boolean`, `now?: TimeInput`, `chatAnchorId?`, `photoAnchorId?` | shared story-chat room: mobile D18 bottom sheet (26px top corners, surface fill, `elevation.sheet`, translated 100%/visibility hidden when closed, `:target`/data-detent opens, `.sheet-head` drag header with grip + chat icon + uppercase `story chat` + `N messages` + 44px collapse anchor, `.chat-scroll` as the only scroll region with 106px bottom padding, focusable `tabindex="0"`/`aria-label="Messages"`); `overlay` variant is the desktop 320px bottom-right panel inside the `expanded` container query (20px corners, `glass.scrim.panel`, capped 220px, inner `.chat-scroll`, no mobile header controls); both render the `role="log" aria-relevant="additions"` list grouped by same author within 10 min into first-row bubbles (avatar image or pastel initial) + continuation bubbles, `<time>` relative labels, transparent desktop bubbles + hairline outline for AA, empty copy `no messages yet` / `start the chat — say something nice.`, and `Alert` on load errors |
 | `src/server/story-chat.ts` (D18 helper) | `STORY_CHAT_GROUP_WINDOW_MS`, `STORY_CHAT_COPY`, `sortStoryComments`, `storyChatRows(comments, now)`, `storyChatCount`, `storyChatHandleLabel`, `storyChatHandleAriaLabel`, `chatRelativeTime`, `chatDisplayName` | pure story-chat grouping/formatting: deterministic order, 10-minute same-author grouping (`groupStart`/`continuation`), message count/copy/handle labels, relative times and display-name/DID fallback shared by mobile sheet and desktop panel |
@@ -849,11 +869,13 @@ at the newest message, empty rooms, own-story chat, and the desktop echo
 panel + AA (6.76:1) checks. Screenshot baselines live in
 `e2e/__screenshots__/` and are regenerated only by the Linux CI screenshots
 job when geometry changes (`mobile-expanded`, `mobile-expanded-chat` light/
-dark, desktop and empty variants; D35's 224×64 dock changes the visible dock
+dark, desktop and empty variants; D35's 224×64 dock changed the visible dock
 in `stories-mobile-rail-light/dark`, `stories-mobile-empty-light/dark` and
 `stories-desktop-carousel-light/dark`, and the D35 top-bar profile button
-(#101) replaces the decorative sparkle cluster on the right of the normal top
-bar in those same six frames).
+(#101) replaced the decorative sparkle cluster on the right of the normal top
+bar in those same six frames; D40's main-menu tab bar, chooser, rem/fluid
+geometry and no-hint copy change those dock frames again and add `/messages`
+inbox dock frames — the implementation slice refreshes baselines from CI).
 
 ## 6. States, in detail
 
@@ -880,8 +902,9 @@ bar in those same six frames).
   expires with the story, and it appears to the author and mutuals alongside
   friends' comments (D30). No own-story note/disabled copy is rendered. Own
   story expiry timing is identical to any story (24h).
-- **Composer popup (D35):** after a photo is captured or picked (mobile
-  camera/photo library; desktop camera opens the popup with a file selector)
+- **Composer popup (D35, D40):** after a photo is captured or picked through
+  the camera chooser (`take a photo` / `choose from gallery`; desktop opens
+  the normal file dialog from either row)
   an in-page composer popup opens over `/stories`: image preview, optional
   caption (200 graphemes/2000 bytes), `Post story` primary + `Cancel` back to
   the rail. File rules unchanged (accept `image/jpeg,image/png,image/webp`,
@@ -920,7 +943,8 @@ bar in those same six frames).
   nice.` on both shells; no typing/presence row is rendered. The expanded card
   itself has no drop shadow (D25).
 - **Focus/active states:** 2px berry focus ring on every control; pressed
-  dock labels darken 150ms; expanded close and arrows match the glass hover
+  dock tabs/camera darken 150ms (main-menu active tab: `color.text` label +
+  `0.25rem` berry dot + `aria-current="page"`); expanded close and arrows match the glass hover
   treatment (the close focus ring draws around its padded 44×44px hit box).
   On desktop the active centered slide is full opacity/scale/chrome while
   unfocused neighbors recede and fade their chrome (J11/D27); the
@@ -1016,8 +1040,9 @@ keyboard and selection polish (section 12.4).
   row with safe-area padding (D35 adds the identity header and Settings section
   inside the same scroller; `/friends` redirects to `/profile`), and
   `ErrorScreen` makes `.error-stage` the inner scroller (see `docs/design/mobile-shell.md`
-  section 12); the profile dock is a shell footer row with safe-area bottom
-  padding and input keyboard hints are added.
+  section 12); input keyboard hints are added. The D35 profile dock (a shell
+  footer row with safe-area bottom padding) is retired by D40 — `/profile`
+  renders no dock.
 - **Touch, keyboard and selection polish (slice 5, #85):**
   `touch-action: manipulation` on controls (never `none` on the page) with
   unconditional pressed states and the visible `:focus-visible` ring kept;

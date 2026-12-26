@@ -1,6 +1,6 @@
 # Decisions: story screens
 
-Personal story spaces and presentation architecture (D17, D20, D30, D31, D35, D37). Status: settled for v1. Part of the [decisions index](../decisions.md); each decision names its revisit trigger. D numbers are stable and referenced across docs and code.
+Personal story spaces and presentation architecture (D17, D20, D30, D31, D35, D37, D40). Status: settled for v1. Part of the [decisions index](../decisions.md); each decision names its revisit trigger. D numbers are stable and referenced across docs and code.
 
 ## D17 - Working product idea: personal story spaces with mutual invitations
 
@@ -105,6 +105,11 @@ express (e.g. live indicator sync), or a client framework decision changes.
 Superseded on desktop by D23 (v1.8 desktop v2): the desktop expanded view is
 the 1000×640 overlay rather than the 760×660 composition above; the mobile
 rail-first layout stands.
+
+Amended by D40 (2026-12-26): the floating `gallery` / camera / `friends` dock
+is superseded by the main-menu tab bar (`stories` | camera chooser |
+`messages`) on `/stories` and the `/messages` inbox; the rail-first main
+screen stands.
 
 ## D30 - Own-story comments and the temporary chat-room direction (2026-12-24)
 
@@ -287,6 +292,13 @@ page.
 Revisit when: a use is chosen for the hidden right dock label, profile editing
 is wanted, or native apps (D33) take over posting/profile UI.
 
+Superseded in part by D40 (2026-12-26): the `gallery`/`friends` labels, the
+224×64 rebalanced pill, the `tap`/`click to share` hint and the link-mode dock
+on `/profile` are retired in favour of the main-menu tab bar with the camera
+chooser popover. The composer popup (including the D32 rules), the desktop
+file-dialog fallback, the profile button, the `/profile` hub and the `/friends`
+redirect stand.
+
 ## D37 - Presentation architecture: typed page view models, streaming shells, native View Transitions; agent-context hygiene (2026-12-25)
 
 Decision (2026-12-25, owner-approved after the 2026-12-25 research report):
@@ -334,3 +346,73 @@ Revisit when: an interaction needs SPA navigation (`<ClientRouter/>`), server
 islands' caching beats the personalized no-store model, PDS reads become fast
 enough that the streaming skeleton is unnecessary, or Firefox ships
 cross-document View Transitions.
+
+## D40 - Main menu: /stories dock tab bar, camera chooser, rem/fluid units (2026-12-26)
+
+Decision (2026-12-26, owner-approved; sketch artifact `pk1bsa0sz5gc` v2):
+`/stories` is the app home and main menu, and the bottom dock becomes the
+two-tab main-menu bar shared by `/stories` and the `/messages` inbox. The
+centre camera opens a native chooser that asks how the photo arrives, and the
+dock's typography and geometry are expressed in `rem` with a fluid width so
+the menu scales with the browser's root size and zoom.
+
+- **Dock scope and tabs.** The dock renders on `/stories` and the `/messages`
+  inbox only. It is a `<nav>` glass pill with two plain links and the centre
+  camera button: `stories` → `/stories` (active there) | centre camera |
+  `messages` → `/messages` (active there). `/messages/<peer>` threads and
+  `/profile` have no dock (the thread keeps its message composer; the profile
+  hub keeps its own top bar), and `/stories?story=` expanded has no dock (D35
+  rail-only rule). The wordmark keeps going home to `/stories` everywhere it
+  appears, and the top-bar avatar stays the `/profile` entry (D35).
+- **Active tab.** The active label is primary `color.text` with a `0.25rem`
+  berry dot centered under it; inactive tabs are `color.muted`. The active
+  link carries `aria-current="page"` so the dot is never the only signal.
+  Links are plain anchors with no JS tabs; cross-document View Transitions
+  (D37) carry the `/stories` ↔ `/messages` switch, and the dock keeps its
+  stable `view-transition-name: dock` so it persists/morphs across the
+  switch. Focus rings and full-height label hit areas are unchanged.
+- **No hint copy.** Drop `tap to share` and `click to share` from the dock.
+  Design rule: no explanatory hint text under a control — the affordance
+  carries its own meaning.
+- **Camera chooser.** The centre camera button is a native HTML popover
+  trigger (`popover` / `popovertarget`; CSS card above the dock, with the
+  platform's light dismiss, Escape and focus return). The chooser card has
+  two rows: `take a photo` — a `<label>` wrapping a hidden file input with
+  `capture="environment"` and `accept="image/jpeg,image/png,image/webp"` — and
+  `choose from gallery` — the plain photo-library file input with the same
+  `accept`. Either row feeds the existing `StoryComposer` popup unchanged
+  (D32 ids/submit lock, JPEG/PNG/WebP only, 10 MiB, magic-byte check, no
+  video). On desktop (`(hover: hover) and (pointer: fine)`, where `capture`
+  is ignored) the same chooser opens the normal file dialog from either row.
+  The same chooser serves both tabs for now; the messages-tab centre action
+  may later become **compose message** (the last step — the centre action
+  then differs by tab; see revisit trigger).
+- **rem and fluid geometry.** Dock typography and geometry are in `rem` (root
+  font size default; browser zoom stays enabled — the viewport meta keeps
+  zoom and never sets `maximum-scale` or `user-scalable=no`): label
+  `0.875rem`, pill height `4rem`, camera `3.5rem`, pill radius `2rem`, active
+  dot `0.25rem`. Existing typography sizes move to `rem` at their 16px-root
+  equivalents. The dock width is fluid `min(15.5rem, calc(100vw - 2rem))`
+  (≈248px at a 16px root, up from 224px) on a `1fr auto 1fr` grid
+  (tab · camera · tab); this is the one deliberate `100vw` width clamp,
+  superseding the earlier no-`100vw` guard for the dock only.
+- **Presentation stays browser-native.** No client router or framework in
+  this slice: tabs are links, the chooser is native popover + CSS, and the
+  existing D35/D32 progressive scripts are untouched. A no-framework JS
+  polish pass is a later slice/decision, not part of D40.
+- **Supersedes** the D20/D35 dock composition (gallery/camera/friends or
+  gallery/camera labels, the 224×64 rebalanced pill, the `tap`/`click to
+  share` hint, and the link-mode dock on `/profile`). The D35 composer popup,
+  desktop file-dialog behaviour, profile button, `/profile` hub, `/friends`
+  redirect and D32 posting rules stand.
+
+Because: the owner settled the `/stories` main-menu sketch (2026-12-26, v2)
+so the two app destinations are reachable like tabs with the camera always
+one tap away, the camera action names the two photo sources instead of
+silently picking one, and `rem`/fluid geometry keeps the dock usable when
+text size or zoom changes.
+
+Revisit when: a client router/framework is wanted for app-like navigation
+(SPA shell), compose-message lands and the messages-tab centre action diverges
+from the camera chooser, more tabs are added, or cross-document View
+Transitions or the native popover API is missing in a target browser.

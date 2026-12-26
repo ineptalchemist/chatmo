@@ -21,8 +21,10 @@ retired and `src/styles/tokens.css` is generated from
   forms/links; never copy its Google Fonts link, theme JS, text glyph arrows
   or unadjusted low-alpha overlay text.
 - **Scope:** the stories main screen (rail + mobile expanded + desktop v2
-  overlay + dock) is the designed surface; see
+  overlay + main-menu dock) is the designed surface; see
   [`design-stories.md`](design-stories.md) for the implementable spec.
+  D40 makes the bottom dock the main-menu tab bar (`stories` | camera chooser
+  | `messages`) shared by `/stories` and the `/messages` inbox only.
   Sign-in / landing (`/`) implements its approved handoff — see
   [section 8](design/landing.md#8-sign-in--landing).
   The profile hub (`/profile`, D35: read-only identity, friends and settings)
@@ -45,8 +47,8 @@ sheet previews every entry (see
 | [design/landing.md](design/landing.md) | §8 | Sign-in / landing at `/` |
 | [design/errors.md](design/errors.md) | §9 | Not-found / error screens (404, 500) |
 | [design/profile.md](design/profile.md) | §10, §10.1 | Profile hub and friends at `/profile` (identity, friends, settings, profile button) |
-| [design/messages.md](design/messages.md) | §10.2 | Direct messages at `/messages` (D39) |
-| [design/stories-mobile.md](design/stories-mobile.md) | §12.1, §12.2, §12.5, §12.6 | Mobile stories: rail, expanded photo/chat sheet, posting submit lock, dock and composer popup |
+| [design/messages.md](design/messages.md) | §10.2 | Direct messages at `/messages` (D39), including the D40 inbox dock |
+| [design/stories-mobile.md](design/stories-mobile.md) | §12.1, §12.2, §12.5, §12.6 | Mobile stories: rail, expanded photo/chat sheet, posting submit lock, main-menu dock, camera chooser and composer popup |
 | [design/mobile-shell.md](design/mobile-shell.md) | §12, §12.3, §12.4 | Mobile-native app shell (viewport, safe areas, overscroll), profile/login/error shell rows, touch/keyboard polish and responsive verification |
 
 ## Design-change checklist
