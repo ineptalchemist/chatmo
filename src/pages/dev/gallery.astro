@@ -883,6 +883,14 @@ const storyComments: StoryCommentItem[] = [
       </ul>
     </section>
   </div>
+  <script is:inline>
+    // D40 preview-only: the open attribute alone does not display a native
+    // popover (it needs the top-layer :popover-open state); open the frames
+    // that pass chooserOpen so the /dev chooser previews show the card.
+    for (const chooser of document.querySelectorAll('[data-chooser-open]')) {
+      if (chooser instanceof HTMLElement && typeof chooser.showPopover === 'function' && !chooser.matches(':popover-open')) chooser.showPopover();
+    }
+  </script>
 </Base>
 
 <style>

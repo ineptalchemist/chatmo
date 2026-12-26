@@ -35,7 +35,7 @@ const chooserId = `${idPrefix}story-chooser`;
     id={chooserId}
     popover
     class="dock-chooser"
-    {...chooserOpen ? { open: true } : {}}
+    {...(chooserOpen ? { open: true, 'data-chooser-open': '' } : {})}
   >
     <label
       class="chooser-row"

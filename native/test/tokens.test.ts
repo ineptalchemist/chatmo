@@ -20,7 +20,7 @@ describe('design tokens for the native shell', () => {
     expect(css).toContain('--glass-fill: rgba(255, 250, 243, 0.82);');
     expect(css).toContain('--radius-card: 26px;');
     expect(css).toContain('--typography-family-ui: "DM Mono", ui-monospace, monospace;');
-    expect(css).toContain('--typography-size-wordmark-mobile: 20px;');
+    expect(css).toContain('--typography-size-wordmark-mobile: 1.25rem;');
     expect(css).toContain('--elevation-sheet: 0 -12px 32px rgba(87, 82, 121, 0.16);');
     expect(css).toContain('--size-profile-avatar: 32px;');
 
