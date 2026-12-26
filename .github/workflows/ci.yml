@@ -65,7 +65,12 @@ jobs:
         with:
           node-version: 24
           cache: pnpm
-          cache-dependency-path: native/pnpm-lock.yaml
+          cache-dependency-path: |
+            pnpm-lock.yaml
+            native/pnpm-lock.yaml
+      # The native build imports the generated lexicons under src/lexicons,
+      # which import @atproto/lex; root node_modules supplies it.
+      - run: pnpm install --frozen-lockfile
       - run: pnpm --dir native install --frozen-lockfile
       - run: pnpm --dir native test
       - run: pnpm --dir native build

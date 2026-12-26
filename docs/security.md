@@ -16,7 +16,7 @@ security issue publicly.
 |---|---|---|
 | `ci.yml` | check | typecheck (`astro check`) - the app must compile clean |
 | `ci.yml` | test | unit (Vitest), protocol (in-process dev-env PDS) and node (lexicon/payload) suites |
-| `ci.yml` | native | `native/` package: frozen-lockfile install, Vitest (`pnpm --dir native test`) and production build (`pnpm --dir native build`); no Android SDK/Gradle |
+| `ci.yml` | native | root frozen-lockfile install (the generated `src/lexicons/` import `@atproto/lex`) and the `native/` package: frozen-lockfile install, Vitest (`pnpm --dir native test`) and production build (`pnpm --dir native build`); no Android SDK/Gradle |
 | `ci.yml` | e2e | Playwright browser flow against the seeded local PDS fixture |
 | `ci.yml` | screenshots | stories visual screenshots compared with the Linux CI baselines |
 | `ci.yml` | docs | relative markdown links resolve (`scripts/check-doc-links.mjs`) |
