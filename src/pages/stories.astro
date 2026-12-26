@@ -1,11 +1,10 @@
 ---
-// /stories (D37): streaming shell + StoriesView switch + validated POST boundary. Flushes Base/top bar/skeleton/dock/composer before slow PDS reads, then streams rail/carousel/empty/expired/error, count and profile.
-// Data: resolveViewer, getStoryFeed, parseStoriesPostForm. Covered by stories-view/stories-streaming/stories-rail/stories-dock-composer/story-expanded-carousel units and e2e/05, 06, 07, 09, 10, 11.
+// /stories (D37): streaming shell + StoriesView switch + validated POST boundary. Flushes Base/top bar/skeleton/dock/composer before slow PDS reads, then streams rail/carousel/empty/expired/error, count and profile. D41 S3: normal top bar is the shared persisted AppTopBar (profile button streamed inside it); expanded story keeps the native close-link bar without a persist key.
+// Data: resolveViewer, getStoryFeed, parseStoriesPostForm. Covered by stories-view/stories-streaming/stories-rail/stories-dock-composer/story-expanded-carousel units and e2e/05, 06, 07, 09, 10, 11, 18.
 import Base from '../layouts/Base.astro';
 import Alert from '../components/Alert.astro';
 import StoriesTopBar from '../components/StoriesTopBar.astro';
 import StoriesRailSkeleton from '../components/StoriesRailSkeleton.astro';
-import ProfileButton from '../components/ProfileButton.astro';
 import StoryRail from '../components/StoryRail.astro';
 import StoryIndicator from '../components/StoryIndicator.astro';
 import StoryDock from '../components/StoryDock.astro';
@@ -223,8 +222,6 @@ const viewPromise: Promise<StoriesView> = (async () => {
   <div
     class:list={['app-shell', 'stories-screen', { 'stories-screen--expanded': storyTarget !== null }]}
   >
-    <StoriesTopBar activeCount={null} closeHref={closeHref} />
-
     {storyTarget === null && (
       <noscript>
         <div class="stories-noscript">
@@ -245,6 +242,16 @@ const viewPromise: Promise<StoriesView> = (async () => {
       submissionId={postedSubmissionId ?? newStorySubmissionId()}
       open={composeOpen}
       error={composeError ?? undefined}
+    />
+
+    {/* D41 S3: the shared persisted top bar flushes inside the shell (its
+        streamed profile button is the first promise boundary); flex order
+        keeps the top bar visually first. */}
+    <StoriesTopBar
+      activeCount={null}
+      closeHref={closeHref}
+      viewerDid={did}
+      viewerProfile={viewerProfilePromise}
     />
 
     {viewPromise.then((view) => (
@@ -316,13 +323,6 @@ const viewPromise: Promise<StoriesView> = (async () => {
         )}
       </>
     ))}
-
-    {storyTarget === null &&
-      viewerProfilePromise.then((profile) => (
-        <div class="stories-profile-stream">
-          <ProfileButton viewer={{ did, profile }} />
-        </div>
-      ))}
   </div>
 </Base>
 
@@ -362,8 +362,8 @@ const viewPromise: Promise<StoriesView> = (async () => {
     order: 5;
   }
 
-  /* The streamed count/profile sit in the top bar's slots; absolute
-     positioning lets them arrive after the shell without shifting layout. */
+  /* The streamed count sits in the top bar's slot; absolute positioning lets
+     it arrive after the shell without shifting layout. */
   .stories-active-count {
     position: absolute;
     top: calc(var(--space-6) + var(--safe-top) + 24px + var(--space-5));
@@ -374,14 +374,6 @@ const viewPromise: Promise<StoriesView> = (async () => {
     font-weight: var(--typography-weight-regular);
     line-height: var(--typography-line-height-tight);
     white-space: nowrap;
-  }
-
-  .stories-profile-stream {
-    position: absolute;
-    top: calc(var(--space-6) + var(--safe-top) - 10px);
-    right: calc(var(--space-5) + var(--safe-right));
-    z-index: 4;
-    display: flex;
   }
 
   /* Once streamed stage content is in the DOM the shell skeleton is hidden;
@@ -516,11 +508,6 @@ const viewPromise: Promise<StoriesView> = (async () => {
   @media (min-width: 1024px) {
     .stories-active-count {
       top: calc(var(--space-8) + var(--safe-top) + 28.8px + var(--space-5));
-      right: calc(var(--size-gutter-desktop) + var(--safe-right));
-    }
-
-    .stories-profile-stream {
-      top: calc(var(--space-8) + var(--safe-top) - 7.6px);
       right: calc(var(--size-gutter-desktop) + var(--safe-right));
     }
 

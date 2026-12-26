@@ -199,7 +199,7 @@ test('sign-in shows mutuals stories with images and comments', async ({ page }) 
   // pending active-count placeholder are hidden (CSS :has, no JS swap).
   await expect(page.locator('.stories-skeleton')).toBeHidden();
   await expect(page.locator('.active-count--pending')).toBeHidden();
-  await expect(page.locator('.stories-profile-stream .profile-button')).toBeVisible();
+  await expect(page.locator('.topbar .profile-button')).toBeVisible();
 
   // Open Bob's seeded story directly to check its image and comments. A clean
   // `?story=` URL redirects once to the centered carousel URL.

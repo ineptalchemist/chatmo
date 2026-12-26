@@ -443,6 +443,28 @@ Slices landed since (implementation workspaces):
   (`data-astro-reload`); units (`view-transitions`, `stories-dock-composer`)
   and the new `e2e/17-persist-dock.spec.ts` cover node identity, active-tab
   sync, chooser close on nav and the messages composer flow.
+- **S3** shared top bar + persistence — done (#149): `AppTopBar.astro`
+  extracts the shared wordmark (`chatmo` + two-sparkle group → `/stories`,
+  `aria-label="chatmo stories"`, `view-transition-name: wordmark`) and D35
+  `ProfileButton` (resolved `viewer` or streamed `viewerProfile` promise,
+  `current` → `aria-current="page"`) with `transition:persist="topbar"` and
+  per-page metric modifiers (`variant="stories" | "messages" | "profile"`);
+  `/stories` normal renders it inside the stories-owned `.topbar` wrapper
+  beside the page-owned `ACTIVE NOW`/active-count row (shell parts flush
+  first in DOM; flex order keeps the bar visually first and the pending
+  active row flushes before the streamed profile promise), the `/messages`
+  inbox and `/profile` use it directly, while the expanded-story close-link
+  bar and the `/messages/<peer>` thread keep `MessagesTopBar`/their own bar
+  with no matching persist key. A window-guarded `__chatmoTopbarRuntime`
+  re-syncs variant classes + profile-button `aria-current` from
+  `location.pathname` on initial load and `astro:page-load` (`/profile` =
+  page; `/stories`, `/messages` = removed; `/dev/*` keeps server markup).
+  Units (`profile-hub`, `view-transitions`, `stories-streaming`,
+  `stories-dock-composer`) and the new `e2e/18-persist-topbar.spec.ts` cover
+  node identity across `/stories` → `/messages` → `/profile` → `/stories`,
+  aria-current on swaps/back/forward, native expanded/thread bars and
+  restored persistence; dev defaults keep pixel parity and no baseline or
+  manifest edits are needed. S4 polish + compose-message stay later tasks.
 
 ## Open questions / unverified
 

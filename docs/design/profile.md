@@ -33,10 +33,12 @@ composed from the same CSS at ≥1100px, light/dark by `prefers-color-scheme`,
 self-hosted fonts, native form POSTs only (no page-specific script, no
 external request; Base mounts the D41 ClientRouter, `/profile` POSTs redirect
 without fragments so they swap inline, and the D41 scroll memory restores
-`.page`). D41 slice S3 extracts one shared top bar/wordmark + `ProfileButton`
-and persists it across `/stories`, `/messages` and `/profile` (with the
-profile button's `aria-current` synced on `astro:page-load`); until then
-`/profile` keeps its own top bar.
+`.page`). D41 S3 (implemented) uses the shared persisted `AppTopBar`
+(`variant="profile"`, `transition:persist="topbar"`), so the same top-bar DOM
+node (wordmark + `ProfileButton`) survives `/stories` ↔ the `/messages` inbox
+↔ `/profile`; its metrics modifier and the profile button's
+`aria-current="page"` (only on `/profile`) are synced from `location.pathname`
+on `astro:page-load` (dev previews keep server markup).
 D40 (2026-12-26) removes the D35 link-mode dock and its shell footer row from
 `/profile`: `/profile` renders no dock (the main-menu dock lives on `/stories`
 and the `/messages` inbox only), the wordmark still goes home to `/stories`
@@ -135,7 +137,11 @@ Under D41 the Settings `Sign out` form (`POST /logout`) carries
   strengthens the avatar ring to `color.boundary`. On `/stories` the normal
   top bar (not expanded) renders the button at the right end in place of the
   old two-sparkle cluster; the profile hub's own top bar renders it with
-  `aria-current="page"`. The expanded story top bar keeps its close link, and
+  `aria-current="page"`. Under D41 S3 both come from the shared persisted
+  `AppTopBar` node: the profile button keeps its DOM across `/stories`, the
+  `/messages` inbox and `/profile`, and an `astro:page-load` runtime sets
+  `aria-current="page"` only on `/profile` and removes it on `/stories` and
+  `/messages` (dev previews keep server markup). The expanded story top bar keeps its close link, and
   the wordmark's two-sparkle group is unchanged (sparkles never ship alone,
   D28). Geometry (measured in Chromium at 390×844 and 1440×900): the button's
   44px hit box sits at x=326..370 y=14..58 on `/stories` mobile and
@@ -170,21 +176,23 @@ Under D41 the Settings `Sign out` form (`POST /logout`) carries
   `radius.card`/`radius.cardDesktop`, `elevation.friends.row`,
   `elevation.dock`/`elevation.desktop.close`.
 - **Verification:** `src/components/profile-hub.unit.test.ts` guards the
-  ProfileButton/StoriesTopBar/profile/friends-redirect/invite/body-path
+  ProfileButton/AppTopBar/StoriesTopBar/profile/friends-redirect/invite/body-path
   contract (including the D37 profile component split and Nav removal);
   `src/server/views/profile-view.unit.test.ts` covers the identity/friend-row
   mapping, counts/empty state, alert order and the friends POST parser;
   `src/components/stories-rail.unit.test.ts`, `shell.unit.test.ts`,
-  `mobile-polish.unit.test.ts`, `tokens.unit.test.ts`,
+  `mobile-polish.unit.test.ts`, `view-transitions.unit.test.ts`,
+  `tokens.unit.test.ts`,
   `profile-display.unit.test.ts` and `server/fake-social.unit.test.ts` cover
-  the framed sparkle tokens, profile-page shell (no dock on `/profile`, D40),
-  shared chips, and `getMemberProfile`. `e2e/04-profile.spec.ts` and
-  `e2e/11-friends-handshake.spec.ts` cover avatar vs initials profile
+  the framed sparkle tokens, top-bar persistence/sync, profile-page shell (no dock on `/profile`, D40),
+  shared chips, and `getMemberProfile`. `e2e/04-profile.spec.ts`,
+  `e2e/11-friends-handshake.spec.ts` and `e2e/18-persist-topbar.spec.ts` cover avatar vs initials profile
   buttons and their 44px hit target, the 3-sparkle frame and 2-sparkle
   wordmark, the expanded close link, landing on `/profile`, read-only identity
   (name/@handle/short DID, no editor), Settings sign-out, `/friends` 302 →
   `/profile`, signed-out `/profile` → `/`, the invite landing link, the
-  profile lock/viewport matrix, friends flows and long-list scroll. The
+  profile lock/viewport matrix, friends flows, long-list scroll and the
+  persisted shared top bar (`aria-current="page"` only on `/profile`). The
   profile button changes the top-bar right side in the stories screenshot
   frames that show the normal top bar (`stories-mobile-rail-{light,dark}`,
   `stories-mobile-empty-{light,dark}`, `stories-desktop-carousel-{light,dark}`);

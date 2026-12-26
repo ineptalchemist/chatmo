@@ -1,20 +1,22 @@
 ---
 // D39 direct-message inbox at /messages: signed-in guard, streamed shell
-// (MessagesTopBar + MessagesSkeleton flush first), then the pure inbox view
-// model renders rows/empty/no-mutuals/error, with the D40 main-menu dock as a
-// shell footer row. D41 S2: a static closed StoryComposer root (after the
-// stage) so the persisted dock's camera chooser can feed the composer on this
-// page too; story posts stay full-document POSTs to /stories. Never renders
+// (shared D41 AppTopBar + MessagesSkeleton flush first), then the pure inbox
+// view model renders rows/empty/no-mutuals/error, with the D40 main-menu dock
+// as a shell footer row. D41 S2: a static closed StoryComposer root (after
+// the stage) so the persisted dock's camera chooser can feed the composer on
+// this page too; story posts stay full-document POSTs to /stories. D41 S3:
+// the inbox renders the shared persisted AppTopBar (`transition:persist="topbar"`)
+// with the streamed D35 profile button. Never renders
 // non-mutual threads (service gate plus mutualDids filter). Signed-out
 // visitors redirect to `/`.
 // Data: resolveViewer, listDirectThreads, getFriendsState, getMemberProfile.
-// Tests: messages-view unit, messages-streaming unit; e2e/12-messages, 17-persist-dock, messages.spec.ts screenshots.
+// Tests: messages-view unit, messages-streaming unit; e2e/12-messages, 17-persist-dock, 18-persist-topbar, messages.spec.ts screenshots.
 import Base from '../../layouts/Base.astro';
+import AppTopBar from '../../components/AppTopBar.astro';
 import StoryDock from '../../components/StoryDock.astro';
 import StoryComposer from '../../components/StoryComposer.astro';
 import MessagesInbox from '../../components/MessagesInbox.astro';
 import MessagesSkeleton from '../../components/MessagesSkeleton.astro';
-import MessagesTopBar from '../../components/MessagesTopBar.astro';
 import { newStorySubmissionId } from '../../server/story-submission';
 import {
   resolveViewer,
@@ -90,7 +92,11 @@ const inboxPromise: Promise<MessagesInboxView> = (async () => {
 
 <Base title="chatmo — messages">
   <div class="app-shell messages-screen">
-    <MessagesTopBar viewerDid={did} viewerProfile={viewerProfilePromise} />
+    <AppTopBar
+      variant="messages"
+      viewerDid={did}
+      viewerProfile={viewerProfilePromise}
+    />
     <div class="messages-page">
       <div class="messages-inner">
         <MessagesSkeleton />

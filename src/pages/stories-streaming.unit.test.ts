@@ -39,10 +39,12 @@ function activeStory(repo: string, rkey: string) {
   };
 }
 
-function makeView(feedPromise: Promise<unknown>) {
+function makeView(feedPromise: Promise<unknown>, profilePromise?: Promise<unknown>) {
   return {
     getStoryFeed: vi.fn(() => feedPromise),
-    getMemberProfile: vi.fn(async () => ({ displayName: 'You', handle: 'you.bsky.social' })),
+    getMemberProfile: vi.fn(
+      () => profilePromise ?? Promise.resolve({ displayName: 'You', handle: 'you.bsky.social' }),
+    ),
     getFriendsState: vi.fn(async () => ({ friends: [], incoming: [], outgoing: [] })),
     listStoryComments: vi.fn(async () => ({ items: [], errors: [] })),
   };
@@ -59,7 +61,11 @@ describe('D37 /stories streaming shell', () => {
     const delayedFeed = new Promise((resolve) => {
       resolveFeed = resolve;
     });
-    const fakeView = makeView(delayedFeed);
+    let resolveProfile!: (value: unknown) => void;
+    const delayedProfile = new Promise((resolve) => {
+      resolveProfile = resolve;
+    });
+    const fakeView = makeView(delayedFeed, delayedProfile);
     mockState.viewer = { did: VIEWER_DID, view: fakeView };
 
     const container = await AstroContainer.create({ streaming: true });
@@ -80,6 +86,9 @@ describe('D37 /stories streaming shell', () => {
       }
     };
 
+    // D37 shell first: even with both the feed and viewer profile PDS reads
+    // still pending, the shared top bar shell (page-owned active row +
+    // wordmark), skeleton, dock and composer flush before the profile promise.
     await readUntil(
       (text) =>
         text.includes('<head') &&
@@ -88,15 +97,20 @@ describe('D37 /stories streaming shell', () => {
         text.includes('stories-dock'),
     );
 
-    // The shell is flushed while the feed promise is still pending.
+    // The shell is flushed while the profile and feed promises are pending.
     expect(html).toContain('<head');
     expect(html).toContain('class="topbar"');
+    expect(html).toContain('ACTIVE NOW');
+    expect(html).toContain('active-count--pending');
     expect(html).toContain('stories-skeleton');
     expect(html).toContain('stories-dock');
+    expect(html).not.toContain('Your profile');
     expect(html).not.toContain('Active stories');
     expect(html).not.toContain('data-stories-active-count');
     expect(html).not.toContain('class="rail-body"');
     expect(fakeView.getStoryFeed).toHaveBeenCalledTimes(1);
+
+    resolveProfile({ displayName: 'You', handle: 'you.bsky.social' });
 
     resolveFeed({
       own: [],
@@ -116,7 +130,7 @@ describe('D37 /stories streaming shell', () => {
     expect(html).toContain('1 from your circle');
     expect(html).toContain('data-stories-active-count');
     expect(html).toContain('data-stories-stage="feed"');
-    expect(html).toContain('stories-profile-stream');
+    expect(html).toContain('app-topbar--stories');
     expect(html).toContain('Your profile');
     expect(html).not.toContain('class="stories-empty-wrap"');
     expect(html).toMatch(/<html[^>]*>/);

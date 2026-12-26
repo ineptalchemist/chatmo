@@ -227,7 +227,7 @@ describe('D40 main-menu dock: tab bar, camera chooser and composer popup contrac
     // inbox stage follows, and the static composer markup sits after the
     // stage (posting stays a full-document POST to /stories via the form's
     // data-astro-reload in StoryComposer).
-    const topBarIndex = messages.indexOf('<MessagesTopBar');
+    const topBarIndex = messages.indexOf('<AppTopBar');
     const skeletonIndex = messages.indexOf('<MessagesSkeleton');
     const stageIndex = messages.indexOf('{inboxPromise.then');
     const composerIndex = messages.indexOf('<StoryComposer');

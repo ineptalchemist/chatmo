@@ -63,6 +63,37 @@ describe('D37 native cross-document view transitions and font preload (#107)', (
     expect(await read('src/pages/messages/index.astro')).toContain('<StoryDock active="messages" />');
   });
 
+  it('persists the shared top bar across /stories, the /messages inbox and /profile (D41 S3)', async () => {
+    const topbar = await read('src/components/AppTopBar.astro');
+    expect(topbar).toContain('transition:persist="topbar"');
+    expect(topbar).toContain('__chatmoTopbarRuntime');
+    expect(topbar).toContain("document.addEventListener('astro:page-load', syncTopbars)");
+    expect(topbar).toContain("if (path.startsWith('/dev/')) return;");
+    expect(topbar).toContain("button.setAttribute('aria-current', 'page')");
+    expect(topbar).toContain("button.removeAttribute('aria-current')");
+    expect(topbar).toContain("wordmarkHref = '/stories'");
+
+    const stories = await read('src/pages/stories.astro');
+    expect(stories).toContain('viewerProfile={viewerProfilePromise}');
+    const storiesTopBar = await read('src/components/StoriesTopBar.astro');
+    expect(storiesTopBar).toContain("import AppTopBar from './AppTopBar.astro';");
+    expect(storiesTopBar).toContain('{closeHref ? (');
+
+    const messages = await read('src/pages/messages/index.astro');
+    expect(messages).toContain("import AppTopBar from '../../components/AppTopBar.astro';");
+    expect(messages).toContain('<AppTopBar');
+    expect(messages).toContain('variant="messages"');
+
+    const profile = await read('src/pages/profile.astro');
+    expect(profile).toContain("import AppTopBar from '../components/AppTopBar.astro';");
+    expect(profile).toContain('variant="profile"');
+    expect(profile).toContain('current');
+
+    // Thread and expanded-story bars stay native: no matching persist key.
+    expect(await read('src/components/MessagesTopBar.astro')).not.toContain('transition:persist');
+    expect(await read('src/pages/messages/[peer].astro')).toContain('<MessagesTopBar');
+  });
+
   it('re-syncs the Base visualViewport inline vars after ClientRouter swaps', async () => {
     const base = await read('src/layouts/Base.astro');
     const head = base.slice(0, base.indexOf('</head>'));
@@ -95,10 +126,10 @@ describe('D37 native cross-document view transitions and font preload (#107)', (
 
   it('names only the wordmark and dock for stable cross-document morphs', async () => {
     const wordmarkFiles = [
+      'src/components/AppTopBar.astro',
       'src/components/StoriesTopBar.astro',
       'src/components/ErrorScreen.astro',
       'src/components/LoginLanding.astro',
-      'src/pages/profile.astro',
     ];
     for (const file of wordmarkFiles) {
       const source = await read(file);

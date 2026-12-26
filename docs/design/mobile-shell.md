@@ -58,9 +58,14 @@ This supersedes the earlier "no `theme-color`" handoff notes in
   `pathname+search`: `.page`, `.messages-page`, `.thread-scroll`,
   `.chat-scroll` (scrollTop) and the rail/expanded tracks' horizontal
   `scrollLeft`, restoring after the streamed content resolves. The D40 dock is
-  persisted across `/stories` ↔ `/messages` with `transition:persist` (then an
-  extracted shared top bar across `/stories`, `/messages`, `/profile`) and
-  its active tab/chooser state is synced on `astro:page-load`. Navigation
+  persisted across `/stories` ↔ `/messages` with `transition:persist` and the
+  extracted shared `AppTopBar` (`wordmark` + D35 `ProfileButton`) is persisted
+  across `/stories`, `/messages` and `/profile` with
+  `transition:persist="topbar"`; the dock's active tab/chooser state and the
+  shared top bar's per-page metrics plus profile-button `aria-current` are
+  synced on `astro:page-load` (expanded-story close-link and thread bars stay
+  native without a matching persist key; `/dev/*` previews keep server
+  markup). Navigation
   buffers the streamed body (old screen stays until the response completes);
   the D37 skeleton remains a hard-load state. `/login`, `/logout` and
   story/comment POST forms with fragment redirects use `data-astro-reload`;

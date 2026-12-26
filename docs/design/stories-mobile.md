@@ -12,8 +12,16 @@ fluid and height-aware instead of a set of per-viewport card sizes; the
 approved 390×844 geometry and desktop 1440×900 stay unchanged.
 
 - **Shell layout:** `.stories-screen` remains the fixed `.app-shell` flex
-  column. The top bar is `flex: none` with top padding
-  `calc(var(--space-6) + var(--safe-top))`; alerts stay `flex: none`.
+  column. The top bar wrapper is `flex: none` with top padding
+  `calc(var(--space-6) + var(--safe-top))`; alerts stay `flex: none`. Under
+  D41 S3 the normal top bar uses the shared persisted `AppTopBar`
+  (`transition:persist="topbar"`, wordmark + streamed D35 profile button)
+  inside that wrapper, with the `ACTIVE NOW` / active-count row kept
+  page-owned beside it (flex order keeps the row above the active row; flex
+  order on the shell keeps the top bar visually first even though the shell
+  flushes skeleton/dock/composer first). The expanded story bar keeps its own
+  close link and no persist key; `AppTopBar` variants preserve the stories
+  wordmark gap/letter-spacing/row height and desktop `1024px` breakpoint.
 - **Rail container:** `.rail-body` is the size container
   (`container-type: size; container-name: rail; flex: 0 1 512px; height:
   512px; min-height: 0; display: flex; flex-direction: column; margin-top:
@@ -219,8 +227,13 @@ trigger are the D40 target. Measured D35 popup geometry is kept on the
   and the `/messages` inbox), so its DOM survives the client-side
   `/stories` ↔ `/messages` switch; an idempotent `astro:page-load` handler
   syncs the active tab (`aria-current` + dot) and closes an open chooser on
-  navigation. The dock keeps `view-transition-name: dock` for full loads and
-  cross-document morphs under D37/D41.
+  navigation. Under D41 S3 the shared `AppTopBar` (`wordmark` + D35
+  `ProfileButton`) is likewise a persisted node across `/stories`, the
+  `/messages` inbox and `/profile` (variant metric classes + profile-button
+  `aria-current` synced from `location.pathname` on `astro:page-load`;
+  `/dev/*` previews keep server markup; expanded-story and thread bars remain
+  native without a persist key). The dock keeps `view-transition-name: dock`
+  for full loads and cross-document morphs under D37/D41.
   No `friends` label and no hint copy (`tap to share` / `click to share`
   removed; D40 rule: the affordance carries its own meaning). Zoom stays
   enabled (no `maximum-scale` / `user-scalable=no`).
@@ -303,7 +316,11 @@ trigger are the D40 target. Measured D35 popup geometry is kept on the
   no labels/hint/link mode), `mobile-polish.unit.test.ts` (rem/fluid units,
   the single allowed dock `100vw` clamp via `size.dockW`, popover/anchor
   chooser, 16px touch inputs now `1rem`), `shell.unit.test.ts` and
-  `profile-hub.unit.test.ts` (the profile no-dock contract). D35's composer
+  `profile-hub.unit.test.ts` (the profile no-dock contract). D41 S3 top-bar
+  persistence is guarded by `profile-hub`/`view-transitions` units and
+  `e2e/18-persist-topbar.spec.ts` (marked `AppTopBar` node identity across
+  `/stories` → `/messages` → `/profile` → `/stories`, `aria-current` on
+  swaps/back/forward, and native expanded-story/thread bars). D35's composer
   popup checks stand (file-pick preview popup over the locked shell, D32
   lock/preserved id, validation error staying in the open popup, desktop
   popup file selector + Escape, no-JS fallback POST). The implementation

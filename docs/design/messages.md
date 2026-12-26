@@ -18,8 +18,11 @@ the `sessionStorage` inner-scroll memory restores `.messages-page` and
   redirects to `/`); `GET /messages/<peer>` is the 1:1 thread, where `<peer>` is
   the mutual's raw DID path segment (same shape as `/avatar/<did>`; the chosen
   route form instead of a query parameter). Both are bare `.app-shell` pages
-  with the `MessagesTopBar` (wordmark + streamed D35 profile button) in the top
-  bar and an inner-scrolling `.messages-page`/`.thread-scroll`, matching the
+  with a top bar (wordmark + streamed D35 profile button):
+  the inbox uses the shared persisted D41 `AppTopBar` (`variant="messages"`,
+  `transition:persist="topbar"`) while the thread keeps the native
+  `MessagesTopBar` without a persist key, and both have an inner-scrolling
+  `.messages-page`/`.thread-scroll`, matching the
   locked shell and safe-area padding of `/profile` and `/stories`. The inbox
   max-width is 720px centered; desktop (≥1100px) keeps the same column with
   `size.gutterDesktop` gutters. POST forms target `/messages/<peer>` and the
@@ -44,7 +47,13 @@ the `sessionStorage` inner-scroll memory restores `.messages-page` and
   the `/profile` entry. Under D41 the dock is the same `StoryDock` component
   with `transition:persist`, so its DOM survives the client-side
   `/stories` ↔ `/messages` switch and its active tab/chooser state is synced
-  on `astro:page-load` (inbox = `messages` active). The dock is only on the
+  on `astro:page-load` (inbox = `messages` active). Under D41 S3 the inbox top
+  bar is the shared persisted `AppTopBar` (`transition:persist="topbar"`,
+  wordmark + streamed profile button, messages variant metrics); the same DOM
+  node survives `/stories` ↔ `/messages` ↔ `/profile` and the runtime re-syncs
+  its metric class and `aria-current` from `location.pathname` on
+  `astro:page-load` (threads keep their native `MessagesTopBar` bar with no
+  persist key, so no stale shared bar survives there). The dock is only on the
   inbox: `/messages/<peer>` threads render no dock and keep their own
   `MessageComposer` footer bar. `.messages-page` inner scroll keeps safe-area
   bottom padding above the dock footer row (no document scroll, D12 shell
@@ -101,5 +110,6 @@ the `sessionStorage` inner-scroll memory restores `.messages-page` and
   `that person is no longer in your circle.` for a non-mutual. Under D41
   client-side navigation keeps the old screen visible while the streamed
   thread/inbox response buffers (skeleton on hard loads), the persisted dock
-  keeps focus across tab swaps, and the router's route announcer covers the
-  rest.
+  keeps focus across tab swaps, the persisted `AppTopBar` syncs its profile
+  button `aria-current`/metrics on nav, and the router's route announcer
+  covers the rest.

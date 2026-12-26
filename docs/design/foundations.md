@@ -544,8 +544,10 @@ scene gradients in dev mode) is theme-independent by design.
   client-side while HTML stays `private, no-store` and cold loads keep the D37
   streaming shell (client navigations buffer the response and keep the old
   screen visible until it completes). The shared D40 dock is the first
-  `transition:persist` node, then one extracted shared top bar/wordmark +
-  `ProfileButton`; active tab/`aria-current` and the open camera chooser are
+  `transition:persist` node and the extracted shared `AppTopBar` (wordmark +
+  `ProfileButton`) is the second (`transition:persist="topbar"` across
+  `/stories`, the `/messages` inbox and `/profile`); active tab/`aria-current`,
+  per-page top-bar metric modifiers and the open camera chooser are
   synced on `astro:page-load`. `/login`, `/logout` and story/comment POSTs
   whose redirect carries a fragment use `data-astro-reload` (full document);
   message send/delete and `/profile` friend POSTs swap inline. Scripts

@@ -1,0 +1,263 @@
+---
+// D41 S3 shared top bar: wordmark link (chatmo + two-sparkle group -> /stories)
+// plus the D35 ProfileButton (resolved viewer or streamed profile promise,
+// `current` -> aria-current="page"). Persistent node shared by /stories,
+// the /messages inbox and /profile (`transition:persist="topbar"`), with
+// per-page metrics via the `variant` modifier and a window-guarded runtime
+// that re-syncs variant classes + aria-current from location.pathname on
+// initial load and astro:page-load (dev previews keep server markup).
+// Props: variant, viewer, viewerDid, viewerProfile, current, wordmarkHref.
+// Tests: profile-hub/view-transitions/mobile-polish units; e2e/04, 05, 12, 18.
+import SparkleGroup from './SparkleGroup.astro';
+import ProfileButton from './ProfileButton.astro';
+import type { PublicProfile } from '../server/space-view';
+
+interface Props {
+  /** Per-page metrics modifier (same DOM node restyled across swaps). */
+  variant?: 'stories' | 'messages' | 'profile';
+  /** Resolved viewer identity for synchronous callers (previews, /profile). */
+  viewer?: { did: string; profile?: PublicProfile | null };
+  /** Streamed viewer identity for the promise-based top bars. */
+  viewerDid?: string;
+  viewerProfile?: Promise<PublicProfile | null>;
+  /** D35: /profile renders the profile button with aria-current="page". */
+  current?: boolean;
+  wordmarkHref?: string;
+}
+
+const {
+  variant = 'stories',
+  viewer,
+  viewerDid,
+  viewerProfile,
+  current = false,
+  wordmarkHref = '/stories',
+} = Astro.props;
+---
+
+<header
+  class:list={[
+    'topbar',
+    'app-topbar',
+    `app-topbar--${variant}`,
+    variant === 'messages' ? 'messages-topbar' : undefined,
+  ]}
+  data-topbar-variant={variant}
+  transition:persist="topbar"
+>
+  <a class="wordmark" href={wordmarkHref} aria-label="chatmo stories">
+    chatmo
+    <SparkleGroup variant="wordmark" />
+  </a>
+  {viewer ? (
+    <span class="profile-slot">
+      <ProfileButton viewer={viewer} current={current} />
+    </span>
+  ) : viewerProfile ? (
+    <span class="profile-slot">
+      {viewerProfile.then((profile) => (
+        <ProfileButton
+          viewer={{ did: viewerDid ?? '', profile }}
+          current={current}
+        />
+      ))}
+    </span>
+  ) : null}
+</header>
+
+<script>
+  // D41 S3: with `transition:persist="topbar"` the shared header node
+  // survives ClientRouter swaps across /stories, the /messages inbox and
+  // /profile, so persisted content is not refreshed: per-page metrics classes
+  // and the profile button's `aria-current` must be re-synced from
+  // location.pathname. Listeners register once per window (swap-skipped
+  // scripts are not re-run); dev previews (/dev/*) keep their server markup.
+  type TopbarVariant = 'stories' | 'messages' | 'profile';
+  interface TopbarRuntime {
+    globalsBound: boolean;
+  }
+
+  const runtimeWindow = window as typeof window & {
+    __chatmoTopbarRuntime?: TopbarRuntime;
+  };
+  const topbarRuntime = (runtimeWindow.__chatmoTopbarRuntime ??= {
+    globalsBound: false,
+  });
+
+  function topbarVariantFor(path: string): TopbarVariant | null {
+    if (path === '/stories' || path.startsWith('/stories/')) return 'stories';
+    if (path === '/messages' || path.startsWith('/messages/')) return 'messages';
+    if (path === '/profile' || path === '/profile/') return 'profile';
+    return null;
+  }
+
+  function syncTopbars(): void {
+    const path = window.location.pathname;
+    // Dev previews (/dev/stories, /dev/messages, /dev/profile, /dev/gallery)
+    // render deterministic fixture frames: keep their server markup.
+    if (path.startsWith('/dev/')) return;
+    const variant = topbarVariantFor(path);
+    if (!variant) return;
+    for (const bar of document.querySelectorAll<HTMLElement>('.app-topbar')) {
+      bar.classList.toggle('app-topbar--stories', variant === 'stories');
+      bar.classList.toggle('app-topbar--messages', variant === 'messages');
+      bar.classList.toggle('app-topbar--profile', variant === 'profile');
+      bar.classList.toggle('messages-topbar', variant === 'messages');
+      bar.dataset.topbarVariant = variant;
+      for (const button of bar.querySelectorAll<HTMLAnchorElement>('a.profile-button')) {
+        if (variant === 'profile') button.setAttribute('aria-current', 'page');
+        else button.removeAttribute('aria-current');
+      }
+    }
+  }
+
+  if (!topbarRuntime.globalsBound) {
+    topbarRuntime.globalsBound = true;
+    document.addEventListener('astro:page-load', syncTopbars);
+  }
+  syncTopbars();
+</script>
+
+<style>
+  .app-topbar {
+    flex: none;
+    font-family: var(--typography-family-ui);
+  }
+
+  .wordmark {
+    position: relative;
+    display: inline-flex;
+    align-items: flex-start;
+    color: var(--color-text);
+    font-family: var(--typography-family-wordmark);
+    font-size: var(--typography-size-wordmark-mobile);
+    font-weight: var(--typography-weight-bold);
+    text-decoration: none;
+    view-transition-name: wordmark;
+  }
+
+  .profile-slot {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+  }
+
+  /* Stories: the inner row of the stories-owned `.topbar` wrapper (wrapper
+     keeps the column gap, padding and page-owned ACTIVE NOW row). */
+  .app-topbar--stories {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-4);
+  }
+
+  .app-topbar--stories .wordmark {
+    gap: 0.25em;
+    line-height: var(--typography-line-height-tight);
+    letter-spacing: -0.01em;
+  }
+
+  /* 44px profile button sits in the 24px wordmark row without growing it
+     (negative block margins keep the active row and rail at the same y). */
+  .app-topbar--stories .profile-slot {
+    margin-block: -10px;
+  }
+
+  /* Messages inbox: owns its header padding (D39 metrics). */
+  .app-topbar--messages {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-4);
+    min-height: 23px;
+    padding: calc(22px + var(--safe-top)) calc(var(--space-5) + var(--safe-right)) 0
+      calc(var(--space-5) + var(--safe-left));
+  }
+
+  .app-topbar--messages .wordmark {
+    gap: 5px;
+    line-height: 1.1;
+    letter-spacing: -0.02em;
+  }
+
+  .app-topbar--messages .profile-slot {
+    margin-block: -10px;
+  }
+
+  /* Profile hub: sits inside the scrolling `.page` (page owns the padding). */
+  .app-topbar--profile {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-4);
+    height: 23px;
+  }
+
+  .app-topbar--profile .wordmark {
+    gap: 5px;
+    line-height: 1.1;
+    letter-spacing: -0.02em;
+  }
+
+  .app-topbar--profile .profile-slot {
+    margin-block: 0;
+  }
+
+  @media (min-width: 1024px) {
+    .app-topbar--stories .wordmark {
+      font-size: var(--typography-size-wordmark);
+    }
+
+    .app-topbar--stories .profile-slot {
+      margin-block: -7.6px;
+    }
+  }
+
+  @media (min-width: 1100px) {
+    .app-topbar--messages {
+      min-height: 26px;
+      padding: calc(var(--space-8) + var(--safe-top))
+        calc(var(--size-gutter-desktop) + var(--safe-right))
+        0 calc(var(--size-gutter-desktop) + var(--safe-left));
+    }
+
+    .app-topbar--messages .wordmark {
+      gap: 10px;
+      font-size: var(--typography-size-wordmark);
+    }
+
+    .app-topbar--messages .profile-slot {
+      margin-block: -7.6px;
+    }
+
+    .app-topbar--profile {
+      height: 26px;
+    }
+
+    .app-topbar--profile .wordmark {
+      gap: 10px;
+      font-size: var(--typography-size-wordmark);
+    }
+  }
+
+  /* Deterministic preview frames (/dev/stories) pin a frame independently of
+     the viewport so mobile and desktop states can sit on one page. */
+  :global([data-frame='desktop']) .app-topbar--stories .wordmark {
+    font-size: var(--typography-size-wordmark);
+  }
+
+  :global([data-frame='desktop']) .app-topbar--stories .profile-slot {
+    margin-block: -7.6px;
+  }
+
+  :global([data-frame='mobile']) .app-topbar--stories .wordmark {
+    font-size: var(--typography-size-wordmark-mobile);
+  }
+
+  :global([data-frame='mobile']) .app-topbar--stories .profile-slot {
+    margin-block: -10px;
+  }
+</style>

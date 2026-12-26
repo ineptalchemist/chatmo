@@ -39,27 +39,45 @@ describe('D35 profile hub and top-bar profile button (#101)', () => {
     expect(sparkle).toContain('sparkle-group__xs');
   });
 
-  it('StoriesTopBar shows the profile button on the normal top bar and keeps the close link when expanded', async () => {
+  it('StoriesTopBar uses the shared AppTopBar for the normal rail and keeps the close link when expanded', async () => {
     const topbar = await read('src/components/StoriesTopBar.astro');
-    expect(topbar).toContain("import ProfileButton from './ProfileButton.astro';");
-    expect(topbar).toContain("import SparkleGroup from './SparkleGroup.astro';");
+    expect(topbar).toContain("import AppTopBar from './AppTopBar.astro';");
     expect(topbar).toContain('viewer?: { did: string; profile?: PublicProfile | null }');
-    expect(topbar).toContain('<SparkleGroup variant="wordmark" />');
+    expect(topbar).toContain('viewerProfile?: Promise<PublicProfile | null>');
     expect(topbar).toContain('{closeHref ? (');
-    expect(topbar).toContain('<ProfileButton viewer={viewer} />');
+    expect(topbar).toContain('<AppTopBar');
+    expect(topbar).toContain('variant="stories"');
+    expect(topbar).toContain('<SparkleGroup variant="wordmark" />');
     expect(topbar).not.toContain('sparkle-cluster');
     expect(topbar).not.toContain('sparkle-main');
     expect(topbar).not.toContain('sparkle-small');
-    expect(topbar).toContain('margin-block: -10px;');
-    expect(topbar).toContain('margin-block: -7.6px;');
   });
 
-  it('stories page streams the viewer profile and points the no-mutuals CTA at /profile', async () => {
+  it('AppTopBar shares the wordmark and profile button with per-page metrics and persistence', async () => {
+    const topbar = await read('src/components/AppTopBar.astro');
+    expect(topbar).toContain("import ProfileButton from './ProfileButton.astro';");
+    expect(topbar).toContain("import SparkleGroup from './SparkleGroup.astro';");
+    expect(topbar).toContain('viewer?: { did: string; profile?: PublicProfile | null }');
+    expect(topbar).toContain('viewerProfile?: Promise<PublicProfile | null>');
+    expect(topbar).toContain('<SparkleGroup variant="wordmark" />');
+    expect(topbar).toContain('<ProfileButton viewer={viewer} current={current} />');
+    expect(topbar).toContain('href={wordmarkHref} aria-label="chatmo stories"');
+    expect(topbar).toContain('transition:persist="topbar"');
+    expect(topbar).toContain('view-transition-name: wordmark;');
+    expect(topbar).toContain('margin-block: -10px;');
+    expect(topbar).toContain('margin-block: -7.6px;');
+    expect(topbar).not.toContain('sparkle-cluster');
+    expect(topbar).not.toContain('sparkle-main');
+    expect(topbar).not.toContain('sparkle-small');
+  });
+
+  it('stories page streams the viewer profile into the shared top bar and points the no-mutuals CTA at /profile', async () => {
     const stories = await read('src/pages/stories.astro');
     expect(stories).toContain('view.getMemberProfile(did)');
     expect(stories).toContain('viewerProfilePromise');
-    expect(stories).toContain('<ProfileButton viewer={{ did, profile }} />');
-    expect(stories).toContain('stories-profile-stream');
+    expect(stories).toContain('viewerProfile={viewerProfilePromise}');
+    expect(stories).toContain('viewerDid={did}');
+    expect(stories).not.toContain('stories-profile-stream');
     expect(stories).toContain('storyTarget === null &&');
     expect(stories).toContain('ctaHref="/profile"');
     expect(stories).not.toContain('ctaHref="/friends"');
@@ -93,8 +111,11 @@ describe('D35 profile hub and top-bar profile button (#101)', () => {
     expect(viewModel).toContain('profileInitial(profile, input.viewerDid)');
     expect(viewModel).toContain('avatarTint(input.viewerDid)');
     expect(identity).toContain('src={avatarUrl(identity.did)}');
-    expect(profile).toContain('<SparkleGroup variant="wordmark" />');
-    expect(profile).toContain('<ProfileButton viewer={{ did, profile: viewerProfile }} current />');
+    expect(profile).toContain("import AppTopBar from '../components/AppTopBar.astro';");
+    expect(profile).toContain('<AppTopBar');
+    expect(profile).toContain('variant="profile"');
+    expect(profile).toContain('viewer={{ did, profile: viewerProfile }}');
+    expect(profile).toContain('current');
     expect(identity).toContain('class="identity"');
     expect(identity).toContain('class="identity__avatar');
     expect(identity).toContain('class="identity__name"');

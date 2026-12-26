@@ -148,6 +148,8 @@ describe('D39 /messages streaming shells', () => {
     expect(html).toContain('Are you going to the market?');
     expect(html).toContain(`href="/messages/${MUTUAL_DID}"`);
     expect(html).toContain('Your profile');
+    expect(html).toContain('app-topbar--messages');
+    expect(html).toContain('data-astro-transition-persist="topbar"');
   });
 
   it('flushes the thread shell before a delayed thread read resolves', async () => {
@@ -200,5 +202,9 @@ describe('D39 /messages streaming shells', () => {
     expect(html).toContain('Write a message');
     expect(html).toContain('Send message');
     expect(html).not.toContain('data-thread-stage="error"');
+    // The thread bar stays the native MessagesTopBar without the shared
+    // persisted top-bar key (no stale persisted bar can survive there).
+    expect(html).not.toContain('app-topbar');
+    expect(html).not.toContain('data-astro-transition-persist="topbar"');
   });
 });

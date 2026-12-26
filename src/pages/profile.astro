@@ -2,12 +2,13 @@
 // D35/D37/D40 profile hub at /profile: session guard, friends POST boundary and
 // the pure view model live here; identity, friends intro, circle lists, the
 // D42 "Your home" card and settings render from focused components. /profile
-// renders no dock (D40). Signed-out visitors redirect to `/`; every friends
-// action is a native POST back to /profile.
+// renders no dock (D40). D41 S3: the top bar is the shared persisted
+// AppTopBar (variant="profile", current profile button). Signed-out visitors
+// redirect to `/`; every friends action is a native POST back to /profile.
+// Tests: profile-hub/home-builder units; e2e/04-profile, 11-friends-handshake, 18-persist-topbar.
 import '../styles/profile.css';
 import Base from '../layouts/Base.astro';
-import SparkleGroup from '../components/SparkleGroup.astro';
-import ProfileButton from '../components/ProfileButton.astro';
+import AppTopBar from '../components/AppTopBar.astro';
 import ProfileIdentity from '../components/ProfileIdentity.astro';
 import ProfileFriendsIntro from '../components/ProfileFriendsIntro.astro';
 import ProfileCircleLists from '../components/ProfileCircleLists.astro';
@@ -113,13 +114,11 @@ const profileView = buildProfileView({
 <Base title="chatmo — profile">
   <div class="app-shell">
     <div class="page">
-    <header class="topbar">
-      <a class="brand" href="/stories" aria-label="chatmo stories">
-        chatmo
-        <SparkleGroup variant="wordmark" />
-      </a>
-      <ProfileButton viewer={{ did, profile: viewerProfile }} current />
-    </header>
+    <AppTopBar
+      variant="profile"
+      viewer={{ did, profile: viewerProfile }}
+      current
+    />
 
     {profileView.alerts.length > 0 && (
       <div class="friends-alerts">
@@ -171,30 +170,6 @@ const profileView = buildProfileView({
     font-family: var(--typography-family-ui);
   }
 
-  /* Top bar */
-  .topbar {
-    position: relative;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-4);
-    height: 23px;
-  }
-
-  .brand {
-    display: inline-flex;
-    align-items: flex-start;
-    gap: 5px;
-    color: var(--color-text);
-    font-family: var(--typography-family-wordmark);
-    font-size: var(--typography-size-wordmark-mobile);
-    font-weight: var(--typography-weight-bold);
-    line-height: 1.1;
-    letter-spacing: -0.02em;
-    text-decoration: none;
-    view-transition-name: wordmark;
-  }
-
   /* Alerts in the new look (role="alert" stays for assistive tech) */
   .friends-alerts {
     display: flex;
@@ -236,15 +211,6 @@ const profileView = buildProfileView({
     .page {
       padding: calc(var(--space-8) + var(--safe-top)) var(--size-gutter-desktop)
         calc(var(--space-12) + var(--safe-bottom));
-    }
-
-    .topbar {
-      height: 26px;
-    }
-
-    .brand {
-      gap: 10px;
-      font-size: var(--typography-size-wordmark);
     }
 
     .friends-alerts {

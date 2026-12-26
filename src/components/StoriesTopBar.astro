@@ -1,8 +1,12 @@
 ---
-// Stories top bar: wordmark sparkles, active-story count (null while the D37 feed promise is pending), close link and D35 profile button.
-// Props: activeCount, closeHref, wordmarkHref, viewer. Covered by stories-rail/profile-hub/view-transitions/mobile-polish units and e2e/04, 05, 09.
+// Stories top bar: shared D41 AppTopBar (wordmark sparkles + streamed or
+// resolved D35 profile button) inside the stories-owned `.topbar` wrapper with
+// the ACTIVE NOW / active-count row; the expanded view keeps its own
+// close-link bar without a persist key.
+// Props: activeCount, closeHref, wordmarkHref, viewer, viewerDid, viewerProfile.
+// Covered by stories-rail/profile-hub/view-transitions/mobile-polish units and e2e/04, 05, 09, 18.
 import SparkleGroup from './SparkleGroup.astro';
-import ProfileButton from './ProfileButton.astro';
+import AppTopBar from './AppTopBar.astro';
 import type { PublicProfile } from '../server/space-view';
 
 interface Props {
@@ -11,24 +15,34 @@ interface Props {
   activeCount: number | null;
   closeHref?: string;
   wordmarkHref?: string;
-  /** D35: viewer identity for the top-bar profile button. */
+  /** D35: resolved viewer identity for the top-bar profile button. */
   viewer?: { did: string; profile?: PublicProfile | null };
+  /** D41 S3: streamed viewer identity for the live /stories top bar. */
+  viewerDid?: string;
+  viewerProfile?: Promise<PublicProfile | null>;
 }
 
-const { activeCount, closeHref, wordmarkHref = '/stories', viewer } = Astro.props;
+const {
+  activeCount,
+  closeHref,
+  wordmarkHref = '/stories',
+  viewer,
+  viewerDid,
+  viewerProfile,
+} = Astro.props;
 const safeCount =
   activeCount !== null && Number.isFinite(activeCount) && activeCount > 0
     ? Math.floor(activeCount)
     : 0;
 ---
 
-<header class="topbar">
-  <div class="topbar-row">
-    <a class="wordmark" href={wordmarkHref} aria-label="chatmo stories">
-      chatmo
-      <SparkleGroup variant="wordmark" />
-    </a>
-    {closeHref ? (
+{closeHref ? (
+  <header class="topbar">
+    <div class="topbar-row">
+      <a class="wordmark" href={wordmarkHref} aria-label="chatmo stories">
+        chatmo
+        <SparkleGroup variant="wordmark" />
+      </a>
       <a class="close-link" href={closeHref} aria-label="Close story">
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path
@@ -40,27 +54,49 @@ const safeCount =
           />
         </svg>
       </a>
-    ) : viewer ? (
-      <span class="profile-slot">
-        <ProfileButton viewer={viewer} />
-      </span>
-    ) : null}
-  </div>
+    </div>
 
-  <div class="active-row">
-    <span class="active-now">
-      <span class="active-dot" aria-hidden="true"></span>
-      ACTIVE NOW
-    </span>
-    {activeCount === null ? (
-      <span class="active-count active-count--pending" aria-hidden="true">
-        <span class="active-count-bar"></span>
+    <div class="active-row">
+      <span class="active-now">
+        <span class="active-dot" aria-hidden="true"></span>
+        ACTIVE NOW
       </span>
-    ) : (
-      <span class="active-count">{safeCount} from your circle</span>
-    )}
+      {activeCount === null ? (
+        <span class="active-count active-count--pending" aria-hidden="true">
+          <span class="active-count-bar"></span>
+        </span>
+      ) : (
+        <span class="active-count">{safeCount} from your circle</span>
+      )}
+    </div>
+  </header>
+) : (
+  <div class="topbar">
+    <div class="active-row">
+      <span class="active-now">
+        <span class="active-dot" aria-hidden="true"></span>
+        ACTIVE NOW
+      </span>
+      {activeCount === null ? (
+        <span class="active-count active-count--pending" aria-hidden="true">
+          <span class="active-count-bar"></span>
+        </span>
+      ) : (
+        <span class="active-count">{safeCount} from your circle</span>
+      )}
+    </div>
+    {/* D37 shell-first: the pending ACTIVE NOW row and wordmark flush before
+        the streamed profile promise; flex order keeps the shared row first. */}
+    <AppTopBar
+      variant="stories"
+      viewer={viewer}
+      viewerDid={viewerDid}
+      viewerProfile={viewerProfile}
+      wordmarkHref={wordmarkHref}
+    />
   </div>
-</header>
+)}
+
 
 <style>
   .topbar {
@@ -77,16 +113,6 @@ const safeCount =
     align-items: center;
     justify-content: space-between;
     gap: var(--space-4);
-  }
-
-  /* 44px profile button sits in the 24px wordmark row without growing it
-     (negative block margins keep the rail/_active row at the same y). */
-  .profile-slot {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    flex: none;
-    margin-block: -10px;
   }
 
   .wordmark {
@@ -158,12 +184,17 @@ const safeCount =
   }
 
   .active-row {
+    order: 1;
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: var(--space-4);
     font-size: var(--typography-size-meta);
     line-height: var(--typography-line-height-tight);
+  }
+
+  .topbar > :global(.app-topbar) {
+    order: 0;
   }
 
   .active-now {
@@ -232,10 +263,6 @@ const safeCount =
       font-size: var(--typography-size-wordmark);
     }
 
-    .profile-slot {
-      margin-block: -7.6px;
-    }
-
     .close-link {
       --close-visual: var(--size-close-button);
     }
@@ -260,10 +287,6 @@ const safeCount =
     font-size: var(--typography-size-wordmark);
   }
 
-  :global([data-frame='desktop']) .profile-slot {
-    margin-block: -7.6px;
-  }
-
   :global([data-frame='desktop']) .close-link {
     --close-visual: var(--size-close-button);
   }
@@ -283,10 +306,6 @@ const safeCount =
 
   :global([data-frame='mobile']) .wordmark {
     font-size: var(--typography-size-wordmark-mobile);
-  }
-
-  :global([data-frame='mobile']) .profile-slot {
-    margin-block: -10px;
   }
 
   :global([data-frame='mobile']) .close-link {
