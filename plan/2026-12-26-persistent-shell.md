@@ -259,7 +259,24 @@ Line numbers are from those tarballs.
   `ProfileButton`, mark persistent across `/stories`, `/messages`, `/profile`,
   keep profile button `aria-current` in sync, scroll-memory integration. (M)
 - **S4 — polish:** pending-nav aria-busy/announcer checks, optional optimistic
-  send, measure bundle/streaming behavior. (S)
+  send, measure bundle/streaming behavior. (S) — done (#150): the
+  `swap-polish.ts` runtime bundled from Base's body script sets
+  `aria-busy="true"` on the outgoing `<main id="main">` on
+  `astro:before-preparation` (checked against the Astro 7.5.3 event order in
+  `node_modules/astro/dist/transitions/router.js`) and clears it on
+  `astro:after-swap` and `astro:page-load`, so buffered, superseded and
+  fallback paths never leave a stale busy state; after a swap, focus lands on
+  the new `#main` (`tabindex="-1"`, `focus({ preventScroll: true })`,
+  `outline: none` on the target) only when nothing survived in persisted
+  chrome, so dock/top-bar controls keep their focus; per-page titles are
+  distinct for the route announcer (`chatmo — stories/messages/profile`, and
+  the thread page streams a `data-astro-rerun` script that refines
+  `chatmo — chat` to `chatmo — chat with <peer>` without delaying the
+  streaming head); `e2e/20-nav-polish.spec.ts` covers the delayed-response
+  aria-busy assertion, superseded navigation, focus landing vs persisted
+  dock focus, the announcer text, a `reducedMotion: 'reduce'` swap and
+  unchanged no-JS markup; units: `swap-polish.unit.test.ts`. Optimistic send
+  stays a later decision (unchanged).
 
 ## Option 2 — small hand-rolled fetch+swap router
 
@@ -420,7 +437,9 @@ Resolved open questions are recorded in D41: streaming UX (old screen stays
 while the streamed body buffers; S4 may add a pending affordance), fragment
 redirects (`data-astro-reload`), top bar persistence (one shared top bar in
 S3), and 404/500 (styled error HTML swaps like any page; status stays for
-hard loads). Bundle size remains unmeasured (S4).
+hard loads). S4 (#150) resolved the pending affordance, focus landing,
+announcer titles and reduced-motion checks, and measured the router bundle
+(below).
 
 Slices landed since (implementation workspaces):
 
@@ -489,8 +508,20 @@ Slices landed since (implementation workspaces):
 - **404/500 and auth expiry:** resolved in D41 - same-origin redirects work
   via fetch follow; non-2xx HTML swaps the styled error screen (HTTP status
   remains for hard loads and HTTP clients); no status-specific swap code.
-- **Bundle size** of the built router with `prefetch: false` (tree-shaking)
-  was not measured - no install/build here; measure in S4.
+- **Bundle size** of the built router with `prefetch: false` — resolved in S4
+  (#150): measured from a production `pnpm build` in the S4 workspace (dev
+  mode forced with `CHATMO_DEV_PLC_URL` set so the build runs without a
+  production key; the build output is otherwise the production build). The
+  router ships as a single file chunk,
+  `dist/client/_astro/ClientRouter…​.js`: **14,884 B raw / 5,137 B gzip**
+  (gzip -9), with prefetch tree-shaken off and Astro's route announcer +
+  persisted-node swap machinery included. The Base body script
+  (scroll-memory + swap-polish, which Astro inlines directly into the HTML
+  instead of emitting as a file) is **3,355 B raw / 1,469 B gzip** as
+  bundled in the build's script manifest, cross-checked against an esbuild
+  minified bundle of the same entry (3,379 B raw / 1,529 B gzip). The only
+  other client script file is the expanded-carousel chunk (11,882 B raw /
+  4,130 B gzip). No budgets were added and bundling is unchanged.
 - **D40 status:** the main-menu dock landed in #135 (`5a9d66d5`); S2 builds
   on the shared `StoryDock`.
 

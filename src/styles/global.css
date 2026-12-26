@@ -321,6 +321,16 @@ label {
   outline-offset: var(--focus-offset);
 }
 
+/* D41 S4 (#150): after a client navigation whose activated control was not
+   in a persisted node, the nav-polish runtime moves focus to the new
+   #main (tabindex="-1", focus({ preventScroll: true })). The landing must
+   be pixel-neutral: no focus ring on the swap target (the skip link still
+   scrolls to it visibly, and component rings are untouched). */
+#main:focus,
+#main:focus-visible {
+  outline: none;
+}
+
 .alert,
 [role="alert"] {
   margin: 0 0 var(--space-4);

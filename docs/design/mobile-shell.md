@@ -67,7 +67,23 @@ This supersedes the earlier "no `theme-color`" handoff notes in
   native without a matching persist key; `/dev/*` previews keep server
   markup). Navigation
   buffers the streamed body (old screen stays until the response completes);
-  the D37 skeleton remains a hard-load state. `/login`, `/logout` and
+  the D37 skeleton remains a hard-load state. S4 polish (#150) makes the
+  buffered navigation legible without changing a pixel: while the next HTML
+  is buffering, `swap-polish.ts` (bundled from Base's body script) sets
+  `aria-busy="true"` on the outgoing `<main id="main">` and clears it again
+  on the swap (`astro:after-swap`/`astro:page-load`), including when a newer
+  navigation supersedes the pending one; after a swap whose activated
+  control was not in the persisted dock/top bar, focus lands on the new
+  `#main` (`tabindex="-1"` in Base, `focus({ preventScroll: true })`,
+  `outline: none` so no ring paints), so keyboard and screen-reader users
+  land on the new screen instead of nowhere; and Astro's hidden
+  `.astro-route-announcer` reads the new page title after each swap, with
+  distinct per-page titles (`chatmo — stories/messages/profile` and the
+  thread page's streamed `chatmo — chat with <peer>`, falling back to
+  `chatmo — chat` for the error state). Reduced-motion swaps keep the
+  cross-document `@view-transition` guard (navigation: none under
+  `prefers-reduced-motion: reduce`) and still swap cleanly.
+  `/login`, `/logout` and
   story/comment POST forms with fragment redirects use `data-astro-reload`;
   message send/delete and `/profile` friend POSTs swap inline. Document lock,
   safe areas, overscroll rules, the `100dvh` fallback and the no-JS path are

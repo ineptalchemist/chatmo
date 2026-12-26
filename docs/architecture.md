@@ -276,7 +276,16 @@ completes). The shared D40 dock is persisted with `transition:persist`
 (then an extracted shared top bar), scripts re-initialize idempotently on
 `astro:page-load`, inner scroll restores from `sessionStorage`, and
 `/login`, `/logout` and story/comment POST forms with fragment redirects use
-`data-astro-reload` (see D41 in `docs/decisions/story-screens.md`).
+`data-astro-reload` (see D41 in `docs/decisions/story-screens.md`). D41 S4
+(#150) keeps the swaps accessible without changing their look: the outgoing
+`#main` is marked `aria-busy` while the next HTML buffers (cleared on the
+swap, including superseded navigations), focus lands on the swapped-in
+content when nothing survived in persisted chrome, and Astro's hidden route
+announcer reads the new page title (per-page titles are distinct). The
+router's client payload, measured from a production `pnpm build`, is the
+14.9 KB raw / 5.1 KB gzip `ClientRouter` chunk (prefetch tree-shaken off)
+plus the ~3.4 KB raw / 1.5 KB gzip inlined Base enhancement script
+(scroll memory + swap polish).
 
 ## Profiles, handles and avatars
 

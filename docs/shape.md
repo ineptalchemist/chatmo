@@ -191,6 +191,11 @@ chatmo/
 │   │                    D41 <ClientRouter /> (prefetch false), skip link,
 │   │                    token imports; no shared nav or container (pages
 │   │                    own their chrome)
+│   ├── layouts/scroll-memory.ts / swap-polish.ts  D41 progressive
+│   │                    enhancement entries bundled from Base's body
+│   │                    script: inner-scroll offset memory (S0) and the S4
+│   │                    pending aria-busy state + swap focus landing
+│   │                    (#150)
 │   ├── styles/          tokens.css (generated from design/tokens.json by
 │   │                    scripts/build-tokens.mjs, D19), global.css
 │   │                    (viewport/safe-area vars, html/body lock, .app-shell),
@@ -476,12 +481,29 @@ disconnected; the Base viewport sync re-runs on `astro:page-load`; and the
 `.page`, `.messages-page`, `.thread-scroll`, `.chat-scroll` and `.rail-track`
 (expanded positions stay URL/hash-driven). Slice S1 (router core, prefetch
 off, guardrails, swap-aware scripts/tests), S2 (persist the shared D40 dock +
-active-tab sync + the `/messages` inbox composer for its chooser) and S3
+active-tab sync + the `/messages` inbox composer for its chooser), S3
 (shared persisted `AppTopBar`: wordmark + `ProfileButton` node across
 `/stories`, the `/messages` inbox and `/profile`, per-page metrics modifiers
 and profile-button `aria-current` synced from `location.pathname` on
 `astro:page-load`; expanded-story/thread bars stay native without a persist
-key) are implemented; S4 (polish) remains pending. Full decision and slices
+key) and S4 (pending/focus/announcer polish, #150) are implemented. S4 adds
+the aria-only pending state (Base's bundled `swap-polish.ts` sets
+`aria-busy="true"` on the outgoing `<main id="main">` on
+`astro:before-preparation` and clears it on `astro:after-swap` and
+`astro:page-load`, so a buffered or superseded navigation never leaves the
+old screen falsely busy; the swapped-in `#main` is a fresh node), the swap
+focus landing (`#main` carries `tabindex="-1"` in Base and no focus ring;
+after `astro:after-swap`, focus moves there with `preventScroll` only when
+nothing survived the swap — controls in the persisted dock/top bar keep
+focus), distinct per-page titles for Astro's hidden route announcer
+(`chatmo — stories/messages/profile`, and the thread page's streamed
+`data-astro-rerun` script naming the conversation over the
+`chatmo — chat` fallback), and the reduced-motion + no-JS checks in
+`e2e/20-nav-polish.spec.ts`. Measured client payload (production
+`pnpm build`; method and numbers in
+[plan/2026-12-26-persistent-shell.md](../plan/2026-12-26-persistent-shell.md)):
+the 14.9 KB raw / 5.1 KB gzip `ClientRouter` chunk plus the ~3.4 KB raw /
+1.5 KB gzip inlined Base enhancement script. Full decision and slices
 S0-S4:
 [decisions/story-screens.md](decisions/story-screens.md#d41---persistent-shell-astro-clientrouter-and-transitionpersist-prefetch-off-guardrails-2026-12-26)
 and [plan/2026-12-26-persistent-shell.md](../plan/2026-12-26-persistent-shell.md).
@@ -493,7 +515,7 @@ pure view models own the data work. `now` is always an explicit `TimeInput`.
 
 | Component | Props | View-model field / data source | Unit / e2e coverage |
 |---|---|---|---|
-| `layouts/Base.astro` | `title` | config `origin` + `Astro.url` for canonical/social meta; D41 `<ClientRouter />` (`prefetch: false`), `astro:page-load` viewport re-sync and swap-aware scroll-memory entry (`astro:before-swap` flush / `astro:page-load` restore) | `shell`, `social-meta`, `icons`, `view-transitions`, `scroll-memory` units; `e2e/03-shell`, `e2e/13-scroll-memory`, `e2e/14-router` |
+| `layouts/Base.astro` | `title` | config `origin` + `Astro.url` for canonical/social meta; D41 `<ClientRouter />` (`prefetch: false`), `astro:page-load` viewport re-sync and the bundled scroll-memory + swap-polish entries (`astro:before-swap` flush / `astro:page-load` restore; `#main` `tabindex="-1"` swap-focus target) | `shell`, `social-meta`, `icons`, `view-transitions`, `scroll-memory`, `swap-polish` units; `e2e/03-shell`, `e2e/13-scroll-memory`, `e2e/14-router`, `e2e/20-nav-polish` |
 | `AppTopBar.astro` | `variant` (`stories`/`messages`/`profile`), `viewer`, `viewerDid`, `viewerProfile` (`Promise<PublicProfile \| null>`), `current`, `wordmarkHref` | D41 S3 shared top bar: wordmark (`chatmo` + two-sparkle group → `/stories`, `aria-label="chatmo stories"`, `view-transition-name: wordmark`) + D35 `ProfileButton` (resolved or streamed promise; `current` → `aria-current="page"`); `transition:persist="topbar"` shared node across `/stories`, `/messages` inbox and `/profile`; variant classes keep per-page metrics; window-guarded `__chatmoTopbarRuntime` re-syncs variant classes + profile-button `aria-current` from `location.pathname` on initial load and `astro:page-load` (`/dev/*` keeps server markup) | `profile-hub`, `view-transitions`, `mobile-polish`, `stories-rail`; `e2e/04`, `05`, `12`, `18` |
 | `StoriesTopBar.astro` | `activeCount` (`null` while D37 feed pending), `closeHref`, `wordmarkHref`, `viewer`, `viewerDid`, `viewerProfile` | stories-owned `.topbar` wrapper around `AppTopBar` + page-owned `ACTIVE NOW`/active-count row (`null` = pending hairline bar); expanded (`closeHref`) keeps its own close-link bar with no persist key | `stories-rail`, `profile-hub`, `view-transitions`, `mobile-polish`; `e2e/04`, `05`, `09`, `18` |
 | `StoryRail.astro` | `items` (`StoryCardItem[]`), `now`, `hrefFor`, `imageFor`, `activeIndex`, `idPrefix` | `story-cards.ts` (`groupStoryCards` / `buildStoryCards`) over `getStoryFeed` items | `stories-rail`, `mobile-polish`; `e2e/05`, `09` |

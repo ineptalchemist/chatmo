@@ -2,8 +2,11 @@
 // D39 direct-message thread at /messages/[peer]: signed-in guard, native POST
 // boundary for send/delete (works without JS, preserves the draft on a send
 // error), streamed shell + thread view. A non-mutual/malformed peer renders an
-// error state and never renders message text. Data: resolveViewer,
-// listDirectThread, getFriendsState, getMemberProfile, send/deleteDirectMessage.
+// error state and never renders message text. D41 S4: the page title is the
+// distinct `chatmo — chat` fallback, refined to `chatmo — chat with <peer>`
+// by a streamed `data-astro-rerun` script so the route announcer names the
+// conversation without delaying the streaming shell head.
+// Data: resolveViewer, listDirectThread, getFriendsState, getMemberProfile, send/deleteDirectMessage.
 // Tests: messages-view unit, messages-streaming unit; e2e/12-messages, messages.spec.ts screenshots.
 import Base from '../../layouts/Base.astro';
 import MessagesSkeleton from '../../components/MessagesSkeleton.astro';
@@ -147,7 +150,7 @@ const threadViewPromise: Promise<MessagesThreadView> = (async () => {
 })();
 ---
 
-<Base title="chatmo — messages">
+<Base title="chatmo — chat">
   <div class="app-shell messages-screen">
     <MessagesTopBar viewerDid={did} viewerProfile={viewerProfilePromise} />
     <div class="thread-page">
@@ -156,6 +159,15 @@ const threadViewPromise: Promise<MessagesThreadView> = (async () => {
       </div>
       {threadViewPromise.then((threadView) => (
         <div class="thread-stage" data-thread-stage={threadView.kind}>
+          {threadView.kind !== 'error' && (
+            <script
+              is:inline
+              data-astro-rerun
+              define:vars={{ threadTitle: `chatmo — chat with ${threadView.peer.name}` }}
+            >
+              document.title = threadTitle;
+            </script>
+          )}
           <MessagesThread view={threadView} />
         </div>
       ))}

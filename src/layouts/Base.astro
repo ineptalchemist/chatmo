@@ -1,6 +1,6 @@
 ---
 // HTML shell for every page: mobile viewport meta, theme-color, tokens/global CSS, canonical + social meta, D41 <ClientRouter />, skip link; no shared nav or container.
-// Props: title. Data: config origin + Astro.url. Covered by shell/social-meta/icons/view-transitions/scroll-memory units and e2e/03-shell, e2e/13-scroll-memory, e2e/14-router.
+// Props: title. Data: config origin + Astro.url. Covered by shell/social-meta/icons/view-transitions/scroll-memory/swap-polish units and e2e/03-shell, e2e/13-scroll-memory, e2e/14-router, e2e/20-nav-polish.
 import '../styles/tokens.css';
 import '../styles/global.css';
 import { ClientRouter } from 'astro:transitions';
@@ -93,7 +93,7 @@ const socialImageAlt = 'chatmo — easy chat, directly on the Atmosphere';
   </head>
   <body>
     <a class="skip-link" href="#main">Skip to content</a>
-    <main id="main">
+    <main id="main" tabindex="-1">
       <slot />
     </main>
     <script>
@@ -104,7 +104,13 @@ const socialImageAlt = 'chatmo — easy chat, directly on the Atmosphere';
       // sibling TS module; this import is bundled by Astro as the layout's
       // progressive-enhancement entry. No-JS pages are unchanged.
       import { startScrollMemory } from './scroll-memory';
+      // D41 S4 (#150): aria-busy pending state on #main while the router
+      // buffers the next HTML, and focus landing on the swapped-in content
+      // when nothing survived in persisted chrome. Same module pattern,
+      // same once-guarded document listeners.
+      import { startSwapPolish } from './swap-polish';
       startScrollMemory();
+      startSwapPolish();
     </script>
   </body>
 </html>
