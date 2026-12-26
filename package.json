@@ -12,6 +12,7 @@
     "build": "astro build",
     "start": "node ./scripts/start.mjs",
     "check": "astro check",
+    "design:check": "node scripts/check-design-manifest.mjs",
     "tokens:build": "node scripts/build-tokens.mjs",
     "lex:build": "lex build --lexicons ./lexicons --out ./src/lexicons --import-ext .ts --index-file --clear",
     "test": "pnpm test:unit && pnpm test:protocol && pnpm test:node",

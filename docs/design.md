@@ -33,6 +33,12 @@ This is the index. The spec lives in the per-surface files under `design/`;
 every section number is stable and referenced from docs and code. Read the
 row, then open only the surface file a change needs.
 
+[`design/manifest.json`](../design/manifest.json) indexes every committed
+screenshot baseline state (surface, route, viewport, theme, spec anchor and
+e2e test); `pnpm design:check` validates it and the `/dev/design` contact
+sheet previews every entry (see
+[development.md](development.md#live-design-previews)).
+
 | File | Sections | What's in it |
 |---|---|---|
 | [design/foundations.md](design/foundations.md) | §1–§7, §11 | Mood and principles, typography, colour and contrast, spacing/radius/border/elevation/motion, light/dark, accessibility, implementation notes, follow-ups |
@@ -50,15 +56,18 @@ refresh + `type/design` issue fields:
 
 1. **Tokens diff:** change values only in `design/tokens.json` (never hand-edit
    `src/styles/tokens.css`), regenerate with `pnpm tokens:build`, and run the
-   generator check (`node scripts/build-tokens.mjs --check`) and the token
-   unit tests. Record new or adjusted values and their provenance in
-   [foundations.md](design/foundations.md) (sections 3 and 7).
+   generator check (`node scripts/build-tokens.mjs --check`, also covered by
+   `pnpm design:check`) and the token unit tests. Record new or adjusted values
+   and their provenance in [foundations.md](design/foundations.md) (sections 3
+   and 7).
 2. **Spec section:** update the matching surface file under `design/` (and
    `docs/design-stories.md` for the stories screen); keep section numbers,
    headings and links valid.
 3. **Preview/fixture/baseline refresh:** update the `/dev/*` previews,
-   fixtures and unit/e2e assertions from the spec; refresh screenshot
-   baselines from the Linux CI artifact (never locally).
+   fixtures, `design/manifest.json` and unit/e2e assertions from the spec;
+   refresh screenshot baselines from the Linux CI artifact (never locally);
+   run `pnpm design:check` and review `/dev/design` so the manifest, preview
+   `screen` keys, spec anchors, tests and tokens agree.
 4. **`type/design` issue fields:** open or update the issue using
    `.github/ISSUE_TEMPLATE/design.yml`, filling in the surfaces, the
    states × viewports × themes covered, and the tokens changed.

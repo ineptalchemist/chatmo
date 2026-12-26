@@ -33,6 +33,7 @@ pnpm test:unit                  # vitest unit tests (src/**/*.unit.test.ts)
 pnpm test:protocol              # in-process dev-env PDS protocol tests (test/protocol/)
 pnpm test:node                  # node:test suites (lexicons + payload)
 pnpm test:lex                   # lexicon validation/type tests only
+pnpm design:check               # design manifest, baselines, preview screens, specs and tokens
 ```
 
 First run only: create the local CA and certificate with `mkcert` (the devShell
@@ -233,11 +234,35 @@ pnpm dev:preview
 Open in a host browser:
 
 - `http://127.0.0.1:4321/dev` - index of every `/dev/*` preview and its screens
+- `http://127.0.0.1:4321/dev/design` - design contact sheet: every committed
+  baseline in `design/manifest.json` grouped by surface
 - `http://127.0.0.1:4321/dev/stories?screen=mobile-rail`
 - `http://127.0.0.1:4321/dev/messages?screen=desktop-thread`
 - `http://127.0.0.1:4321/dev/gallery`
 - `http://127.0.0.1:4321/dev/profile`
 - `http://127.0.0.1:4321/profile` - the fake-data profile hub
+
+The `/dev/design` contact sheet groups every entry of
+[`design/manifest.json`](../design/manifest.json), the index of the committed
+screenshot baseline states, and shows its baseline thumbnail, viewport/theme,
+live preview route, spec anchor link and e2e test (plus `designRef` where the
+docs name a real `chatmo-design` export). Each entry has `id`, `surface`,
+`title`, `route` (`/dev/<surface>?screen=<key>`), `viewport` (`390×844` or
+`1440×900`), `theme` (`light` or `dark`), `baseline`
+(`e2e/__screenshots__/<file>.png`), `spec` (`docs/...#<anchor>`), `test`
+(`{ file, title }`) and optional `designRef`. The contact sheet reads the
+manifest and baseline PNGs from the repo at request time; the thumbnails are
+served by the dev-only `/dev/design-baseline/<file>.png` route (an allowlist of
+manifest baselines over `e2e/__screenshots__`), so no baseline copies are
+emitted into the production build.
+
+`pnpm design:check` (`scripts/check-design-manifest.mjs`) validates the
+manifest: every committed `e2e/__screenshots__/*.png` is listed and present,
+each route's `src/pages/dev/<surface>.astro` declares the `screen` key, the e2e
+spec contains `toHaveScreenshot('<baseline file>')` and the test title, the
+spec markdown file and heading anchor resolve, ids/baselines are unique,
+viewports/themes are valid, and `src/styles/tokens.css` matches
+`design/tokens.json` (the `node scripts/build-tokens.mjs --check` comparison).
 
 `/dev/*` is blocked in production builds, and fake mode only works under
 `astro dev`; both themes follow `prefers-color-scheme`.

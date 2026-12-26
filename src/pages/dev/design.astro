@@ -1,0 +1,331 @@
+---
+// Development-only design contact sheet: every design/manifest.json baseline
+// grouped by surface, with thumbnails served at request time from
+// e2e/__screenshots__ (never copied into the production build). Blocked in
+// production by src/middleware.ts; covered by design-manifest.unit.test.ts.
+import '../../styles/tokens.css';
+import '../../styles/global.css';
+import {
+  baselineSrc,
+  groupManifestBySurface,
+  loadDesignManifest,
+} from '../../server/design-manifest';
+
+const { entries } = await loadDesignManifest();
+const groups = groupManifestBySurface(entries);
+
+const SURFACE_LABELS: Record<string, string> = {
+  stories: 'Stories',
+  messages: 'Direct messages',
+  profile: 'Profile hub',
+  landing: 'Sign-in landing',
+  errors: 'Error screens',
+};
+
+const REPO_BLOB = 'https://github.com/ineptalchemist/chatmo/blob/main/';
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" href="data:," />
+    <title>chatmo - design contact sheet</title>
+    <link rel="preload" href="/fonts/SpaceMono-Bold.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/DMMono-Regular.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/DMMono-Medium.woff2" as="font" type="font/woff2" crossorigin />
+  </head>
+  <body class="preview">
+    <div class="sheet">
+      <header class="head">
+        <p class="kicker">Development only · /dev gate</p>
+        <h1>Design contact sheet</h1>
+        <p class="intro">
+          Every committed screenshot baseline from <code>design/manifest.json</code> ({entries.length}
+          states across {groups.length} surfaces), grouped by surface with the baseline thumbnail read
+          from <code>e2e/__screenshots__</code> at request time. Links go to the live preview frame,
+          the spec heading and the e2e test; validate with <code>pnpm design:check</code>.
+        </p>
+      </header>
+
+      <main class="surfaces">
+        {groups.map((group) => (
+          <section
+            class="surface"
+            id={`surface-${group.surface}`}
+            aria-labelledby={`surface-${group.surface}-heading`}
+          >
+            <div class="surface-head">
+              <h2 id={`surface-${group.surface}-heading`}>
+                {SURFACE_LABELS[group.surface] ?? group.surface}
+              </h2>
+              <span class="count">{group.entries.length} states</span>
+            </div>
+            <div class="cards">
+              {group.entries.map((entry) => (
+                <article class="entry-card" id={entry.id} data-design-entry={entry.id}>
+                  <a class="thumb" href={baselineSrc(entry)}>
+                    <img
+                      src={baselineSrc(entry)}
+                      alt={`${entry.title} baseline`}
+                      width={entry.viewport.width}
+                      height={entry.viewport.height}
+                      loading="lazy"
+                    />
+                  </a>
+                  <div class="entry-body">
+                    <h3>{entry.title}</h3>
+                    <p class="meta">
+                      <code>{entry.viewport.width}×{entry.viewport.height}</code>
+                      <span aria-hidden="true"> · </span>
+                      <span class="theme">{entry.theme}</span>
+                    </p>
+                    <dl class="links">
+                      <div>
+                        <dt>preview</dt>
+                        <dd><a href={entry.route}>{entry.route}</a></dd>
+                      </div>
+                      <div>
+                        <dt>spec</dt>
+                        <dd>
+                          <a href={`${REPO_BLOB}${entry.spec}`}><code>{entry.spec}</code></a>
+                        </dd>
+                      </div>
+                      <div>
+                        <dt>test</dt>
+                        <dd>
+                          <code>{entry.test.file}</code> · {entry.test.title}
+                        </dd>
+                      </div>
+                      {entry.designRef && (
+                        <div>
+                          <dt>design</dt>
+                          <dd><code>{entry.designRef}</code></dd>
+                        </div>
+                      )}
+                    </dl>
+                  </div>
+                </article>
+              ))}
+            </div>
+          </section>
+        ))}
+      </main>
+
+      <footer class="foot">
+        <p><a href="/dev">← All /dev previews</a></p>
+      </footer>
+    </div>
+  </body>
+</html>
+
+<style>
+  :global(html) {
+    background: var(--color-bg);
+  }
+
+  .preview {
+    background: var(--color-bg);
+    color: var(--color-text);
+    font-family: var(--typography-family-ui);
+  }
+
+  .sheet {
+    padding: var(--space-8) var(--space-5) var(--space-12);
+  }
+
+  .head,
+  .surfaces,
+  .foot {
+    width: 100%;
+    max-width: 1208px;
+    margin: 0 auto;
+  }
+
+  .head {
+    margin-bottom: var(--space-8);
+  }
+
+  .kicker {
+    margin: 0 0 var(--space-2);
+    color: var(--color-berry);
+    font-size: var(--typography-size-meta);
+    font-weight: var(--typography-weight-bold);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+
+  .head h1 {
+    margin: 0 0 var(--space-3);
+    font-family: var(--typography-family-wordmark);
+    font-size: var(--typography-size-wordmark);
+    line-height: var(--typography-line-height-tight);
+  }
+
+  .intro {
+    margin: 0;
+    color: var(--color-muted);
+    font-size: var(--typography-size-body);
+    line-height: var(--typography-line-height-body);
+  }
+
+  .intro code,
+  .links code {
+    color: var(--color-text);
+    overflow-wrap: anywhere;
+  }
+
+  .surfaces {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-8);
+  }
+
+  .surface {
+    padding: var(--space-5);
+    border: var(--border-width) solid var(--color-hairline);
+    border-radius: var(--radius-card);
+    background: var(--color-surface);
+    box-shadow: var(--elevation-friends-row);
+  }
+
+  .surface-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-3);
+    margin-bottom: var(--space-4);
+  }
+
+  .surface-head h2 {
+    margin: 0;
+    font-family: var(--typography-family-wordmark);
+    font-size: var(--typography-size-author);
+    line-height: var(--typography-line-height-tight);
+  }
+
+  .count {
+    color: var(--color-muted);
+    font-size: var(--typography-size-caption);
+  }
+
+  .cards {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-4);
+  }
+
+  .entry-card {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    padding: var(--space-3);
+    border: var(--border-width) solid var(--color-hairline);
+    border-radius: var(--radius-card);
+    background: var(--color-bg);
+  }
+
+  .thumb {
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    padding: var(--space-2);
+    border-radius: var(--radius-control);
+    background: var(--color-surface);
+    overflow: hidden;
+  }
+
+  .thumb img {
+    display: block;
+    width: auto;
+    height: auto;
+    max-width: 100%;
+    max-height: 280px;
+  }
+
+  .entry-body h3 {
+    margin: 0 0 var(--space-2);
+    font-size: var(--typography-size-body);
+    line-height: var(--typography-line-height-body);
+  }
+
+  .meta {
+    margin: 0 0 var(--space-2);
+    color: var(--color-muted);
+    font-size: var(--typography-size-caption);
+  }
+
+  .meta code {
+    color: var(--color-text);
+  }
+
+  .theme {
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    font-size: var(--typography-size-hint);
+  }
+
+  .links {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    margin: 0;
+    font-size: var(--typography-size-caption);
+    line-height: var(--typography-line-height-body);
+  }
+
+  .links > div {
+    display: grid;
+    grid-template-columns: 4.5em minmax(0, 1fr);
+    gap: var(--space-2);
+  }
+
+  .links dt {
+    color: var(--color-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    font-size: var(--typography-size-hint);
+  }
+
+  .links dd {
+    margin: 0;
+    min-width: 0;
+  }
+
+  .links a {
+    color: var(--color-berry);
+    overflow-wrap: anywhere;
+  }
+
+  .foot {
+    margin-top: var(--space-8);
+    padding-top: var(--space-5);
+    border-top: var(--border-width) solid var(--color-hairline);
+    font-size: var(--typography-size-caption);
+  }
+
+  .foot p {
+    margin: 0;
+  }
+
+  .foot a {
+    color: var(--color-berry);
+  }
+
+  @media (min-width: 1100px) {
+    .sheet {
+      padding: var(--space-8) var(--size-gutter-desktop) var(--space-12);
+    }
+
+    .surface {
+      padding: var(--space-6);
+      border-radius: var(--radius-card-desktop);
+    }
+
+    .cards {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
+</style>
