@@ -90,6 +90,5 @@ before the scopes are deployed; stale-scope web sessions sign in again.
   baselines rendered on Linux CI from `/dev/messages`).
 - Live two-account smoke (scope consent, read-only member write refusal,
   committed outbox type/`dm-<hex>` skey, computed-URI read, revocation timing
-  and inbox latency): runbook addendum in [smoke-test.md](smoke-test.md),
-  pending the owner/PM; both new lexicons were published 2026-12-26, so only
-  the deployment remains first.
+  and inbox latency): run 2026-12-26 on production; results and deviations in
+  [plan/2026-12-26-d39-live-smoke.md](../plan/2026-12-26-d39-live-smoke.md).

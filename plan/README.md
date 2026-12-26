@@ -3,6 +3,10 @@
 Working notes from design sessions, newest first. Unlike `docs/`, these carry
 the status of unfinished work and may go stale.
 
+- [`2026-12-26-d39-live-smoke.md`](2026-12-26-d39-live-smoke.md) -
+  D39 direct-message live two-account smoke on production: outbox/skey,
+  read-only membership, computed-URI read, delete/inbox/timings, unfriend
+  revocation timing and the full-access PDS write observation.
 - [`2026-12-25-direct-messages.md`](2026-12-25-direct-messages.md) -
   D39 direct messages v1 design: per-author `space.chatmo.direct` outboxes,
   `space.chatmo.message` records, inbox probes, unfriend revocation timing,

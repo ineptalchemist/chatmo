@@ -5,8 +5,8 @@ https://chatmo.space (production build behind a Cloudflare named tunnel, two
 bsky.social accounts): sign-in, personal-space creation, stories, media,
 mutuals, comments and unfriend worked; declined invites, expiry cleanup and
 the quick-tunnel steps remain unverified. See "First real run - 2026-12-23"
-below. The D39 direct-message smoke addendum is pending the owner/PM (needs the
-published lexicons and a deploy).
+below. The D39 direct-message smoke addendum ran 2026-12-26 against the same
+production origin (evidence: `plan/2026-12-26-d39-live-smoke.md`).
 
 ## Why
 
@@ -90,17 +90,16 @@ and a full devtools leak check remain open. The first sign-in attempt failed
 at the callback with no server log and the immediate retry succeeded - the
 logging follow-up is #71.
 
-## D39 direct-message smoke addendum (pending owner/PM)
+## D39 direct-message smoke addendum (run 2026-12-26)
 
-Status: **pending owner/PM, not run.** The fixture tier covers the flow
-(`e2e/12-messages.spec.ts`, protocol suites), but the live two-account smoke
-needs two owner steps before it can run: publish the two new lexicons
-(`space.chatmo.direct`, `space.chatmo.message`) from the publisher account
-([development.md](development.md) "Publishing lexicons") and deploy #113-#117
-so the published declarations expand the five `space:space.chatmo.direct`
-grants. Use throwaway accounts A and B accepted as verified mutuals, plus a
-third account C that is not mutual with A; record evidence and timings in
-`plan/`.
+Status: **run 2026-12-26** against https://chatmo.space on `main` `708a3c3f`
+(after both lexicons were published and deployed) with throwaway accounts
+`chatmotest1.bsky.social` (A) and `chatmotest2.bsky.social` (B). Evidence,
+timings, deviations and the left-behind account state are in
+[plan/2026-12-26-d39-live-smoke.md](../plan/2026-12-26-d39-live-smoke.md).
+Checks 1-6 ran (B stood in for the non-mutual third account after unfriend);
+check 7 was only partly observable from outside (rendered page wording
+checked; production DB/log inspection was not available).
 
 | # | Check | How | Pass when |
 |---|---|---|---|
@@ -112,8 +111,18 @@ third account C that is not mutual with A; record evidence and timings in
 | 6 | **Non-mutual and unfriend revocation timing** | C (not mutual) opens A's thread and tries a direct POST send; A unfriends B; watch both UIs and time a credential minted before the unfriend against B's read. | C sees the not-mutual error card and no message text; direct send is refused (fixed error, nothing written). After unfriend, both UIs hide the thread immediately and inbox rows disappear; a **new credential mint is refused immediately**; an already-issued **cached credential** (<= 600 s, 60 s renewal margin, plus the BFF credential cache) can keep reading for **up to ~10 min** - record the actual denial time. The actor's view of the counterpart's outbox ends at the counterpart's D34 grace cleanup (>= 2 syncs + 24 h; usually not waited in a smoke run - note UI hide + timing evidence). |
 | 7 | **Wording and plaintext boundary** | Page source, alerts, HTML and `data/chatmo.sqlite` checked. | No "private"/"encrypted" copy; message rows/thread text never stored in the BFF database (only sessions/rendezvous/friend-local state); message plaintext remains readable to the author PDS, peer PDS via a valid credential, space host and web BFF operator as stated in [trust.md](trust.md); no message body in logs. |
 
-Result: **pending owner/PM** - not run in the #117 worker environment (no
-published lexicons, deploy or publisher-account access).
+Result: **passed with documented deviations** - see
+[plan/2026-12-26-d39-live-smoke.md](../plan/2026-12-26-d39-live-smoke.md):
+`dm-<hex>` skey and outbox/membership/record shape verified; read-only read
+works and writes to the peer's repo/membership are refused; computed-URI read,
+merged thread, delete/peer-delete no-op, inbox and sub-second inbox loads
+verified; unfriend hides both UIs at once, a fresh credential mint is refused
+immediately (`SpaceNotFound`), and a held credential was denied 608 s after
+mint (`401 JwtExpired`, ~600 s after unfriend). Deviations: full-access
+(password) sessions can write their own repo inside another authority's space
+despite read-only membership (the PDS gates on OAuth scopes, not memberspace
+write); the consent page shows only the grouped Spaces summary; no separate
+third account.
 
 ## Gates and preconditions
 
