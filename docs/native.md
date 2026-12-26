@@ -389,8 +389,21 @@ accounts (`chatmotest1`, `chatmotest2`):
   reports `chatmo.space: verified`, sign-in via Brave works, and the gallery
   pick opens the Samsung photo picker and previews the photo.
 
-Not exercised in this pass: camera capture (`takePhoto`), decline/cancel
-invite, unfriend.
+Follow-up live checks the same day (2026-12-26 07:13-07:16Z, same emulator
+and signed release build):
+
+- **Camera capture:** the dock camera button opened the system camera; the
+  captured photo previewed in the D35 composer (`takePhoto` path).
+- **Unfriend:** profile hub -> remove -> confirmation ("remove from your
+  circle? their stories hide right away.") -> 0 mutuals, "no mutuals yet".
+- **Invite cancel:** invite by handle -> pending ("awaiting · expires in 7d")
+  -> cancel -> pending invite gone. A further invite to the same account was
+  refused with the app's RateLimited copy ("that's too many invite changes for
+  now — try again later."), matching the rendezvous 24 h pair cooldown after a
+  cancel or decline (`src/server/rendezvous.ts`, `cooldownMs`).
+
+Still not exercised: invite decline (the pair is in the 24 h cooldown after
+the cancel).
 
 ## OAuth client and secret storage
 
@@ -577,8 +590,10 @@ without secrets:
 ## Open follow-ups
 
 - #93: slice G live two-account verification passed on the signed release APK
-  from main `f7210b3e` (emulator + S23, 2026-12-26; evidence above). Still to
-  exercise: camera capture (`takePhoto`), invite decline/cancel and unfriend.
+  from main `f7210b3e` (emulator + S23, 2026-12-26; evidence above). Camera
+  capture, unfriend and invite cancel were exercised later the same day; invite
+  decline still to exercise (the pair hit the rendezvous 24 h cooldown after
+  the cancel).
 - #96 closed 2026-12-25: release keystore, signed release APK
   (`CHATMO_RELEASE_*` in an out-of-repo 0600 file), production
   `CHATMO_ANDROID_SIGNING_SHA256`, and App Links verified on emulator and S23.
