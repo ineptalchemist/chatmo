@@ -26,25 +26,48 @@ function fakeResponse(bytes: Uint8Array, ok = true): ResponseLike {
   };
 }
 
-function fakeCamera(
-  overrides: Partial<CameraModuleLike> = {},
-): CameraModuleLike & {
+type FakeCameraPlugin = {
   takePhoto: ReturnType<typeof vi.fn>;
   chooseFromGallery: ReturnType<typeof vi.fn>;
-} {
-  return {
-    takePhoto: vi.fn(async () => ({ webPath: 'https://localhost/photo.png' })),
-    chooseFromGallery: vi.fn(async () => ({ results: [{ webPath: 'https://localhost/gallery.png' }] })),
-    MediaTypeSelection: { Photo: 0, Video: 1, All: 2 },
-    EncodingType: { JPEG: 0, PNG: 1 },
-    ...overrides,
-  } as CameraModuleLike & {
-    takePhoto: ReturnType<typeof vi.fn>;
-    chooseFromGallery: ReturnType<typeof vi.fn>;
+};
+
+/**
+ * Mirrors the real @capacitor/camera v9 module shape: `export { Camera, ... }`
+ * where the plugin methods live on the `Camera` object, plus the top-level
+ * `MediaTypeSelection` and `EncodingType` enums.
+ */
+function fakeCamera(
+  overrides: {
+    Camera?: Partial<FakeCameraPlugin>;
+    MediaTypeSelection?: { Photo?: number; Video?: number; All?: number };
+    EncodingType?: { JPEG?: number; PNG?: number };
+  } = {},
+): CameraModuleLike & { Camera: FakeCameraPlugin } {
+  const module = {
+    Camera: {
+      takePhoto: vi.fn(async () => ({ webPath: 'https://localhost/photo.png' })),
+      chooseFromGallery: vi.fn(async () => ({
+        results: [{ webPath: 'https://localhost/gallery.png' }],
+      })),
+      ...overrides.Camera,
+    },
+    MediaTypeSelection: overrides.MediaTypeSelection ?? { Photo: 0, Video: 1, All: 2 },
+    EncodingType: overrides.EncodingType ?? { JPEG: 0, PNG: 1 },
   };
+  return module as unknown as CameraModuleLike & { Camera: FakeCameraPlugin };
 }
 
 describe('native image picker wrapper (D38 slice E)', () => {
+  it('exposes the @capacitor/camera v9 module shape (methods on Camera, enums top-level)', () => {
+    const camera = fakeCamera();
+    expect(typeof camera.Camera.takePhoto).toBe('function');
+    expect(typeof camera.Camera.chooseFromGallery).toBe('function');
+    expect('takePhoto' in camera).toBe(false);
+    expect('chooseFromGallery' in camera).toBe(false);
+    expect(camera.MediaTypeSelection?.Photo).toBe(0);
+    expect(camera.EncodingType?.JPEG).toBe(0);
+  });
+
   it('lazily loads the camera module and captures a full-quality unedited photo', async () => {
     const camera = fakeCamera();
     const loader = vi.fn(async () => camera);
@@ -54,7 +77,7 @@ describe('native image picker wrapper (D38 slice E)', () => {
 
     const picked = await picker.pick('camera');
     expect(loader).toHaveBeenCalledTimes(1);
-    expect(camera.takePhoto).toHaveBeenCalledWith(
+    expect(camera.Camera.takePhoto).toHaveBeenCalledWith(
       expect.objectContaining({
         quality: 100,
         saveToGallery: false,
@@ -63,7 +86,7 @@ describe('native image picker wrapper (D38 slice E)', () => {
         encodingType: 0,
       }),
     );
-    expect(camera.chooseFromGallery).not.toHaveBeenCalled();
+    expect(camera.Camera.chooseFromGallery).not.toHaveBeenCalled();
     expect(fetchImpl).toHaveBeenCalledWith('https://localhost/photo.png');
     expect(picked.mime).toBe('image/png');
     expect(Array.from(picked.bytes)).toEqual(Array.from(PNG));
@@ -71,9 +94,11 @@ describe('native image picker wrapper (D38 slice E)', () => {
 
   it('picks one photo from the gallery without multi-select', async () => {
     const camera = fakeCamera({
-      chooseFromGallery: vi.fn(async () => ({
-        results: [{ webPath: 'https://localhost/gallery.jpg' }],
-      })),
+      Camera: {
+        chooseFromGallery: vi.fn(async () => ({
+          results: [{ webPath: 'https://localhost/gallery.jpg' }],
+        })),
+      },
     });
     const fetchImpl = vi.fn(async () => fakeResponse(JPEG));
     const picker = createCapacitorImagePicker({
@@ -82,7 +107,7 @@ describe('native image picker wrapper (D38 slice E)', () => {
     });
 
     const picked = await picker.pick('gallery');
-    expect(camera.chooseFromGallery).toHaveBeenCalledWith(
+    expect(camera.Camera.chooseFromGallery).toHaveBeenCalledWith(
       expect.objectContaining({
         mediaType: 0,
         allowMultipleSelection: false,
@@ -90,7 +115,7 @@ describe('native image picker wrapper (D38 slice E)', () => {
         editable: 'no',
       }),
     );
-    expect(camera.takePhoto).not.toHaveBeenCalled();
+    expect(camera.Camera.takePhoto).not.toHaveBeenCalled();
     expect(picked).toEqual({ bytes: JPEG, mime: 'image/jpeg' });
   });
 
@@ -143,9 +168,11 @@ describe('native image picker wrapper (D38 slice E)', () => {
 
   it('classifies plugin cancellations, permission denials and capture failures', async () => {
     const cancelled = fakeCamera({
-      takePhoto: vi.fn(async () => {
-        throw Object.assign(new Error('User cancelled photos app'), { code: 'OS-PLUG-CAMR-0006' });
-      }),
+      Camera: {
+        takePhoto: vi.fn(async () => {
+          throw Object.assign(new Error('User cancelled photos app'), { code: 'OS-PLUG-CAMR-0006' });
+        }),
+      },
     });
     const picker = createCapacitorImagePicker({
       loadCamera: async () => cancelled,
@@ -157,11 +184,13 @@ describe('native image picker wrapper (D38 slice E)', () => {
     });
 
     const denied = fakeCamera({
-      chooseFromGallery: vi.fn(async () => {
-        throw Object.assign(new Error('User denied access to photos'), {
-          code: 'OS-PLUG-CAMR-0005',
-        });
-      }),
+      Camera: {
+        chooseFromGallery: vi.fn(async () => {
+          throw Object.assign(new Error('User denied access to photos'), {
+            code: 'OS-PLUG-CAMR-0005',
+          });
+        }),
+      },
     });
     const deniedPicker = createCapacitorImagePicker({
       loadCamera: async () => denied,
@@ -172,9 +201,11 @@ describe('native image picker wrapper (D38 slice E)', () => {
     });
 
     const broken = fakeCamera({
-      takePhoto: vi.fn(async () => {
-        throw new Error('camera activity unavailable');
-      }),
+      Camera: {
+        takePhoto: vi.fn(async () => {
+          throw new Error('camera activity unavailable');
+        }),
+      },
     });
     const brokenPicker = createCapacitorImagePicker({
       loadCamera: async () => broken,
@@ -184,13 +215,45 @@ describe('native image picker wrapper (D38 slice E)', () => {
     await expect(brokenPicker.pick('camera')).rejects.not.toThrow('camera activity unavailable');
 
     const emptyGallery = fakeCamera({
-      chooseFromGallery: vi.fn(async () => ({ results: [] })),
+      Camera: {
+        chooseFromGallery: vi.fn(async () => ({ results: [] })),
+      },
     });
     const emptyPicker = createCapacitorImagePicker({
       loadCamera: async () => emptyGallery,
       fetchImpl: async () => fakeResponse(PNG),
     });
     await expect(emptyPicker.pick('gallery')).rejects.toMatchObject({ code: 'capture_failed' });
+  });
+
+  it('classifies a module with only legacy top-level methods as capture_failed', async () => {
+    const topLevelTakePhoto = vi.fn(async () => ({ webPath: 'https://localhost/photo.png' }));
+    const topLevelChooseFromGallery = vi.fn(async () => ({
+      results: [{ webPath: 'https://localhost/gallery.png' }],
+    }));
+    const legacyShape = {
+      takePhoto: topLevelTakePhoto,
+      chooseFromGallery: topLevelChooseFromGallery,
+      MediaTypeSelection: { Photo: 0 },
+      EncodingType: { JPEG: 0 },
+    } as unknown as CameraModuleLike;
+    const fetchImpl = vi.fn(async () => fakeResponse(PNG));
+
+    const cameraPicker = createCapacitorImagePicker({
+      loadCamera: async () => legacyShape,
+      fetchImpl,
+    });
+    await expect(cameraPicker.pick('camera')).rejects.toMatchObject({ code: 'capture_failed' });
+
+    const galleryPicker = createCapacitorImagePicker({
+      loadCamera: async () => legacyShape,
+      fetchImpl,
+    });
+    await expect(galleryPicker.pick('gallery')).rejects.toMatchObject({ code: 'capture_failed' });
+
+    expect(topLevelTakePhoto).not.toHaveBeenCalled();
+    expect(topLevelChooseFromGallery).not.toHaveBeenCalled();
+    expect(fetchImpl).not.toHaveBeenCalled();
   });
 
   it('maps lazy-load failures and aborted requests without touching the plugin', async () => {

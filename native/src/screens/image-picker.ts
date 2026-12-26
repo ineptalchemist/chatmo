@@ -41,9 +41,18 @@ export interface CameraMediaResult {
   metadata?: { format?: string; size?: number };
 }
 
-export interface CameraModuleLike {
+/**
+ * Module shape of @capacitor/camera v9: the plugin methods live on the
+ * exported `Camera` object (`export { Camera, ... }`), while the enums
+ * (`MediaTypeSelection`, `EncodingType`) are top-level named exports.
+ */
+export interface CameraPluginLike {
   takePhoto(options: Record<string, unknown>): Promise<CameraMediaResult>;
   chooseFromGallery(options: Record<string, unknown>): Promise<{ results?: CameraMediaResult[] }>;
+}
+
+export interface CameraModuleLike {
+  Camera: CameraPluginLike;
   MediaTypeSelection?: { Photo?: number };
   EncodingType?: { JPEG?: number; PNG?: number };
 }
@@ -167,10 +176,11 @@ const defaultLoadCamera: CameraModuleLoader = async () =>
   (await import('@capacitor/camera')) as unknown as CameraModuleLike;
 
 /**
- * Real picker over @capacitor/camera: takePhoto for the camera and
- * chooseFromGallery for the photo library (the v9 API; the legacy getPhoto is
- * deprecated). Photos are requested full-quality, unedited and without saving
- * a second copy to the gallery.
+ * Real picker over @capacitor/camera: Camera.takePhoto for the camera and
+ * Camera.chooseFromGallery for the photo library (the v9 API; the legacy
+ * getPhoto is deprecated; methods live on the Camera plugin object, not as
+ * top-level module exports). Photos are requested full-quality, unedited and
+ * without saving a second copy to the gallery.
  */
 export function createCapacitorImagePicker(
   options: CapacitorImagePickerOptions = {},
@@ -200,7 +210,7 @@ export function createCapacitorImagePicker(
       let result: CameraMediaResult | undefined;
       try {
         if (source === 'camera') {
-          result = await camera.takePhoto({
+          result = await camera.Camera.takePhoto({
             quality: 100,
             correctOrientation: true,
             saveToGallery: false,
@@ -212,7 +222,7 @@ export function createCapacitorImagePicker(
               : {}),
           });
         } else {
-          const gallery = await camera.chooseFromGallery({
+          const gallery = await camera.Camera.chooseFromGallery({
             ...(camera.MediaTypeSelection?.Photo !== undefined
               ? { mediaType: camera.MediaTypeSelection.Photo }
               : {}),
