@@ -371,7 +371,8 @@ accounts (`chatmotest1`, `chatmotest2`):
   inviter's story, opens it, sees the inviter's comment and posts a comment;
   the inviter sees both comments.
 - **Restore:** force-stop + relaunch shows the restore splash and returns to
-  the rail with the story card and photo.
+  the rail with the story card and photo; the session also survives an
+  emulator restart (2026-12-26 06:09Z).
 - **Space credential renewal:** about ten minutes after sign-in (600 s
   credential lifetime, 60 s renewal margin), opening the story and the
   comments sheet still loads the media and both messages.
@@ -388,8 +389,8 @@ accounts (`chatmotest1`, `chatmotest2`):
   reports `chatmo.space: verified`, sign-in via Brave works, and the gallery
   pick opens the Samsung photo picker and previews the photo.
 
-Not exercised in this pass: camera capture (`takePhoto`), access-token
-refresh/rotation (1 h access token), decline/cancel invite, unfriend.
+Not exercised in this pass: camera capture (`takePhoto`), decline/cancel
+invite, unfriend.
 
 ## OAuth client and secret storage
 
@@ -533,7 +534,12 @@ without secrets:
       rail reloads the story card and photo; about ten minutes after sign-in
       (past the 600 s credential lifetime and 60 s renewal margin) the story
       view and comments sheet still load the media and comments.
-- [ ] Access-token refresh/rotation (1 h access token).
+- [x] Access-token refresh/rotation (1 h access token). **2026-12-26, D38
+      slice G** (emulator): the app signed in at ~10:34 device time (screenshots
+      at 05:35Z), the emulator restarted at 06:09Z (the session restored), and
+      at 11:36 device time (~06:36Z, past the 1 h access-token expiry) opening
+      the story still loaded the photo and the comments sheet listed both
+      messages: the SDK refreshed the token to mint a fresh space credential.
 - [x] Story flow: upload blob, create story, read feed, fetch media, comment.
       **2026-12-26, D38 slice G** (emulator): gallery pick -> composer preview
       -> Post story -> rail card -> story view and photo -> comment; the
@@ -572,8 +578,7 @@ without secrets:
 
 - #93: slice G live two-account verification passed on the signed release APK
   from main `f7210b3e` (emulator + S23, 2026-12-26; evidence above). Still to
-  exercise: access-token refresh/rotation (1 h access token), camera capture
-  (`takePhoto`), invite decline/cancel and unfriend.
+  exercise: camera capture (`takePhoto`), invite decline/cancel and unfriend.
 - #96 closed 2026-12-25: release keystore, signed release APK
   (`CHATMO_RELEASE_*` in an out-of-repo 0600 file), production
   `CHATMO_ANDROID_SIGNING_SHA256`, and App Links verified on emulator and S23.
