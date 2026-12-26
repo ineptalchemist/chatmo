@@ -73,7 +73,13 @@ test('oversized form posts are rejected with a plain 413, including chunked bodi
   page,
 }) => {
   const tooBig = 'handle='.padEnd(70 * 1024, 'a');
-  for (const path of ['/login', '/logout', '/profile']) {
+  for (const path of [
+    '/login',
+    '/logout',
+    '/profile',
+    '/messages',
+    '/messages/did:plc:example',
+  ]) {
     const declared = await page.request.post(path, {
       data: tooBig,
       headers: { 'content-type': 'application/x-www-form-urlencoded' },
@@ -98,6 +104,34 @@ test('oversized form posts are rejected with a plain 413, including chunked bodi
   });
   expect(small.status()).toBe(303);
   expect(small.headers().location).toMatch(/\/\?error=handle$/);
+});
+
+test('dev story-scene fixtures are allowlisted GET-only PNGs served from the dev route', async ({
+  page,
+}) => {
+  for (const name of ['dusk.png', 'sea.png', 'garden.png']) {
+    const response = await page.request.get(`/dev/story-scenes/${name}`);
+    expect(response.status()).toBe(200);
+    expect(response.headers()['content-type']).toBe('image/png');
+    expect(response.headers()['cache-control']).toBe('no-cache');
+    expect(response.headers()['x-content-type-options']).toBe('nosniff');
+    const body = await response.body();
+    expect(body.subarray(0, 8).toString('hex')).toBe('89504e470d0a1a0a');
+    expect(body.byteLength).toBeGreaterThan(1000);
+  }
+
+  for (const name of ['README.md', 'other.png', 'missing.png']) {
+    const response = await page.request.get(`/dev/story-scenes/${name}`);
+    expect(response.status()).toBe(404);
+    expect(await response.text()).toBe('not found');
+  }
+
+  const post = await page.request.post('/dev/story-scenes/dusk.png', {
+    data: 'x',
+    headers: { 'content-type': 'text/plain' },
+  });
+  expect(post.status()).toBe(405);
+  expect(post.headers()['allow']).toBe('GET');
 });
 
 test('security headers cover pages, redirects, errors and keep media caching', async ({

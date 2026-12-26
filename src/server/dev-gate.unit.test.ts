@@ -3,7 +3,16 @@ import { devRouteBlocked, isDevRequestPath } from './dev-gate';
 
 describe('/dev route gating (#67)', () => {
   it('recognises the /dev tree only', () => {
-    for (const path of ['/dev', '/dev/', '/dev/gallery', '/dev/stories', '/dev/create-space']) {
+    for (const path of [
+      '/dev',
+      '/dev/',
+      '/dev/gallery',
+      '/dev/stories',
+      '/dev/create-space',
+      '/dev/story-scenes',
+      '/dev/story-scenes/dusk.png',
+      '/dev/messages/did:plc:example',
+    ]) {
       expect(isDevRequestPath(path)).toBe(true);
     }
     for (const path of ['/', '/developer', '/devx', '/stories/dev', '/media/dev']) {
@@ -12,7 +21,12 @@ describe('/dev route gating (#67)', () => {
   });
 
   it('blocks the /dev tree in production builds and allows it in development', () => {
-    for (const path of ['/dev', '/dev/stories', '/dev/gallery']) {
+    for (const path of [
+      '/dev',
+      '/dev/stories',
+      '/dev/gallery',
+      '/dev/story-scenes/dusk.png',
+    ]) {
       expect(devRouteBlocked(path, false)).toBe(true);
       expect(devRouteBlocked(path, true)).toBe(false);
     }

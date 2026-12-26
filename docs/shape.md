@@ -243,7 +243,7 @@ chatmo/
 │       ├── client-metadata.json.ts   OAuth client metadata
 │       ├── jwks.json.ts            the client's public keys
 │       └── dev/gallery.astro, dev/stories.astro, dev/messages.astro,
-│                        dev/create-space.ts
+│                        dev/create-space.ts, dev/story-scenes/[name].ts
 │                        development-only helpers: gallery is a manual shared-
 │                        component preview (tokens, DidBadge, Alert,
 │                        EmptyState; Nav preview removed with Nav in #106);
@@ -256,7 +256,9 @@ chatmo/
 │                        popup preview/error/desktop state-gallery cards, and
 │                        is the source for the stories screenshot suite
 │                        (container-query driven expanded stage; fixture scene
-│                        PNGs in public/dev/story-scenes/); messages preview
+│                        PNGs in fixtures/dev/story-scenes/, served GET-only
+│                        from the dev-gated dev/story-scenes/[name].ts route,
+│                        never copied into dist/client); messages preview
 │                        renders the deterministic D39 inbox and thread at
 │                        390/1440 from the real view models/components with a
 │                        fixed NOW and no avatar requests, the source for the
@@ -288,11 +290,13 @@ chatmo/
 │   │                    favicon.svg source mark, favicon-16/32.png,
 │   │                    apple-touch-icon.png (180, opaque), icon-512.png
 │   │                    (opaque); linked from src/layouts/Base.astro
-│   ├── og.png           1200×630 social link preview card (2026-12-24)
-│   └── dev/story-scenes/ fixture story-scene PNGs (306x480, dev/fake mode)
+│   └── og.png           1200×630 social link preview card (2026-12-24)
 ├── fixtures/            fake-mode JSON (space, profiles incl. handles/avatars,
 │                        stories, feed, media, members, friends, comments) and
 │                        mutual-rules.json D34 conformance vectors (not fake-mode)
+│   ├── dev/story-scenes/ fixture story-scene PNGs (306x480, dusk/sea/garden,
+│   │                    dev-only, served by dev/story-scenes/[name].ts; kept
+│   │                    out of public/ so they never ship in dist/client)
 │   └── login/           dusk-postcard SVGs for `/` (mobile 350×320, desktop
 │                        640×700; copied from the chatmo-design login handoff)
 ├── lexicons/            Lexicon JSON: space.chatmo.* (incl. storyComment),

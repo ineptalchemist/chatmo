@@ -21,10 +21,13 @@ function payloadTooLarge(): Response {
   });
 }
 
-// Every /dev/* route is a development affordance (gallery, create-space).
-// `import.meta.env.DEV` is a build-time constant: true under `astro dev`,
-// false in a production build, so production returns 404 for the whole tree
-// (the decision is tested in src/server/dev-gate.unit.test.ts).
+// Every /dev/* route is a development affordance (gallery, create-space,
+// stories/messages previews, story-scene fixture route). `import.meta.env.DEV`
+// is a build-time constant: true under `astro dev`, false in a production
+// build, so production returns 404 for the whole tree before any route runs
+// (the decision is tested in src/server/dev-gate.unit.test.ts). Keep dev-only
+// assets out of public/: @astrojs/node serves public files statically before
+// this middleware.
 export const onRequest = defineMiddleware(async (context, next) => {
   const { pathname } = context.url;
   if (pathname === '/.well-known/did.json') {

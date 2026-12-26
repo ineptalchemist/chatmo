@@ -1,6 +1,10 @@
 # Story scene preview fixtures
 
-Dev fixture art only — never production story content.
+Dev fixture art only — never production story content. They live in
+`fixtures/dev/story-scenes/` (not `public/`) so `astro build` never copies
+them into `dist/client`; `src/pages/dev/story-scenes/[name].ts` serves only
+these three names in development and everything under `/dev/*` answers 404 in
+production through `src/middleware.ts`.
 
 `dusk.png`, `sea.png` and `garden.png` are copied unmodified from the
 `chatmo-design` repository's `design/assets/story-scenes/` directory

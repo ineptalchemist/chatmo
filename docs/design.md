@@ -738,7 +738,10 @@ client script and no external request.
   `src/middleware.ts`: the gate is a build-time dev-only check
   (`import.meta.env.DEV` is false in production), no UI links to it, and
   keeping it template-free keeps middleware independent of the design layer and
-  session lookup. It leaks no data either way.
+  session lookup. It leaks no data either way. Dev-only story-scene PNGs live
+  in `fixtures/dev/story-scenes/` and are served by the dev-gated
+  `/dev/story-scenes/[name]` route, never from `public/`, so the node adapter's
+  static handler cannot serve them before the gate in production.
 - **e2e:** `e2e/03-shell.spec.ts` requests an unknown path signed out and signed
   in, asserting HTTP 404, the visible `Lost in the circle` heading, the
   signed-out CTA targeting `/`, and the signed-in CTA targeting `/stories` with
