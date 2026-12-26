@@ -46,6 +46,7 @@ This is the index. Full decision text lives in the per-topic files under `decisi
 | D38 | Native v1 feature architecture: shared contracts, direct data layer, plain-TS screens (2026-12-25) | settled (slices A-G landed 2026-12-26, `plan/2026-12-25-native-v1.md`) | a second native UI framework is wanted, pure contracts outgrow `shared/` imports, the WebView blocks a required interaction, or a PDS refuses public-client/service-auth (#94) | [D38](decisions/native-and-friends.md#d38---native-v1-feature-architecture-shared-contracts-direct-data-layer-plain-ts-screens-2026-12-25) |
 | D39 | Direct messages v1: per-author direct spaces, no E2EE (2026-12-25) | settled and implemented (#113-#117; live two-account smoke run 2026-12-26, passed) | group chats, attachments, receipts/typing or push are wanted; E2EE becomes a promise (D16); a PDS refuses the space type, read-only member or computed-URI reads; inbox probe fan-out needs a sync service; or the spaces beta terms change | [D39](decisions/messages.md#d39---direct-messages-v1-per-author-direct-spaces-no-e2ee-2026-12-25) |
 | D40 | Main menu: /stories dock tab bar, camera chooser, rem/fluid units (2026-12-26) | settled | a client router/framework is wanted for app-like navigation, compose-message lands, more tabs are added, or cross-document View Transitions or the native popover API is missing in a target browser | [D40](decisions/story-screens.md#d40---main-menu-stories-dock-tab-bar-camera-chooser-remfluid-units-2026-12-26) |
+| D42 | Profile/home builder: `space.chatmo.home` record, chatmo theme, profile editing (2026-12-26) | settled (implementation slices #139-#143) | a theme picker or custom palettes are wanted, profile editing should also write the public Bluesky profile, blocks/layout editing outgrows the fixed field order, native parity is scheduled, or a framework for other spaces apps is wanted | [D42](decisions/profile-home.md#d42---profilehome-builder-spacechatmohome-record-chatmo-theme-profile-editing-2026-12-26) |
 
 ## Topic files
 
@@ -55,3 +56,4 @@ This is the index. Full decision text lives in the per-topic files under `decisi
 - [visual-design.md](decisions/visual-design.md) — visual direction, typography and screen design (D19, D21–D28)
 - [native-and-friends.md](decisions/native-and-friends.md) — native clients and PDS-backed friends (D33, D34, D36, D38)
 - [messages.md](decisions/messages.md) — direct messages (D39)
+- [profile-home.md](decisions/profile-home.md) — profile/home builder (D42)

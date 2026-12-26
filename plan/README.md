@@ -1,6 +1,12 @@
 # Plan
 
-Working notes from design sessions, newest first. Unlike `docs/`, these carry
+Working notes from design sessions, newest first.
+
+- [`2026-12-26-profile-home-builder.md`](2026-12-26-profile-home-builder.md) -
+  D42 profile/home builder: `space.chatmo.home` record, payload v1, chatmo
+  theme only, `/home/<actor>` view + `/profile/home` builder, profile editing
+  and chatmo-first precedence; slices #139-#143, roadmap #144-#146.
+ Unlike `docs/`, these carry
 the status of unfinished work and may go stale.
 
 - [`2026-12-26-persistent-shell.md`](2026-12-26-persistent-shell.md) -
