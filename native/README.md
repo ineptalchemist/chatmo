@@ -41,12 +41,17 @@ its own lockfile; it does not share dependencies with the root web app.
   (onboarding, restore splash, stories rail, expanded story, comments sheet,
   time/author helpers); unit-tested without a DOM.
 - `src/screens/` - plain-TypeScript DOM screens (app shell, onboarding, rail,
-  story + D18 bottom-sheet chat, splash), `PhotoUrlStore` object-URL cleanup,
-  and `story-runtime.ts`: AppSession → SessionSpaceCredentials → SpacesService
-  → IdentityService + FriendsService → StoryDataService (`getStoryFeed`,
-  `listStoryComments`, `createStoryComment`, blob/avatar fetch), including the
-  documented `createFriendsMutualDirectory` adapter from slice C
-  `FriendsService` (`readOwnHalf` + `candidateMutualDids`, `verifyMutual`).
+  story + D18 bottom-sheet chat, composer popup, splash), `PhotoUrlStore`
+  object-URL cleanup, `image-picker.ts` (lazy `@capacitor/camera` wrapper with
+  classified errors) and `story-runtime.ts`: AppSession →
+  SessionSpaceCredentials → SpacesService → IdentityService + FriendsService →
+  StoryDataService (`getStoryFeed`, `listStoryComments`, `createStoryComment`,
+  `createStory`, blob/avatar fetch), including the documented
+  `createFriendsMutualDirectory` adapter from slice C `FriendsService`
+  (`readOwnHalf` + `candidateMutualDids`, `verifyMutual`).
+- `src/views/composer.ts` - D35/D32 composer view model (picking, validated
+  photo, caption draft, submit lock, success, classified errors, one
+  submission id per open); `src/screens/composer-screen.ts` is the popup.
 - `android/` - generated Capacitor project with `MainActivity` (plugin
   registration + WebView hardening) and `SecretStorePlugin.kt` (AES-256-GCM
   under a non-exportable Android Keystore key, ciphertext in

@@ -1,20 +1,24 @@
-// Native app shell (D38 slice D): top bar with wordmark + profile button and
-// the primary stories dock, wrapping either the stories rail or a story view.
+// Native app shell (D38 slice D/E): top bar with wordmark + profile button,
+// the primary stories dock and the D35 composer triggers (gallery + camera)
+// wrapping either the stories rail, a story view or the composer overlay.
 // Profile hub/friends UI is slice F; the profile button is present here and
 // wired through an optional callback.
+import type { ComposerPickSource } from '../views/composer';
+import { COMPOSER_COPY } from '../views/composer';
 import { el } from './dom';
 
 export interface AppShellOptions {
   onStories(): void;
   onProfile?(): void;
+  onCompose?(source: ComposerPickSource): void;
 }
 
 export type ShellView = 'rail' | 'story';
-
 export interface AppShellHandle {
   readonly element: HTMLElement;
   readonly screen: HTMLElement;
   setView(view: ShellView): void;
+  focusComposerTrigger(source?: ComposerPickSource | null): void;
   destroy(): void;
 }
 
@@ -61,7 +65,37 @@ export function mountAppShell(options: AppShellOptions): AppShellHandle {
     },
   );
   storiesNav.addEventListener('click', () => options.onStories());
-  const dock = el('nav', { className: 'dock', attrs: { 'aria-label': 'Primary' } }, [storiesNav]);
+
+  const galleryButton = el(
+    'button',
+    {
+      className: 'dock-gallery',
+      attrs: { type: 'button', 'aria-label': COMPOSER_COPY.galleryLabel },
+    },
+    [el('span', { className: 'dock-gallery-label', text: 'gallery' })],
+  );
+  galleryButton.addEventListener('click', () => options.onCompose?.('gallery'));
+  const cameraButton = el(
+    'button',
+    {
+      className: 'dock-camera',
+      attrs: { type: 'button', 'aria-label': COMPOSER_COPY.cameraLabel },
+    },
+    [el('span', { className: 'camera-glyph', attrs: { 'aria-hidden': 'true' } })],
+  );
+  cameraButton.addEventListener('click', () => options.onCompose?.('camera'));
+  const dockCapture = el(
+    'div',
+    {
+      className: 'dock-capture',
+      attrs: { role: 'group', 'aria-label': 'Share a story' },
+    },
+    [galleryButton, cameraButton],
+  );
+  const dock = el('nav', { className: 'dock', attrs: { 'aria-label': 'Primary' } }, [
+    storiesNav,
+    dockCapture,
+  ]);
   const element = el('div', { className: 'app-shell', attrs: { 'data-view': 'rail' } }, [
     topbar,
     screen,
@@ -72,9 +106,19 @@ export function mountAppShell(options: AppShellOptions): AppShellHandle {
     element.dataset.view = view;
   }
 
+  function focusComposerTrigger(source?: ComposerPickSource | null): void {
+    try {
+      if (source === 'gallery') galleryButton.focus();
+      else if (source === 'camera') cameraButton.focus();
+      else storiesNav.focus();
+    } catch {
+      // focus is best effort
+    }
+  }
+
   function destroy(): void {
     element.remove();
   }
 
-  return { element, screen, setView, destroy };
+  return { element, screen, setView, focusComposerTrigger, destroy };
 }

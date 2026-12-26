@@ -8,7 +8,8 @@ import {
   STORY_COMMENT_COLLECTION,
 } from '../src/data/records';
 import { ownSpaceUri } from '../src/data/spaces';
-import { storyRecordUri } from '../src/data/stories';
+import { STORY_TTL_MS, storyRecordUri } from '../src/data/stories';
+import { newStorySubmissionId } from '../../shared/story-submission';
 import { BlobValidationError, type BlobBytesSource } from '../src/data/blobs';
 import {
   createFriendsMutualDirectory,
@@ -549,5 +550,110 @@ describe('createStoryRuntime wiring', () => {
     runtime.dispose();
     expect(credentials.clear).toHaveBeenCalledTimes(1);
     expect(clearMutualCache).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('createStoryRuntime create-story wiring (D38 slice E, D32)', () => {
+  function makeRuntimeFor(world: FakeStoriesWorld, did: string) {
+    const viewer = makeViewer(world, did);
+    const credentials: StoryCredentialManager = {
+      toSpaceCredentialProvider: () => (() => undefined) as never,
+      clear: vi.fn(),
+    };
+    const identity = identityFor();
+    const friends = fakeFriends();
+    const session = {
+      did,
+      client: viewer.client,
+      agent: viewer.agent,
+      oauthSession: { fetchHandler: async () => new Response('{}') },
+    } as unknown as AppSession;
+    const runtime = createStoryRuntime(session, {
+      credentialsFactory: () => credentials,
+      spacesFactory: () => viewer.spaces,
+      identityFactory: () => identity,
+      friendsFactory: () => friends,
+      openBlobSpace: () => ({
+        async getBlob() {
+          throw new Error('blob reads are not used for create');
+        },
+      }),
+      now: () => NOW_MS,
+    });
+    return { runtime, viewer };
+  }
+
+  it('creates an own story with blob upload, D32 submission rkey, payload and expiry', async () => {
+    const world = new FakeStoriesWorld();
+    const { runtime, viewer } = makeRuntimeFor(world, ALICE);
+    const submissionId = newStorySubmissionId(NOW_MS);
+
+    const created = await runtime.createStory(
+      { image: PNG, mime: 'image/png', caption: 'hello world' },
+      { submissionId, now: NOW },
+    );
+
+    expect(created.uri).toBe(storyRecordUri(ALICE, submissionId));
+    expect(created.cid).toBeTruthy();
+    expect(viewer.uploads).toHaveLength(1);
+    expect(Array.from(viewer.uploads[0]!.body)).toEqual(Array.from(PNG));
+    expect(viewer.uploads[0]!.options).toMatchObject({ encoding: 'image/png' });
+
+    const stored = world.storedRecord(ownSpaceUri(ALICE), ALICE, STORY_COLLECTION, submissionId);
+    expect(stored?.value).toMatchObject({
+      $type: STORY_COLLECTION,
+      createdAt: NOW,
+      expiresAt: new Date(NOW_MS + STORY_TTL_MS).toISOString(),
+      payload: encodeStoryPayload({ text: 'hello world' }),
+      image: {
+        $type: 'blob',
+        mimeType: 'image/png',
+        size: PNG.byteLength,
+      },
+    });
+  });
+
+  it('replays a retried submission id without a second upload or overwrite', async () => {
+    const world = new FakeStoriesWorld();
+    const { runtime, viewer } = makeRuntimeFor(world, ALICE);
+    const submissionId = newStorySubmissionId(NOW_MS);
+
+    const first = await runtime.createStory(
+      { image: PNG, mime: 'image/png', caption: 'original' },
+      { submissionId, now: NOW },
+    );
+    const replay = await runtime.createStory(
+      { image: PNG, mime: 'image/png', caption: 'changed retry caption' },
+      { submissionId, now: '2026-12-25T12:00:05.000Z' },
+    );
+
+    expect(replay).toEqual(first);
+    expect(viewer.uploads).toHaveLength(1);
+    const stored = world.storedRecord(ownSpaceUri(ALICE), ALICE, STORY_COLLECTION, submissionId);
+    expect((stored?.value as { payload: string }).payload).toBe(
+      encodeStoryPayload({ text: 'original' }),
+    );
+  });
+
+  it('rejects invalid uploads before uploading and exposes the data service method', async () => {
+    const world = new FakeStoriesWorld();
+    const { runtime, viewer } = makeRuntimeFor(world, ALICE);
+
+    await expect(
+      runtime.createStory(
+        { image: GIF, mime: 'image/gif' },
+        { submissionId: newStorySubmissionId(NOW_MS), now: NOW },
+      ),
+    ).rejects.toMatchObject({ code: 'unsupported' });
+
+    await expect(
+      runtime.data.createStory(
+        { image: PNG, mime: 'image/png', caption: 'a'.repeat(201) },
+        { submissionId: newStorySubmissionId(NOW_MS + 1), now: NOW },
+      ),
+    ).rejects.toThrow(/exceeds 200 graphemes/);
+
+    expect(viewer.uploads).toHaveLength(0);
+    expect(world.storedRecord(ownSpaceUri(ALICE), ALICE, STORY_COLLECTION, 'anything')).toBeUndefined();
   });
 });

@@ -50,11 +50,14 @@ import {
 import { IdentityService } from '../data/identity';
 import { InviteClient, type InviteRendezvousClient } from '../data/invites';
 import {
+  createOwnStory,
   getStoryFeed,
   type AuthorIdentityLookup,
   type BlobRefView,
+  type CreateStoryUpload,
   type MutualDirectory,
   type StoryFeedResult,
+  type StoryWriteResult,
   type StrongRef,
 } from '../data/stories';
 import { SpacesService, ownSpaceUri } from '../data/spaces';
@@ -173,6 +176,18 @@ export class StoryDataService {
     return createStoryComment(this.viewerDid, storyRef, text, this.commentDeps, { now });
   }
 
+  /**
+   * Create the viewer's own story (D32): blob upload through the session
+   * client, explicit submission id as the record rkey, payload/type/limit
+   * validation in slice B. Replays with the same id return the existing story.
+   */
+  createStory(
+    upload: CreateStoryUpload,
+    options: { submissionId?: string; now?: number | string | Date } = {},
+  ): Promise<StoryWriteResult> {
+    return createOwnStory(this.viewerDid, upload, { spaces: this.spaces }, options);
+  }
+
   /** Fetch and validate the photo bytes for one story in its owner's space. */
   async loadStoryPhoto(
     story: { repo: string; image: BlobRefView },
@@ -248,6 +263,10 @@ export interface StoryRuntime {
   readonly identity: StoryIdentity;
   readonly friends: StoryFriendsSource;
   readonly data: StoryDataService;
+  createStory(
+    upload: CreateStoryUpload,
+    options?: { submissionId?: string; now?: number | string | Date },
+  ): Promise<StoryWriteResult>;
   dispose(): void;
 }
 
@@ -369,6 +388,9 @@ export function createStoryRuntime(
     identity,
     friends,
     data,
+    createStory(upload, options = {}) {
+      return data.createStory(upload, options);
+    },
     dispose(): void {
       if (disposed) return;
       disposed = true;

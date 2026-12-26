@@ -193,6 +193,89 @@ does not touch the root web package.
   regenerated and `pnpm --dir native audit --prod` passes. `security.yml` now
   audits the native package too and Dependabot watches `/native` npm updates.
 
+## Implementation status (slice E, D38)
+
+- **Camera/gallery acquisition:** `@capacitor/camera` 9.0.2 was audited
+  (2026-12-25) before use; the full merged-manifest/source audit result is
+  below. `native/src/screens/image-picker.ts` wraps it behind `ImagePicker`
+  (`pick('camera' | 'gallery') -> { bytes, mime, fileName? }`), lazily importing
+  the plugin so Node/Vitest never loads native plugin code. It uses the v9
+  `takePhoto`/`chooseFromGallery` calls (full quality, no gallery save, no
+  editing, no metadata), fetches the Capacitor `webPath` to bytes with the
+  base64 `thumbnail` as fallback, sniffs the MIME from the bytes (declared
+  types are never trusted) and throws classified `ImagePickError`s
+  (`cancelled`, `permission_denied`, `capture_failed`) without retaining raw
+  plugin messages, paths or bytes.
+- **Composer view model and popup:** `native/src/views/composer.ts` is the
+  pure typed state machine (closed, picking, editing with validated photo,
+  caption draft, submitting lock, success, classified errors: unsupported
+  type, too large, permission denied, capture failed, offline, upload failed
+  with retry). It uses the shared `image-type`, `media-limits` and story
+  payload limits, mints one D32 `newStorySubmissionId` per composer open and
+  reuses it across retries, and takes explicit `now`. The screen
+  (`native/src/screens/composer-screen.ts`) is the D35 popup over the rail:
+  4:3 preview object URL (revoked on replace/close), camera/gallery buttons,
+  caption input with counter, `Post story`/`Cancel`, busy/error/success states,
+  dialog ARIA, Escape/backdrop/Cancel close and focus restore. The dock
+  (`app-shell.ts`) adds `gallery` and camera triggers; `AppController` adds a
+  `composer` phase/overlay, ignores stale pick/submit results, locks double
+  submits, closes the composer first on Android back, and refreshes the rail
+  after success. `story-runtime.ts` exposes `createStory`/`StoryDataService`
+  → `createOwnStory` over the same session-scoped credentials and blob
+  uploader.
+- **Tests:** `views-composer.test.ts` (all states, shared-rule validation,
+  submit lock, id reuse, offline/retry, error copy/no leaks),
+  `screens-image-picker.test.ts` (fake camera module, byte conversion,
+  fallbacks, lazy load, error classification) and create-story additions in
+  `screens-story-runtime.test.ts` (upload, rkey, payload/expiry, replay,
+  invalid uploads).
+
+## Composer camera/gallery audit (D38 slice E, 2026-12-25)
+
+- **Dependency:** `@capacitor/camera` 9.0.2 (peer `@capacitor/core >=9.0.0`,
+  resolved 9.2.1), Android library `io.ionic.libs:ioncamera-android:1.1.0`
+  plus `androidx.exifinterface` 1.4.2, `com.google.android.material` 1.14.0 and
+  their existing AndroidX transitive set. Library manifest minSdk 24 merges
+  into the app's minSdk 26; compile/target 37, AGP 9.4.1 and Java 21 match
+  `native/android`. `npx cap sync android` registers `:capacitor-camera` in
+  `capacitor.settings.gradle` and `capacitor.build.gradle`.
+- **Merged manifest (`android/app/build/intermediates/merged_manifest/debug/...`,
+  verified against the per-library manifests and merger report):**
+  - **Permissions:** no new `<uses-permission>` entries (still only
+    `INTERNET`). The camera plugin declares none; `CAMERA`,
+    `READ_EXTERNAL_STORAGE` and `WRITE_EXTERNAL_STORAGE` are not requested and
+    the plugin treats them as not needed when undeclared. We never pass
+    `saveToGallery`.
+  - **Queries:** the plugin manifest adds `<queries>` for
+    `android.media.action.IMAGE_CAPTURE`, `ACTION_GET_CONTENT` and
+    `ACTION_PICK`.
+  - **Components:** `IONCAMRLoadingActivity` and `IONCAMRImageEditorActivity`
+    have no intent filters and no `exported` attribute (not exported);
+    `IONCAMROpenPhotoPickerActivity` is `exported="false"`;
+    `com.google.android.gms.metadata.ModuleDependencies` service is
+    `enabled="false"` and `exported="false"` (backported photo picker trigger).
+    `IONCAMRFileProvider` (`space.chatmo.camera.provider`) is
+    `exported="false"`, `grantUriPermissions="true"` with `@xml/ioncamera_paths`
+    (files/cache/external paths); the existing app `FileProvider` is
+    unchanged. The only `exported="true"` component in the merged manifest is
+    `androidx.profileinstaller.ProfileInstallReceiver`, which comes from the
+    pre-existing `androidx.appcompat:appcompat:1.8.0` runtime dependency (not
+    the camera plugin) and is guarded by `android.permission.DUMP`.
+    `androidx.startup.InitializationProvider` is `exported="false"`.
+  - **Cleartext/backup:** `android:usesCleartextTraffic="false"`,
+    `networkSecurityConfig` and `allowBackup="false"` are unchanged; the
+    plugin adds no network code, URL or cleartext configuration. The ioncamera
+    library merges `requestLegacyExternalStorage="true"` on `<application>`,
+    which is ignored on target 37 and does not grant access.
+  - **Intents:** stock camera capture and the system photo picker/`ACTION_PICK`
+    (and `ACTION_OPEN_DOCUMENT` fallback); optional `ACTION_EDIT` is only
+    reached when `editable` is not `'no'` — our wrapper passes `editable:
+    'no'`. No plugin logging (`Log.*`/`System.out`) was found in the Android
+    sources.
+- **Verdict: PASS** — use `@capacitor/camera`; the D38 first-party picker
+  fallback is not needed. No extra runtime permissions, exported entry points,
+  cleartext or app-backup changes are introduced.
+
 ## Implementation status (slice D, D38)
 
 - **Screens and view models:** `native/src/views/` holds the pure typed view

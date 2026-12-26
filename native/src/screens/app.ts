@@ -1,8 +1,10 @@
-// Native app controller (D38 slice D): routing between the session-restore
-// splash, onboarding/sign-in, the stories rail, the expanded story and the
-// D18 comments sheet. Owns the signed-in StoryRuntime (slice A-C wiring),
-// photo object-URL stores and refresh-on-resume. DOM is plain TypeScript.
-// Main wires Capacitor listeners to handleCallbackUrl/refreshOnResume.
+// Native app controller (D38 slices D/E): routing between the session-restore
+// splash, onboarding/sign-in, the stories rail, the expanded story, the D18
+// comments sheet and the D35 composer popup (camera/gallery pick, preview,
+// caption, D32 submit lock and submission id). Owns the signed-in
+// StoryRuntime (slice A-C wiring), photo object-URL stores and
+// refresh-on-resume. DOM is plain TypeScript. Main wires Capacitor listeners
+// to handleCallbackUrl/refreshOnResume.
 import type { OAuthSession } from '@atproto/oauth-client';
 import { parseCallbackUrl } from '../oauth-client';
 import { AppSession, SessionManager } from '../data/session';
@@ -54,8 +56,24 @@ import {
   openCommentsSheet,
   type CommentsSheetState,
 } from '../views/comments-sheet';
+import {
+  beginSubmit,
+  captionDraftChanged,
+  closedComposerState,
+  closeComposer,
+  openComposer,
+  pickFailed,
+  pickSucceeded,
+  startPick,
+  submitFailed,
+  submitSucceeded,
+  type ComposerPickSource,
+  type ComposerState,
+} from '../views/composer';
 import type { StrongRef } from '../data/stories';
 import { mountAppShell, type AppShellHandle } from './app-shell';
+import { mountComposerScreen, type ComposerScreenHandle } from './composer-screen';
+import { createCapacitorImagePicker, type ImagePicker } from './image-picker';
 import { mountOnboardingScreen, type OnboardingScreenHandle } from './onboarding-screen';
 import { mountRailScreen, type RailScreenHandle } from './rail-screen';
 import { mountSplashScreen, type SplashScreenHandle } from './splash-screen';
@@ -76,11 +94,12 @@ export interface AppControllerOptions {
   createRuntime(session: AppSession): StoryRuntime;
   openBrowser(url: string): Promise<void>;
   closeBrowser?: () => Promise<void>;
+  picker?: ImagePicker;
   now?: () => number;
   isOffline?: () => boolean;
 }
 
-type AppPhase = 'splash' | 'onboarding' | 'rail' | 'story';
+type AppPhase = 'splash' | 'onboarding' | 'rail' | 'story' | 'composer';
 
 export class AppController {
   private readonly root: HTMLElement;
@@ -88,6 +107,7 @@ export class AppController {
   private readonly sessionManager = new SessionManager();
   private readonly now: () => number;
   private readonly isOffline: () => boolean;
+  private readonly picker: ImagePicker;
 
   private phase: AppPhase = 'splash';
   private runtime: StoryRuntime | null = null;
@@ -110,6 +130,12 @@ export class AppController {
   private storyTarget: StoryTarget | null = null;
   private commentsSheet: CommentsSheetState = initialCommentsSheetState();
 
+  private composer: ComposerState = closedComposerState();
+  private composerScreen: ComposerScreenHandle | null = null;
+  private composerTrigger: ComposerPickSource | null = null;
+  private pickSeq = 0;
+  private composerSeq = 0;
+
   private photoUnsub: (() => void) | null = null;
   private feedSeq = 0;
   private commentsSeq = 0;
@@ -122,6 +148,7 @@ export class AppController {
     this.isOffline =
       options.isOffline ??
       (() => typeof navigator !== 'undefined' && navigator.onLine === false);
+    this.picker = options.picker ?? createCapacitorImagePicker();
     if (typeof document !== 'undefined') {
       document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'visible') this.refreshOnResume();
@@ -138,7 +165,7 @@ export class AppController {
   }
 
   async restoreSession(): Promise<void> {
-    if (this.phase === 'rail' || this.phase === 'story') return;
+    if (this.phase === 'rail' || this.phase === 'story' || this.phase === 'composer') return;
     this.showSplash();
     try {
       const oauthSession = await this.options.auth.restoreSession();
@@ -160,7 +187,7 @@ export class AppController {
     if (this.callbackBusy) return;
     this.callbackBusy = true;
     try {
-      if (this.phase !== 'rail' && this.phase !== 'story') {
+      if (this.phase !== 'rail' && this.phase !== 'story' && this.phase !== 'composer') {
         if (this.phase !== 'splash' || !this.splashScreen) this.showSplash();
       }
       if (hasCallbackDenial(rawUrl)) {
@@ -199,8 +226,13 @@ export class AppController {
     }
   }
 
-  // Android hardware back: close sheet/story, otherwise leave to the platform.
+  // Android hardware back: close the composer/sheet/story, otherwise leave to
+  // the platform.
   goBack(): boolean {
+    if (this.phase === 'composer') {
+      this.cancelComposer();
+      return true;
+    }
     if (this.phase === 'story') {
       if (this.commentsSheet.open) this.closeStoryComments();
       else this.closeStory();
@@ -271,6 +303,12 @@ export class AppController {
       clearTimeout(this.splashSlowTimer);
       this.splashSlowTimer = null;
     }
+    this.pickSeq += 1;
+    this.composerSeq += 1;
+    this.composer = closedComposerState();
+    this.composerTrigger = null;
+    this.composerScreen?.destroy();
+    this.composerScreen = null;
     this.photoUnsub?.();
     this.photoUnsub = null;
     this.railScreen?.destroy();
@@ -294,6 +332,7 @@ export class AppController {
     clearNode(this.root);
     this.shell = mountAppShell({
       onStories: () => this.navigateStories(),
+      onCompose: (source) => this.openComposer(source),
     });
     this.root.append(this.shell.element);
   }
@@ -445,7 +484,139 @@ export class AppController {
   }
 
   private navigateStories(): void {
+    if (this.phase === 'composer' || this.phase === 'splash' || this.phase === 'onboarding') return;
     if (this.phase === 'story') this.closeStory();
+  }
+
+  // -------------------------------------------------------------------------
+  // Composer (D35/D32)
+  // -------------------------------------------------------------------------
+
+  private openComposer(source?: ComposerPickSource): void {
+    if (this.phase !== 'rail' || !this.runtime || !this.shell) return;
+    let state: ComposerState = openComposer(this.now());
+    if (source === 'camera' || source === 'gallery') state = startPick(state, source);
+    this.composer = state;
+    this.composerTrigger = source ?? null;
+    this.pickSeq += 1;
+    this.composerSeq += 1;
+    this.phase = 'composer';
+    if (!this.composerScreen) {
+      this.composerScreen = mountComposerScreen({
+        onPick: (pickSource) => this.pickComposer(pickSource),
+        onCaptionChange: (text) => this.onComposerCaptionChange(text),
+        onPost: () => {
+          void this.submitComposer();
+        },
+        onCancel: () => this.cancelComposer(),
+      });
+      this.shell.element.append(this.composerScreen.element);
+    }
+    this.updateComposerScreen();
+    this.composerScreen.focus();
+    if (state.status === 'picking') void this.runComposerPick(state.source);
+  }
+
+  private pickComposer(source: ComposerPickSource): void {
+    if (this.phase !== 'composer') return;
+    const next = startPick(this.composer, source);
+    if (next === this.composer) return;
+    this.composer = next;
+    this.updateComposerScreen();
+    if (next.status === 'picking') void this.runComposerPick(next.source);
+  }
+
+  private async runComposerPick(source: ComposerPickSource): Promise<void> {
+    const seq = ++this.pickSeq;
+    let picked;
+    try {
+      picked = await this.picker.pick(source);
+    } catch (error) {
+      if (seq !== this.pickSeq || this.phase !== 'composer') return;
+      if (this.composer.status !== 'picking') return;
+      const next = pickFailed(this.composer, error);
+      this.composer = next;
+      if (next.status === 'closed') this.finishComposerClose();
+      else this.updateComposerScreen();
+      return;
+    }
+    if (seq !== this.pickSeq || this.phase !== 'composer') return;
+    if (this.composer.status !== 'picking') return;
+    this.composer = pickSucceeded(this.composer, picked);
+    this.updateComposerScreen();
+  }
+
+  private onComposerCaptionChange(text: string): void {
+    if (this.phase !== 'composer') return;
+    const next = captionDraftChanged(this.composer, text);
+    if (next === this.composer) return;
+    this.composer = next;
+    this.updateComposerScreen();
+  }
+
+  private async submitComposer(): Promise<void> {
+    const runtime = this.runtime;
+    if (!runtime || this.phase !== 'composer') return;
+    const started = beginSubmit(this.composer, {
+      now: this.now(),
+      online: !this.isOffline(),
+    });
+    if (started === this.composer) return;
+    this.composer = started;
+    this.updateComposerScreen();
+    if (started.status !== 'submitting' || !started.photo) return;
+    const photo = started.photo;
+    const caption = started.caption.trim();
+    const submissionId = started.submissionId;
+    const seq = ++this.composerSeq;
+    try {
+      const result = await runtime.createStory(
+        {
+          image: photo.bytes,
+          mime: photo.mime,
+          ...(caption.length > 0 ? { caption } : {}),
+        },
+        { submissionId, now: this.now() },
+      );
+      if (seq !== this.composerSeq || this.runtime !== runtime || this.phase !== 'composer') return;
+      if (this.composer.status !== 'submitting') return;
+      this.composer = submitSucceeded(this.composer, result, { now: this.now() });
+      this.updateComposerScreen();
+      const closed = closeComposer(this.composer);
+      if (closed.status !== 'closed') return;
+      this.composer = closed;
+      this.finishComposerClose();
+      void this.refreshRail();
+    } catch {
+      if (seq !== this.composerSeq || this.runtime !== runtime || this.phase !== 'composer') return;
+      if (this.composer.status !== 'submitting') return;
+      this.composer = submitFailed(this.composer, undefined, { online: !this.isOffline() });
+      this.updateComposerScreen();
+    }
+  }
+
+  private cancelComposer(): void {
+    if (this.phase !== 'composer') return;
+    const next = closeComposer(this.composer);
+    if (next.status !== 'closed') return;
+    this.composer = next;
+    this.finishComposerClose();
+  }
+
+  private finishComposerClose(): void {
+    const trigger = this.composerTrigger;
+    this.pickSeq += 1;
+    this.composerSeq += 1;
+    this.composer = closedComposerState();
+    this.composerTrigger = null;
+    this.composerScreen?.destroy();
+    this.composerScreen = null;
+    if (this.phase === 'composer') this.phase = 'rail';
+    this.shell?.focusComposerTrigger(trigger);
+  }
+
+  private updateComposerScreen(): void {
+    this.composerScreen?.update(this.composer);
   }
 
   // -------------------------------------------------------------------------
@@ -453,7 +624,7 @@ export class AppController {
   // -------------------------------------------------------------------------
 
   private openStory(repo: string, rkey: string): void {
-    if (!this.runtime || !this.railState || !this.shell) return;
+    if (this.phase !== 'rail' || !this.runtime || !this.railState || !this.shell) return;
     const nowMs = this.now();
     this.storyTarget = { repo, rkey };
     this.commentsSeq += 1;
