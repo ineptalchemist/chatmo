@@ -143,9 +143,10 @@ chatmo asks for (`src/server/config.ts`):
   (`_lexicon.chatmo.space` TXT -> `did:plc:yykl2qldpspy4hcqzaif4jdb`,
   published 2026-12-25). Tokens carrying the old `collection=*` wildcard are
   treated as stale and require re-consent. The legacy post/media write grants
-  are not requested. The three D42 home grants require the pending `home`
-  lexicon and updated `community` declaration to be published first (owner
-  step).
+  are not requested. The three D42 home grants became usable after the `home`
+  lexicon and updated `community` declaration were published on 2026-12-26;
+  the declaration now includes `space.chatmo.home`, so existing sessions
+  re-consent to receive grants expanded from it.
 - 5 `space:space.chatmo.direct` grants (D39 direct messages): create and
   update your own direct-message outbox space and its membership, create and
   delete your own `space.chatmo.message` records, and read direct-message
