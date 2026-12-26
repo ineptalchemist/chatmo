@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const read = (relative: string) => readFile(path.join(ROOT, relative), 'utf8');
 
-describe('mobile app shell foundation (#81, docs/design.md section 12)', () => {
+describe('mobile app shell foundation (#81, docs/design/mobile-shell.md section 12)', () => {
   it('declares the edge-to-edge viewport, theme-color metas and viewport sync script', async () => {
     const base = await read('src/layouts/Base.astro');
     const head = base.slice(0, base.indexOf('</head>'));

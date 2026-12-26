@@ -203,7 +203,7 @@ chatmo/
 │       │                ProfileIdentity / ProfileFriendsIntro /
 │       │                ProfileCircleLists / ProfileSettings components;
 │       │                displayName/@handle/truncated-DID mapping and proxied
-│       │                avatars, docs/design.md section 10
+│       │                avatars, docs/design/profile.md section 10
 │       ├── friends.astro  retired `/friends` route: 302 redirect to /profile
 │       │                (D35, #101) with a plain fallback link
 │       ├── messages/index.astro  D39 direct-message inbox at `/messages`

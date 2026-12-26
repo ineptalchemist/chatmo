@@ -56,7 +56,7 @@
   box-sizing: border-box;
 }
 
-/* Mobile-native app shell foundation (D16/D17, docs/design.md section 12):
+/* Mobile-native app shell foundation (D16/D17, docs/design/mobile-shell.md section 12):
    viewport variables once, root document locked so only inner regions scroll,
    and one fixed shell that respects safe-area insets. */
 :root {
@@ -172,7 +172,7 @@ textarea {
   color: var(--color-text);
 }
 
-/* Touch polish (D16/D17, docs/design.md section 12.4): drop double-tap zoom
+/* Touch polish (D16/D17, docs/design/mobile-shell.md section 12.4): drop double-tap zoom
    on controls while keeping pinch zoom; never touch-action: none on the page. */
 button,
 a,

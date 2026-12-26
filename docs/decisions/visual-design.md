@@ -15,7 +15,7 @@ behaviour only. The token contract is `design/tokens.json` (W3C DTCG draft
 format), from which `scripts/build-tokens.mjs` generates the CSS custom
 properties; light-mode muted
 and control boundaries were adjusted from the mockup values to pass WCAG AA
-(original vs adjusted recorded in `docs/design.md`).
+(original vs adjusted recorded in `docs/design/foundations.md`).
 
 Because: the owner reviewed the yapchat-design v1-v1.7 exports and approved
 v1.7 as the direction to implement; the old direction was explicitly rejected,
@@ -163,7 +163,7 @@ rules unchanged). Mobile-native slice 3 (#83) removed the earlier mobile
 `scroll-margin-top` workaround: the expanded story scrolls inside its own
 scrollport (`.expanded-inner`) while the comment bar stays sticky, so
 fragment anchors only move the horizontal track and the document stays locked
-(see `docs/design-stories.md` section 3 and `docs/design.md` section 12).
+(see `docs/design-stories.md` section 3 and `docs/design/mobile-shell.md` section 12).
 
 Because: the owner approved the expanded carousel and centered-start rules
 (2026-12-22) while keeping the app browser-native; fragment anchors plus one
@@ -469,7 +469,7 @@ secondary screens):
   quiet glass pill `Sign out` (POST `/logout`, same recipe as the 404 screen)
   sits beside the decorative sparkle cluster on `/friends`. `/stories` and
   `/` remain bare full-screen shells without it.
-- **AA contract and data deviations.** `docs/design.md` is the AA contract
+- **AA contract and data deviations.** `docs/design/foundations.md` is the AA contract
   over the handoff's Penpot values (muted, ink on the gradient, control
   boundary, 16px mobile input, muted quiet actions); `FriendsState` has no
   handle string, so rows show `displayName` (fallback shortened DID) with the

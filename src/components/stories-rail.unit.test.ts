@@ -22,7 +22,7 @@ function block(source: string, selector: string): string {
   return '';
 }
 
-describe('stories rail fluid contract (#82, docs/design.md section 12)', () => {
+describe('stories rail fluid contract (#82, docs/design/stories-mobile.md section 12.1)', () => {
   it('makes the rail body a size container and keeps the shell locked', async () => {
     const stories = await read('src/pages/stories.astro');
     const screen = block(stories, '.stories-screen {');

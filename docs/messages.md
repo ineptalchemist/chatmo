@@ -1,8 +1,10 @@
 # Direct messages
 
 Status: implemented (D39, 2026-12-25; #113-#117). The web app, lexicons,
-service and fixture tier have landed; the live two-account smoke is pending the
-owner/PM ([smoke-test.md](smoke-test.md#d39-direct-message-smoke-addendum-pending-ownerpm)).
+service and fixture tier have landed; the live two-account smoke ran 2026-12-26
+and passed with documented deviations
+([smoke-test.md](smoke-test.md#d39-direct-message-smoke-addendum-run-2026-12-26);
+evidence in [plan/2026-12-26-d39-live-smoke.md](../plan/2026-12-26-d39-live-smoke.md)).
 Related: D4 (amended), D14, D16, D17, D18, D34, [trust.md](trust.md),
 [friends.md](friends.md).
 

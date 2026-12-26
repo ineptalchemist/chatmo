@@ -1,0 +1,191 @@
+# Design: mobile-native app shell
+
+Mobile-native app shell foundation, profile/login/error shell rows and mobile
+polish with responsive verification (§12, §12.3, §12.4). Part of the
+[design index](../design.md).
+
+## 12. Mobile-native app shell (viewport, safe areas, overscroll)
+
+Added by #81 as slice 1 of the mobile-native shell pass (design decisions
+D16/D17 and `design/exports/html/mobile-native/README.md` §3.1, §3.6, §4);
+slice 4 (#84) completes the friends, login and error screens (README §3.4–§3.6);
+slice 5 (#85) finishes touch, keyboard and native-feel polish and the
+responsive matrix (README §3.7, §5–§7, section 12.4).
+This supersedes the earlier "no `theme-color`" handoff notes in
+[section 7](foundations.md#7-implementation-notes),
+[section 8](landing.md#8-sign-in--landing) and
+[section 10](profile.md#10-profile-hub-and-friends-formerly-friends).
+
+- **Head (`src/layouts/Base.astro`):** viewport meta
+  `width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content`
+  (zoom stays enabled: never `maximum-scale` or `user-scalable=no`); light/dark
+  `theme-color` metas `#FAF4ED` / `#191724`; one inline
+  progressive-enhancement script syncs `--app-height` and `--app-offset-top`
+  from `visualViewport` on `resize`/`scroll`, skipping while
+  `visualViewport.scale !== 1` so pinch zoom is untouched. Without JavaScript
+  the `100dvh` fallback keeps every screen usable.
+- **Root contract (`src/styles/global.css`):** `:root` defines
+  `--safe-top/right/bottom/left` from `env(safe-area-inset-*, 0px)`,
+  `--app-height: 100dvh` and `--app-offset-top: 0px`. `html` and `body` are
+  `block-size: 100%`, `background: var(--color-bg)` and
+  `overscroll-behavior: none`; `body` is `overflow: hidden`; `html` keeps
+  `-webkit-text-size-adjust: 100%`, `-webkit-tap-highlight-color: transparent`
+  and `scroll-behavior: smooth` for in-page anchors.
+- **Shell (`.app-shell`):** fixed to the visible viewport
+  (`position: fixed; inset-inline: 0; top: var(--app-offset-top, 0px)`), flex
+  column, `height: 100vh; height: 100dvh; height: var(--app-height, 100dvh)`
+  with matching `max-height`, `overflow: hidden`, `overscroll-behavior: none`,
+  `background: var(--color-bg)` and inline safe-area padding
+  `padding-inline: var(--safe-left) var(--safe-right)`. The background paints
+  edge to edge; the document never scrolls. Every route root uses it:
+  `/stories` (`.stories-screen`), `/profile` and `/` (`.page` inside the
+  shell), and `ErrorScreen` (404/500). `/friends` only redirects to `/profile`.
+- **Inner scrollers:** because the root is locked, inner regions own vertical
+  scrolling with `overflow-y: auto; overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch` (login and profile `.page`, the error
+  stage, and on `/stories` the `.stories-empty-wrap`, the composer popup's
+  `.composer-scroll` and short-height `.rail-body`). The `.stories-screen` shell itself is no longer a
+  scroller; slice 3 refines the expanded-story `.expanded-inner` scroller and
+  slice 4 the friends/login/error rows; no global `touchmove` blocking applies.
+
+### 12.3 Profile hub (formerly friends), login and errors (slice 4, #84)
+
+- **Profile / login:** `.page` is the flex inner scroll row
+  (`flex: 1 1 auto; min-height: 0`) with safe-area padding: profile
+  `calc(22px + var(--safe-top)) var(--space-5) var(--space-6)` plus
+  `scroll-padding-bottom: var(--space-6)`; login `calc(22px + var(--safe-top))
+  var(--space-5) calc(50px + var(--safe-bottom))`. Desktop padding is the
+  same layout with safe-area terms (`32px/56px/48px` at zero insets).
+  Keyboard hints: login `autocorrect="off"` + `enterkeyhint="go"`; profile
+  invite `autocorrect="off"` + `enterkeyhint="send"` (existing
+  autocomplete/autocapitalize/spellcheck kept).
+- **Profile dock footer (`.friends-dock`):** out of `position: fixed` and
+  sits in the shell footer row (`flex: none; display: flex;
+  justify-content: center; padding: 0 var(--space-5) calc(23px +
+  var(--safe-bottom))`), preserving dock top `y=736` at 390×844 and `y=792`
+  at 1440×900 while lifting with the keyboard and clearing the home
+  indicator.
+- **Errors:** `ErrorScreen` keeps `.app-shell.error-screen` and makes
+  `.error-stage` the flex inner scroller (`flex: 1 1 auto; min-height: 0`)
+  with `calc(var(--space-12) + var(--safe-top)) var(--space-5)
+  calc(var(--space-12) + var(--safe-bottom))` padding (desktop gutter 56px)
+  and `scroll-padding-top/bottom`; the card centers via `margin: auto` so
+  short viewports scroll from the top, and the topbar gains safe-top padding.
+  Stories rail/expanded/composer scrollers remain slices 2/3; no global
+  `touchmove` blocking.
+- **Safe-area and layout status:** at zero insets (desktop and normal mobile
+  browser tabs) the approved 390×844 geometry and the 1440×900 desktop layouts
+  are unchanged. Slice 1 covers the shared foundation; slice 2 adds top-bar
+  and dock safe-area padding and the rail's container sizing; slice 3 adds the
+  mobile expanded scrollport/sticky bar; slice 4 covers the profile/login/error inner scrolls, footer dock and safe padding; slice 5 (#85) adds the
+  touch, keyboard and native-feel polish and responsive verification in
+  section 12.4.
+- **Verification:** `src/layouts/shell.unit.test.ts` guards the viewport meta,
+  both theme-color metas, the inline viewport sync script, the `global.css`
+  root/shell contract and `.app-shell` usage on all route roots;
+  `src/components/stories-rail.unit.test.ts` guards the slice 2 rail container,
+  shared `--rail-card-w` formula, aspect ratio, scrollers and short-height
+  fallback. The shell unit tests also guard the #84 friends/login/error
+  inner-scroll, dock-footer and keyboard-hint rules.
+  `e2e/03-shell.spec.ts`, `e2e/09-stories-rail.spec.ts` and
+  `e2e/07-stories-expanded-mobile.spec.ts` assert the document is locked
+  (`documentElement.scrollHeight === body.scrollHeight === innerHeight`),
+  exact 390×844 card geometry and indicator alignment, continuous card
+  scaling at 375×667, 360×640 and 320×568, the 153×240 landscape floor with an
+  inner-scrolling rail body, unchanged 1440×900 card geometry, and locked
+  composer/expired/no-mutuals states at those sizes. Expanded-story checks
+  add 390×844, 375×667, 360×640, 320×568, landscape 844×390 and a short
+  keyboard-open viewport, with the sticky comment bar pinned while
+  `.expanded-inner` scrolls and zero/many comments and long captions covered;
+  desktop expanded geometry and screenshot geometry are unchanged. Remaining
+  viewport-matrix checks cover `/` (including alert/notice markers), 404
+  (signed in and out), 500, `/stories`, the composer and `/profile` (the
+  former `/friends` hub, D35) at 390×844, 375×667, 360×640, 320×568,
+  844×390 and 1440×900, plus friends
+  states/long-list overflow, dock footer geometry (y=736 / y=792), inner-scroll
+  padding/overscroll and desktop 1440×900 login/profile geometry.
+
+### 12.4 Mobile polish and responsive verification (slice 5, #85)
+
+- **Touch controls:** `button, a, input, select, textarea` get
+  `touch-action: manipulation` (double-tap zoom dropped, pinch zoom kept).
+  D18 adds exactly one scoped `touch-action: none` rule: the mobile chat
+  sheet header `.sheet-head` (vertical drag-to-collapse surface); never
+  html/body/the page or a scrolling list; D18 also sets `touch-action: pan-x`
+  on the mobile photo (peek) / `pan-y` at comments detent, `pan-y` on the
+  track while the sheet is open and on `.chat-scroll`. `-webkit-tap-highlight-color: transparent`
+  is paired with unconditional `:active` pressed states:
+  `button:not(:disabled):active, a:active, select:active { filter:
+  brightness(0.95) }` plus component states (`.story-card:active` 0.97,
+  `.close-link:active::before` 0.94, camera/send/rail/expanded/error CTAs
+  0.95, `.dock-label:active` text colour). The visible `:focus-visible` ring
+  stays unconditional.
+- **Hover gating:** every hover-only visual rule — global `a:hover` /
+  `button:hover` and the scoped hover states on dock labels, close link,
+  rail/expanded arrows, story cards, composer cancel/back, friends controls,
+  login/empty/error CTAs and the desktop neighbor-slide preview — sits inside
+  `@media (hover: hover) and (pointer: fine)` so a tapped control does not
+  stay hovered on touch.
+- **Selection:** `user-select: none` only on chrome/cards (`.topbar`,
+  `.error-topbar`, `.dock`, `.story-indicator`, `.stories-indicator`,
+  `.story-card`, `.story-rail`, `.story-image`, `.sheet-head`,
+  `.chat-handle`); comments (`.stories-comments`, `.comment-text`), captions/
+  alt text (`.story-card .caption`, `.story-card .alt-text`), error copy
+  (`.error-card`) and form inputs stay explicitly `user-select: text`.
+  `body` never disables selection.
+- **Inputs and keyboard hints:** the 16px touch input floor is unchanged
+  (`(max-width: 1023px), (hover: none)` and the 1099px/gallery equivalents).
+  Hints: comment input `enterkeyhint="send"`, `autocorrect="off"`,
+  `autocapitalize="sentences"`, `autocomplete="off"`; friends invite
+  `autocorrect="off"`, `enterkeyhint="send"`; login handle
+  `autocorrect="off"`, `enterkeyhint="go"`; composer caption
+  `enterkeyhint="done"`, `autocapitalize="sentences"`, `autocomplete="off"`.
+- **Overscroll and focus padding:** horizontal tracks `.rail-track` and
+  `.expanded-track` contain x-overscroll; all inner vertical scrollers carry
+  `overscroll-behavior: contain` with matching `scroll-padding-bottom`
+  (stories empty/composer, short-height rail body, friends/login `.page`,
+  error stage, expanded chat `.chat-scroll`). D18 replaces the D17
+  `.expanded-inner` scrollport with the chat sheet `.chat-scroll`; the
+  reduced-motion rule also snaps the sheet (`transition: none !important`)
+  with no haptics (`navigator.vibrate` never used).
+- **Fluid width fallbacks:** mobile card/composer/empty/comments widths use
+  `min(350px, 100%)` (parent content width, safe-area aware) instead of
+  `100vw`; the live mobile rail keeps its container-query formula (`100cqw`/
+  `100cqh`, aspect ratio 306:480) and D18's mobile expanded geometry derives
+  from the shell insets/height (`--photo-inset: 8px`, `--sheet-height: 72%`,
+  floating bar `min(350px, 100% - 40px)`) with no per-viewport shape table.
+- **Breakpoint audit:** every discrete query is a structural mode switch or a
+  documented overflow/readability fallback; there are no per-device width or
+  size tables:
+  - `min-width: 1024px` / `max-width: 1023px` and the matching
+    `@container expanded-viewport` / `@container expanded (min-width: 720px)`
+    queries are the desktop vs mobile structural switch for stories chrome,
+    the 1440×900 desktop layout and the desktop expanded overlay.
+  - `min-width: 1100px` is the existing friends/login two-column desktop mode
+    (and `max-width: 1099px` the touch input floor).
+  - `max-height: 559px` is the landscape/small-window overflow fallback only
+    (the rail body scrolls inside the locked shell at the 153×240 floor).
+  - `(hover: none)`, `(hover: hover) and (pointer: fine)`,
+    `prefers-reduced-motion` and `prefers-color-scheme` are interaction/theme
+    modes, not dimensions.
+- **Verification:** `src/styles/mobile-polish.unit.test.ts` guards the
+  touch/hover/pressed/selection/reduced-motion contract, keyboard hints,
+  scroller overscroll/scroll-padding, fluid formulas, the media/container
+  allowlist and the absence of `100vw` clamps. `src/layouts/shell.unit.test.ts`
+  and `src/components/stories-rail.unit.test.ts` keep the shell and rail
+  contracts. `e2e/03-shell.spec.ts`, `e2e/04-profile.spec.ts`,
+  `e2e/07-stories-expanded-mobile.spec.ts` and `e2e/09-stories-rail.spec.ts`
+  check `/`, 404 and 500 (signed in/out),
+  `/stories` (rail, empty/no-mutuals, expired, composer and expanded
+  `?story=`) and `/profile` at 390×844, 375×667, 360×640, 320×568, 844×390
+  and 1440×900 for document/body scroll lock, root/body/shell
+  `overscroll-behavior: none`, fixed shell height/overflow, exact 390×844
+  geometry, computed touch/selection styles, and continuous card/bar scaling
+  (aspect ratio + formula) including an unlisted 412×732 viewport. D18 adds
+  the mobile expanded photo/sheet matrix (390×844, 375×667, 360×640, 320×568,
+  844×390 landscape, 412×732, 390×500 short), axis-lock/threshold/flick/touch
+  gestures, focus/inert/:target no-JS fallback, comment-post landing, empty
+  chat and desktop chat-panel AA. Verified results and remaining real-device
+  caveats are in
+  [plan/2026-12-24-expanded-story-redesign.md](../../plan/2026-12-24-expanded-story-redesign.md)
+  and [plan/2026-12-24-mobile-polish-verification.md](../../plan/2026-12-24-mobile-polish-verification.md).

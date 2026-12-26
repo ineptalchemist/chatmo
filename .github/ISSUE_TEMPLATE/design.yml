@@ -19,3 +19,31 @@ body:
     attributes:
       label: Area
       options: [spaces, groups, app, stories, messaging, deployment, lexicons, other]
+  - type: checkboxes
+    id: surfaces
+    attributes:
+      label: Surfaces affected
+      description: Which surface files under docs/design/ does the change touch?
+      options:
+        - label: foundations (§1–§7, §11)
+        - label: landing (§8)
+        - label: errors (§9)
+        - label: profile (§10, §10.1)
+        - label: messages (§10.2)
+        - label: stories-mobile (§12.1, §12.2, §12.5, §12.6)
+        - label: mobile-shell (§12, §12.3, §12.4)
+  - type: textarea
+    id: matrix
+    attributes:
+      label: States × viewports × themes
+      description: States, viewports (e.g. 390×844, 1440×900) and themes (light/dark) the change covers.
+      placeholder: |
+        States: empty, loading, error, ...
+        Viewports: 390×844, 1440×900
+        Themes: light, dark
+  - type: input
+    id: tokens
+    attributes:
+      label: Tokens changed
+      description: Tokens changed in design/tokens.json (or "none"); run pnpm tokens:build after editing.
+      placeholder: e.g. color.surface, typography.sizeBody / none

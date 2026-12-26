@@ -434,7 +434,7 @@ become transitional web-BFF state until the migration lands.
   uniqueness, fake-space replay), protocol replay/concurrent idempotency,
   e2e composer lock + submission-id preservation after a validation error +
   concurrent duplicate POST creating one story; docs updated here,
-  `docs/design.md` §12.5, `docs/design-stories.md`, `docs/architecture.md`,
+  `docs/design/stories-mobile.md` §12.5, `docs/design-stories.md`, `docs/architecture.md`,
   `docs/ux.md`, `docs/testing.md`, `docs/shape.md` and the plan note. No
   screenshot baseline changes are expected (the disabled state is transient
   and not part of `/dev/stories` screens).

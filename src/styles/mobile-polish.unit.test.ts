@@ -107,7 +107,7 @@ async function productionSources(): Promise<Record<string, string>> {
   return out;
 }
 
-describe('mobile polish contract (#85, docs/design.md section 12.4)', () => {
+describe('mobile polish contract (#85, docs/design/mobile-shell.md section 12.4)', () => {
   it('sets touch-action: manipulation on controls and confines the sheet drag surface to touch-action: none', async () => {
     const globalCss = await read('src/styles/global.css');
     const scanned = scan(globalCss);

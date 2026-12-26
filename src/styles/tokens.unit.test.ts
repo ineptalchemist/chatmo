@@ -195,8 +195,8 @@ describe('design token source', () => {
   });
 });
 
-describe('WCAG AA contrast pairs from docs/design.md', () => {
-  // Rounded to two decimals, matching the table in docs/design.md. Target
+describe('WCAG AA contrast pairs from docs/design/foundations.md', () => {
+  // Rounded to two decimals, matching the table in docs/design/foundations.md. Target
   // ratios: 4.5:1 normal text, 3:1 large text / non-text UI boundaries.
   const cases: Array<{
     name: string;
@@ -527,7 +527,7 @@ describe('WCAG AA contrast pairs from docs/design.md', () => {
   });
 });
 
-describe('sign-in / landing AA guards (docs/design.md section 8)', () => {
+describe('sign-in / landing AA guards (docs/design/landing.md section 8)', () => {
   it('submit ink on the camera gradient passes AA at both stops in both themes', () => {
     const documented: Record<'light' | 'dark', [number, number]> = {
       light: [6.21, 4.66],
@@ -662,7 +662,7 @@ describe('sign-in / landing AA guards (docs/design.md section 8)', () => {
   });
 });
 
-describe('friends page AA guards (docs/design.md section 10)', () => {
+describe('friends page AA guards (docs/design/profile.md section 10)', () => {
   it('muted meta, quiet actions and lede pass AA on surface and bg in both themes', () => {
     const documented: Record<'light' | 'dark', { bg: number; surface: number }> = {
       light: { bg: 4.72, surface: 4.96 },

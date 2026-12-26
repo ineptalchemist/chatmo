@@ -230,7 +230,7 @@ carries the own-story permission and `.comment-note` removal).
   screens (8-comment fixture with same-author grouping) and updated notes;
   tests cover the geometry matrix, gestures, focus/inert/no-JS fallback,
   comment landing, empty rooms, desktop panel and AA; docs updated here,
-  `docs/design.md` §12.2/§12.4, `docs/design-stories.md`, `docs/ux.md`,
+  `docs/design/stories-mobile.md` §12.2, `docs/design/mobile-shell.md` §12.4, `docs/design-stories.md`, `docs/ux.md`,
   `docs/testing.md`, `docs/shape.md` and the D18 plan note.
 
 Because: the owner approved the D18 redesign (2026-12-24) to make each story

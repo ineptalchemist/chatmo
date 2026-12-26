@@ -31,7 +31,7 @@ finish signing you in. try again."). Exception text and credentials are never
 shown; unknown query values render nothing. Signing out redirects to
 `/?signedout=1` and shows a quiet `role="status"` note, "you've been signed
 out." The visual contract, geometry, tokens and contrast ratios are in
-`docs/design.md` section 8.
+`docs/design/landing.md` section 8.
 
 ## Inside
 
@@ -61,7 +61,7 @@ out." The visual contract, geometry, tokens and contrast ratios are in
   via `:target`. On desktop the expanded geometry is unchanged and the
   compact bottom-right panel echoes the same story-chat room (first comments
   visible, the rest scroll inside the panel). The screen follows the D18
-  mobile design and kept v1.8 desktop v2 composition (`docs/design.md`,
+  mobile design and kept v1.8 desktop v2 composition (`docs/design/stories-mobile.md`,
   `docs/design-stories.md`, D31); the old story-ring/compose layout has been
   removed. Posting a story is retry-safe (D32): `Post story` disables while a
   submission is pending and each composer carries a hidden submission id, so
@@ -94,7 +94,7 @@ out." The visual contract, geometry, tokens and contrast ratios are in
   no invites, a calm `no mutuals yet` card links back to the handle field. Signed-out visits redirect to
   `/`. Settings holds `Sign out` (POST `/logout`); `/friends` redirects to
   `/profile`. The visual contract, geometry, tokens and contrast ratios are in
-  `docs/design.md` section 10.
+  `docs/design/profile.md` section 10.
 - Direct messages at `/messages` (D39): the signed-in inbox lists 1:1 threads
   with verified mutuals that have at least one message, newest last-message
   first, with each mutual's avatar/name/handle, last-message preview and
@@ -111,7 +111,7 @@ out." The visual contract, geometry, tokens and contrast ratios are in
   (top bar + pulse skeleton) before the thread reads resolve. Direct messages
   are members-only, never described as private or encrypted. Entry is the
   `Message` link on each `Mutuals` row on `/profile`. The visual contract is
-  in `docs/design.md` section 10.2.
+  in `docs/design/messages.md` section 10.2.
 - Story cards (rail and expanded mobile/desktop author rows) and comments
   show the author's display name with a secondary `@handle` when known (the
   handle itself when no display name, short DID otherwise) and their avatar
@@ -150,7 +150,7 @@ relation managed through invitations - no allowlist or join requests.
 - **Server error (unhandled failure):** a static, session-free 500 card
   ("A little hiccup") with `Back to chatmo` linking `/`; `/` sends signed-in
   visitors to `/stories` and signed-out visitors to sign-in. See
-  `docs/design.md` section 9 for the Astro 7 SSR behavior and the production
+  `docs/design/errors.md` section 9 for the Astro 7 SSR behavior and the production
   `/dev/*` plain-text 404 decision.
 
 ## Empty states

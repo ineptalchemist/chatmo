@@ -1,4 +1,4 @@
-// Server-owned sign-in markers -> fixed messages (docs/design.md section 8).
+// Server-owned sign-in markers -> fixed messages (docs/design/landing.md section 8).
 // Query values are never rendered: only these known codes map to fixed copy.
 export const SIGN_IN_ERROR_MESSAGES = {
   handle: 'enter your handle to continue.',

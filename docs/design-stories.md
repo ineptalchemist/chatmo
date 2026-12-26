@@ -700,7 +700,7 @@ header STORY CHAT + 8 messages; grouped bubbles scroll inside .chat-scroll.
     66.6px into the 200px scrim at 1024, past the 60px hold) / **6.76:1**
     (comments panel), asserted with the gradient-zone, horizontal-mask and
     panel/ALT/nameplate budget geometry at 1024 and 1440 in
-    `src/styles/tokens.unit.test.ts` and recorded in `docs/design.md`. The
+    `src/styles/tokens.unit.test.ts` and recorded in `docs/design/foundations.md`. The
     right-edge scrim and its tokens are removed (D25).
   - **Single responsive DOM per slide:** DOM order is story card (with the
     desktop `ALT TEXT` section labelled "Alt text") → chat sheet/comments
@@ -796,7 +796,7 @@ each slide with `StoryExpandedDesktop` (J5).
 `StoryViewer` components; J6 removed the legacy `PostCard`, `MemberList`,
 `MemberRow`, `StoryRing`, `StoryViewer` and `StoryComments` components.
 `EmptyState` remains for `/profile` (D35; formerly `/friends`). The profile hub
-page (`src/pages/profile.astro`) is specified in `docs/design.md` section 10
+page (`src/pages/profile.astro`) is specified in `docs/design/profile.md` section 10
 (D37: `profile-view.ts` view model + ProfileIdentity/ProfileFriendsIntro/
 ProfileCircleLists/ProfileSettings components):
 read-only identity header, the friends content (POST intents), Settings with
@@ -954,7 +954,7 @@ bar in those same six frames).
 ## 8. Mobile-native app shell (viewport, safe areas, overscroll)
 
 Slice 1 (#81, design D16/D17) puts `/stories` inside the shared fixed
-`.app-shell` (see `docs/design.md` section 12); slice 2 (#82) adds the fluid
+`.app-shell` (see `docs/design/mobile-shell.md` section 12); slice 2 (#82) adds the fluid
 rail, safe-area dock and inner scrollers, slice 3 (#83) adds the expanded
 story scrollport and sticky bar, and slice 5 (#85) completes the touch,
 keyboard and selection polish (section 12.4).
@@ -1015,7 +1015,7 @@ keyboard and selection polish (section 12.4).
   `/profile` (formerly `/friends`) and `/` use `.page` as the flex inner scroll
   row with safe-area padding (D35 adds the identity header and Settings section
   inside the same scroller; `/friends` redirects to `/profile`), and
-  `ErrorScreen` makes `.error-stage` the inner scroller (see `docs/design.md`
+  `ErrorScreen` makes `.error-stage` the inner scroller (see `docs/design/mobile-shell.md`
   section 12); the profile dock is a shell footer row with safe-area bottom
   padding and input keyboard hints are added.
 - **Touch, keyboard and selection polish (slice 5, #85):**
