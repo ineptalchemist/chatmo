@@ -11,6 +11,7 @@ import { ACCEPTED_MEDIA_MIME_TYPES, detectImageMimeType, type AcceptedImageMimeT
 import { MAX_AVATAR_BYTES } from './media-limits';
 import { countGraphemes, stripControlCharacters, utf8ByteLength } from './payload';
 import type { BlobRefView, PublicProfile } from './space-view';
+import { perfCounter, perfSpan } from './perf-trace';
 
 export interface ResolvedPublicIdentity {
   handle?: string;
@@ -383,7 +384,10 @@ export function createPublicProfileService(
     let document: unknown;
     try {
       document = await runWithTimeout(
-        (signal) => options.resolveDid(did, { signal }),
+        (signal) => {
+          perfCounter('pds.did.resolve');
+          return perfSpan('external.pds.did.resolve', () => options.resolveDid(did, { signal }));
+        },
         timeoutMs,
       );
     } catch {
@@ -403,12 +407,16 @@ export function createPublicProfileService(
     let response: Response;
     try {
       response = await runWithTimeout(
-        (signal) =>
-          fetchImpl(recordUrl, {
-            signal,
-            headers: { accept: 'application/json' },
-            redirect: 'follow',
-          }),
+        (signal) => {
+          perfCounter('pds.profile.get');
+          return perfSpan('external.pds.profile.get', () =>
+            fetchImpl(recordUrl, {
+              signal,
+              headers: { accept: 'application/json' },
+              redirect: 'follow',
+            }),
+          );
+        },
         timeoutMs,
       );
     } catch {
@@ -459,9 +467,16 @@ export function createPublicProfileService(
 
   function loadEntry(did: string): Promise<CachedIdentity> {
     const cached = cache.get(did);
-    if (cached) return Promise.resolve(cached);
+    if (cached) {
+      perfCounter('profile.public.hit');
+      return Promise.resolve(cached);
+    }
     const pending = inflight.get(did);
-    if (pending) return pending;
+    if (pending) {
+      perfCounter('profile.public.pending');
+      return pending;
+    }
+    perfCounter('profile.public.miss');
     const promise = resolveIdentity(did)
       .then(({ value, ttlMs: entryTtl }) => {
         cache.set(did, value, entryTtl);
@@ -518,13 +533,20 @@ export function createPublicProfileService(
     if (!pdsUrl || !cid) return null;
     const key = `${did}\0${cid}`;
     const cached = getAvatarCache(key);
-    if (cached) return { ...cached, version: cid };
+    if (cached) {
+      perfCounter('profile.avatar.hit');
+      return { ...cached, version: cid };
+    }
+    perfCounter('profile.avatar.miss');
     const blobUrl =
       `${pdsUrl}/xrpc/com.atproto.sync.getBlob?did=${encodeURIComponent(did)}` +
       `&cid=${encodeURIComponent(cid)}`;
     try {
       const response = await runWithTimeout(
-        (signal) => fetchImpl(blobUrl, { signal, redirect: 'follow' }),
+        (signal) => {
+          perfCounter('pds.avatar.get');
+          return perfSpan('external.pds.avatar.get', () => fetchImpl(blobUrl, { signal, redirect: 'follow' }));
+        },
         timeoutMs,
       );
       if (!response.ok) {

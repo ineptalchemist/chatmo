@@ -23,6 +23,40 @@ outside it, prefix `nix develop -c` (the shell provides Node 24 and pnpm).
 | Screenshots | `e2e/stories.spec.ts`, `e2e/messages.spec.ts`, `e2e/profile.spec.ts`, `e2e/home.spec.ts`, `e2e/landing.spec.ts`, `e2e/errors.spec.ts` | CI only | 20 stories states from `/dev/stories` (mobile rail, mobile composer popup, mobile camera chooser, mobile expanded photo detent and chat sheet, and empty at 390×844; desktop carousel, desktop composer popup, desktop camera chooser and expanded story-chat panel at 1440×900; light + dark), 16 direct-message states from `/dev/messages` (mobile inbox, compose recipient popover, inbox empty and compose no-mutuals popover, thread at 390×844; desktop inbox, compose recipient popover, thread at 1440×900; light + dark), 8 profile-hub states from `/dev/profile` (mobile/desktop populated and empty circle at 390×844 and 1440×900; light + dark; the D42 Your home card changes all four profile pairs), 10 home-page states from `/dev/home` (mobile with content and no-home at 390×844, desktop with content at 1440×900,  plus mobile/desktop builder at 390×844 and 1440×900; light + dark; D42 S5 adds the Your profile section to the two builder baselines), 4 landing states from `/dev/landing` (mobile and desktop at 390×844 and 1440×900; light + dark) and 8 error-screen states from `/dev/errors` (404/500 at 390×844 and 1440×900; light + dark), against the committed baselines in `e2e/__screenshots__/`; the D35 profile button (#101) changes the normal top bar in `stories-mobile-rail-{light,dark}`, `stories-mobile-empty-{light,dark}` and `stories-desktop-carousel-{light,dark}`; basenames are `stories-{mobile-rail,mobile-composer,mobile-chooser,mobile-expanded,mobile-expanded-chat,mobile-empty,desktop-carousel,desktop-composer,desktop-chooser,desktop-expanded}-{light,dark}.png`, `messages-mobile-{inbox,compose,inbox-empty,compose-no-mutuals,thread}-{light,dark}.png`, `messages-desktop-{inbox,compose,thread}-{light,dark}.png`, `profile-{mobile,desktop}-{populated,empty}-{light,dark}.png`, `home-{mobile-home,mobile-no-home,desktop-home,mobile-builder,desktop-builder}-{light,dark}.png`, `landing-{mobile,desktop}-{light,dark}.png` and `errors-{mobile,desktop}-{404,500}-{light,dark}.png` |
 | Live | `scripts/live-check.mjs` | `pnpm live:check` (on demand, never CI) | A chosen live origin or local production build: public metadata/JWKS/headers/redirects/404/413 checks, then read-only signed-in pages with saved `storageState` files and, with `--mutating`, the two-account story/media/mutual/comment/unfriend flow; see [development.md](development.md#test-harness-fixture-tier-and-live-tier) |
 
+## Web responsiveness measurement
+
+`pnpm perf:web --mode fake|local|live --samples 3` is an on-demand, read-only
+performance harness; it is deliberately not part of default CI and has no
+timing assertion. Fake mode uses the existing six-mutual/one-thread fixture and
+is not PDS evidence. Local mode owns a freshly seeded in-memory PDS and runs the
+three browser/BFF/PDS state axes inside `scripts/dev-netns.sh`; the CLI sample
+count is repeated within each state, and p50/p95 aggregate only that state.
+Live mode uses
+saved account A state, performs GETs/navigation only, and cleanly reports
+`SKIP` if `CHATMO_LIVE_STATE_A` is absent. Each local run sends one isolated
+Alice-to-Bob message after the read matrix; the fixed fake viewer is Bob, so its
+equivalent mutation is Bob-to-Alice. This is an explicit fixture limitation, not
+a change to fake-space. POST, redirect
+and reread are attributed without accumulating messages.
+
+The ignored `test-results/perf/` run contains sanitized JSON, a compact Markdown
+report and local-mode NDJSON server traces. Reports carry route shapes, fixture
+labels, browser version, process/cache state, raw samples and nearest-rank
+p50/p95. They omit identities, handles, cookies, OAuth state, payloads, tokens,
+storage-state paths and hostnames. Browser samples keep click/acknowledgement,
+Astro lifecycle, document, FCP (hard navigation only), content-ready and asset
+measurements separate. The dev-only trace uses request correlation and flushes
+after streamed response completion; no trace endpoint exists and production
+builds do not execute it.
+
+Use this command sequence for a manual run:
+
+```sh
+nix develop -c pnpm perf:web --mode fake --samples 3
+nix develop -c pnpm perf:web --mode local --samples 3
+nix develop -c pnpm perf:web --mode live --samples 3
+```
+
 `pnpm test` runs unit + protocol + node together. Screenshot baselines are
 generated on Linux CI and committed from a CI artifact; local runs skip them
 (`pnpm e2e` still runs the per-flow specs), and baselines are

@@ -1,5 +1,6 @@
-// Request middleware: /dev/* dev-build gate, 64 KiB form body caps, security headers, /.well-known/did.json, assetlinks and /native/client-metadata.json.
-// Covered by dev-gate/request-limits/security-headers/well-known units and e2e/02-http.
+// Request middleware: /dev/* dev-build gate, 64 KiB form body caps, security
+// headers, special metadata routes, and opt-in dev performance tracing.
+// Covered by dev-gate/request-limits/security-headers/well-known/perf-trace units and e2e/02-http.
 import { defineMiddleware } from 'astro:middleware';
 import {
   applyBodyLimit,
@@ -13,7 +14,9 @@ import { didWebResponse } from './server/well-known';
 import { loadConfig } from './server/config';
 import { assetLinksResponse } from './server/assetlinks';
 import { NATIVE_CLIENT_ID_PATH, nativeClientMetadataResponse } from './server/native-metadata';
+import { withPerfRequest } from './server/perf-trace';
 
+const PERF_TRACE_ENABLED = import.meta.env.DEV && Boolean(process.env.CHATMO_PERF_TRACE);
 function payloadTooLarge(): Response {
   return new Response('payload too large', {
     status: 413,
@@ -29,40 +32,44 @@ function payloadTooLarge(): Response {
 // assets out of public/: @astrojs/node serves public files statically before
 // this middleware.
 export const onRequest = defineMiddleware(async (context, next) => {
-  const { pathname } = context.url;
-  if (pathname === '/.well-known/did.json') {
-    return withSecurityHeaders(didWebResponse(context.request.method));
-  }
-  if (pathname === '/.well-known/assetlinks.json') {
-    return withSecurityHeaders(assetLinksResponse(context.request.method));
-  }
-  if (pathname === NATIVE_CLIENT_ID_PATH) {
-    return withSecurityHeaders(
-      nativeClientMetadataResponse(loadConfig().origin, context.request.method),
-    );
-  }
-  if (devRouteBlocked(pathname, import.meta.env.DEV)) {
-    return withSecurityHeaders(
-      new Response('Not found', {
-        status: 404,
-        headers: { 'content-type': 'text/plain; charset=utf-8' },
-      }),
-    );
-  }
-
-  const bodyLimit = smallBodyLimitFor(pathname);
-  if (bodyLimit !== null) {
-    // The middleware enforces the cap for every body shape (declared length or
-    // chunked/no Content-Length) and buffers the accepted body for the route.
-    if (declaredBodyTooLarge(context.request, bodyLimit)) {
-      return withSecurityHeaders(payloadTooLarge());
+  const run = async (): Promise<Response> => {
+    const { pathname } = context.url;
+    if (pathname === '/.well-known/did.json') {
+      return withSecurityHeaders(didWebResponse(context.request.method));
     }
-    const original = context.request;
-    const limited = await applyBodyLimit(original, bodyLimit);
-    if (!limited) return withSecurityHeaders(payloadTooLarge());
-    rememberLimitedRequest(original, limited);
-  }
+    if (pathname === '/.well-known/assetlinks.json') {
+      return withSecurityHeaders(assetLinksResponse(context.request.method));
+    }
+    if (pathname === NATIVE_CLIENT_ID_PATH) {
+      return withSecurityHeaders(
+        nativeClientMetadataResponse(loadConfig().origin, context.request.method),
+      );
+    }
+    if (devRouteBlocked(pathname, import.meta.env.DEV)) {
+      return withSecurityHeaders(
+        new Response('Not found', {
+          status: 404,
+          headers: { 'content-type': 'text/plain; charset=utf-8' },
+        }),
+      );
+    }
 
-  const response = await next();
-  return withSecurityHeaders(response);
+    const bodyLimit = smallBodyLimitFor(pathname);
+    if (bodyLimit !== null) {
+      // The middleware enforces the cap for every body shape (declared length or
+      // chunked/no Content-Length) and buffers the accepted body for the route.
+      if (declaredBodyTooLarge(context.request, bodyLimit)) {
+        return withSecurityHeaders(payloadTooLarge());
+      }
+      const original = context.request;
+      const limited = await applyBodyLimit(original, bodyLimit);
+      if (!limited) return withSecurityHeaders(payloadTooLarge());
+      rememberLimitedRequest(original, limited);
+    }
+
+    return withSecurityHeaders(await next());
+  };
+
+  return PERF_TRACE_ENABLED ? withPerfRequest(context.request, run) : run();
 });
+

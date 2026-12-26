@@ -27,6 +27,21 @@ EOF
 
 export HOSTS_FILE="$hosts_file"
 
+# #154's performance harness owns its local PDS lifecycle, so this branch only
+# supplies the low-port/hosts namespace before the runner starts its fixture.
+if [ "${1:-}" = "--perf" ]; then
+  shift
+  unset CHATMO_DATA
+  exec unshare -rmn -- bash -c '
+    set -euo pipefail
+    mount --bind "$HOSTS_FILE" /etc/hosts
+    sysctl -qw net.ipv4.ip_unprivileged_port_start=443
+    ip link set lo up
+    export CHATMO_PERF_IN_NETNS=1
+    exec node scripts/perf-web.mjs "$@"
+  ' bash "$@"
+fi
+
 # The Playwright runner must itself run inside the namespace: its globalSetup
 # starts the PDS fixture, its webServer starts astro on port 443, and the
 # browser resolves https://chatmo.localtest.me there.

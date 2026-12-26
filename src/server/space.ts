@@ -149,6 +149,7 @@ import {
   type StrongRef,
   type TimelineEntry,
 } from './space-view';
+import { perfCounter, perfSpan } from './perf-trace';
 
 export type { Did } from './space-view';
 
@@ -898,8 +899,10 @@ export function createSpaceService(
     repo: Did,
     errors?: ListError[],
   ): Promise<ProfileItem | null> {
+    perfCounter('space.profile.list');
     try {
-      for await (const r of space.listAll(profile.$type, { repo })) {
+      return await perfSpan('external.space.profile.list', async () => {
+        for await (const r of space.listAll(profile.$type, { repo })) {
         if (!r.valid || r.rkey !== 'self') continue;
         try {
           const decoded = decodeProfilePayload(r.value.payload);
@@ -917,6 +920,8 @@ export function createSpaceService(
           /* skip records whose payload does not decode */
         }
       }
+      return null;
+      });
     } catch (error) {
       // A missing profile just yields no records; surface real read failures.
       if (errors) errors.push({ repo, message: toErrorMessage(error) });
@@ -925,6 +930,7 @@ export function createSpaceService(
   }
 
   async function getProfile(did: string, subject?: string): Promise<ProfileItem | null> {
+    perfCounter('profile.record.read');
     const opened = await openCommunitySpace(did);
     if (!opened) return null;
     return readProfile(opened.space, (subject ?? did) as Did);
@@ -940,6 +946,7 @@ export function createSpaceService(
     did: string,
     subject?: string,
   ): Promise<PublicProfile | null> {
+    perfCounter('profile.member.read');
     const targetDid = subject ?? did;
     let spaceProfile: PublicProfile | undefined;
     // D42: when the viewer is the owner or a verified mutual, read the
@@ -1002,10 +1009,13 @@ export function createSpaceService(
     space: SpaceClient<typeof communitySpace>,
     ownerDid: Did,
   ) {
-    for await (const r of space.listAll(home.$type, { repo: ownerDid })) {
-      if (r.valid && r.rkey === 'self') return r;
-    }
-    return null;
+    perfCounter('home.record.list');
+    return perfSpan('external.space.home.list', async () => {
+      for await (const r of space.listAll(home.$type, { repo: ownerDid })) {
+        if (r.valid && r.rkey === 'self') return r;
+      }
+      return null;
+    });
   }
 
   async function readHome(
@@ -1037,6 +1047,7 @@ export function createSpaceService(
   // D42: owner or verified mutual only; non-mutual, missing, undecodable and
   // forbidden all answer null (no existence leak).
   async function getHome(viewerDid: string, subjectDid: string): Promise<HomeItem | null> {
+    perfCounter('home.read');
     if (!/^did:[a-z0-9]+:[A-Za-z0-9._:%-]+$/.test(subjectDid)) return null;
     let restored: Awaited<ReturnType<typeof restoreSessionFor>>;
     try {
@@ -1319,16 +1330,19 @@ export function createSpaceService(
   async function restoreSessionFor(
     did: string,
   ): Promise<{ session: unknown; lexClient: Client } | null> {
-    const client = await getOAuthClient();
-    let session: Awaited<ReturnType<typeof client.restore>>;
-    try {
-      session = await client.restore(did as Did);
-    } catch (error) {
-      if (isExpectedSessionError(error)) return null;
-      throw error;
-    }
-    if (!(await sessionHasCurrentScope(session))) return null;
-    return { session, lexClient: new Client(session as never) };
+    return perfSpan('session.oauth.restore', async () => {
+      perfCounter('session.oauth.restore');
+      const client = await getOAuthClient();
+      let session: Awaited<ReturnType<typeof client.restore>>;
+      try {
+        session = await client.restore(did as Did);
+      } catch (error) {
+        if (isExpectedSessionError(error)) return null;
+        throw error;
+      }
+      if (!(await sessionHasCurrentScope(session))) return null;
+      return { session, lexClient: new Client(session as never) };
+    });
   }
 
   function credentialProviderFor(agent: Client['agent']): SpaceCredentialProvider {
@@ -1349,16 +1363,21 @@ export function createSpaceService(
         spaceCredentialCache.set(key, entry);
       }
       if (!options.renew && entry.credential && !entry.credential.needsRenewal) {
+        perfCounter('credential.hit');
         return entry.credential;
       }
-      if (entry.pending) return entry.pending;
+      if (entry.pending) {
+        perfCounter('credential.pending.hit');
+        return entry.pending;
+      }
       const current = entry;
       const renew = Boolean(options.renew || current.credential?.needsRenewal);
+      perfCounter(renew ? 'credential.renew' : 'credential.mint');
       const mint = buildSpaceCredentialProvider({
         didResolver: getDidResolver(),
         delegationTokenProvider: delegationTokenProviderFor(agent),
       });
-      const promise = mint(space, { ...options, renew }).then(
+      const promise = perfSpan('external.space.credential', () => mint(space, { ...options, renew })).then(
         (credential) => {
           current.credential = credential;
           current.pending = undefined;
@@ -1398,14 +1417,17 @@ export function createSpaceService(
     space: SpaceClient<typeof communitySpace>,
     authorityDid: string,
   ): Promise<MemberRecordView[]> {
-    const roster: MemberRecordView[] = [];
-    for await (const r of space.listAll(member.$type, { repo: authorityDid as Did })) {
-      if (!r.valid) continue;
-      const decoded = decodeMemberRecord(r.value);
-      if (!decoded) continue;
-      roster.push({ subject: decoded.did, role: decoded.role, addedAt: decoded.addedAt });
-    }
-    return roster;
+    perfCounter('space.member.list');
+    return perfSpan('external.space.member.list', async () => {
+      const roster: MemberRecordView[] = [];
+      for await (const r of space.listAll(member.$type, { repo: authorityDid as Did })) {
+        if (!r.valid) continue;
+        const decoded = decodeMemberRecord(r.value);
+        if (!decoded) continue;
+        roster.push({ subject: decoded.did, role: decoded.role, addedAt: decoded.addedAt });
+      }
+      return roster;
+    });
   }
 
   async function readOwnHalf(
@@ -1413,6 +1435,7 @@ export function createSpaceService(
     viewerDid: string,
     opened?: { uri: string; space: SpaceClient<typeof communitySpace> },
   ): Promise<OwnHalfEvidence> {
+    perfCounter('own_half.read');
     let roster: MemberRecordView[] | null = null;
     let members: string[] | null = null;
     try {
@@ -1427,8 +1450,11 @@ export function createSpaceService(
         policies: [MemberspacePolicyManager],
       });
       if (manager instanceof MemberspacePolicyManager) {
+        perfCounter('space.members.list');
         const list: string[] = [];
-        for await (const entry of manager.members()) list.push(entry.did);
+        await perfSpan('external.space.members.list', async () => {
+          for await (const entry of manager.members()) list.push(entry.did);
+        });
         members = list;
       }
     } catch {
@@ -1474,7 +1500,11 @@ export function createSpaceService(
       return result;
     };
     const cached = mutualVerificationCache.get(key);
-    if (cached) return rememberVerified(cached);
+    if (cached) {
+      perfCounter('mutual.verify.hit');
+      return rememberVerified(cached);
+    }
+    perfCounter('mutual.verify.miss');
     const restored =
       restoredInput === undefined ? await restoreSessionFor(viewerDid) : restoredInput;
     let result: MutualEvaluation;
@@ -1590,32 +1620,36 @@ export function createSpaceService(
     now: string,
     cleanupEntries?: ExpirableStoryEntry[],
   ): Promise<StoryItem[]> {
+    perfCounter('stories.list');
     const items: StoryItem[] = [];
-    for await (const r of space.listAll(story.$type, { repo: ownerDid as Did })) {
-      if (!r.valid) continue;
-      if (cleanupEntries && isExpiredStory(r.value.expiresAt, now)) {
-        cleanupEntries.push({ repo: ownerDid, rkey: r.rkey, expiresAt: r.value.expiresAt });
+    await perfSpan('external.space.story.list', async () => {
+      for await (const r of space.listAll(story.$type, { repo: ownerDid as Did })) {
+        if (!r.valid) continue;
+        if (cleanupEntries && isExpiredStory(r.value.expiresAt, now)) {
+          cleanupEntries.push({ repo: ownerDid, rkey: r.rkey, expiresAt: r.value.expiresAt });
+        }
+        try {
+          const payload = decodeStoryPayload(r.value.payload);
+          items.push({
+            repo: ownerDid,
+            rkey: r.rkey,
+            ...(payload.text !== undefined ? { text: payload.text } : {}),
+            image: toBlobRefView(r.value.image),
+            expiresAt: r.value.expiresAt,
+            createdAt: r.value.createdAt,
+            cid: r.cid,
+            uri: storyRecordUri(ownerDid, r.rkey),
+          });
+        } catch {
+          /* skip records whose payload does not decode */
+        }
       }
-      try {
-        const payload = decodeStoryPayload(r.value.payload);
-        items.push({
-          repo: ownerDid,
-          rkey: r.rkey,
-          ...(payload.text !== undefined ? { text: payload.text } : {}),
-          image: toBlobRefView(r.value.image),
-          expiresAt: r.value.expiresAt,
-          createdAt: r.value.createdAt,
-          cid: r.cid,
-          uri: storyRecordUri(ownerDid, r.rkey),
-        });
-      } catch {
-        /* skip records whose payload does not decode */
-      }
-    }
+    });
     return items;
   }
 
   async function getStoryFeed(did: string): Promise<StoryFeedResult> {
+    perfCounter('stories.feed');
     const errors: ListError[] = [];
     let restored: Awaited<ReturnType<typeof restoreSessionFor>> = null;
     try {
@@ -1779,6 +1813,7 @@ export function createSpaceService(
     did: string,
     storyRef: StrongRef,
   ): Promise<ListResult<StoryCommentItem>> {
+    perfCounter('comments.read');
     const { owner, rkey } = parseStoryRecordUri(storyRef.uri);
     if (did !== owner && !(await verifyMutual(did, owner)).mutual) {
       throw new Error('not a mutual');
@@ -2057,16 +2092,19 @@ export function createSpaceService(
     errors: ListError[],
     firstPageOnly = false,
   ): Promise<DirectMessageItem[]> {
+    perfCounter('space.message.list');
     const items: DirectMessageItem[] = [];
     try {
       const space = openDirectSpace(lexClient, spaceUri);
       let cursor: string | undefined;
       do {
-        const page = await space.list(message.$type, {
-          repo: repo as Did,
-          limit: DEFAULT_LIST_LIMIT,
-          ...(cursor ? { cursor } : {}),
-        });
+        const page = await perfSpan('external.space.message.list', () =>
+          space.list(message.$type, {
+            repo: repo as Did,
+            limit: DEFAULT_LIST_LIMIT,
+            ...(cursor ? { cursor } : {}),
+          }),
+        );
         for (const record of page.records) {
           const item = directMessageItemFromRecord(repo, peerDid, record);
           if (item) items.push(item);
@@ -2102,6 +2140,7 @@ export function createSpaceService(
     did: string,
     peerDid: string,
   ): Promise<ListResult<DirectMessageItem>> {
+    perfCounter('threads.read');
     const restored = await restoreSessionFor(did);
     if (!restored) return { items: [], errors: [{ message: 'sign-in session unavailable' }] };
     if (!(await verifyMutual(did, peerDid, restored)).mutual) throw new Error('not a mutual');
@@ -2178,7 +2217,11 @@ export function createSpaceService(
   ): Promise<{ items: DirectMessageItem[]; errors: ListError[] }> {
     const key = `${viewerDid}\0${peerDid}`;
     const cached = directProbeCache.get(key);
-    if (cached) return { items: cached, errors: [] };
+    if (cached) {
+      perfCounter('probe.hit');
+      return { items: cached, errors: [] };
+    }
+    perfCounter('probe.miss');
     const probeErrors: ListError[] = [];
     const items = await readDirectMessages(
       lexClient,
@@ -2194,6 +2237,7 @@ export function createSpaceService(
   }
 
   async function listDirectThreads(did: string): Promise<ListResult<DirectThreadItem>> {
+    perfCounter('threads.inbox.read');
     let restored: Awaited<ReturnType<typeof restoreSessionFor>> = null;
     try {
       restored = await reconcileOwnFriendChanges(did);
@@ -2663,21 +2707,24 @@ export function createSpaceService(
   async function reconcileOwnFriendChanges(
     did: string,
   ): Promise<Awaited<ReturnType<typeof restoreSessionFor>>> {
-    const nowMs = clock();
-    const restored = await restoreSessionFor(did).catch((error: unknown) => {
-      console.warn('chatmo: could not restore friend session:', error);
-      return null;
-    });
-    importLegacyPendingInvites(did, nowMs);
-    if (restored) {
-      await repairOwnHalf(did, restored).catch((error: unknown) => {
-        console.warn('chatmo: could not repair friend half:', error);
+    return perfSpan('friend.reconciliation', async () => {
+      perfCounter('friend.reconciliation');
+      const nowMs = clock();
+      const restored = await restoreSessionFor(did).catch((error: unknown) => {
+        console.warn('chatmo: could not restore friend session:', error);
+        return null;
       });
-      await drainLegacyPendingMembership(did, restored);
-      await migrateLegacyAcceptedFriends(did, restored, nowMs);
-      await processAcceptedOutgoingInvites(did, restored);
-    }
-    return restored;
+      importLegacyPendingInvites(did, nowMs);
+      if (restored) {
+        await repairOwnHalf(did, restored).catch((error: unknown) => {
+          console.warn('chatmo: could not repair friend half:', error);
+        });
+        await drainLegacyPendingMembership(did, restored);
+        await migrateLegacyAcceptedFriends(did, restored, nowMs);
+        await processAcceptedOutgoingInvites(did, restored);
+      }
+      return restored;
+    });
   }
 
   async function readOtherHalfDetailed(
@@ -2777,6 +2824,7 @@ export function createSpaceService(
   }
 
   async function getFriendsState(did: string): Promise<FriendsState> {
+    perfCounter('friends.viewmodel');
     const nowMs = clock();
     let restored: Awaited<ReturnType<typeof restoreSessionFor>> = null;
     try {

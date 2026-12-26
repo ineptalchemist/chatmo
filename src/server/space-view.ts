@@ -12,6 +12,7 @@ import { MAX_AVATAR_BYTES, MAX_MEDIA_BLOB_BYTES } from './media-limits';
 import { ACCEPTED_MEDIA_MIME_TYPES, detectImageMimeType } from './image-type';
 import { destroyAppSession, resolveAppSession } from './session';
 import { sessionStore } from './stores';
+import { perfCounter, perfSpan } from './perf-trace';
 
 export type Did = `did:${string}:${string}`;
 
@@ -529,31 +530,46 @@ export interface ViewerSession {
 // itself). A session whose stored OAuth grant is missing or revoked is treated
 // as signed out.
 export async function resolveViewer(cookieSid: string | undefined): Promise<ViewerSession | null> {
-  if (FAKE_ENABLED) {
-    const { fakeSpaceView, fakeViewerDid } = await import('./fake-space');
-    return { did: fakeViewerDid, view: fakeSpaceView };
-  }
-  if (!cookieSid) return null;
-  const did = await resolveAppSession(cookieSid);
-  if (!did) return null;
-  if (!(await sessionStore.get(did))) {
-    await destroyAppSession(cookieSid);
-    return null;
-  }
-  try {
-    const client = await oauthClient();
-    const session = await client.restore(did as Did);
-    if (!(await sessionHasCurrentScope(session))) {
-      await sessionStore.del(did);
-      await destroyAppSession(cookieSid);
+  return perfSpan('session.resolve', async () => {
+    if (FAKE_ENABLED) {
+      perfCounter('session.fake');
+      const { fakeSpaceView, fakeViewerDid } = await import('./fake-space');
+      return { did: fakeViewerDid, view: fakeSpaceView };
+    }
+    if (!cookieSid) {
+      perfCounter('session.miss');
       return null;
     }
-  } catch (err) {
-    if (isExpectedSessionError(err)) {
-      await destroyAppSession(cookieSid);
+    const did = await resolveAppSession(cookieSid);
+    if (!did) {
+      perfCounter('session.miss');
       return null;
     }
-    throw err;
-  }
-  return { did, view: await getSpaceView() };
+    if (!(await sessionStore.get(did))) {
+      await destroyAppSession(cookieSid);
+      perfCounter('session.miss');
+      return null;
+    }
+    try {
+      const client = await oauthClient();
+      perfCounter('session.oauth.restore');
+      const session = await client.restore(did as Did);
+      if (!(await sessionHasCurrentScope(session))) {
+        await sessionStore.del(did);
+        await destroyAppSession(cookieSid);
+        perfCounter('session.scope.miss');
+        return null;
+      }
+    } catch (err) {
+      if (isExpectedSessionError(err)) {
+        await destroyAppSession(cookieSid);
+        perfCounter('session.miss');
+        return null;
+      }
+      throw err;
+    }
+    perfCounter('session.hit');
+    return { did, view: await getSpaceView() };
+  });
 }
+

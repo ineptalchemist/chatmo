@@ -90,6 +90,15 @@ Notes:
   `CHATMO_DEV_CERT_DIR`; the devShell and `scripts/dev.mjs` wire these
   themselves.
 
+The on-demand responsiveness harness uses the same dev-shell and fixture rules:
+`pnpm perf:web --mode fake --samples 3` runs without the namespace or PDS,
+`local` re-enters `scripts/dev-netns.sh --perf` and owns a seeded PDS/BFF pair,
+and `live` only navigates with saved account A state and reports a clean SKIP
+without it. Results under the ignored `test-results/perf/` directory are
+sanitized; do not treat fake timings as evidence about a PDS. No timing value
+is a CI gate. Full report fields and privacy guarantees are in
+[testing.md](testing.md#web-responsiveness-measurement).
+
 ## Test harness: fixture tier and live tier
 
 The deterministic **fixture tier** is what CI runs: `pnpm test` (unit,
