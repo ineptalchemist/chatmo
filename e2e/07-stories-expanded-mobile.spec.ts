@@ -428,6 +428,51 @@ test('mobile expanded sheet gestures: axis lock, 35% threshold, flick velocity, 
   await expect(inner).toHaveAttribute('data-detent', 'photo');
   expect(await page.evaluate(() => (window as unknown as { __vibrations: number }).__vibrations)).toBe(0);
 
+  // Regression #122: a new tap begun immediately after a collapsing drag
+  // (same task, inside the drag's click-suppression window) opens the sheet;
+  // the suppression only covers the drag's own trailing synthetic click.
+  await slide.locator('.comment-input').focus();
+  await expect(inner).toHaveAttribute('data-detent', 'comments');
+  await page.evaluate(() => {
+    const slide = document.querySelector<HTMLElement>('.expanded-slide--selected');
+    const inner = slide?.querySelector<HTMLElement>('.expanded-inner');
+    const head = slide?.querySelector<HTMLElement>('.sheet-head');
+    const handle = slide?.querySelector<HTMLElement>('.chat-handle');
+    if (!slide || !inner || !head || !handle) throw new Error('missing sheet parts');
+    const pointer = (type: string, id: number, x: number, y: number) =>
+      new PointerEvent(type, {
+        bubbles: true,
+        cancelable: true,
+        composed: true,
+        pointerId: id,
+        pointerType: 'touch',
+        isPrimary: true,
+        button: 0,
+        buttons: type === 'pointerup' ? 0 : 1,
+        clientX: x,
+        clientY: y,
+      });
+    const headRect = head.getBoundingClientRect();
+    const startX = headRect.left + headRect.width / 2;
+    const startY = headRect.top + headRect.height / 2;
+    head.dispatchEvent(pointer('pointerdown', 21, startX, startY));
+    for (let i = 1; i <= 5; i += 1) {
+      window.dispatchEvent(pointer('pointermove', 21, startX, startY + (260 * i) / 5));
+    }
+    window.dispatchEvent(pointer('pointerup', 21, startX, startY + 260));
+    if (inner.dataset.detent !== 'photo') throw new Error('drag did not collapse the sheet');
+    // A fresh pointer gesture on the handle, still inside the suppression
+    // window, followed by its click. No timers have run since the drag ended.
+    const handleRect = handle.getBoundingClientRect();
+    const tapX = handleRect.left + handleRect.width / 2;
+    const tapY = handleRect.top + handleRect.height / 2;
+    handle.dispatchEvent(pointer('pointerdown', 22, tapX, tapY));
+    handle.dispatchEvent(pointer('pointerup', 22, tapX, tapY));
+    handle.click();
+  });
+  await expect(inner).toHaveAttribute('data-detent', 'comments');
+  await expect(sheet).toHaveJSProperty('inert', false);
+
   // Reduced motion snaps without the sheet transition.
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/dev/stories?screen=mobile-expanded', { waitUntil: 'networkidle' });

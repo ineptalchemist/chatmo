@@ -246,6 +246,24 @@ function setupMobileStory(carousel: HTMLElement, slide: HTMLElement) {
     mode: 'pending' | 'sheet';
   } | null = null;
   let suppressClick = false;
+  let suppressClickTimer = 0;
+
+  const clearSuppressClick = () => {
+    suppressClick = false;
+    if (suppressClickTimer) {
+      window.clearTimeout(suppressClickTimer);
+      suppressClickTimer = 0;
+    }
+  };
+
+  const suppressNextClick = () => {
+    suppressClick = true;
+    if (suppressClickTimer) window.clearTimeout(suppressClickTimer);
+    suppressClickTimer = window.setTimeout(() => {
+      suppressClick = false;
+      suppressClickTimer = 0;
+    }, 50);
+  };
 
   const sheetHeight = () => {
     const h = sheet.getBoundingClientRect().height;
@@ -397,10 +415,7 @@ function setupMobileStory(carousel: HTMLElement, slide: HTMLElement) {
     const d = drag;
     drag = null;
     if (d.mode === 'sheet') {
-      suppressClick = true;
-      window.setTimeout(() => {
-        suppressClick = false;
-      }, 50);
+      suppressNextClick();
       applyDetent(settleDetent(d.from, d.startY, e.clientY, d.velocity, sheetHeight()));
     }
   };
@@ -462,6 +477,10 @@ function setupMobileStory(carousel: HTMLElement, slide: HTMLElement) {
     applyDetent(settleDetent('comments', t.startY, t.lastY, t.velocity, sheetHeight()));
   };
 
+  // Reset click suppression when a new pointer gesture starts: the new
+  // gesture owns its own click, so only the trailing synthetic click of a
+  // drag's own pointerup (no intervening pointerdown) stays suppressed.
+  inner.addEventListener('pointerdown', clearSuppressClick, true);
   inner.addEventListener('pointerdown', onPointerDown);
   window.addEventListener('pointermove', onPointerMove, { passive: false });
   window.addEventListener('pointerup', onPointerUp);
@@ -505,7 +524,7 @@ function setupMobileStory(carousel: HTMLElement, slide: HTMLElement) {
     'click',
     (e) => {
       if (!suppressClick) return;
-      suppressClick = false;
+      clearSuppressClick();
       e.preventDefault();
       e.stopPropagation();
     },
