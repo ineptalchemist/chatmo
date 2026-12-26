@@ -192,8 +192,8 @@ const action = messageThreadHref(peerDid);
     display: grid;
     place-items: center;
     flex: none;
-    width: 44px;
-    height: 44px;
+    width: var(--size-messages-peer-avatar);
+    height: var(--size-messages-peer-avatar);
     overflow: hidden;
     border-radius: var(--radius-pill);
     color: var(--palette-light-ink);
@@ -285,7 +285,7 @@ const action = messageThreadHref(peerDid);
 
   .thread-inner {
     width: 100%;
-    max-width: 720px;
+    max-width: var(--size-messages-column-w);
     margin: 0 auto;
   }
 
@@ -303,7 +303,7 @@ const action = messageThreadHref(peerDid);
   .message-list {
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: var(--size-messages-list-gap);
     margin: 0;
     padding: 0;
     list-style: none;
@@ -363,7 +363,7 @@ const action = messageThreadHref(peerDid);
     align-items: center;
     gap: var(--space-2);
     margin-top: var(--space-4);
-    padding: 26px 20px;
+    padding: var(--size-card-pad-y) var(--space-5);
     border-radius: var(--radius-card);
     background: var(--color-surface);
     box-shadow:
@@ -422,7 +422,7 @@ const action = messageThreadHref(peerDid);
     }
 
     .peer-card {
-      max-width: 720px;
+      max-width: var(--size-messages-column-w);
       margin-right: auto;
       margin-left: auto;
       padding: 16px 20px;

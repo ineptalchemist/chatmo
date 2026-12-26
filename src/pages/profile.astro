@@ -185,7 +185,7 @@ const profileView = buildProfileView({
     flex-direction: column;
     gap: var(--space-2);
     width: 100%;
-    max-width: 350px;
+    max-width: var(--size-profile-column-w);
     margin: 12px auto 0;
   }
 
@@ -203,7 +203,7 @@ const profileView = buildProfileView({
   /* Page body */
   .friends-layout {
     width: 100%;
-    max-width: 350px;
+    max-width: var(--size-profile-column-w);
     margin: 32px auto 0;
   }
 
@@ -240,16 +240,16 @@ const profileView = buildProfileView({
     }
 
     .friends-alerts {
-      max-width: 1208px;
+      max-width: var(--size-profile-layout-w);
       margin: var(--space-4) 0 0;
     }
 
     .friends-layout {
       display: grid;
       grid-template-columns: minmax(0, 384fr) minmax(0, 760fr);
-      column-gap: clamp(40px, 5.56vw, 64px);
+      column-gap: var(--size-profile-column-gap);
       align-items: start;
-      max-width: 1208px;
+      max-width: var(--size-profile-layout-w);
       margin: 54px 0 0;
     }
   }

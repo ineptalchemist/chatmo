@@ -5,8 +5,8 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  height: 11px;
-  margin-bottom: 9px;
+  height: var(--size-profile-group-head-h);
+  margin-bottom: var(--size-profile-group-head-gap);
 }
 
 .group__title {
@@ -32,8 +32,8 @@
 
 @media (min-width: 1100px) {
   .group__head {
-    height: 12px;
-    margin-bottom: 10px;
+    height: var(--space-3);
+    margin-bottom: var(--size-profile-group-head-gap-desktop);
   }
 
   .group__title {

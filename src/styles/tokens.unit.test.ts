@@ -195,6 +195,79 @@ describe('design token source', () => {
   });
 });
 
+describe('messages and profile geometry tokens (#129)', () => {
+  const geometry: Array<[string, string]> = [
+    ['messagesColumnW', '720px'],
+    ['messagesRowMinH', '72px'],
+    ['messagesRowMinHDesktop', '80px'],
+    ['messagesRowPadY', '12px'],
+    ['messagesRowPadX', '16px'],
+    ['messagesRowPadYDesktop', '14px'],
+    ['messagesRowPadXDesktop', '20px'],
+    ['messagesListGap', '4px'],
+    ['messagesAvatar', '28px'],
+    ['messagesPeerAvatar', '44px'],
+    ['messagesBubblePadBottom', '9px'],
+    ['messagesBubbleRadius', '16px'],
+    ['messagesBubbleTailRadius', '6px'],
+    ['messagesSkeletonTitleW', '230px'],
+    ['messagesSkeletonTitleH', '28px'],
+    ['messagesSkeletonTitleHDesktop', '36px'],
+    ['profileColumnW', '350px'],
+    ['profileLayoutW', '1208px'],
+    ['profileColumnGap', 'clamp(40px, 5.56vw, 64px)'],
+    ['profileCardPad', '16px'],
+    ['profileCardPadDesktop', '20px'],
+    ['profileGroupHeadH', '11px'],
+    ['profileGroupHeadGap', '9px'],
+    ['profileGroupHeadGapDesktop', '10px'],
+    ['cardPadY', '26px'],
+    ['cardPadYDesktop', '34px'],
+  ];
+
+  it('defines dimension tokens with descriptions', () => {
+    for (const [name, value] of geometry) {
+      const token = (tokens.size as Record<string, Token | undefined>)[name];
+      expect(token, name).toBeTruthy();
+      expect(token?.$type, `${name} $type`).toBe('dimension');
+      expect(token?.$value, `${name} $value`).toBe(value);
+      const description = (token as { $description?: string } | undefined)?.$description;
+      expect(typeof description, `${name} $description`).toBe('string');
+      expect((description ?? '').length, `${name} $description`).toBeGreaterThan(0);
+    }
+  });
+
+  it('emits matching custom properties in tokens.css', async () => {
+    const css = await readFile(path.join(ROOT, 'src', 'styles', 'tokens.css'), 'utf8');
+    for (const [name, value] of geometry) {
+      expect(css, name).toContain(`--size-${kebab(name)}: ${value};`);
+    }
+  });
+
+  it('wires every geometry token into the messages and profile surfaces', async () => {
+    const files = [
+      'src/components/MessagesInbox.astro',
+      'src/components/MessagesThread.astro',
+      'src/components/MessagesSkeleton.astro',
+      'src/components/MessageRow.astro',
+      'src/components/ProfileIdentity.astro',
+      'src/components/ProfileCircleLists.astro',
+      'src/components/ProfileSettings.astro',
+      'src/styles/profile.css',
+      'src/pages/profile.astro',
+      'src/pages/messages/index.astro',
+      'src/pages/messages/[peer].astro',
+      'src/pages/dev/messages.astro',
+    ];
+    const source = (
+      await Promise.all(files.map((file) => readFile(path.join(ROOT, file), 'utf8')))
+    ).join('\n');
+    for (const [name] of geometry) {
+      expect(source, name).toContain(`var(--size-${kebab(name)})`);
+    }
+  });
+});
+
 describe('WCAG AA contrast pairs from docs/design/foundations.md', () => {
   // Rounded to two decimals, matching the table in docs/design/foundations.md. Target
   // ratios: 4.5:1 normal text, 3:1 large text / non-text UI boundaries.

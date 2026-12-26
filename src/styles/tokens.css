@@ -271,6 +271,32 @@
   --size-rail-step: 320px;
   --size-measure: 40rem;
   --size-focus-offset: 2px;
+  --size-messages-column-w: 720px;
+  --size-messages-row-min-h: 72px;
+  --size-messages-row-min-h-desktop: 80px;
+  --size-messages-row-pad-y: 12px;
+  --size-messages-row-pad-x: 16px;
+  --size-messages-row-pad-y-desktop: 14px;
+  --size-messages-row-pad-x-desktop: 20px;
+  --size-messages-list-gap: 4px;
+  --size-messages-avatar: 28px;
+  --size-messages-peer-avatar: 44px;
+  --size-messages-bubble-pad-bottom: 9px;
+  --size-messages-bubble-radius: 16px;
+  --size-messages-bubble-tail-radius: 6px;
+  --size-messages-skeleton-title-w: 230px;
+  --size-messages-skeleton-title-h: 28px;
+  --size-messages-skeleton-title-h-desktop: 36px;
+  --size-profile-column-w: 350px;
+  --size-profile-layout-w: 1208px;
+  --size-profile-column-gap: clamp(40px, 5.56vw, 64px);
+  --size-profile-card-pad: 16px;
+  --size-profile-card-pad-desktop: 20px;
+  --size-profile-group-head-h: 11px;
+  --size-profile-group-head-gap: 9px;
+  --size-profile-group-head-gap-desktop: 10px;
+  --size-card-pad-y: 26px;
+  --size-card-pad-y-desktop: 34px;
 
   /* Compatibility aliases for pre-J3 surfaces (prefer the semantic tokens) */
   --bg: var(--color-bg);

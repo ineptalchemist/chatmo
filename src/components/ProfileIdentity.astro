@@ -41,7 +41,7 @@ const { identity } = Astro.props;
     display: flex;
     align-items: center;
     gap: 14px;
-    padding: 16px;
+    padding: var(--size-profile-card-pad);
     border-radius: var(--radius-card);
     background: var(--color-surface);
     box-shadow:
@@ -116,7 +116,7 @@ const { identity } = Astro.props;
 
   @media (min-width: 1100px) {
     .identity {
-      padding: 20px;
+      padding: var(--size-profile-card-pad-desktop);
       gap: 16px;
       border-radius: var(--radius-card-desktop);
     }
