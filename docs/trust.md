@@ -131,17 +131,17 @@ chatmo asks for (`src/server/config.ts`):
   used for the OAuth flow and identity. It is not a grant to the whole Bluesky
   account (https://atproto.com/specs/oauth, checked 2026-12-23).
 - `blob:image/jpeg`, `blob:image/png`, `blob:image/webp` — image uploads.
-- 14 `space:space.chatmo.community` grants: create your personal space; read
+- 15 `space:space.chatmo.community` grants: create your personal space; read
   space records; create/delete your stories; create/delete comments; copy the
-  profile in chatmo spaces; create/update your own `space.chatmo.home` home
-  record (D42); add/remove friends on your own space; and
+  profile in chatmo spaces; create/update/delete your own `space.chatmo.home`
+  home record (D42); add/remove friends on your own space; and
   cross-space grants (`authority=*`) for reading friends' spaces, profile
   copies, and comment create/delete. Read and manage grants omit `collection`;
   the PDS expands them from the published `space.chatmo.community` declaration
   (`_lexicon.chatmo.space` TXT -> `did:plc:yykl2qldpspy4hcqzaif4jdb`,
   published 2026-12-25). Tokens carrying the old `collection=*` wildcard are
   treated as stale and require re-consent. The legacy post/media write grants
-  are not requested. The two D42 home grants require the pending `home`
+  are not requested. The three D42 home grants require the pending `home`
   lexicon and updated `community` declaration to be published first (owner
   step).
 - 5 `space:space.chatmo.direct` grants (D39 direct messages): create and
@@ -164,9 +164,9 @@ Native apps request the same space/blob scopes as a public client
 (`token_endpoint_auth_method=none`, PKCE + DPoP, no client secret); the
 architecture-gate spike was granted all 18 scopes requested at the time on
 bsky.social (2026-12-24/25), before #32 narrowed the space list and D39 added
-the five direct-message grants. The current base list is 23 scopes (`atproto`
-+ 3 blob + 19 space grants), and native metadata adds the 8 invite rendezvous
-`rpc` permissions (31 total). Native apps also request a granular `rpc`
+the five direct-message grants. The current base list is 24 scopes (`atproto`
++ 3 blob + 20 space grants), and native metadata adds the 8 invite rendezvous
+`rpc` permissions (32 total). Native apps also request a granular `rpc`
 service-auth permission for the chatmo rendezvous audience (D34); the live
 bsky.social probe on 2026-12-25 confirmed a public
 OAuth client can receive it, call `com.atproto.server.getServiceAuth`, and

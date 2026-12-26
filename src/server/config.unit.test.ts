@@ -41,6 +41,7 @@ describe('OAuth scopes', () => {
       'space:space.chatmo.community?authority=*&collection=space.chatmo.storyComment&action=delete',
       'space:space.chatmo.community?authority=self&collection=space.chatmo.home&action=create',
       'space:space.chatmo.community?authority=self&collection=space.chatmo.home&action=update',
+      'space:space.chatmo.community?authority=self&collection=space.chatmo.home&action=delete',
       'space:space.chatmo.community?authority=self&collection=space.chatmo.member&action=create',
       'space:space.chatmo.community?authority=self&collection=space.chatmo.member&action=update',
       'space:space.chatmo.community?authority=self&collection=space.chatmo.member&action=delete',
@@ -69,16 +70,16 @@ describe('OAuth scopes', () => {
     expect(SCOPE).toContain('space:space.chatmo.direct?authority=self&collection=space.chatmo.message&action=create');
     expect(SCOPE).toContain('space:space.chatmo.direct?authority=self&collection=space.chatmo.message&action=delete');
     expect(SCOPE).toContain('space:space.chatmo.direct?authority=*&action=read');
-    expect(SPACE_SCOPES).toHaveLength(19);
+    expect(SPACE_SCOPES).toHaveLength(20);
   });
 
-  it('covers the D42 home record with self create/update grants only', () => {
+  it('covers the D42 home record with self create/update/delete grants only', () => {
     const home = SPACE_SCOPES.filter((scope) => scope.includes('collection=space.chatmo.home'));
     expect(home).toEqual([
       'space:space.chatmo.community?authority=self&collection=space.chatmo.home&action=create',
       'space:space.chatmo.community?authority=self&collection=space.chatmo.home&action=update',
+      'space:space.chatmo.community?authority=self&collection=space.chatmo.home&action=delete',
     ]);
-    expect(home.some((scope) => scope.includes('action=delete'))).toBe(false);
     expect(home.some((scope) => scope.includes('authority=*'))).toBe(false);
   });
 

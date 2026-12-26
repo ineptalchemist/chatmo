@@ -228,18 +228,18 @@ function nonEmpty(value: string | undefined): string | undefined {
   return trimmed ? trimmed : undefined;
 }
 
-// Merge priority (issue #76): public Bluesky profile fields win for display
-// name and avatar when present; the member's space.chatmo.profile supplies the
-// fallback display name/avatar and the bio. The handle always comes from
-// identity resolution (DID document) and enables the @handle display even when
-// the space has no profile record.
+// Merge priority (D42, amending #76): a set space.chatmo.profile wins for
+// display name and avatar on chatmo surfaces; the public Bluesky profile is
+// the fallback. Bio always comes from the space profile, and the handle always
+// comes from identity resolution (DID document), enabling the @handle display
+// even when the space has no profile record.
 export function mergePublicProfile(
   spaceProfile: PublicProfile | undefined,
   identity: ResolvedPublicIdentity | undefined,
 ): PublicProfile | undefined {
-  const displayName = nonEmpty(identity?.displayName) ?? nonEmpty(spaceProfile?.displayName);
+  const displayName = nonEmpty(spaceProfile?.displayName) ?? nonEmpty(identity?.displayName);
   const bio = nonEmpty(spaceProfile?.bio);
-  const avatar = identity?.avatar ?? spaceProfile?.avatar;
+  const avatar = spaceProfile?.avatar ?? identity?.avatar;
   const handle = nonEmpty(identity?.handle);
   if (!displayName && !bio && !avatar && !handle) return undefined;
   return {

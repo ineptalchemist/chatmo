@@ -25,6 +25,7 @@ import { createDidResolver, type AtprotoDidResolver } from '@atproto-labs/did-re
 import {
   communitySpace,
   directSpace,
+  home,
   media,
   member,
   message,
@@ -39,6 +40,7 @@ import { LegacyFriendsStore } from '../../src/server/legacy-friends';
 import { NOT_ALLOWLISTED_ERROR } from '../../src/server/members';
 import {
   decodeMessagePayload,
+  encodeHomePayload,
   encodeMediaPayload,
   encodeMessagePayload,
   encodePostPayload,
@@ -53,6 +55,7 @@ import {
   pairDirectKey,
 } from '../../src/server/space';
 import { isStorySubmissionId, newStorySubmissionId } from '../../src/server/story-submission';
+import type { PublicProfileService } from '../../src/server/public-profiles';
 import type { SpaceView } from '../../src/server/space-view';
 
 const PASSWORD = 'hunter2hunter2';
@@ -62,6 +65,8 @@ const PNG_BYTES = new Uint8Array(
     'base64',
   ),
 );
+const PNG_BYTES_2 = new Uint8Array([...PNG_BYTES, 1]);
+const JPEG_BYTES = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x01]);
 const MEMBER_ADDED_AT = '2026-12-14T12:00:00.000Z';
 
 type SpaceAgent = Parameters<typeof SpaceClient.openSpace>[2]['agent'];
@@ -158,6 +163,7 @@ function createTestService(
   friendEnv: FriendEnv = createFriendEnv(),
   unavailableDids: Set<string> = new Set(),
   openLegacyCommunitySpace?: (lexClient: Client, viewerDid: string) => SpaceRefString | null,
+  publicProfiles?: PublicProfileService,
 ): SpaceView {
   const getOAuthClient = async () => ({
     restore: async (did: string) => {
@@ -175,6 +181,7 @@ function createTestService(
     legacyFriends: friendEnv.legacy,
     now: () => friendEnv.clock.now,
     ...(openLegacyCommunitySpace ? { openLegacyCommunitySpace } : {}),
+    ...(publicProfiles ? { publicProfiles } : {}),
   });
 }
 
@@ -2006,5 +2013,281 @@ describe('real space service against the dev-env PDS', () => {
     expect(
       (await service.listDirectThread(bob.did, alice.did)).items.map((item) => item.uri),
     ).toContain(after.uri);
+  });
+
+  it('D42 home reads are owner-or-mutual only, owner-repo-only, and null for missing or undecodable payloads', async () => {
+    const { service, people, spaceUris } = await setupPersonal(['alice', 'bob', 'carol']);
+    const { alice, bob, carol } = people;
+    const aliceUri = spaceUris.get(alice.did)!;
+
+    expect(await service.getHome(alice.did, alice.did)).toBeNull();
+    expect(await service.getHome(bob.did, alice.did)).toBeNull();
+
+    // An undecodable payload reads as absent.
+    await openRawSpace(alice, aliceUri).put(
+      home.build({
+        updatedAt: new Date().toISOString() as never,
+        payload: 'not-json',
+      }),
+      { rkey: 'self' },
+    );
+    expect(await service.getHome(alice.did, alice.did)).toBeNull();
+
+    const written = await service.putHome(alice.did, { headline: 'Alice home' });
+    expect(written.uri).toContain(`/${home.$type}/self`);
+    expect((await service.getHome(alice.did, alice.did))?.payload).toEqual({
+      v: 1,
+      headline: 'Alice home',
+    });
+
+    // Non-mutual Carol gets null (no existence leak); mutual Bob reads it.
+    expect(await service.getHome(carol.did, alice.did)).toBeNull();
+    await makeMutuals(service, alice, bob);
+    expect((await service.getHome(bob.did, alice.did))?.payload.headline).toBe('Alice home');
+
+    // A home record in Bob's repo inside Alice's space is ignored: reads only
+    // look at the owner's repo in the owner's own personal space.
+    await openRawSpace(bob, aliceUri).put(
+      home.build({
+        updatedAt: new Date().toISOString() as never,
+        payload: encodeHomePayload({ headline: 'Bob in Alice space' }),
+      }),
+      { rkey: 'self' },
+    );
+    expect((await service.getHome(alice.did, alice.did))?.payload.headline).toBe('Alice home');
+    expect(await service.getHome(bob.did, bob.did)).toBeNull();
+  });
+
+  it('D42 putHome creates and updates with blob keep/replace/remove and deleteHome is idempotent', async () => {
+    const { service, people } = await setupPersonal(['alice']);
+    const { alice } = people;
+
+    const created = await service.putHome(alice.did, {
+      theme: 'chatmo',
+      headline: 'Balcony garden',
+      status: 'Watering at dusk',
+      description: 'Tomatoes and herbs.',
+      links: [{ title: 'Garden', url: 'https://example.org/garden' }],
+      photosAlt: ['first photo', 'second photo'],
+      banner: { data: PNG_BYTES, mime: 'image/png' },
+      photos: [
+        { data: PNG_BYTES, mime: 'image/png' },
+        { data: JPEG_BYTES, mime: 'image/jpeg' },
+      ],
+    });
+    expect(created.uri).toContain(`/${home.$type}/self`);
+
+    const home1 = await service.getHome(alice.did, alice.did);
+    expect(home1).toMatchObject({
+      did: alice.did,
+      rkey: 'self',
+      payload: {
+        v: 1,
+        theme: 'chatmo',
+        headline: 'Balcony garden',
+        status: 'Watering at dusk',
+        description: 'Tomatoes and herbs.',
+        links: [{ title: 'Garden', url: 'https://example.org/garden' }],
+        photosAlt: ['first photo', 'second photo'],
+      },
+    });
+    expect(home1?.updatedAt).toEqual(expect.any(String));
+    expect(home1?.banner).toMatchObject({ mimeType: 'image/png', size: PNG_BYTES.byteLength });
+    expect(home1?.photos).toHaveLength(2);
+    expect(home1?.photos?.[0]).toMatchObject({ mimeType: 'image/png' });
+    expect(home1?.photos?.[1]).toMatchObject({ mimeType: 'image/jpeg' });
+    expect((await service.getBlob(alice.did, alice.did, home1?.banner?.cid ?? ''))?.data).toEqual(
+      PNG_BYTES,
+    );
+
+    // Text-only update with undefined blobs keeps the existing banner/photos.
+    await service.putHome(alice.did, { headline: 'Balcony garden v2' });
+    const kept = await service.getHome(alice.did, alice.did);
+    expect(kept?.payload).toEqual({ v: 1, headline: 'Balcony garden v2' });
+    expect(kept?.banner?.cid).toBe(home1?.banner?.cid);
+    expect(kept?.photos?.map((photo) => photo.cid)).toEqual(
+      home1?.photos?.map((photo) => photo.cid),
+    );
+
+    // Replace the banner, keep the first photo by index and add a new one.
+    await service.putHome(alice.did, {
+      headline: 'Balcony garden v3',
+      photosAlt: ['kept', 'added'],
+      banner: { data: JPEG_BYTES, mime: 'image/jpeg' },
+      photos: [{ keep: 0 }, { data: PNG_BYTES_2, mime: 'image/png' }],
+    });
+    const changed = await service.getHome(alice.did, alice.did);
+    expect(changed?.banner).toMatchObject({ mimeType: 'image/jpeg', size: JPEG_BYTES.byteLength });
+    expect(changed?.banner?.cid).not.toBe(home1?.banner?.cid);
+    expect(changed?.photos).toHaveLength(2);
+    expect(changed?.photos?.[0]?.cid).toBe(home1?.photos?.[0]?.cid);
+    expect(changed?.photos?.[1]?.cid).not.toBe(home1?.photos?.[1]?.cid);
+    expect(changed?.photos?.[1]).toMatchObject({
+      mimeType: 'image/png',
+      size: PNG_BYTES_2.byteLength,
+    });
+
+    // Remove one photo via its keep index.
+    await service.putHome(alice.did, { photos: [{ keep: 1 }], photosAlt: ['added'] });
+    const onePhoto = await service.getHome(alice.did, alice.did);
+    expect(onePhoto?.photos).toHaveLength(1);
+    expect(onePhoto?.photos?.[0]?.cid).toBe(changed?.photos?.[1]?.cid);
+    expect(onePhoto?.banner?.cid).toBe(changed?.banner?.cid);
+
+    // Remove the banner and all photos.
+    await service.putHome(alice.did, { headline: 'Bare', banner: null, photos: [] });
+    const bare = await service.getHome(alice.did, alice.did);
+    expect(bare?.payload).toEqual({ v: 1, headline: 'Bare' });
+    expect(bare?.banner).toBeUndefined();
+    expect(bare?.photos).toBeUndefined();
+
+    await service.deleteHome(alice.did);
+    expect(await service.getHome(alice.did, alice.did)).toBeNull();
+    await expect(service.deleteHome(alice.did)).resolves.toBeUndefined();
+
+    // Deleting a home for an account with no personal space is also a no-op.
+    const loner = await createAccount('loner');
+    await expect(service.deleteHome(loner.did)).resolves.toBeUndefined();
+  });
+
+  it('D42 putHome validates payload, blobs, keep indexes and alt alignment before uploading', async () => {
+    const { service, people } = await setupPersonal(['alice']);
+    const { alice } = people;
+    const blobsBefore = countBlobFiles();
+
+    await expect(
+      service.putHome(alice.did, { headline: 'x'.repeat(65) }),
+    ).rejects.toThrow(/exceeds 64 graphemes/);
+    await expect(
+      service.putHome(alice.did, {
+        headline: 'Bad link',
+        links: [{ title: 'Insecure', url: 'http://example.org' }],
+      }),
+    ).rejects.toThrow(/https scheme/);
+    await expect(
+      service.putHome(alice.did, {
+        headline: 'Bad banner type',
+        banner: { data: PNG_BYTES, mime: 'application/octet-stream' },
+      }),
+    ).rejects.toThrow(/unsupported type/);
+    await expect(
+      service.putHome(alice.did, {
+        headline: 'Not an image',
+        banner: { data: new TextEncoder().encode('not an image'), mime: 'image/png' },
+      }),
+    ).rejects.toThrow(/not a JPEG, PNG or WebP/);
+    await expect(
+      service.putHome(alice.did, {
+        headline: 'Mismatched type',
+        banner: { data: PNG_BYTES, mime: 'image/jpeg' },
+      }),
+    ).rejects.toThrow(/does not match/);
+    await expect(
+      service.putHome(alice.did, {
+        headline: 'Oversized',
+        photos: [{ data: new Uint8Array(10 * 1024 * 1024 + 1), mime: 'image/png' }],
+      }),
+    ).rejects.toThrow(/exceeds/);
+    await expect(
+      service.putHome(alice.did, {
+        headline: 'Too many',
+        photos: [
+          { data: PNG_BYTES, mime: 'image/png' },
+          { data: PNG_BYTES, mime: 'image/png' },
+          { data: PNG_BYTES, mime: 'image/png' },
+          { data: PNG_BYTES, mime: 'image/png' },
+          { data: PNG_BYTES, mime: 'image/png' },
+        ],
+      }),
+    ).rejects.toThrow(/at most 4 photos/);
+    await expect(
+      service.putHome(alice.did, { headline: 'Bad keep', photos: [{ keep: 0 }] }),
+    ).rejects.toThrow(/out of range/);
+    await expect(
+      service.putHome(alice.did, { headline: 'Bad alt', photosAlt: ['one'] }),
+    ).rejects.toThrow(/one alt string per photo/);
+
+    expect(countBlobFiles()).toBe(blobsBefore);
+    expect(await service.getHome(alice.did, alice.did)).toBeNull();
+  });
+
+  it('D42 profile save fans the profile copy out to verified friends best-effort', async () => {
+    const { service, people, spaceUris } = await setupPersonal(['alice', 'bob', 'carol']);
+    const { alice, bob, carol } = people;
+    await makeMutuals(service, alice, bob);
+    await makeMutuals(service, alice, carol);
+
+    expect((await service.getProfile(bob.did, alice.did))?.displayName).toBe('Alice');
+    expect((await service.getProfile(carol.did, alice.did))?.displayName).toBe('Alice');
+
+    await service.putProfile(alice.did, 'Alice Edited', 'edited bio');
+    expect(await service.getProfile(bob.did, alice.did)).toMatchObject({
+      displayName: 'Alice Edited',
+      bio: 'edited bio',
+    });
+    expect(await service.getProfile(carol.did, alice.did)).toMatchObject({
+      displayName: 'Alice Edited',
+      bio: 'edited bio',
+    });
+
+    // Delete Carol's space while the mutual cache still considers the pair
+    // verified: Carol's copy refresh fails, Bob's succeeds, and the profile
+    // save itself still resolves.
+    const carolSpaceUri = spaceUris.get(carol.did)!;
+    const manager = new SpaceManager(carol.agent as never, carolSpaceUri);
+    await manager.deleteSpace();
+
+    await expect(
+      service.putProfile(alice.did, 'Alice Solo', 'solo bio'),
+    ).resolves.toMatchObject({ uri: expect.stringContaining(`/${profile.$type}/self`) });
+    expect(await service.getProfile(bob.did, alice.did)).toMatchObject({
+      displayName: 'Alice Solo',
+      bio: 'solo bio',
+    });
+    expect(
+      (await service.getProfile(carol.did, alice.did))?.displayName,
+    ).not.toBe('Alice Solo');
+  });
+
+  it('D42 avatar resolution prefers a set space profile avatar and falls back to the public Bluesky avatar', async () => {
+    const { service, env, unavailable, people } = await setupPersonal(['alice', 'bob', 'carol']);
+    const { alice, bob, carol } = people;
+    const spaceAvatar = await service.putProfile(alice.did, 'Alice', 'alice bio', {
+      data: PNG_BYTES,
+      mime: 'image/png',
+    });
+    expect(spaceAvatar.uri).toContain(`/${profile.$type}/self`);
+    await makeMutuals(service, alice, bob);
+
+    const publicAvatar = {
+      data: JPEG_BYTES,
+      mimeType: 'image/jpeg' as const,
+      version: 'public-avatar',
+    };
+    const stubPublic: PublicProfileService = {
+      lookup: async () => ({ handle: 'alice.test', displayName: 'Public Alice' }),
+      lookupMany: async (dids) =>
+        new Map(dids.map((did) => [did, { handle: 'alice.test' as string }])),
+      getAvatar: async () => publicAvatar,
+    };
+    const avatarService = createTestService(env, unavailable, undefined, stubPublic);
+
+    // Own and mutual viewers see the set space profile avatar.
+    const own = await avatarService.getAvatar(alice.did, alice.did);
+    expect(own).toMatchObject({ mimeType: 'image/png' });
+    expect(own?.data).toEqual(PNG_BYTES);
+    const mutual = await avatarService.getAvatar(bob.did, alice.did);
+    expect(mutual).toMatchObject({ mimeType: 'image/png' });
+    expect(mutual?.data).toEqual(PNG_BYTES);
+
+    // A non-mutual viewer cannot read the space profile and falls back to the
+    // public Bluesky avatar.
+    const publicOnly = await avatarService.getAvatar(carol.did, alice.did);
+    expect(publicOnly).toMatchObject({ mimeType: 'image/jpeg', version: 'public-avatar' });
+    expect(publicOnly?.data).toEqual(JPEG_BYTES);
+
+    // No space profile avatar also falls back to the public avatar.
+    const noSpaceAvatar = await avatarService.getAvatar(carol.did, carol.did);
+    expect(noSpaceAvatar).toMatchObject({ mimeType: 'image/jpeg', version: 'public-avatar' });
   });
 });

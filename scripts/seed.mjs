@@ -2,8 +2,8 @@
 //   accounts alice, bob, carol, dave; one personal space per account with a
 //   profile, mutual PDS roster halves (alice<->bob, alice<->carol,
 //   bob<->carol), a demo D39 direct-message thread (alice<->bob), active
-//   stories for bob and carol, and comments on those stories. Friendships live
-//   only in the PDS space halves (D34).
+//   stories for bob and carol, comments on those stories, and a D42 sample
+//   home for alice. Friendships live only in the PDS space halves (D34).
 // Deterministic: fixed content, timestamps and rkeys. Every dev start gets a
 // fresh in-memory PDS, so the fixture is reseeded each start.
 //
@@ -22,6 +22,7 @@ import { createDidResolver } from '@atproto-labs/did-resolver';
 import {
   communitySpace,
   directSpace,
+  home,
   member,
   message,
   profile,
@@ -29,6 +30,7 @@ import {
   storyComment,
 } from '../src/server/lexicons.ts';
 import {
+  encodeHomePayload,
   encodeMessagePayload,
   encodeProfilePayload,
   encodeStoryCommentPayload,
@@ -54,6 +56,7 @@ const FIXTURE_PNGS = {
 };
 
 const PROFILE_TIME = '2026-12-14T12:00:00.000Z';
+const HOME_TIME = '2026-12-14T12:00:00.000Z';
 const ROSTER_TIME = '2026-12-14T12:00:00.000Z';
 const STORY_CREATED = '2026-12-17T07:00:00.000Z';
 const STORY_EXPIRES = '2030-01-02T06:00:00.000Z';
@@ -117,6 +120,20 @@ const MUTUAL_PAIRS = [
   ['alice', 'carol'],
   ['bob', 'carol'],
 ];
+
+// D42: one sample home for Alice (matches fixtures/homes.json); no home for
+// the other accounts.
+const HOME_PAYLOAD = {
+  theme: 'chatmo',
+  headline: "Alice's balcony garden",
+  status: 'Watering at dusk',
+  description:
+    'Tomatoes, herbs and a stubborn courgette on the third-floor balcony. Say hi if you pass by.',
+  links: [{ title: 'Community garden', url: 'https://example.org/garden' }],
+  photosAlt: ['Coral tomato seedlings', 'Teal watering can'],
+};
+const HOME_BANNER = 'coral';
+const HOME_PHOTOS = ['teal', 'sky'];
 
 // D39: direct messages. The pair key is the same under either author's
 // authority; this mirrors src/server/space.ts without importing the server
@@ -304,6 +321,24 @@ try {
     stories[item.author] = { uri: created.uri, cid: created.cid, expiresAt: item.expiresAt };
   }
 
+  // 5b. D42 sample home for Alice in her own space (banner + two photos).
+  const uploadHomeImage = async (pngName) => {
+    const image = Buffer.from(FIXTURE_PNGS[pngName], 'base64');
+    const upload = await members.alice.lexClient.uploadBlob(new Uint8Array(image), {
+      encoding: 'image/png',
+    });
+    return upload.body.blob;
+  };
+  await spaces.alice.create(
+    home.build({
+      updatedAt: HOME_TIME,
+      payload: encodeHomePayload(HOME_PAYLOAD),
+      banner: await uploadHomeImage(HOME_BANNER),
+      photos: await Promise.all(HOME_PHOTOS.map(uploadHomeImage)),
+    }),
+    { rkey: 'self' },
+  );
+
   // 6. Comments: Carol and Alice comment on Bob's story; Bob comments on Carol's.
   const comments = [
     {
@@ -348,7 +383,7 @@ try {
 
   console.log('[seed] personal spaces:', Object.fromEntries(Object.entries(spaces).map(([k, v]) => [k, v.uri])));
   console.log('[seed] direct outboxes:', Object.fromEntries(Object.entries(directOutboxes).map(([k, v]) => [k, v.uri])));
-  console.log('[seed] counts:', JSON.stringify({ spaces: 4, profiles: 4, mutuals: MUTUAL_PAIRS.length, directOutboxes: 2, directMessages: DIRECT_MESSAGES.length, stories: 2, comments: comments.length }));
+  console.log('[seed] counts:', JSON.stringify({ spaces: 4, profiles: 4, mutuals: MUTUAL_PAIRS.length, directOutboxes: 2, directMessages: DIRECT_MESSAGES.length, stories: 2, comments: comments.length, homes: 1 }));
   console.log('[seed] summary:', JSON.stringify({
     mutualPairs: MUTUAL_PAIRS.map(([a, b]) => `${a}-${b}`),
     directThread: 'alice-bob',

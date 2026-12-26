@@ -2,10 +2,10 @@
 // types). Pages depend on the SpaceView interface, not on OAuth or a PDS. In
 // development `CHATMO_DATA=fake` swaps in an in-memory fixture implementation;
 // production builds compile that branch away.
-// Tests: space-view.upload.unit.test.ts, stories.unit.test.ts, space-methods.unit.test.ts, direct-messages.unit.test.ts.
+// Tests: space-view.upload.unit.test.ts, stories.unit.test.ts, space-methods.unit.test.ts, direct-messages.unit.test.ts, fake-home.unit.test.ts.
 import { isExpectedSessionError } from '@atproto/oauth-client-node';
 import { createSpaceService } from './space';
-import { encodeStoryPayload } from './payload';
+import { encodeStoryPayload, type HomePayload, type HomePayloadInput } from './payload';
 import { oauthClient } from './oauth';
 import { sessionHasCurrentScope } from './config';
 import { MAX_AVATAR_BYTES, MAX_MEDIA_BLOB_BYTES } from './media-limits';
@@ -223,6 +223,32 @@ export interface ProfileItem {
   updatedAt: string;
 }
 
+// D42: one member's editable home page, read from their own personal space
+// (`space.chatmo.home`, rkey `self`). `payload` is the decoded v1 payload.
+export interface HomeItem {
+  did: string;
+  rkey: string;
+  updatedAt: string;
+  payload: HomePayload;
+  banner?: BlobRefView;
+  photos?: BlobRefView[];
+}
+
+// D42 `putHome` input: the payload text fields plus blob intent so a builder
+// can edit text without re-uploading images.
+// - `banner: undefined` keeps the current banner; `null` removes it; an image
+//   upload replaces it.
+// - `photos: undefined` keeps the current photo list; an array replaces the
+//   list in order. Each entry is either an upload (a new photo) or
+//   `{ keep: index }`, which carries the existing photo at that index through
+//   without re-uploading; an empty array removes all photos.
+export type HomePhotoInput = MediaUpload | { keep: number };
+
+export interface HomeWriteInput extends HomePayloadInput {
+  banner?: MediaUpload | null;
+  photos?: HomePhotoInput[];
+}
+
 export interface SpaceMember {
   did: string;
   read: boolean;
@@ -263,9 +289,13 @@ export interface SpaceView {
   ): Promise<SpaceWriteOutput>;
   getProfile(did: string, subject?: string): Promise<ProfileItem | null>;
   listProfiles(did: string): Promise<ProfileItem[]>;
-  // Resolved member identity for display (D35): public handle + Bluesky
-  // displayName/avatar with the space profile fallback, merged per field; no
-  // profile editor and never throws into page rendering.
+  // D42 profile/home builder: read/write the member's own space.chatmo.home.
+  getHome(viewerDid: string, subjectDid: string): Promise<HomeItem | null>;
+  putHome(did: string, input: HomeWriteInput): Promise<SpaceWriteOutput>;
+  deleteHome(did: string): Promise<void>;
+  // D42 resolved member identity for display: public handle + space profile
+  // displayName/avatar with the public Bluesky profile fallback, merged per
+  // field; never throws into page rendering.
   getMemberProfile(did: string, subject?: string): Promise<PublicProfile | null>;
   createCommunitySpace(did: string): Promise<string>;
   listMembers(did: string): Promise<SpaceMember[]>;
@@ -314,6 +344,18 @@ export class StoryUploadError extends Error {
   ) {
     super(message);
     this.name = 'StoryUploadError';
+  }
+}
+
+export type HomeUploadErrorCode = 'invalid' | 'unsupported' | 'too-large';
+
+export class HomeUploadError extends Error {
+  constructor(
+    readonly code: HomeUploadErrorCode,
+    message: string,
+  ) {
+    super(message);
+    this.name = 'HomeUploadError';
   }
 }
 
@@ -372,6 +414,75 @@ export function validateStoryUpload(image: Uint8Array, mime: string, caption?: s
     );
   }
   return encodeStoryPayload({ text: caption });
+}
+
+// D42: a home banner or photo is an image upload only (jpeg/png/webp, magic
+// bytes matching the declared MIME, <= 10 MiB); octet-stream is never written
+// before the D16 encryption path exists.
+export function validateHomeImageUpload(label: string, upload: MediaUpload): void {
+  if (!upload || !(upload.data instanceof Uint8Array)) {
+    throw new HomeUploadError('invalid', `${label} data must be a Uint8Array`);
+  }
+  if (upload.data.byteLength === 0) {
+    throw new HomeUploadError('invalid', `${label} image is required`);
+  }
+  if (!acceptedMimeTypes.has(upload.mime)) {
+    throw new HomeUploadError('unsupported', `${label} has unsupported type: ${upload.mime}`);
+  }
+  if (upload.data.byteLength > MAX_MEDIA_BLOB_BYTES) {
+    throw new HomeUploadError('too-large', `${label} exceeds ${MAX_MEDIA_BLOB_BYTES} bytes`);
+  }
+  const detected = detectImageMimeType(upload.data);
+  if (!detected) {
+    throw new HomeUploadError(
+      'unsupported',
+      `${label} content is not a JPEG, PNG or WebP image`,
+    );
+  }
+  if (detected !== upload.mime) {
+    throw new HomeUploadError(
+      'unsupported',
+      `${label} content type ${detected} does not match ${upload.mime}`,
+    );
+  }
+}
+
+export function isHomeKeepPhoto(entry: HomePhotoInput): entry is { keep: number } {
+  return !!entry && typeof entry === 'object' && 'keep' in entry;
+}
+
+// Validate the blob intent (banner + photo list shape and each new upload)
+// before anything is uploaded; keep indexes are bounds-checked against the
+// current photo list by the writer.
+export function validateHomeUploads(input: HomeWriteInput): void {
+  if (input.banner !== undefined && input.banner !== null) {
+    validateHomeImageUpload('home banner', input.banner);
+  }
+  if (input.photos !== undefined) {
+    if (!Array.isArray(input.photos)) {
+      throw new HomeUploadError('invalid', 'home photos must be an array');
+    }
+    if (input.photos.length > MAX_MEDIA_BLOBS) {
+      throw new HomeUploadError('invalid', `home supports at most ${MAX_MEDIA_BLOBS} photos`);
+    }
+    input.photos.forEach((entry, index) => {
+      if (isHomeKeepPhoto(entry)) {
+        if (
+          !entry ||
+          Object.keys(entry).some((key) => key !== 'keep') ||
+          !Number.isInteger(entry.keep) ||
+          entry.keep < 0
+        ) {
+          throw new HomeUploadError(
+            'invalid',
+            `home photos[${index}].keep must be a non-negative integer index`,
+          );
+        }
+        return;
+      }
+      validateHomeImageUpload(`home photos[${index}]`, entry as MediaUpload);
+    });
+  }
 }
 
 // D14 reply rules: a reply to a top-level post sets root = parent = target;

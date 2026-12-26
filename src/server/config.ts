@@ -47,10 +47,11 @@ export const SPACE_SCOPES = [
   'space:space.chatmo.community?authority=*&collection=space.chatmo.storyComment&action=create',
   'space:space.chatmo.community?authority=*&collection=space.chatmo.storyComment&action=delete',
   // D42 home is one record (`literal:self`) in the signed-in member's own
-  // personal space; S1 grants self create/update. Reset/delete is decided in
-  // S2 (#140). Reads use the existing collection-less authority=* read grant.
+  // personal space; self create/update/delete grants (reset deletes it).
+  // Reads use the existing collection-less authority=* read grant.
   'space:space.chatmo.community?authority=self&collection=space.chatmo.home&action=create',
   'space:space.chatmo.community?authority=self&collection=space.chatmo.home&action=update',
+  'space:space.chatmo.community?authority=self&collection=space.chatmo.home&action=delete',
   // D18 friend roster records live in the owner's own space
   // (addMemberInOwnSpace / removeMemberFromOwnSpace).
   'space:space.chatmo.community?authority=self&collection=space.chatmo.member&action=create',

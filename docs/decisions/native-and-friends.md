@@ -15,9 +15,9 @@ path for native clients and keeps only thin helper roles.
   (no client secret, `token_endpoint_auth_method=none`, PKCE + DPoP) received
   all 18 scopes requested at the time (`atproto`, three image blob scopes, 14
   space grants; #32 later published the space declaration and narrowed the
-  list to 12 space grants, D39 added 5 direct-message grants and D42 added 2
+  list to 12 space grants, D39 added 5 direct-message grants and D42 added 3
   home grants, so the
-  current base list is 23 scopes - `atproto`, 3 blob and 19 space grants - plus
+  current base list is 24 scopes - `atproto`, 3 blob and 20 space grants - plus
   the eight native invite rendezvous `rpc` permissions). PAR, refresh
   rotation, space delegation-token exchange, the
   ~10-minute space-credential renewal, blob upload, story create/read, media

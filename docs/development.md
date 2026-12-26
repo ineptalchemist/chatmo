@@ -205,7 +205,9 @@ ignored (the cookie never selects or carries a DID). The personal-space fake vie
 outgoing invites, `fixtures/comments.json` the comments on the fixture
 stories, and `fixtures/messages.json` the demo D39 direct-message thread
 between Bob (the viewer) and Alice as two per-author outboxes keyed by the
-deterministic pair key. Story images come from `src/server/fake-blobs.ts` -
+deterministic pair key. `fixtures/homes.json` holds one sample D42 home for
+Alice (none for the viewer or Carol). Story images come from
+`src/server/fake-blobs.ts` -
 deterministic PNG bytes with real CIDv1 raw sha256 CIDs, served through the
 same `/media/[repo]/[cid]` route as real blobs. Fixture stories and comments
 in `fixtures/stories.json` / `fixtures/comments.json` use dev-only relative
@@ -474,11 +476,11 @@ The 2026-12-25 #32 follow-up is done in `src/server/config.ts`: read/manage
 grants omit `collection` and rely on the PDS expanding the published
 `space.chatmo.community` declaration at token issuance (the direct-message
 grants rely on the same mechanism for `space.chatmo.direct`, D39); the dormant
-post/media create grants were removed; `SPACE_SCOPES` now has 19 space grants
-(13 own-space, 6 cross-space: 14 `space.chatmo.community` and 5
-`space.chatmo.direct`). The two D42 `space.chatmo.home` self create/update
-grants are pending publication of `home` and the updated `community`
-declaration before the scope change is deployed. `scopeCoversConfig` parses expanded token scopes
+post/media create grants were removed; `SPACE_SCOPES` now has 20 space grants
+(14 own-space, 6 cross-space: 15 `space.chatmo.community` and 5
+`space.chatmo.direct`). The three D42 `space.chatmo.home` self
+create/update/delete grants are pending publication of `home` and the updated
+`community` declaration before the scope change is deployed. `scopeCoversConfig` parses expanded token scopes
 (including resolved `authority=self` and repeated `collection` parameters) and
 deliberately requires re-consent for tokens carrying the old `collection=*`
 wildcard on read/manage grants. The next real web OAuth sign-in shows the

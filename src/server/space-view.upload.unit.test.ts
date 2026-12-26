@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
+  HomeUploadError,
   MAX_MEDIA_BLOB_BYTES,
   StoryUploadError,
   detectImageMimeType,
+  validateHomeImageUpload,
+  validateHomeUploads,
   validateStoryUpload,
 } from './space-view';
 import { MAX_MEDIA_BLOB_BYTES as REQUEST_MAX_MEDIA_BLOB_BYTES } from './request-limits';
@@ -44,5 +47,59 @@ describe('story upload content checks (#67)', () => {
     const oversized = new Uint8Array(MAX_MEDIA_BLOB_BYTES + 1);
     oversized.set(PNG);
     expect(() => validateStoryUpload(oversized, 'image/png')).toThrow(/exceeds/);
+  });
+});
+
+describe('home upload content checks (D42)', () => {
+  it('accepts every accepted image type with matching magic bytes', () => {
+    expect(() => validateHomeImageUpload('home banner', { data: PNG, mime: 'image/png' })).not.toThrow();
+    expect(() => validateHomeImageUpload('home photos[0]', { data: JPEG, mime: 'image/jpeg' })).not.toThrow();
+    expect(() => validateHomeImageUpload('home photos[1]', { data: WEBP, mime: 'image/webp' })).not.toThrow();
+    expect(() =>
+      validateHomeUploads({
+        banner: { data: PNG, mime: 'image/png' },
+        photos: [{ keep: 0 }, { data: JPEG, mime: 'image/jpeg' }],
+      }),
+    ).not.toThrow();
+    expect(() => validateHomeUploads({ banner: null, photos: [] })).not.toThrow();
+  });
+
+  it('rejects unsupported, mismatched, empty and oversized home images', () => {
+    expect(() => validateHomeImageUpload('home banner', { data: PNG, mime: 'application/octet-stream' })).toThrow(
+      HomeUploadError,
+    );
+    expect(() => validateHomeImageUpload('home banner', { data: PNG, mime: 'application/octet-stream' })).toThrow(
+      /unsupported type/,
+    );
+    expect(() => validateHomeImageUpload('home banner', { data: GIF, mime: 'image/png' })).toThrow(
+      /not a JPEG, PNG or WebP/,
+    );
+    expect(() => validateHomeImageUpload('home banner', { data: PNG, mime: 'image/jpeg' })).toThrow(
+      /does not match/,
+    );
+    expect(() => validateHomeImageUpload('home banner', { data: new Uint8Array(), mime: 'image/png' })).toThrow(
+      /image is required/,
+    );
+    expect(() =>
+      validateHomeImageUpload('home banner', { data: 'nope' as unknown as Uint8Array, mime: 'image/png' }),
+    ).toThrow(/must be a Uint8Array/);
+    const oversized = new Uint8Array(MAX_MEDIA_BLOB_BYTES + 1);
+    oversized.set(PNG);
+    expect(() => validateHomeImageUpload('home banner', { data: oversized, mime: 'image/png' })).toThrow(
+      /exceeds/,
+    );
+  });
+
+  it('validates the home photo plan shape and limits', () => {
+    const upload = { data: PNG, mime: 'image/png' };
+    expect(() =>
+      validateHomeUploads({ photos: [upload, upload, upload, upload, upload] }),
+    ).toThrow(/at most 4 photos/);
+    expect(() => validateHomeUploads({ photos: 'nope' as never })).toThrow(/must be an array/);
+    expect(() => validateHomeUploads({ photos: [{ keep: -1 }] })).toThrow(/non-negative integer/);
+    expect(() => validateHomeUploads({ photos: [{ keep: 1.5 }] })).toThrow(/non-negative integer/);
+    expect(() => validateHomeUploads({ photos: [{ keep: 0, extra: true } as never] })).toThrow(
+      /non-negative integer/,
+    );
   });
 });

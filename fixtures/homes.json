@@ -1,0 +1,43 @@
+{
+  "homes": [
+    {
+      "did": "did:plc:k72mqx4v5tz2b3n7w6r4yf2a",
+      "rkey": "self",
+      "updatedAt": "2026-12-14T12:00:00.000Z",
+      "payload": {
+        "v": 1,
+        "theme": "chatmo",
+        "headline": "Alice's balcony garden",
+        "status": "Watering at dusk",
+        "description": "Tomatoes, herbs and a stubborn courgette on the third-floor balcony. Say hi if you pass by.",
+        "links": [
+          {
+            "title": "Community garden",
+            "url": "https://example.org/garden"
+          }
+        ],
+        "photosAlt": [
+          "Coral tomato seedlings",
+          "Teal watering can"
+        ]
+      },
+      "banner": {
+        "cid": "bafkreif7yeehlme6jmawebx7h5oannf2zor45auq2chewt64ugwcu5piya",
+        "mimeType": "image/png",
+        "size": 74
+      },
+      "photos": [
+        {
+          "cid": "bafkreidemhmdkc7d3hnz5ijlrfud3jy6qfbksapvnsufsciyskpe7uwsza",
+          "mimeType": "image/png",
+          "size": 74
+        },
+        {
+          "cid": "bafkreiehmiaowofowvrqhf6ksa5nduh34gawdkborcyqqu63dwsth5ggve",
+          "mimeType": "image/png",
+          "size": 74
+        }
+      ]
+    }
+  ]
+}

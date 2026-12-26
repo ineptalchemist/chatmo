@@ -79,8 +79,8 @@ export type ProfileView =
     })
   | (ProfileViewBase & { kind: 'load-error' });
 
-// Friend rows carry the member's handle plus displayName/avatar (Bluesky
-// profile first, space profile fallback). The visible name is the display
+// Friend rows carry the member's handle plus displayName/avatar (space
+// profile first, public Bluesky profile fallback; D42). The visible name is the display
 // name, then @handle, then the shortened DID; the meta line prefers @handle
 // and keeps the full DID in the title/tooltip.
 export function personName(

@@ -75,8 +75,9 @@ manage grants now omit `collection=*` and let the PDS expand the published
 `space.chatmo.community` declaration at token issuance; the dormant
 `space.chatmo.post` and `space.chatmo.media` create grants are removed (the
 list was 12 space grants: 7 own-space, 5 cross-space; D39 later added five
-`space.chatmo.direct` grants, so the current list is 17: 11 own-space, 6
-cross-space). `scopeCoversConfig`
+`space.chatmo.direct` grants, so the list was 17: 11 own-space, 6
+cross-space; D42 added three `space.chatmo.home` grants, so it is now 20: 14
+own-space, 6 cross-space). `scopeCoversConfig`
 parses space permissions, accepts declaration-expanded tokens with resolved
 `authority=self`, and requires re-consent for tokens carrying the old
 `collection=*` wildcard on read/manage grants.

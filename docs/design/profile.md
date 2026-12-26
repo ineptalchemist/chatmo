@@ -244,9 +244,9 @@ Under D41 the Settings `Sign out` form (`POST /logout`) carries
   (`alsoKnownAs`) and `displayName`/`avatar` from the member's public
   `app.bsky.actor.profile/self` record (avatar bytes via the PDS blob
   endpoint), merging per field with the member's `space.chatmo.profile` copy:
-  Bluesky display name/avatar win when present, the space profile is the
-  fallback and supplies `bio`; unresolved/non-Bluesky accounts degrade to
-  `@handle`, then the shortened DID. The visible name is `displayName`, then
+  the set space profile display name/avatar win (D42), the Bluesky profile is
+  the fallback and the space profile supplies `bio`; unresolved/non-Bluesky
+  accounts degrade to `@handle`, then the shortened DID. The visible name is `displayName`, then
   `@handle`, then the shortened DID; the meta line is `@handle` when known
   (full DID in `title`), otherwise the truncated DID (`did:plc:xxxx…last4`,
   same truncation as `DidBadge`, with `title` = full DID).
@@ -317,8 +317,8 @@ Under D41 the Settings `Sign out` form (`POST /logout`) carries
     sign-out pill.
   - **Profile/handle fallback:** displayName → `@handle` → short-DID name,
     `@handle` or truncated-DID meta, desktop dates and avatar-image/initial-chip
-    fallback as described above (no profile editor; public Bluesky profile data
-    only).
+    fallback as described above (no profile editor yet; space profile or public
+    Bluesky profile data).
 - **States not in the mockup** (README "Known scope"):
   - Empty (no mutuals and no invites): the `Invitations for you`, `Pending
     invites` and `Mutuals` groups are hidden entirely and a single calm card

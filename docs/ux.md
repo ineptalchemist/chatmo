@@ -99,7 +99,7 @@ out." The visual contract, geometry, tokens and contrast ratios are in
   `cancel` and `remove` actions. Each row shows the member's display name
   (falling back to `@handle`, then a shortened DID) and an `@handle` meta line
   when known (full DID in the tooltip otherwise); avatars come from the
-  member's Bluesky profile (or space profile fallback) through the chatmo
+  member's space profile avatar when set, falling back to the Bluesky profile, through the chatmo
   `/avatar/{did}` proxy, with the initials chip when no image is available.
   Each `Mutuals` row also carries a `Message` link into that person's direct
   thread. Invite by handle or DID, accept/decline incoming invites, cancel outgoing

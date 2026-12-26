@@ -28,6 +28,7 @@ import { oauthClient } from './oauth';
 import {
   communitySpace,
   directSpace,
+  home,
   media,
   member,
   message,
@@ -84,12 +85,15 @@ import {
   type SpaceAccessErrorKind,
 } from './mutual-rules';
 import {
+  PayloadError,
+  decodeHomePayload,
   decodeMediaPayload,
   decodeMessagePayload,
   decodePostPayload,
   decodeProfilePayload,
   decodeStoryCommentPayload,
   decodeStoryPayload,
+  encodeHomePayload,
   encodeMediaPayload,
   encodeMessagePayload,
   encodePostPayload,
@@ -105,8 +109,11 @@ import {
 import { LegacyFriendsStore, getLegacyFriendsStore } from './legacy-friends';
 import {
   buildReplyRef,
+  HomeUploadError,
+  isHomeKeepPhoto,
   storyRecordUri,
   validateAvatarUpload,
+  validateHomeUploads,
   validateMediaUploads,
   validateStoryUpload,
   type AvatarResult,
@@ -120,6 +127,8 @@ import {
   type FriendInfo,
   type FriendInviteInfo,
   type FriendsState,
+  type HomeItem,
+  type HomeWriteInput,
   type InviteResult,
   type ListError,
   type ListOptions,
@@ -133,6 +142,7 @@ import {
   type ReplyTarget,
   type SpaceMember,
   type SpaceView,
+  type SpaceWriteOutput,
   type StoryCommentItem,
   type StoryFeedResult,
   type StoryItem,
@@ -857,7 +867,11 @@ export function createSpaceService(
       payload,
       ...(avatarBlob ? { avatar: avatarBlob } : {}),
     });
-    return space.put(record, { rkey: 'self' });
+    const result = await space.put(record, { rkey: 'self' });
+    // D42: a profile save refreshes the member's profile copy into verified
+    // friends' spaces best-effort instead of waiting for the 24 h sync.
+    await fanOutOwnProfileCopy(did, { lexClient });
+    return result;
   }
 
   async function readProfile(
@@ -935,6 +949,155 @@ export function createSpaceService(
     return profiles;
   }
 
+  // D42: `space.chatmo.home` lives in the owner's own personal space, so reads
+  // only ever look at the owner's repo; a record in another repo is ignored.
+  async function readHomeRecord(
+    space: SpaceClient<typeof communitySpace>,
+    ownerDid: Did,
+  ) {
+    for await (const r of space.listAll(home.$type, { repo: ownerDid })) {
+      if (r.valid && r.rkey === 'self') return r;
+    }
+    return null;
+  }
+
+  async function readHome(
+    space: SpaceClient<typeof communitySpace>,
+    ownerDid: Did,
+  ): Promise<HomeItem | null> {
+    const record = await readHomeRecord(space, ownerDid);
+    if (!record) return null;
+    try {
+      const payload = decodeHomePayload(record.value.payload);
+      return {
+        did: ownerDid,
+        rkey: record.rkey,
+        updatedAt: record.value.updatedAt,
+        payload,
+        ...(record.value.banner !== undefined
+          ? { banner: toBlobRefView(record.value.banner) }
+          : {}),
+        ...(record.value.photos !== undefined && record.value.photos.length > 0
+          ? { photos: record.value.photos.map((blob) => toBlobRefView(blob)) }
+          : {}),
+      };
+    } catch {
+      /* a home whose payload does not decode reads as absent */
+      return null;
+    }
+  }
+
+  // D42: owner or verified mutual only; non-mutual, missing, undecodable and
+  // forbidden all answer null (no existence leak).
+  async function getHome(viewerDid: string, subjectDid: string): Promise<HomeItem | null> {
+    if (!/^did:[a-z0-9]+:[A-Za-z0-9._:%-]+$/.test(subjectDid)) return null;
+    let restored: Awaited<ReturnType<typeof restoreSessionFor>>;
+    try {
+      restored = await restoreSessionFor(viewerDid);
+    } catch {
+      return null;
+    }
+    if (!restored) return null;
+    if (viewerDid !== subjectDid) {
+      try {
+        if (!(await verifyMutual(viewerDid, subjectDid, restored)).mutual) return null;
+      } catch {
+        return null;
+      }
+    }
+    const space = spaceFromLexClient(restored.lexClient, subjectDid);
+    try {
+      return await readHome(space, subjectDid as Did);
+    } catch (error) {
+      if (isMembershipNotReadyError(error) || isSpaceMissingError(error)) return null;
+      throw error;
+    }
+  }
+
+  async function putHome(did: string, input: HomeWriteInput): Promise<SpaceWriteOutput> {
+    if (input === null || typeof input !== 'object' || Array.isArray(input)) {
+      throw new PayloadError('home payload input must be an object');
+    }
+    const payload = encodeHomePayload(input);
+    validateHomeUploads(input);
+    const decoded = decodeHomePayload(payload);
+    const restored = await restoreSessionFor(did);
+    if (!restored) throw new Error('sign-in session unavailable');
+    const opened = await ensureOwnSpaceWith(did, restored.lexClient);
+    const { space } = opened;
+    await space.authorize();
+    const existing = await readHomeRecord(space, did as Did);
+    const existingPhotos = existing?.value.photos ?? [];
+    const photoPlan: ({ keep: BlobRef } | { upload: MediaUpload })[] = [];
+    if (input.photos !== undefined) {
+      input.photos.forEach((entry, index) => {
+        if (isHomeKeepPhoto(entry)) {
+          if (entry.keep >= existingPhotos.length) {
+            throw new HomeUploadError(
+              'invalid',
+              `home photos[${index}].keep index ${entry.keep} is out of range`,
+            );
+          }
+          photoPlan.push({ keep: existingPhotos[entry.keep] as BlobRef });
+        } else {
+          photoPlan.push({ upload: entry as MediaUpload });
+        }
+      });
+    }
+    const finalPhotoCount =
+      input.photos === undefined ? existingPhotos.length : input.photos.length;
+    if (decoded.photosAlt !== undefined && decoded.photosAlt.length !== finalPhotoCount) {
+      throw new PayloadError(
+        `payload.home.photosAlt must have one alt string per photo (expected ${finalPhotoCount}, got ${decoded.photosAlt.length})`,
+      );
+    }
+    // Every upload was validated above, so a bad request cannot leave an
+    // orphaned blob behind.
+    let bannerRef: BlobRef | undefined = existing?.value.banner as BlobRef | undefined;
+    if (input.banner === null) {
+      bannerRef = undefined;
+    } else if (input.banner !== undefined) {
+      const blob = await restored.lexClient.uploadBlob(input.banner.data, {
+        encoding: input.banner.mime as `${string}/${string}`,
+      });
+      bannerRef = blob.body.blob;
+    }
+    let photosRef: BlobRef[] | undefined = existing?.value.photos as BlobRef[] | undefined;
+    if (input.photos !== undefined) {
+      const resolved: BlobRef[] = [];
+      for (const item of photoPlan) {
+        if ('keep' in item) {
+          resolved.push(item.keep);
+        } else {
+          const blob = await restored.lexClient.uploadBlob(item.upload.data, {
+            encoding: item.upload.mime as `${string}/${string}`,
+          });
+          resolved.push(blob.body.blob);
+        }
+      }
+      photosRef = resolved;
+    }
+    const record = home.build({
+      updatedAt: new Date().toISOString() as never,
+      payload,
+      ...(bannerRef !== undefined ? { banner: bannerRef } : {}),
+      ...(photosRef !== undefined && photosRef.length > 0 ? { photos: photosRef } : {}),
+    });
+    return space.put(record, { rkey: 'self' });
+  }
+
+  async function deleteHome(did: string): Promise<void> {
+    const restored = await restoreSessionFor(did);
+    if (!restored) throw new Error('sign-in session unavailable');
+    const space = spaceFromLexClient(restored.lexClient, did);
+    try {
+      await space.delete(home.$type, { rkey: 'self' });
+    } catch (error) {
+      if (isRecordNotFoundError(error) || isSpaceMissingError(error)) return;
+      throw error;
+    }
+  }
+
   async function createCommunitySpace(did: string) {
     const restored = await restoreSessionFor(did);
     if (!restored) throw new Error('sign-in session unavailable');
@@ -988,11 +1151,12 @@ export function createSpaceService(
     }
   }
 
-  // Avatar proxy source (issue #76): prefer the member's public Bluesky avatar
-  // (fetched by the public profile service), then fall back to their space
-  // profile avatar when the viewer is allowed to read that space (self or
-  // mutual). Never bypasses membership for space blobs; returns null on any
-  // failure so the avatar route answers 404 and the UI shows the initial chip.
+  // Avatar proxy source (issue #76, precedence flipped by D42): prefer the
+  // member's space profile avatar when the viewer is allowed to read that space
+  // (self or mutual), then fall back to their public Bluesky avatar (fetched by
+  // the public profile service). Never bypasses membership for space blobs;
+  // returns null on any failure so the avatar route answers 404 and the UI
+  // shows the initial chip.
   async function getAvatar(viewerDid: string, subjectDid: string): Promise<AvatarResult | null> {
     if (!/^did:[a-z0-9]+:[A-Za-z0-9._:%-]+$/.test(subjectDid)) return null;
     const cacheKey = `${viewerDid}\0${subjectDid}`;
@@ -1001,39 +1165,39 @@ export function createSpaceService(
 
     let result: AvatarResult | null = null;
     try {
-      const pub = await getPublicProfiles().getAvatar(subjectDid);
-      if (pub) result = { data: pub.data, mimeType: pub.mimeType, version: pub.version };
+      const restored = await restoreSessionFor(viewerDid);
+      const allowed =
+        restored !== null &&
+        (subjectDid === viewerDid ||
+          (await verifyMutual(viewerDid, subjectDid, restored)).mutual);
+      if (restored && allowed) {
+        const space = spaceFromLexClient(restored.lexClient, subjectDid);
+        const p = await readProfile(space, subjectDid as Did);
+        if (p?.avatar) {
+          const response = await space.getBlob({
+            repo: subjectDid as Did,
+            cid: p.avatar.cid,
+          });
+          const body = response.body;
+          const data = body
+            ? body instanceof Uint8Array
+              ? body
+              : new Uint8Array(body)
+            : null;
+          const mimeType = data ? detectImageMimeType(data) : null;
+          if (data && data.byteLength > 0 && data.byteLength <= MAX_AVATAR_BYTES && mimeType) {
+            result = { data, mimeType, version: p.avatar.cid };
+          }
+        }
+      }
     } catch {
       result = null;
     }
 
     if (!result) {
       try {
-        const restored = await restoreSessionFor(viewerDid);
-        const allowed =
-          restored !== null &&
-          (subjectDid === viewerDid ||
-            (await verifyMutual(viewerDid, subjectDid, restored)).mutual);
-        if (restored && allowed) {
-          const space = spaceFromLexClient(restored.lexClient, subjectDid);
-          const p = await readProfile(space, subjectDid as Did);
-          if (p?.avatar) {
-            const response = await space.getBlob({
-              repo: subjectDid as Did,
-              cid: p.avatar.cid,
-            });
-            const body = response.body;
-            const data = body
-              ? body instanceof Uint8Array
-                ? body
-                : new Uint8Array(body)
-              : null;
-            const mimeType = data ? detectImageMimeType(data) : null;
-            if (data && data.byteLength > 0 && data.byteLength <= MAX_AVATAR_BYTES && mimeType) {
-              result = { data, mimeType, version: p.avatar.cid };
-            }
-          }
-        }
+        const pub = await getPublicProfiles().getAvatar(subjectDid);
+        if (pub) result = { data: pub.data, mimeType: pub.mimeType, version: pub.version };
       } catch {
         result = null;
       }
@@ -1514,15 +1678,16 @@ export function createSpaceService(
 
   // D18 profile sync: copy the member's own-space profile text into their repo
   // inside the space where they interact. Avatars are omitted in the copy.
+  // Returns whether the copy was written; failures warn and never throw.
   async function ensureProfileInSpace(
     lexClient: Client,
     viewerDid: string,
     targetSpace: SpaceClient<typeof communitySpace>,
-  ): Promise<void> {
+  ): Promise<boolean> {
     try {
       const ownSpace = spaceFromLexClient(lexClient, viewerDid);
       const ownProfile = await readProfile(ownSpace, viewerDid as Did);
-      if (!ownProfile) return;
+      if (!ownProfile) return false;
       const payload = encodeProfilePayload({
         displayName: ownProfile.displayName,
         ...(ownProfile.bio !== undefined ? { bio: ownProfile.bio } : {}),
@@ -1534,8 +1699,10 @@ export function createSpaceService(
         }),
         { rkey: 'self' },
       );
+      return true;
     } catch (error) {
       console.warn('chatmo: could not copy profile into space:', error);
+      return false;
     }
   }
 
@@ -2132,14 +2299,54 @@ export function createSpaceService(
     const key = `${viewerDid}\0${friendDid}`;
     if (profileCopySynced.get(key)) return;
     try {
-      await ensureProfileInSpace(
+      const copied = await ensureProfileInSpace(
         restored.lexClient,
         viewerDid,
         spaceFromLexClient(restored.lexClient, friendDid),
       );
-      profileCopySynced.set(key, true, 24 * 60 * 60 * 1000);
+      if (copied) profileCopySynced.set(key, true, 24 * 60 * 60 * 1000);
+      else profileCopySynced.delete(key);
     } catch (error) {
+      profileCopySynced.delete(key);
       console.warn('chatmo: could not copy own profile into friend space:', error);
+    }
+  }
+
+  // D42: refresh the member's profile copy into every verified mutual's space.
+  // Best effort: one friend failing warns and clears that pair's cache entry
+  // without failing the profile save or the other copies.
+  async function fanOutOwnProfileCopy(
+    did: string,
+    restored: { lexClient: Client },
+  ): Promise<void> {
+    try {
+      const ownHalf = await readOwnHalf(restored, did);
+      for (const friendDid of candidateMutualDids(ownHalf, did)) {
+        const key = `${did}\0${friendDid}`;
+        let mutual = false;
+        try {
+          mutual = (await verifyMutual(did, friendDid, restored)).mutual;
+        } catch (error) {
+          console.warn('chatmo: could not verify friend for profile copy:', error);
+          continue;
+        }
+        if (!mutual) continue;
+        profileCopySynced.delete(key);
+        try {
+          const copied = await ensureProfileInSpace(
+            restored.lexClient,
+            did,
+            spaceFromLexClient(restored.lexClient, friendDid),
+          );
+          if (copied) profileCopySynced.set(key, true, 24 * 60 * 60 * 1000);
+          else profileCopySynced.delete(key);
+        } catch (error) {
+          profileCopySynced.delete(key);
+          console.warn('chatmo: could not copy own profile into friend space:', error);
+        }
+      }
+    } catch (error) {
+      console.warn('chatmo: could not fan out own profile copy:', error);
     }
   }
 
@@ -2817,6 +3024,9 @@ export function createSpaceService(
     getProfile,
     listProfiles,
     getMemberProfile,
+    getHome,
+    putHome,
+    deleteHome,
     createCommunitySpace,
     listMembers,
     getBlob,
@@ -2899,6 +3109,18 @@ export function getProfile(did: string, subject?: string) {
 
 export function listProfiles(did: string) {
   return service().listProfiles(did);
+}
+
+export function getHome(viewerDid: string, subjectDid: string) {
+  return service().getHome(viewerDid, subjectDid);
+}
+
+export function putHome(did: string, input: HomeWriteInput) {
+  return service().putHome(did, input);
+}
+
+export function deleteHome(did: string) {
+  return service().deleteHome(did);
 }
 
 export function createCommunitySpace(did: string) {

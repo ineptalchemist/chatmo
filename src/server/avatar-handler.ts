@@ -1,5 +1,6 @@
-// BFF avatar proxy (issue #76): serves the resolved member avatar (Bluesky
-// public profile avatar, or the space profile avatar fallback) without ever
+// BFF avatar proxy (issue #76): serves the resolved member avatar (space
+// profile avatar for the owner/mutual when set, D42; public Bluesky profile
+// avatar fallback) without ever
 // exposing a third-party URL or PDS credential to the browser. DID-scoped
 // only: the route never forwards a client-supplied URL.
 import { detectImageMimeType } from './image-type';

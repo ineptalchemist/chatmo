@@ -1,11 +1,14 @@
 // In-memory SpaceView backed by fixtures/*.json. Development only: selected
 // when CHATMO_DATA=fake under `astro dev`; never reachable in a build.
-// Tests: fake-viewer.unit.test.ts, fake-social.unit.test.ts, stories.unit.test.ts, timeline.unit.test.ts.
+// Tests: fake-viewer.unit.test.ts, fake-social.unit.test.ts, fake-home.unit.test.ts, stories.unit.test.ts, timeline.unit.test.ts.
 import { readFileSync } from 'node:fs';
 import {
   buildReplyRef,
+  HomeUploadError,
+  isHomeKeepPhoto,
   storyRecordUri,
   validateAvatarUpload,
+  validateHomeUploads,
   validateMediaUploads,
   validateStoryUpload,
   type BlobRefView,
@@ -14,6 +17,8 @@ import {
   type FeedItem,
   type FriendInfo,
   type FriendInviteInfo,
+  type HomeItem,
+  type HomeWriteInput,
   type MediaItem,
   type ProfileItem,
   type PublicProfile,
@@ -36,17 +41,21 @@ import {
 } from './space';
 import { fakeBlobStore, ownFakeBlob, storeFakeBlob } from './fake-blobs';
 import {
+  PayloadError,
+  decodeHomePayload,
   decodeMediaPayload,
   decodeMessagePayload,
   decodePostPayload,
   decodeProfilePayload,
   decodeStoryCommentPayload,
   decodeStoryPayload,
+  encodeHomePayload,
   encodeMediaPayload,
   encodeMessagePayload,
   encodePostPayload,
   encodeProfilePayload,
   encodeStoryCommentPayload,
+  type HomePayload,
 } from './payload';
 import { mergeTimeline, toListResult, withAuthor } from './list';
 import { assertAllowlisted } from './members';
@@ -128,6 +137,15 @@ interface FriendsFixture {
 const friendsFixture = readFixture<FriendsFixture>('friends.json');
 const commentsFixture = readFixture<CommentsFixture>('comments.json');
 const messagesFixture = readFixture<MessagesFixture>('messages.json');
+interface FixtureHome {
+  did: string;
+  rkey: string;
+  updatedAt: string;
+  payload: HomePayload;
+  banner?: BlobRefView;
+  photos?: BlobRefView[];
+}
+const homeFixture = readFixture<{ homes: FixtureHome[] }>('homes.json');
 
 export const fakeViewerDid = spaceFixture.viewerDid;
 const fakeAuthorityDid =
@@ -164,12 +182,29 @@ const media: MediaItem[] = mediaFixture.media.map((m) => ({
   ...(m.cid !== undefined ? {} : { cid: fakeCidFor(mediaUri(m)) }),
 }));
 const profiles: FixtureProfile[] = profileFixture.profiles.map((p) => ({ ...p }));
+// D42: one fixture home record per member in their own repo (rkey `self`).
+const homes = new Map<string, HomeItem>();
+for (const item of homeFixture.homes) {
+  const payload = decodeHomePayload(encodeHomePayload(item.payload));
+  homes.set(item.did, {
+    did: item.did,
+    rkey: item.rkey,
+    updatedAt: item.updatedAt,
+    payload,
+    ...(item.banner ? { banner: cloneBlob(item.banner) } : {}),
+    ...(item.photos ? { photos: item.photos.map(cloneBlob) } : {}),
+  });
+}
 
 // Fixture blob refs point at the deterministic fake blob store; register each
 // fixture repo as an owner so getBlob(repo, cid) resolves its own blobs only.
 for (const item of stories) ownFakeBlob(item.repo, item.image.cid);
 for (const item of media) for (const blob of item.blobs) ownFakeBlob(item.repo, blob.cid);
 for (const item of profiles) if (item.avatar) ownFakeBlob(item.did, item.avatar.cid);
+for (const item of homes.values()) {
+  if (item.banner) ownFakeBlob(item.did, item.banner.cid);
+  for (const blob of item.photos ?? []) ownFakeBlob(item.did, blob.cid);
+}
 
 let communitySpace = spaceFixture.communitySpace;
 let postSeq = 0;
@@ -399,6 +434,19 @@ function cloneStory(item: StoryItem): StoryItem {
 
 function cloneProfile(profile: FixtureProfile): FixtureProfile {
   return profile.avatar ? { ...profile, avatar: cloneBlob(profile.avatar) } : { ...profile };
+}
+
+function cloneHome(home: HomeItem): HomeItem {
+  return {
+    ...home,
+    payload: {
+      ...home.payload,
+      ...(home.payload.links ? { links: home.payload.links.map((link) => ({ ...link })) } : {}),
+      ...(home.payload.photosAlt ? { photosAlt: [...home.payload.photosAlt] } : {}),
+    },
+    ...(home.banner ? { banner: cloneBlob(home.banner) } : {}),
+    ...(home.photos ? { photos: home.photos.map(cloneBlob) } : {}),
+  };
 }
 
 function cloneMedia(item: MediaItem): MediaItem {
@@ -650,6 +698,75 @@ export const fakeSpaceView: SpaceView = {
   async getMemberProfile(_did, subject) {
     const profile = profiles.find((p) => p.did === (subject ?? _did));
     return publicProfileFor(profile) ?? null;
+  },
+
+  async getHome(viewerDid, subjectDid) {
+    if (viewerDid !== subjectDid && !fakeIsMutual(viewerDid, subjectDid)) return null;
+    const home = homes.get(subjectDid);
+    return home && home.rkey === 'self' ? cloneHome(home) : null;
+  },
+
+  async putHome(did, input: HomeWriteInput) {
+    if (input === null || typeof input !== 'object' || Array.isArray(input)) {
+      throw new PayloadError('home payload input must be an object');
+    }
+    const payload = encodeHomePayload(input);
+    validateHomeUploads(input);
+    const cleaned = decodeHomePayload(payload);
+    assertAllowlisted(members, did, fakeAuthorityDid);
+    const existing = homes.get(did);
+    const existingPhotos = existing?.photos ?? [];
+    const photoPlan: ({ keep: BlobRefView } | { upload: { data: Uint8Array; mime: string } })[] = [];
+    if (input.photos !== undefined) {
+      input.photos.forEach((entry, index) => {
+        if (isHomeKeepPhoto(entry)) {
+          if (entry.keep >= existingPhotos.length) {
+            throw new HomeUploadError(
+              'invalid',
+              `home photos[${index}].keep index ${entry.keep} is out of range`,
+            );
+          }
+          photoPlan.push({ keep: existingPhotos[entry.keep] as BlobRefView });
+        } else {
+          photoPlan.push({ upload: entry as { data: Uint8Array; mime: string } });
+        }
+      });
+    }
+    const finalPhotoCount =
+      input.photos === undefined ? existingPhotos.length : input.photos.length;
+    if (cleaned.photosAlt !== undefined && cleaned.photosAlt.length !== finalPhotoCount) {
+      throw new PayloadError(
+        `payload.home.photosAlt must have one alt string per photo (expected ${finalPhotoCount}, got ${cleaned.photosAlt.length})`,
+      );
+    }
+    let banner = existing?.banner;
+    if (input.banner === null) {
+      banner = undefined;
+    } else if (input.banner !== undefined) {
+      banner = await storeFakeBlob(did, input.banner.data, input.banner.mime);
+    }
+    let photos = existing?.photos;
+    if (input.photos !== undefined) {
+      const resolved: BlobRefView[] = [];
+      for (const item of photoPlan) {
+        if ('keep' in item) resolved.push(item.keep);
+        else resolved.push(await storeFakeBlob(did, item.upload.data, item.upload.mime));
+      }
+      photos = resolved;
+    }
+    homes.set(did, {
+      did,
+      rkey: 'self',
+      updatedAt: nextTimestamp(),
+      payload: cleaned,
+      ...(banner ? { banner } : {}),
+      ...(photos && photos.length > 0 ? { photos } : {}),
+    });
+    return fakeWrite('space.chatmo.home', did, 'self');
+  },
+
+  async deleteHome(did) {
+    homes.delete(did);
   },
 
   async createCommunitySpace(did) {

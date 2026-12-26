@@ -67,19 +67,20 @@ chatmo/
 │   │   │                    relative times and display-name/DID fallback (D18)
 │   │   ├── story-submission.ts  re-exports shared/story-submission.ts (D32 TID-shaped submission ids)
 │   │   ├── space-view.ts   SpaceView interface + fake-data selector; image
-│   │   │                    content sniffing and story upload validation;
+│   │   │                    content sniffing and story/home upload validation;
 │   │   │                    fake mode always serves the fixture viewer DID
 │   │   ├── request-limits.ts  request body caps: 12 MiB adapter limit,
 │   │   │                64 KiB form-route cap + capped stream reader, 413 helper
 │   │   ├── security-headers.ts  response headers: frame-ancestors/XFO,
 │   │   │                nosniff, referrer policy, no-store HTML; preserves media CSP/cache
 │   │   ├── space.ts     space operations: stories, comments, friends' spaces,
-│   │   │                media, profiles, members, blob reads, avatar source
-│   │   │                (personal-space path separated from the non-mutual
-│   │   │                legacy fallback)
+│   │   │                media, profiles, D42 home record read/write/delete,
+│   │   │                members, blob reads, avatar source (personal-space
+│   │   │                path separated from the non-mutual legacy fallback);
+│   │   │                profile saves fan the copy out to verified friends
 │   │   ├── public-profiles.ts  public handle (DID document alsoKnownAs) and
 │   │   │                Bluesky profile/avatar lookup with a bounded TTL cache
-│   │   │                (no OAuth scopes; failures fall back)
+│   │   │                (no OAuth scopes; D42 space profile wins, public fallback)
 │   │   ├── profile-display.ts  displayName > @handle > short DID formatting and
 │   │   │                shared deterministic avatar tint/initial helpers (D35)
 │   │   ├── avatar-handler.ts  `/avatar/[did]` BFF proxy handler: auth, DID-only
@@ -92,7 +93,7 @@ chatmo/
 │   │   ├── image-type.ts  re-exports shared/image-type.ts (accepted image MIME list + magic-byte sniffing)
 │   │   ├── fake-blobs.ts   deterministic fixture PNGs with real CIDv1 CIDs (dev only)
 │   │   └── fake-space.ts   in-memory SpaceView backed by fixtures/ incl. fixture
-│   │                    handles/avatars, getAvatar, D32 submission replay and
+│   │                    handles/avatars, homes, getAvatar, D32 submission replay and
 │   │                    D39 direct-message outboxes (dev only)
 │   ├── lexicons/        generated schemas from lexicons/ (pnpm lex:build; do not edit)
 │   ├── components/      Astro components. Stories kit (J3/J5/J8/J11):
@@ -295,7 +296,8 @@ chatmo/
 │   │                    (opaque); linked from src/layouts/Base.astro
 │   └── og.png           1200×630 social link preview card (2026-12-24)
 ├── fixtures/            fake-mode JSON (space, profiles incl. handles/avatars,
-│                        stories, feed, media, members, friends, comments) and
+│                        stories, feed, media, members, friends, comments,
+│                        homes) and
 │                        mutual-rules.json D34 conformance vectors (not fake-mode)
 │   ├── dev/story-scenes/ fixture story-scene PNGs (306x480, dusk/sea/garden,
 │   │                    dev-only, served by dev/story-scenes/[name].ts; kept
@@ -458,8 +460,9 @@ the counterpart's stale half only after repeated definitive denial across
 24h/two syncs. Accepted-but-never-mutual halves roll back after the invite TTL.
 Legacy `friend_invite`/`pending_membership` rows (`legacy-friends.ts`) are
 read-only migration input. Friend rows, invite cards, story author rows and
-comments enrich their display from the public profile lookup (handle + Bluesky
-display name/avatar, space profile fallback) and render avatars only through
+comments enrich their display from the public profile lookup (handle + space
+profile display name/avatar, public Bluesky profile fallback; D42) and render
+avatars only through
 `/avatar/{did}`.
 
 Direct messages (`/messages` inbox and `/messages/[peer]` thread, D39): the

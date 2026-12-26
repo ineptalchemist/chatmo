@@ -154,7 +154,7 @@ describe('public profile parsing helpers', () => {
     expect(parseBlueskyProfileRecord(null)).toEqual({});
   });
 
-  it('merges Bluesky fields over the space profile and falls back per field', () => {
+  it('merges the space profile over the public Bluesky profile and falls back per field', () => {
     const merged = mergePublicProfile(
       {
         displayName: 'Space Alice',
@@ -168,12 +168,45 @@ describe('public profile parsing helpers', () => {
       },
     );
     expect(merged).toEqual({
-      displayName: 'Bluesky Alice',
+      displayName: 'Space Alice',
       bio: 'Garden volunteer',
       avatar: { cid: AVATAR_CID, mimeType: 'image/png', size: 74 },
       handle: 'alice.test',
     });
 
+    // D42: a set space profile displayName/avatar win; the public profile is
+    // the fallback when the space profile leaves a field unset.
+    const spaceAvatar = { cid: AVATAR_CID, mimeType: 'image/png', size: 74 };
+    const publicAvatar = { cid: 'bafyreiaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', mimeType: 'image/png', size: 75 };
+    expect(
+      mergePublicProfile(
+        { displayName: 'Space Alice', avatar: spaceAvatar },
+        { handle: 'alice.test', displayName: 'Bluesky Alice', avatar: publicAvatar },
+      ),
+    ).toEqual({
+      displayName: 'Space Alice',
+      avatar: spaceAvatar,
+      handle: 'alice.test',
+    });
+    // Space-only profile (no public record) still shows and supplies bio.
+    expect(
+      mergePublicProfile({ displayName: 'Space Alice', bio: 'Garden volunteer' }, undefined),
+    ).toEqual({ displayName: 'Space Alice', bio: 'Garden volunteer' });
+    // Public-only profile (no space record) supplies displayName/avatar/handle.
+    expect(
+      mergePublicProfile(undefined, {
+        handle: 'alice.test',
+        displayName: 'Bluesky Alice',
+        avatar: publicAvatar,
+      }),
+    ).toEqual({ displayName: 'Bluesky Alice', avatar: publicAvatar, handle: 'alice.test' });
+    // Bio is always from the space profile; handle always from the identity.
+    expect(
+      mergePublicProfile(
+        { displayName: 'Space Alice' },
+        { handle: 'alice.test', displayName: 'Bluesky Alice' },
+      ),
+    ).toEqual({ displayName: 'Space Alice', handle: 'alice.test' });
     expect(mergePublicProfile({ displayName: 'Space Alice' }, { handle: 'alice.test' })).toEqual({
       displayName: 'Space Alice',
       handle: 'alice.test',

@@ -72,9 +72,9 @@ try {
 }
 
 // D35: read-only identity header and the top-bar profile button share the
-// viewer's resolved profile (public handle + Bluesky display name/avatar,
-// space profile fallback). Failures degrade to the DID fallback and an
-// initials chip; no profile editor.
+// viewer's resolved profile (public handle + space profile display name/avatar,
+// public Bluesky profile fallback). Failures degrade to the DID fallback and an
+// initials chip.
 let viewerProfile: PublicProfile | null = null;
 try {
   viewerProfile = await view.getMemberProfile(did);

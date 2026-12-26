@@ -119,12 +119,12 @@ callback or app session. A native handle resolver must not default to
   (`src/server/config.ts`, `src/server/space-view.ts:337`).
 - Signing out drops that browser's `app_session` and revokes the OAuth grant
   only when no other app session remains for the DID (`src/pages/logout.ts`).
-- Consent covers `atproto`, image blob scopes, and 19 space grants: 13
+- Consent covers `atproto`, image blob scopes, and 20 space grants: 14
   own-space grants with `authority=self` and 6 cross-space grants with
   `authority=*` (read friends' spaces, profile copies, story-comment
   create/delete, and read friends' direct-message outboxes). Own-space writes
   cover the personal space and membership, stories, the D42 home record
-  create/update, friend roster records and the direct-message outbox. Read and
+  create/update/delete, friend roster records and the direct-message outbox. Read and
   manage grants omit `collection` and let the PDS expand the published
   `space.chatmo.community` and `space.chatmo.direct` declarations; dormant
   post/media create grants are not requested; the seven `space.chatmo.*`
@@ -296,11 +296,14 @@ members' repos (`src/server/public-profiles.ts`, issue #76).
   come from the PDS's public `com.atproto.sync.getBlob?did=<did>&cid=<cid>`
   endpoint. A PDS with no such record (non-Bluesky or no profile) simply
   yields no Bluesky fields.
-- **Fallback and merge:** for each field, the public Bluesky profile wins over
-  the member's `space.chatmo.profile` copy: displayName = Bluesky displayName →
-  space displayName → `@handle` → shortened DID (rendered in the UI), avatar
-  = Bluesky avatar → space profile avatar → initial chip; bio stays from the
-  space profile. Identity failures never fail a page render.
+- **Fallback and merge (D42):** for each field, the member's set
+  `space.chatmo.profile` wins over the public Bluesky profile on chatmo
+  surfaces: displayName = space displayName → Bluesky displayName → `@handle`
+  → shortened DID (rendered in the UI), avatar = space profile avatar →
+  Bluesky avatar → initial chip; bio stays from the space profile. The avatar
+  proxy (`getAvatar`) resolves the space profile avatar for the owner or a
+  verified mutual first, falling back to the public Bluesky avatar. Identity
+  failures never fail a page render.
 - **Cache and bounds:** resolved identities live in a process-local bounded
   TTL cache (512 DIDs; 10 minutes positive, 5 minutes resolved-but-no-profile,
   60 seconds for resolver/fetch failures; in-flight lookups deduplicated,
