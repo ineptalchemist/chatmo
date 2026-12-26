@@ -30,6 +30,7 @@ const COMPONENTS = [
   'StoryIndicator',
   'ErrorScreen',
   'HomePage',
+  'ProfileEditor',
   'HomeEditor',
 ] as const;
 
@@ -73,6 +74,7 @@ const STATES: ReadonlyArray<readonly [string, string]> = [
   ['ErrorScreen', '500-signed-in'],
   ['HomePage', 'with-home'],
   ['HomePage', 'no-home'],
+  ['ProfileEditor', 'populated'],
   ['HomeEditor', 'populated'],
 ];
 
@@ -102,6 +104,7 @@ describe('/dev/gallery live component contract (#130)', () => {
     expect((gallery.match(/<StoriesEmptyState\b/g) ?? []).length).toBe(3);
     expect((gallery.match(/<StoryComposer\b/g) ?? []).length).toBe(2);
     expect((gallery.match(/<HomePage\b/g) ?? []).length).toBe(2);
+    expect((gallery.match(/<ProfileEditor\b/g) ?? []).length).toBe(1);
     expect((gallery.match(/<HomeEditor\b/g) ?? []).length).toBe(1);
     expect((gallery.match(/<ProfileHomeCard\b/g) ?? []).length).toBe(2);
   });
@@ -113,6 +116,9 @@ describe('/dev/gallery live component contract (#130)', () => {
     expect(gallery).toContain("import { buildHomeView } from '../../server/views/home-view';");
     expect(gallery).toContain(
       "import { buildHomeEditorView } from '../../server/views/home-edit-view';",
+    );
+    expect(gallery).toContain(
+      "import { buildProfileEditorView } from '../../server/views/profile-edit-view';",
     );
     expect(gallery).toContain('buildMessagesInboxView(');
     expect(gallery).toContain('buildMessagesThreadView(');

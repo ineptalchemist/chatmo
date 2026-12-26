@@ -105,7 +105,11 @@ out." The visual contract, geometry, tokens and contrast ratios are in
   thread. Below the circle, a `Your home` card previews your own home page —
   banner, headline, status and a clamped description, or `no home page yet —
   add a headline, links and photos your circle will see.` — with `Edit home`
-  to `/profile/home` and `View` to `/home/<did>`. Invite by handle or DID, accept/decline incoming invites, cancel outgoing
+  to `/profile/home` and `View` to `/home/<did>`. The builder also carries a
+  `Your profile` section editing your display name, bio and avatar
+  (`space.chatmo.profile`); a set chatmo profile takes precedence over the
+  public Bluesky profile for display name/avatar on chatmo surfaces, with the
+  public profile as fallback and bio space-only. Invite by handle or DID, accept/decline incoming invites, cancel outgoing
   ones, and unfriend (which immediately hides that person's stories and
   comments; the counterpart hides at once too and cleans its stale half after
   the grace period). Outgoing rows show awaiting, `accepting…` or `declined`
@@ -151,7 +155,15 @@ out." The visual contract, geometry, tokens and contrast ratios are in
   `docs/design/home.md` section 10.3.
 - Home builder at `/profile/home` (D42): your circle-visible home editor,
   reached from the `Your home` card on `/profile` (signed-out visits redirect
-  to `/`). One native multipart form edits the headline (64 chars max), status
+  to `/`). A `Your profile` section first edits your chatmo identity — display
+  name (required, 1–64 characters), bio (optional, 256) and avatar (current
+  preview via `/avatar/<did>`, JPEG/PNG/WebP replace up to 2 MB, or a remove
+  checkbox while the space profile holds an avatar); `Save profile` stores
+  `space.chatmo.profile` (the edited name/avatar then win over the public
+  Bluesky profile on chatmo surfaces) and returns to `/profile`; invalid,
+  non-image or oversize uploads and a conflicting replace+remove show fixed
+  friendly errors and keep your typed values. One native multipart form then
+  edits the headline (64 chars max), status
   (64), description (256), up to six links (title 40 chars + `https://` web
   address 512, empty rows ignored), the banner (preview, JPEG/PNG/WebP up to
   10 MB, replace or remove) and up to four photos (existing photos with keep
@@ -162,14 +174,16 @@ out." The visual contract, geometry, tokens and contrast ratios are in
   conflict, too many photos, stale keep selections, non-image or oversize
   uploads show fixed friendly errors and keep your typed values in the form;
   raw server errors are never shown. Builder screenshots and `/dev/gallery`
-  specimens cover the editor; the visual contract is in `docs/design/home.md`
+  specimens cover the editors; the visual contract is in `docs/design/home.md`
   section 10.4.
 - Story cards (rail and expanded mobile/desktop author rows) and comments
   show the author's display name with a secondary `@handle` when known (the
   handle itself when no display name, short DID otherwise) and their avatar
   when one is available, proxied through `/avatar/{did}`; the pastel initial
-  chip remains the fallback. Display names/avatars come from the member's
-  Bluesky profile or existing space profile without a profile editor.
+  chip remains the fallback. A set `space.chatmo.profile` (edited in the
+  builder's `Your profile` section) wins for display name/avatar on chatmo
+  surfaces, with the member's public Bluesky profile or existing space profile
+  as fallback.
 - The legacy shared-space surfaces (feed, posting, media, the members roster)
   are removed: `/feed`, `/post` and `/members` no longer exist, and the
   stories MVP lists only stories and comments.

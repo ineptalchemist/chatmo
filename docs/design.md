@@ -31,8 +31,9 @@ retired and `src/styles/tokens.css` is generated from
   moves the `09 Friends` handoff to `/profile` — see
   [section 10](design/profile.md#10-profile-hub-and-friends-formerly-friends).
   The home page (`/home/<actor>`, D42: chatmo-theme home content or default
-  identity view) and its `/profile/home` builder plus `/profile` hub card — see
-  [section 10.3](design/home.md#103-home-page-d42) and
+  identity view) and its `/profile/home` builder (home content plus the
+  "Your profile" editor: display name, bio, avatar) plus `/profile` hub card —
+  see [section 10.3](design/home.md#103-home-page-d42) and
   [section 10.4](design/home.md#104-home-builder-d42-142).
 
 This is the index. The spec lives in the per-surface files under `design/`;
@@ -52,7 +53,7 @@ sheet previews every entry (see
 | [design/errors.md](design/errors.md) | §9 | Not-found / error screens (404, 500) |
 | [design/profile.md](design/profile.md) | §10, §10.1 | Profile hub and friends at `/profile` (identity, friends, Your home card, settings, profile button) |
 | [design/messages.md](design/messages.md) | §10.2 | Direct messages at `/messages` (D39), including the D40 inbox dock |
-| [design/home.md](design/home.md) | §10.3, §10.4 | Home page at `/home/<actor>` (D42): chatmo theme, identity/default states, entry links; `/profile/home` builder and `/profile` home card |
+| [design/home.md](design/home.md) | §10.3, §10.4 | Home page at `/home/<actor>` (D42): chatmo theme, identity/default states, entry links; `/profile/home` builder (home editor + "Your profile" editing) and `/profile` home card |
 | [design/stories-mobile.md](design/stories-mobile.md) | §12.1, §12.2, §12.5, §12.6 | Mobile stories: rail, expanded photo/chat sheet, posting submit lock, main-menu dock, camera chooser and composer popup |
 | [design/mobile-shell.md](design/mobile-shell.md) | §12, §12.3, §12.4 | Mobile-native app shell (viewport, safe areas, overscroll), profile/login/error shell rows, touch/keyboard polish and responsive verification |
 

@@ -106,7 +106,9 @@ describe('D42 home view page and entry links', () => {
     expect(dev).toContain("key: 'builder-desktop'");
     expect(dev).toContain('buildHomeView({');
     expect(dev).toContain('buildHomeEditorView({');
+    expect(dev).toContain('buildProfileEditorView({');
     expect(dev).toContain('<HomePage view={view} />');
+    expect(dev).toContain('<ProfileEditor');
     expect(dev).toContain('<HomeEditor view={EDITOR_VIEW}');
     expect(dev).not.toMatch(/Date\.now\s*\(/);
     expect(dev).not.toMatch(/\bfetch\s*\(/);

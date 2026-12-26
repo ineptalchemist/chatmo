@@ -2260,6 +2260,71 @@ describe('real space service against the dev-env PDS', () => {
     ).not.toBe('Alice Solo');
   });
 
+  it('D42 profile saves keep, replace and remove the space avatar and still fan out copies', async () => {
+    const { service, people } = await setupPersonal(['alice', 'bob', 'carol']);
+    const { alice, bob } = people;
+    await makeMutuals(service, alice, bob);
+
+    const created = await service.putProfile(alice.did, 'Alice', 'alice bio', {
+      data: PNG_BYTES,
+      mime: 'image/png',
+    });
+    expect(created.uri).toContain(`/${profile.$type}/self`);
+    const firstAvatar = (await service.getProfile(alice.did, alice.did))?.avatar;
+    expect(firstAvatar).toMatchObject({ mimeType: 'image/png', size: PNG_BYTES.byteLength });
+    const firstLookup = await service.getAvatar(alice.did, alice.did);
+    expect(firstLookup).toMatchObject({ mimeType: 'image/png', version: firstAvatar?.cid });
+    expect(firstLookup?.data).toEqual(PNG_BYTES);
+
+    // Text-only save (avatar undefined) keeps the avatar blob ref, refreshes
+    // the friend copy best-effort and invalidates cached avatar lookups.
+    await service.putProfile(alice.did, 'Alice Edited', 'edited bio');
+    const kept = await service.getProfile(alice.did, alice.did);
+    expect(kept).toMatchObject({ displayName: 'Alice Edited', bio: 'edited bio' });
+    expect(kept?.avatar).toMatchObject({ cid: firstAvatar?.cid, size: PNG_BYTES.byteLength });
+    const bobCopy = await service.getProfile(bob.did, alice.did);
+    expect(bobCopy).toMatchObject({ displayName: 'Alice Edited', bio: 'edited bio' });
+    const keptLookup = await service.getAvatar(alice.did, alice.did);
+    expect(keptLookup).toMatchObject({ version: firstAvatar?.cid });
+    expect(keptLookup?.data).toEqual(PNG_BYTES);
+
+    // An uploaded avatar replaces the blob ref; the mutual sees the new bytes.
+    await service.putProfile(alice.did, 'Alice Edited', 'edited bio', {
+      data: PNG_BYTES_2,
+      mime: 'image/png',
+    });
+    const replaced = (await service.getProfile(alice.did, alice.did))?.avatar;
+    expect(replaced?.cid).not.toBe(firstAvatar?.cid);
+    expect(replaced).toMatchObject({ mimeType: 'image/png', size: PNG_BYTES_2.byteLength });
+    const replacedLookup = await service.getAvatar(bob.did, alice.did);
+    expect(replacedLookup).toMatchObject({ mimeType: 'image/png', version: replaced?.cid });
+    expect(replacedLookup?.data).toEqual(PNG_BYTES_2);
+    expect((await service.getProfile(bob.did, alice.did))?.displayName).toBe('Alice Edited');
+
+    // null removes the avatar from the record with the copy still refreshed.
+    await service.putProfile(alice.did, 'Alice Solo', 'solo bio', null);
+    expect((await service.getProfile(alice.did, alice.did))?.avatar).toBeUndefined();
+    expect(await service.getProfile(bob.did, alice.did)).toMatchObject({
+      displayName: 'Alice Solo',
+      bio: 'solo bio',
+    });
+    expect((await service.getProfile(bob.did, alice.did))?.avatar).toBeUndefined();
+    // A mutual's resolved member identity carries the edited fields and, while
+    // set, the avatar from the subject's own space profile.
+    expect(await service.getMemberProfile(bob.did, alice.did)).toMatchObject({
+      displayName: 'Alice Solo',
+      bio: 'solo bio',
+    });
+    expect((await service.getMemberProfile(bob.did, alice.did))?.avatar).toBeUndefined();
+    await service.putProfile(alice.did, 'Alice Solo', 'solo bio', {
+      data: PNG_BYTES_2,
+      mime: 'image/png',
+    });
+    const member = await service.getMemberProfile(bob.did, alice.did);
+    expect(member).toMatchObject({ displayName: 'Alice Solo', bio: 'solo bio' });
+    expect(member?.avatar).toMatchObject({ mimeType: 'image/png', size: PNG_BYTES_2.byteLength });
+  });
+
   it('D42 avatar resolution prefers a set space profile avatar and falls back to the public Bluesky avatar', async () => {
     const { service, env, unavailable, people } = await setupPersonal(['alice', 'bob', 'carol']);
     const { alice, bob, carol } = people;

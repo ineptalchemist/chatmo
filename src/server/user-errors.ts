@@ -12,6 +12,12 @@ export const ERROR_COPY = {
   homeResetFailed: "Couldn't reset your home. Try again.",
   homeLoadFailed: "Couldn't load your home. Refresh to try again.",
   homeSessionExpired: 'Your sign-in expired. Sign in again and retry.',
+  profileAvatarUnsupported: "That file isn't a JPEG, PNG or WebP image.",
+  profileAvatarTooLarge: 'That image is too large. Keep it under 2 MB.',
+  profileAvatarInvalid:
+    "That image couldn't be read. Choose a JPEG, PNG or WebP image under 2 MB.",
+  profileSaveFailed: "Couldn't save your profile. Try again.",
+  profileSessionExpired: 'Your sign-in expired. Sign in again and retry.',
   storyPostFailed: "Couldn't post your story. Try again.",
   commentFailed: "Couldn't add your comment. Try again.",
   storiesLoadFailed: "Couldn't load stories. Refresh to try again.",

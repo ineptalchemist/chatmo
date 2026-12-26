@@ -25,7 +25,14 @@ here.`) with `Edit home` → `/profile/home` and `View` → `/home/<did>`; it us
 `sizeNameplate` headline, berry pill status, `sizeCaption` description,
 44px pill actions (primary `gradient.camera` + `color.ink`, secondary
 `color.bg`/`color.boundary`/`color.text`). A failed home read degrades to the
-default copy. It is a bare `Base` shell (its own
+default copy. D42 S5 (#143) adds the "Your profile" section
+(`ProfileEditor.astro`, from the pure `profile-edit-view.ts`) to the
+`/profile/home` builder: it edits the member's own `space.chatmo.profile`
+display name (required, 1–64 characters), bio (optional, 256) and avatar
+(preview + replace upload JPEG/PNG/WebP up to 2 MB, or remove), saving with a
+native multipart `intent=profile` POST; the saved chatmo profile then takes
+precedence over the public Bluesky profile for display name/avatar on the
+surfaces above (`bio` is space-only). It is a bare `Base` shell (its own
 top bar with the wordmark `SparkleGroup` and the D35 profile button; Base
 renders no shared nav) wrapped in `.app-shell` with the inner-scrolling
 `.page` filling the shell — mobile-first for the 390×844 frame with desktop
@@ -355,8 +362,9 @@ Under D41 the Settings `Sign out` form (`POST /logout`) carries
     sign-out pill.
   - **Profile/handle fallback:** displayName → `@handle` → short-DID name,
     `@handle` or truncated-DID meta, desktop dates and avatar-image/initial-chip
-    fallback as described above (no profile editor yet; space profile or public
-    Bluesky profile data).
+    fallback as described above (profile editing landed with the D42 builder
+    at `/profile/home`; the set `space.chatmo.profile` wins with the public
+    Bluesky profile as fallback and `bio` space-only).
 - **States not in the mockup** (README "Known scope"):
   - Empty (no mutuals and no invites): the `Invitations for you`, `Pending
     invites` and `Mutuals` groups are hidden entirely and a single calm card

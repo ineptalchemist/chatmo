@@ -40,6 +40,7 @@ async function openBuilderScreen(
   );
   await expect(page.locator('.frame')).toBeVisible();
   await expect(page.locator('.topbar .profile-button')).toBeVisible();
+  await expect(page.locator('.profile-editor__title')).toHaveText('Your profile');
   await expect(page.locator('.home-editor__title')).toBeVisible();
   await expect(page.locator('.home-editor__title')).toHaveText('edit home');
 }

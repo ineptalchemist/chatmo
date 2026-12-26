@@ -403,6 +403,9 @@ export function createSpaceService(
   }
 
   const avatarResultCache = new BoundedTtlCache<AvatarResult>(32, () => Date.now());
+  // Bumped on every profile save so an edited or removed avatar shows at once
+  // instead of waiting for the short avatar cache TTL.
+  let avatarCacheEpoch = 0;
   const mutualVerificationCache = new BoundedTtlCache<MutualEvaluation>(512, () => Date.now());
   const profileCopySynced = new BoundedTtlCache<boolean>(512, () => Date.now());
   // D39 inbox peer-outbox probe results (positive and negative), keyed by
@@ -842,11 +845,24 @@ export function createSpaceService(
     return toListResult(items, opts, errors);
   }
 
+  // D42: avatar intent mirrors the home blob intent — `undefined` keeps the
+  // current record's avatar blob ref, `null` removes it, an upload replaces
+  // it. Kept avatars are carried by ref (no re-upload).
+  async function readOwnProfileAvatar(
+    space: SpaceClient<typeof communitySpace>,
+    ownerDid: string,
+  ): Promise<BlobRef | undefined> {
+    for await (const r of space.listAll(profile.$type, { repo: ownerDid as Did })) {
+      if (r.valid && r.rkey === 'self') return r.value.avatar;
+    }
+    return undefined;
+  }
+
   async function putProfile(
     did: string,
     displayName: string,
     bio?: string,
-    avatar?: ProfileAvatar,
+    avatar?: ProfileAvatar | null,
   ) {
     if (avatar) validateAvatarUpload(avatar);
     const payload = encodeProfilePayload({ displayName, bio });
@@ -861,6 +877,8 @@ export function createSpaceService(
         encoding: avatar.mime as `${string}/${string}`,
       });
       avatarBlob = blob.body.blob;
+    } else if (avatar === undefined) {
+      avatarBlob = await readOwnProfileAvatar(space, did);
     }
     const record = profile.build({
       updatedAt: new Date().toISOString() as never,
@@ -868,6 +886,7 @@ export function createSpaceService(
       ...(avatarBlob ? { avatar: avatarBlob } : {}),
     });
     const result = await space.put(record, { rkey: 'self' });
+    avatarCacheEpoch += 1;
     // D42: a profile save refreshes the member's profile copy into verified
     // friends' spaces best-effort instead of waiting for the 24 h sync.
     await fanOutOwnProfileCopy(did, { lexClient });
@@ -911,24 +930,52 @@ export function createSpaceService(
     return readProfile(opened.space, (subject ?? did) as Did);
   }
 
-  // D35: resolved member identity for the profile hub and the top-bar profile
-  // button. Same sources and merge order as the friends rows: the public DID
-  // document handle plus the Bluesky displayName/avatar win; the space profile
-  // supplies the fallback and bio. Failures degrade to whatever resolved.
+  // D35/D42: resolved member identity for the profile hub and the top-bar
+  // profile button. Same sources and merge order as the friends rows: the
+  // public DID document supplies the handle; a set space.chatmo.profile wins
+  // for displayName and avatar (D42 precedence) with the public Bluesky
+  // profile as fallback, and the space profile supplies the bio. Failures
+  // degrade to whatever resolved.
   async function getMemberProfile(
     did: string,
     subject?: string,
   ): Promise<PublicProfile | null> {
     const targetDid = subject ?? did;
     let spaceProfile: PublicProfile | undefined;
+    // D42: when the viewer is the owner or a verified mutual, read the
+    // subject's own space profile so a set displayName/bio/avatar blob ref
+    // travels with the identity; a copy in the viewer's space (no avatar) and
+    // the public Bluesky profile are fallbacks.
     try {
-      const opened = await openCommunitySpace(did);
-      if (opened) {
-        const item = await readProfile(opened.space, targetDid as Did);
-        if (item) spaceProfile = profileToPublicProfile(item);
+      const restored = await restoreSessionFor(did);
+      if (restored) {
+        let allowed = targetDid === did;
+        if (!allowed) {
+          try {
+            allowed = (await verifyMutual(did, targetDid, restored)).mutual;
+          } catch {
+            allowed = false;
+          }
+        }
+        if (allowed) {
+          const ownSpace = spaceFromLexClient(restored.lexClient, targetDid);
+          const item = await readProfile(ownSpace, targetDid as Did);
+          if (item) spaceProfile = profileToPublicProfile(item);
+        }
       }
     } catch {
-      /* the public identity can still resolve without the space profile */
+      /* fall back to the viewer-space copy below */
+    }
+    if (!spaceProfile) {
+      try {
+        const opened = await openCommunitySpace(did);
+        if (opened) {
+          const item = await readProfile(opened.space, targetDid as Did);
+          if (item) spaceProfile = profileToPublicProfile(item);
+        }
+      } catch {
+        /* the public identity can still resolve without the space profile */
+      }
     }
     const identities = await getPublicProfiles()
       .lookupMany([targetDid])
@@ -1181,7 +1228,7 @@ export function createSpaceService(
   // shows the initial chip.
   async function getAvatar(viewerDid: string, subjectDid: string): Promise<AvatarResult | null> {
     if (!/^did:[a-z0-9]+:[A-Za-z0-9._:%-]+$/.test(subjectDid)) return null;
-    const cacheKey = `${viewerDid}\0${subjectDid}`;
+    const cacheKey = `${avatarCacheEpoch}\0${viewerDid}\0${subjectDid}`;
     const cached = avatarResultCache.get(cacheKey);
     if (cached) return { ...cached, data: cached.data };
 
@@ -3121,7 +3168,7 @@ export function putProfile(
   did: string,
   displayName: string,
   bio?: string,
-  avatar?: ProfileAvatar,
+  avatar?: ProfileAvatar | null,
 ) {
   return service().putProfile(did, displayName, bio, avatar);
 }

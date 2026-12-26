@@ -90,27 +90,43 @@ gets the default identity view instead.
 ## 10.4 Home builder (D42, #142)
 
 `src/pages/profile/home.astro` is the signed-in builder at `/profile/home`,
-rendered by `src/components/HomeEditor.astro` from the pure
-`src/server/views/home-edit-view.ts` view model and multipart parser. It is
-reached from the `Your home` card on `/profile` (`ProfileHomeCard.astro`,
-[profile.md](profile.md)) and edits the member's own `space.chatmo.home`
-record; profile identity fields (display name, bio, avatar) stay out of this
-slice (S5).
+rendered by `src/components/ProfileEditor.astro` ("Your profile", from the
+pure `src/server/views/profile-edit-view.ts` view model and multipart parser)
+above `src/components/HomeEditor.astro` (from
+`src/server/views/home-edit-view.ts`). It is reached from the `Your home`
+card on `/profile` (`ProfileHomeCard.astro`, [profile.md](profile.md)) and
+edits the member's own `space.chatmo.profile` (D42 S5, #143: display name,
+bio, avatar) and `space.chatmo.home` records.
 
-- **Route and forms:** `GET /profile/home` renders the editor from
-  `getHome(did, did)` (existing banner/photo previews + values); signed-out
-  visitors redirect to `/` (302). `POST /profile/home` accepts `intent=save`
-  and `intent=reset` through native forms with `data-astro-reload` (D41) and
-  `enctype="multipart/form-data"` on the editor form; the body is read with
+- **Route and forms:** `GET /profile/home` renders both editors from
+  `getProfile(did, did)` / `getMemberProfile(did)` (profile defaults and
+  current avatar preview, plus whether the space profile holds a removable
+  avatar) and `getHome(did, did)` (existing banner/photo previews + values);
+  signed-out visitors redirect to `/` (302). `POST /profile/home` accepts
+  `intent=profile` (the Your profile form), `intent=save` and `intent=reset`
+  through native forms with `data-astro-reload` (D41) and
+  `enctype="multipart/form-data"` on the editor forms; the body is read with
   `readFormDataWithLimit` and `HOME_BUILDER_BODY_LIMIT` (the 12 MiB adapter
   cap — `/profile/home` is exempt from the `/profile` 64 KiB subpath cap so
-  banner/photo uploads pass; over-limit bodies answer plain-text 413).
-  Success redirects to `/profile`. `save` calls `putHome` (`banner` keep /
+  banner/photo/avatar uploads pass; over-limit bodies answer plain-text 413).
+  Success redirects to `/profile`. `intent=profile` calls `putProfile(did,
+  displayName, bio?, avatar?)` with avatar intent `undefined` keep (no
+  re-upload; the current record's avatar blob ref is carried through), `null`
+  remove, or an upload replace. `save` calls `putHome` (`banner` keep /
   remove via the `Remove current banner` checkbox / replace via upload;
   `photos` replaces the list with kept existing `{ keep: index }` entries in
   original index order followed by new uploads in slot order, empty array
   removes all; `photosAlt` has one string per final photo, empty allowed);
   `reset` calls `deleteHome`.
+- **Your profile fields and limits (D42 `space.chatmo.profile`):** display
+  name (required, 1–64 characters / 256 B), bio (optional textarea, 0–256
+  characters / 1000 B), avatar (current preview via `/avatar/<did>` when set,
+  replace file input `accept="image/jpeg,image/png,image/webp"`, JPEG/PNG/WebP
+  magic bytes matching the declared type, up to 2 MB, and a
+  `Remove current avatar` checkbox shown only while the space profile holds
+  an avatar; a public-only fallback avatar previews but is not removable
+  because chatmo never writes the public record). Limits are shown under the
+  fields; `Save profile` is the submit button.
 - **Fields and limits (matching D42 payload v1):** headline (`64` chars max),
   status (`64`), description (`256`); up to 6 link rows of title
   (`40` chars / `https://` web address `512`), empty rows ignored, partial or
@@ -120,34 +136,56 @@ slice (S5).
   new photo slots each with a file input and alt input (`300` chars max per
   alt, empty allowed), total 4 photos max. All uploads use
   `accept="image/jpeg,image/png,image/webp"`.
-- **Errors and preservation:** field errors (text/link limits, banner
-  conflict, photo count/keep/alt/oversize) and `PayloadError` /
-  `HomeUploadError` throws map to fixed friendly copy (no raw internals or
-  secrets); the re-rendered editor keeps the typed text, link rows, keep
-  checkboxes and alt values (file inputs reset, as browsers do).
+- **Errors and preservation:** field errors (missing/over-long display name,
+  over-long bio, avatar upload/remove conflict, non-image or oversize avatar;
+  home text/link limits, banner conflict, photo count/keep/alt/oversize) and
+  `PayloadError` / `HomeUploadError` / avatar validation throws map to fixed
+  friendly copy (`ERROR_COPY` in `src/server/user-errors.ts`; no raw internals
+  or secrets); the re-rendered editor keeps the typed text, link rows, keep
+  checkboxes, alt values and avatar-remove state (file inputs reset, as
+  browsers do). No-JS server validation works through native POSTs.
 - **Layout (mobile-first 390×844, desktop ≥1100px):** bare `Base` shell with
   the same top bar (wordmark `SparkleGroup` + `ProfileButton`) and inner
   `.page` scroll; the builder column is `size.profileColumnW` 350px on mobile
   and `size.messagesColumnW` 720px centred on desktop, with a `← your profile`
-  back link to `/profile`. One header (`your home` eyebrow, `edit home` h1,
-  lede), alert stack (`role="alert"` danger style), then surface cards
-  (`color.surface`, `color.hairline` inset edge, `elevation.friends.row`,
-  `radius.card` / `radius.cardDesktop`, `size.profileCardPad*`): words, links
-  (two-column title/URL rows on desktop), banner, photos (two-column photo
-  grid on desktop), followed by Save (berry primary, 44px) + Cancel link and a
-  separate Reset home card (explains the record is removed and the profile
-  returns to the default identity view; danger-tinted pill). Inputs use
-  `color.bg`, `color.boundary` borders, `size.hitTarget` heights, focus
-  `color.focus`; limits/hints `color.muted`; tight `size.hint`/`size.caption`
-  type. No new tokens.
-- **Verification:** `src/server/views/home-edit-view.unit.test.ts` covers the
-  state builder, text/links/banner/photos/alt parsing, keep-index order,
-  oversize/error copy mapping and draft preservation;
-  `src/components/home-builder.unit.test.ts` guards the route intents, body
-  limit exemption, `HomeEditor` and `ProfileHomeCard` contracts;
-  `e2e/16-builder.spec.ts` covers signed-out redirect, the hub card links,
-  text-only save, banner/photo uploads, keep/remove with alt, validation
-  errors and reset; `e2e/home.spec.ts` compares the four builder baselines
-  (`home-{mobile,desktop}-builder-{light,dark}.png`) rendered by `/dev/home`
-  (`builder-mobile`, `builder-desktop`) on Linux CI; `/dev/gallery` renders
-  the editor specimen.
+  back link to `/profile`. The Your profile section renders first (eyebrow
+  `your profile`, h2 `Your profile`, lede, alert stack, one surface identity
+  card with display name, bio, 64px pill preview + file input + remove check,
+  Save profile + Cancel), then the home editor: header (`your home` eyebrow,
+  `edit home` h1, lede), alert stack (`role="alert"` danger style), then
+  surface cards (`color.surface`, `color.hairline` inset edge,
+  `elevation.friends.row`, `radius.card` / `radius.cardDesktop`,
+  `size.profileCardPad*`): words, links (two-column title/URL rows on
+  desktop), banner, photos (two-column photo grid on desktop), followed by
+  Save (berry primary, 44px) + Cancel link and a separate Reset home card
+  (explains the record is removed and the profile returns to the default
+  identity view; danger-tinted pill). Inputs use `color.bg`,
+  `color.boundary` borders, `size.hitTarget` heights, focus `color.focus`;
+  limits/hints `color.muted`; tight `size.hint`/`size.caption` type. No new
+  tokens.
+- **Precedence end-to-end:** the saved `space.chatmo.profile` wins for
+  display name and avatar on chatmo surfaces — `/profile` hub identity,
+  `/home/<did>` header, friends rows, comment authors, thread headers and the
+  story card author label — with the public Bluesky profile as the fallback
+  and `bio` space-only; `getMemberProfile` reads the subject's own space
+  profile for the owner or a verified mutual (the friend-space copy omits
+  avatars), and a profile save fans the copy out to verified friends
+  best-effort and invalidates cached avatar lookups.
+- **Verification:** `src/server/views/profile-edit-view.unit.test.ts` covers
+  the Your profile view defaults/draft, display name/bio/avatar parsing,
+  conflict/mime/size errors, message mapping and source guards;
+  `src/server/views/home-edit-view.unit.test.ts` covers the state builder,
+  text/links/banner/photos/alt parsing, keep-index order, oversize/error copy
+  mapping and draft preservation; `src/components/home-builder.unit.test.ts`
+  guards the route intents (including `intent=profile`), body limit exemption,
+  `ProfileEditor`, `HomeEditor` and `ProfileHomeCard` contracts;
+  `e2e/16-builder.spec.ts` covers the home builder flow;
+  `e2e/19-profile-edit.spec.ts` covers signed-out redirect, the Your profile
+  section, validation errors with preserved values, text-only save keeping
+  the avatar, avatar replace/remove -> fallback, and the edited identity for
+  a mutual on `/home/<did>`, `/profile` rows, the `/messages/<peer>` thread
+  header and comment authors; `e2e/home.spec.ts` compares the four builder
+  baselines (`home-{mobile,desktop}-builder-{light,dark}.png`) rendered by
+  `/dev/home` (`builder-mobile`, `builder-desktop`, now including the Your
+  profile section) on Linux CI; `/dev/gallery` renders the `ProfileEditor`
+  specimen.

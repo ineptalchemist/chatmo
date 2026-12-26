@@ -1,6 +1,6 @@
 # 2026-12-26 - Profile/home builder (D42)
 
-Status: design settled (owner-approved 2026-12-26); sliced into #139-#146; S1 (#139) implemented (lexicons, payload contract, scopes, tests, docs), S2 (#140) implemented (server home read/write/delete, delete scope, profile copy fan-out, precedence flip, fake-space + fixtures, tests, docs), S3 (#141) implemented (home view model/page, mutual entry links, `/dev/home` preview + gallery + design manifest, e2e + screenshots, docs) and S4 (#142) implemented (`/profile/home` builder route + `HomeEditor` + pure parser with tests/e2e, `/profile` Your home card, dev previews/gallery/design manifest/screenshot specs, docs); S5 pending.
+Status: design settled (owner-approved 2026-12-26); sliced into #139-#146; S1 (#139) implemented (lexicons, payload contract, scopes, tests, docs), S2 (#140) implemented (server home read/write/delete, delete scope, profile copy fan-out, precedence flip, fake-space + fixtures, tests, docs), S3 (#141) implemented (home view model/page, mutual entry links, `/dev/home` preview + gallery + design manifest, e2e + screenshots, docs) and S4 (#142) implemented (`/profile/home` builder route + `HomeEditor` + pure parser with tests/e2e, `/profile` Your home card, dev previews/gallery/design manifest/screenshot specs, docs) and S5 (#143) implemented (profile editing in the builder: `putProfile` avatar keep/remove/replace, `ProfileEditor.astro` + `profile-edit-view.ts` parser/view model, `/profile/home` `intent=profile`, avatar cache invalidation on save, mutual own-space identity read, `e2e/19-profile-edit.spec.ts`, dev previews/gallery, docs).
 Settled decision: `docs/decisions/profile-home.md` (D42). Working brief (scratch):
 `chatmo-ws/DESIGN-profile-home-builder-2026-12-26.md`.
 
@@ -53,7 +53,8 @@ pictures) in scope; chatmo-only (a sister app / framework is out of scope).
 - **S4 (#142)** builder `GET/POST /profile/home`: parser/view model,
   `HomeEditor.astro`, fields + uploads, reset; `/profile` hub preview + entry;
   e2e + tests.
-- **S5 (#143)** profile editor (displayName, bio, avatar) wired to `putProfile`;
+- **S5 (#143)** profile editor (`ProfileEditor.astro` + `profile-edit-view.ts`)
+  in the builder wired to `putProfile` (avatar keep/remove/replace);
   precedence copy/tests; e2e; docs (design/profile.md, friends.md).
 
 ## Owner gates

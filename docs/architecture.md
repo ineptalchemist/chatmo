@@ -310,21 +310,26 @@ members' repos (`src/server/public-profiles.ts`, issue #76).
   `lookupMany` capped at 6 concurrent lookups). Avatar bytes are cached in
   memory separately (32 entries, 8 MiB total, 5 minutes). Nothing is persisted
   to the app database or written to a PDS.
-- **Profile hub and identity source (D35, #101):** `SpaceView.getMemberProfile(did, subject?)`
+- **Profile hub and identity source (D35, #101; D42):** `SpaceView.getMemberProfile(did, subject?)`
   (`src/server/space.ts`, fake `src/server/fake-space.ts`) reuses the same
-  sources and merge for the signed-in viewer and members: it reads the
-  member's `space.chatmo.profile` from their personal space (fallback
-  displayName/avatar/bio) and merges the public DID-document handle plus the
-  Bluesky displayName/avatar over it, returning the fields that resolved or
-  `null` (never throwing into page rendering). `/profile` renders the
+  sources and merge for the signed-in viewer and members: for the owner or a
+  verified mutual it reads the subject's own `space.chatmo.profile` from their
+  personal space (display name, bio, avatar blob ref), falling back to the
+  viewer-space copy; the public DID-document handle and public Bluesky
+  displayName/avatar are merged with the D42 chatmo-first precedence (a set
+  space profile display name/avatar win, the public profile is the fallback,
+  bio is space-only), returning the fields that resolved or `null` (never
+  throwing into page rendering). `/profile` renders the
   read-only identity header (avatar via `/avatar/<did>` or initials chip,
   display name, `@handle`, short DID), the friends list/invites (the former
   `/friends` screen) and Settings with `Sign out` (POST `/logout`); the
   top-bar `ProfileButton` on `/stories` and `/profile` uses the same source.
   `/friends` redirects to `/profile`, signed-out `/profile` redirects to `/`;
   the invite landing's `#continue` link and the 64 KiB body cap list point at
-  `/profile`. No profile editor exists yet; the Settings section reserves room
-  for later session management (#86) and account deletion (#97).
+  `/profile`. Profile editing lives in the D42 builder at `/profile/home`
+  ("Your profile": display name, bio, avatar), reached from the `Your home`
+  card; the Settings section still reserves room for later session management
+  (#86) and account deletion (#97).
 - **Avatar proxy:** the browser only requests `/avatar/{did}`
   (`src/pages/avatar/[did].ts`, `src/server/avatar-handler.ts`). The route
   requires a signed-in viewer, accepts only a DID path parameter (any query

@@ -276,9 +276,9 @@ phone does, and profile, friends and settings move off the main page into a
   two-sparkle cluster on the normal stories top bar (expanded view keeps its
   close link). The wordmark's two-sparkle group stays; sparkles still never
   ship alone (D28).
-- **`/profile` hub (signed-in only; signed-out redirects to `/`):** read-only
-  identity (avatar, display name, `@handle`, short DID - no profile editor
-  yet), the friends list and the current add-friends functionality (invite by
+- **`/profile` hub (signed-in only; signed-out redirects to `/`):** identity
+  header (avatar, display name, `@handle`, short DID; profile editing lives in
+  the D42 builder at `/profile/home`, not on the hub), the friends list and the current add-friends functionality (invite by
   handle or DID, incoming accept/decline, pending cancel, mutuals remove - the
   existing `/friends` content and POST intents), and settings (`Sign out`,
   moved from the friends top-right; the home for later session management #86

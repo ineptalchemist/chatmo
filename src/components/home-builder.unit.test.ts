@@ -26,6 +26,43 @@ describe('D42 home builder and profile hub home card', () => {
     expect(page).not.toMatch(/\b(private|confidential)\b/i);
   });
 
+  it('renders the Your profile section with its fields, limits and safe upload', async () => {
+    const page = await read('src/pages/profile/home.astro');
+    const editor = await read('src/components/ProfileEditor.astro');
+
+    expect(page).toContain("import ProfileEditor from '../../components/ProfileEditor.astro';");
+    expect(page).toContain('parseProfileBuilderForm(form, profileContext)');
+    expect(page).toContain('await view.putProfile(did,');
+    expect(page).toContain('<ProfileEditor view={profileEditorView} />');
+    expect(page).toContain("if (intent === 'profile')");
+    expect(page).toContain('profileSaveErrorMessage(e)');
+    expect(page).toContain('.getProfile(did, did)');
+
+    for (const name of [
+      'name="intent" value="profile"',
+      'name="displayName"',
+      'name="bio"',
+      'name="avatarFile"',
+      'name="avatarRemove"',
+    ]) {
+      expect(editor, name).toContain(name);
+    }
+    expect(editor).toContain('accept="image/jpeg,image/png,image/webp"');
+    expect(editor).toContain('enctype="multipart/form-data"');
+    expect(editor).toContain('data-astro-reload');
+    expect(editor).toContain('1–64 characters');
+    expect(editor).toContain('256 characters max.');
+    expect(editor).toContain('up to 2 MB');
+    expect(editor).toContain('Remove current avatar');
+    expect(editor).toContain('Replace avatar');
+    expect(editor).toContain('Save profile');
+    expect(editor).toContain('role="alert"');
+    expect(editor).toContain('aria-labelledby');
+    expect(editor).not.toContain('set:html');
+    expect(editor).not.toMatch(/<script/i);
+    expect(editor).not.toMatch(/\b(private|confidential)\b/i);
+  });
+
   it('renders the editor with every D42 field, limits and safe uploads', async () => {
     const editor = await read('src/components/HomeEditor.astro');
 

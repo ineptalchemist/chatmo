@@ -1,0 +1,316 @@
+---
+// D42 "Your profile" editor on `/profile/home`: display name (required,
+// 1-64 chars), bio (optional, 256), avatar current preview + replace file
+// input (jpeg/png/webp, 2 MB) and remove checkbox, Save profile. Native
+// multipart POST with `data-astro-reload` (D41) and `intent=profile`; renders
+// only the pure ProfileEditorView (Astro escapes text) and preserves typed
+// values on error. Props: view (ProfileEditorView), action?, idPrefix?.
+// Tests: profile-edit-view/home-builder units; e2e/19-profile-edit.
+import type { ProfileEditorView } from '../server/views/profile-edit-view';
+
+interface Props {
+  view: ProfileEditorView;
+  action?: string;
+  idPrefix?: string;
+}
+
+const { view, action = '/profile/home', idPrefix = 'profile' } = Astro.props;
+const id = (suffix: string) => `${idPrefix}-${suffix}`;
+---
+
+<section class="profile-editor" aria-labelledby={id('title')}>
+  <header class="profile-editor__head">
+    <p class="profile-editor__eyebrow">your profile</p>
+    <h2 class="profile-editor__title" id={id('title')}>Your profile</h2>
+    <p class="profile-editor__lede">
+      How your circle sees you across chatmo — display name, bio and avatar. Shown on your
+      profile, home page, circle rows and comments.
+    </p>
+  </header>
+
+  {view.errors.length > 0 && (
+    <div class="profile-editor__alerts">
+      {view.errors.map((message) => (
+        <p class="profile-editor__alert" role="alert">{message}</p>
+      ))}
+    </div>
+  )}
+
+  <form
+    class="profile-editor__form"
+    method="POST"
+    action={action}
+    enctype="multipart/form-data"
+    data-astro-reload
+  >
+    <input type="hidden" name="intent" value="profile" />
+
+    <section class="editor-card" aria-labelledby={id('identity-heading')}>
+      <h3 class="editor-card__title" id={id('identity-heading')}>identity</h3>
+
+      <div class="field">
+        <label class="field__label" for={id('displayName')}>Display name</label>
+        <input
+          class="field__input"
+          id={id('displayName')}
+          name="displayName"
+          type="text"
+          value={view.displayName}
+          aria-describedby={id('displayName-hint')}
+          aria-invalid={view.fieldErrors.displayName ? 'true' : undefined}
+        />
+        <p class="field__hint" id={id('displayName-hint')}>
+          1–64 characters. Required.
+        </p>
+        {view.fieldErrors.displayName && (
+          <p class="field__error">{view.fieldErrors.displayName}</p>
+        )}
+      </div>
+
+      <div class="field">
+        <label class="field__label" for={id('bio')}>Bio</label>
+        <textarea
+          class="field__input field__input--textarea"
+          id={id('bio')}
+          name="bio"
+          rows="4"
+          aria-describedby={id('bio-hint')}
+          aria-invalid={view.fieldErrors.bio ? 'true' : undefined}
+        >{view.bio}</textarea>
+        <p class="field__hint" id={id('bio-hint')}>256 characters max. Optional.</p>
+        {view.fieldErrors.bio && <p class="field__error">{view.fieldErrors.bio}</p>}
+      </div>
+
+      <div class="field">
+        <p class="field__label">Avatar</p>
+        {view.hasAvatar && view.avatarSrc && (
+          <div class="profile-editor__avatar-preview">
+            <img
+              class="profile-editor__avatar-img"
+              src={view.avatarSrc}
+              alt="Current avatar"
+              width="64"
+              height="64"
+            />
+          </div>
+        )}
+        {view.fieldErrors.avatar && <p class="field__error">{view.fieldErrors.avatar}</p>}
+        <label class="field__label" for={id('avatar-file')}>
+          {view.hasAvatar ? 'Replace avatar' : 'Add an avatar'}
+        </label>
+        <input
+          class="field__input"
+          id={id('avatar-file')}
+          name="avatarFile"
+          type="file"
+          accept="image/jpeg,image/png,image/webp"
+          aria-describedby={id('avatar-hint')}
+        />
+        <p class="field__hint" id={id('avatar-hint')}>
+          JPEG, PNG or WebP, up to 2 MB.
+        </p>
+        {view.canRemoveAvatar && (
+          <label class="check" for={id('avatar-remove')}>
+            <input
+              id={id('avatar-remove')}
+              name="avatarRemove"
+              type="checkbox"
+              value="1"
+              checked={view.avatarRemove}
+            />
+            <span>Remove current avatar</span>
+          </label>
+        )}
+      </div>
+    </section>
+
+    <div class="profile-editor__actions">
+      <button class="profile-editor__save" type="submit">Save profile</button>
+      <a class="profile-editor__cancel" href="/profile">Cancel</a>
+    </div>
+  </form>
+</section>
+
+<style>
+  .profile-editor {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    width: 100%;
+    font-family: var(--typography-family-ui);
+  }
+
+  .profile-editor__eyebrow {
+    margin: 0;
+    color: var(--color-berry);
+    font-size: var(--typography-size-eyebrow);
+    font-weight: var(--typography-weight-bold);
+    line-height: var(--typography-line-height-tight);
+    letter-spacing: var(--typography-letter-spacing-eyebrow);
+    text-transform: uppercase;
+  }
+
+  .profile-editor__title {
+    margin: 6px 0 0;
+    color: var(--color-text);
+    font-family: var(--typography-family-wordmark);
+    font-size: var(--typography-size-display);
+    font-weight: var(--typography-weight-bold);
+    line-height: var(--typography-line-height-display);
+    letter-spacing: -0.028em;
+  }
+
+  .profile-editor__lede {
+    margin: 8px 0 0;
+    color: var(--color-muted);
+    font-size: var(--typography-size-caption);
+    line-height: var(--typography-line-height-body);
+  }
+
+  .profile-editor__alerts {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+  }
+
+  .profile-editor__alert {
+    margin: 0;
+    padding: var(--space-3) var(--space-4);
+    border: var(--border-width) solid var(--color-danger);
+    border-radius: var(--radius-control);
+    background: var(--color-danger-bg);
+    color: var(--color-danger);
+    font-size: var(--typography-size-body);
+    line-height: var(--typography-line-height-body);
+  }
+
+  .profile-editor__form {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+  }
+
+  .editor-card {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    padding: var(--size-profile-card-pad);
+    border-radius: var(--radius-card);
+    background: var(--color-surface);
+    box-shadow:
+      inset 0 0 0 var(--border-width) var(--color-hairline),
+      var(--elevation-friends-row);
+  }
+
+  .editor-card__title {
+    margin: 0;
+    color: var(--color-berry);
+    font-size: var(--typography-size-eyebrow);
+    font-weight: var(--typography-weight-bold);
+    line-height: var(--typography-line-height-tight);
+    letter-spacing: var(--typography-letter-spacing-eyebrow);
+    text-transform: uppercase;
+  }
+
+  .field {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    min-width: 0;
+  }
+
+  .field__label {
+    margin: 0;
+    color: var(--color-text);
+    font-size: var(--typography-size-caption);
+    font-weight: var(--typography-weight-bold);
+    line-height: var(--typography-line-height-tight);
+  }
+
+  .field__input {
+    min-width: 0;
+    background: var(--color-bg);
+    color: var(--color-text);
+  }
+
+  .field__input--textarea {
+    min-height: 6rem;
+  }
+
+  .field__hint {
+    margin: 0;
+    color: var(--color-muted);
+    font-size: var(--typography-size-hint);
+    line-height: var(--typography-line-height-tight);
+  }
+
+  .field__error {
+    margin: 0;
+    color: var(--color-danger);
+    font-size: var(--typography-size-hint);
+    line-height: var(--typography-line-height-body);
+  }
+
+  .profile-editor__avatar-preview {
+    display: flex;
+    align-items: center;
+  }
+
+  .profile-editor__avatar-img {
+    display: block;
+    width: 64px;
+    height: 64px;
+    border-radius: var(--radius-pill);
+    object-fit: cover;
+    background: var(--color-hairline);
+  }
+
+  .check {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: var(--size-hit-target);
+    color: var(--color-text);
+    font-size: var(--typography-size-caption);
+    line-height: var(--typography-line-height-tight);
+    cursor: pointer;
+  }
+
+  .check input[type='checkbox'] {
+    width: 20px;
+    height: 20px;
+    min-height: 0;
+    flex: none;
+    padding: 0;
+  }
+
+  .profile-editor__actions {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+  }
+
+  .profile-editor__save {
+    flex: 1 1 auto;
+    max-width: 220px;
+  }
+
+  .profile-editor__cancel {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: var(--size-hit-target);
+    padding: 0 var(--space-3);
+    color: var(--color-berry);
+    font-size: var(--typography-size-caption);
+    font-weight: var(--typography-weight-bold);
+    text-decoration: none;
+  }
+
+  @media (min-width: 1100px) {
+    .editor-card {
+      padding: var(--size-profile-card-pad-desktop);
+      border-radius: var(--radius-card-desktop);
+    }
+  }
+</style>

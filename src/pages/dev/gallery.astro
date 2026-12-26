@@ -28,6 +28,7 @@ import StoryDock from '../../components/StoryDock.astro';
 import StoryIndicator from '../../components/StoryIndicator.astro';
 import ErrorScreen from '../../components/ErrorScreen.astro';
 import HomePage from '../../components/HomePage.astro';
+import ProfileEditor from '../../components/ProfileEditor.astro';
 import HomeEditor from '../../components/HomeEditor.astro';
 import {
   storyRecordUri,
@@ -41,6 +42,7 @@ import {
 } from '../../server/space-view';
 import { buildHomeView } from '../../server/views/home-view';
 import { buildHomeEditorView } from '../../server/views/home-edit-view';
+import { buildProfileEditorView } from '../../server/views/profile-edit-view';
 import {
   buildMessagesInboxView,
   buildMessagesThreadView,
@@ -311,6 +313,10 @@ const homeEditorView = buildHomeEditorView({
   did: HOME_OWNER_DID,
   home: homeItem,
   mediaUrl: (_repo, cid) => homeScenes[cid] ?? '/dev/story-scenes/dusk.png',
+});
+const profileEditorView = buildProfileEditorView({
+  did: HOME_OWNER_DID,
+  profile: homeProfile,
 });
 const profileHomeCardView = buildHomeView({
   viewerDid: YOU_DID,
@@ -741,6 +747,14 @@ const storyComments: StoryCommentItem[] = [
           <p class="spec-note">default identity view: identity + bio and the quiet no-home note</p>
           <div class="spec-stage">
             <HomePage view={homeDefaultView} />
+          </div>
+        </article>
+
+        <article class="spec-card" data-gallery-component="ProfileEditor" data-gallery-state="populated">
+          <h3>ProfileEditor · populated</h3>
+          <p class="spec-note">/profile/home Your profile section: display name, bio, avatar replace + remove, Save profile</p>
+          <div class="spec-stage">
+            <ProfileEditor view={profileEditorView} idPrefix="gallery-profile" />
           </div>
         </article>
 

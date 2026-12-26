@@ -666,8 +666,15 @@ export const fakeSpaceView: SpaceView = {
     const payload = encodeProfilePayload({ displayName, bio });
     const decoded = decodeProfilePayload(payload);
     assertAllowlisted(members, did, fakeAuthorityDid);
-    const avatarRef = avatar ? await storeFakeBlob(did, avatar.data, avatar.mime) : undefined;
     const existing = profiles.find((p) => p.did === did && p.rkey === 'self');
+    // D42 avatar intent: undefined keeps the current avatar ref, null removes
+    // it, an upload replaces it.
+    const avatarRef =
+      avatar === null
+        ? undefined
+        : avatar
+          ? await storeFakeBlob(did, avatar.data, avatar.mime)
+          : existing?.avatar;
     const profile: FixtureProfile = {
       did,
       rkey: 'self',

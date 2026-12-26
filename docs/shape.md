@@ -73,6 +73,12 @@ chatmo/
 │   │   │                    aligned photosAlt, field errors, draft preservation,
 │   │   │                    HomeUploadError/PayloadError friendly copy; unit
 │   │   │                    tests beside it)
+│   │   ├── views/profile-edit-view.ts  pure D42 /profile/home Your profile
+│   │   │                    editor view model (merged identity defaults,
+│   │   │                    avatar preview/removable state) + multipart parser
+│   │   │                    (displayName, bio, avatar keep/remove/replace,
+│   │   │                    field errors, draft preservation, fixed error
+│   │   │                    copy; unit tests beside it)
 │   │   ├── story-chat.ts    pure story-chat room helpers: deterministic sort,
 │   │   │                    10-min same-author grouping, counts/copy/handles,
 │   │   │                    relative times and display-name/DID fallback (D18)
@@ -91,7 +97,10 @@ chatmo/
 │   │   │                media, profiles, D42 home record read/write/delete,
 │   │   │                members, blob reads, avatar source (personal-space
 │   │   │                path separated from the non-mutual legacy fallback);
-│   │   │                profile saves fan the copy out to verified friends
+│   │   │                putProfile keeps/removes/replaces the avatar blob ref
+│   │   │                and fans the profile copy out to verified friends;
+│   │   │                getMemberProfile prefers the subject's own space
+│   │   │                profile for owner/mutual readers (avatar included)
 │   │   ├── public-profiles.ts  public handle (DID document alsoKnownAs) and
 │   │   │                Bluesky profile/avatar lookup with a bounded TTL cache
 │   │   │                (no OAuth scopes; D42 space profile wins, public fallback)
@@ -157,7 +166,10 @@ chatmo/
 │   │                    entry), ProfileSettings (the
 │   │                    four D37 `/profile` sections), HomePage (D42
 │   │                    chatmo-theme home body: identity/default + content,
-│   │                    safe links, proxied images), HomeEditor (D42
+│   │                    safe links, proxied images), ProfileEditor (D42
+│   │                    `/profile/home` "Your profile" form: display name,
+│   │                    bio, avatar preview + replace/remove, Save profile),
+│   │                    HomeEditor (D42
 │   │                    `/profile/home` builder form: words, links, banner,
 │   │                    photos + alt, Save/Reset home), ErrorScreen (shared 404/500 card
 │   │                    and top bar, .app-shell locked), SparkleGroup (grouped
@@ -276,13 +288,16 @@ chatmo/
 │       │                identity view; mutual entry links on friends rows,
 │       │                comment authors, thread header and expanded story
 │       │                author label
-│       ├── profile/home.astro  D42 home builder at `/profile/home`
-│       │                (GET editor, POST save/reset): signed-in guard,
-│       │                reads getHome(did, did) for existing banner/photos/
-│       │                values, parses the multipart form through
-│       │                home-edit-view.ts, calls putHome/deleteHome and
-│       │                redirects to `/profile` on success; validation and
-│       │                upload failures re-render HomeEditor with fixed copy,
+│       ├── profile/home.astro  D42 builder at `/profile/home` (GET profile +
+│       │                home editors, POST intent=profile/save/reset);
+│       │                signed-in guard, reads getMemberProfile/getProfile
+│       │                (profile defaults + removable avatar) and
+│       │                getHome(did, did) (existing banner/photos/values),
+│       │                parses the multipart forms through
+│       │                profile-edit-view.ts / home-edit-view.ts, calls
+│       │                putProfile/putHome/deleteHome and redirects to
+│       │                `/profile` on success; validation and upload failures
+│       │                re-render ProfileEditor/HomeEditor with fixed copy,
 │       │                typed values preserved and no raw internals; native
 │       │                forms carry data-astro-reload (D41); body bounded by
 │       │                HOME_BUILDER_BODY_LIMIT (12 MiB adapter cap, exempt
@@ -334,9 +349,12 @@ chatmo/
 │                        messages screenshot suite (e2e/messages.spec.ts);
 │                        home preview renders the deterministic D42 home page
 │                        (mobile/desktop with content + mobile default identity
-│                        view) and builder screens (mobile/desktop HomeEditor
-│                        from buildHomeEditorView with injected HTML paths)
-│                        using buildHomeView/buildHomeEditorView, HomePage and
+│                        view) and builder screens (mobile/desktop
+│                        ProfileEditor + HomeEditor from
+│                        buildProfileEditorView/buildHomeEditorView with
+│                        injected HTML paths)
+│                        using buildHomeView/buildHomeEditorView, HomePage,
+│                        ProfileEditor and
 │                        HomeEditor with local scene art and no network, the
 │                        source for e2e/home.spec.ts screenshots; profile
 │                        preview also renders the D42 Your home card with a
@@ -392,7 +410,8 @@ chatmo/
 │                        auth/story/geometry helpers), 01-auth.spec.ts …
 │                        11-friends-handshake.spec.ts, 12-messages.spec.ts,
 │                        13-scroll-memory.spec.ts, 14-router.spec.ts,
-│                        15-home.spec.ts, 16-builder.spec.ts (per-flow
+│                        15-home.spec.ts, 16-builder.spec.ts,
+│                        19-profile-edit.spec.ts (per-flow
 │                        browser flows incl. app-shell document-lock checks, run
 │                        in filename order against the shared fixture),
 │                        stories.spec.ts, messages.spec.ts, profile.spec.ts,
@@ -502,6 +521,7 @@ pure view models own the data work. `now` is always an explicit `TimeInput`.
 | `ProfileHomeCard.astro` | `view` (`HomeView`) | `views/home-view.ts` `buildHomeView` for the viewer's own home; compact banner/headline/status/description preview or default copy, `Edit home` → `/profile/home`, `View` → `/home/<did>` | `home-builder`, `profile-hub`, `home`; `e2e/04`, `16-builder`, `profile.spec.ts` screenshots |
 | `HomePage.astro` | `view` (`HomeView`) | `views/home-view.ts` `buildHomeView`; chatmo-theme identity + default state, fixed-order home content, safe `rel="nofollow noopener noreferrer ugc"` links, `/media` images | `home-view`, `home`; `e2e/15-home`, `home.spec.ts` screenshots |
 | `HomeEditor.astro` | `view` (`HomeEditorView`), `action?`, `idPrefix?` | `views/home-edit-view.ts` builder state/field errors; words, 6 link rows, banner replace/remove, existing photo keep + alt and 4 new photo slots (jpeg/png/webp, limits shown), Save and separate Reset home form, both native multipart POST with `data-astro-reload` | `home-edit-view`, `home-builder`, `gallery`; `e2e/16-builder`, `home.spec.ts` screenshots |
+| `ProfileEditor.astro` | `view` (`ProfileEditorView`), `action?`, `idPrefix?` | `views/profile-edit-view.ts` Your profile state/field errors; display name (1–64 characters), bio (256), avatar preview + replace upload (jpeg/png/webp, 2 MB) + Remove current avatar checkbox, Save profile; native multipart `intent=profile` POST with `data-astro-reload` | `profile-edit-view`, `home-builder`, `gallery`; `e2e/19-profile-edit`, `home.spec.ts` screenshots |
 | `Alert.astro` | `message` | server action error / fixed notice copy | `e2e/01`, `04`, `05` |
 | `ErrorScreen.astro` | `statusCode`, `title`, `body`, `ctaLabel`, `ctaHref`, `signedIn`, `wordmarkHref`, `headingId` | 404/500 page props + viewer sign-in flag | `shell`, `view-transitions`, `mobile-polish`; `e2e/03-shell` |
 | `SparkleGroup.astro` | `variant` (`wordmark`/`empty`/`cluster`), `tone`, `class`, `framed` | decorative D28 motif; never rendered alone | `profile-hub`; `e2e/03`, `04` |
@@ -609,21 +629,34 @@ local scene art, no network) and `e2e/15-home.spec.ts` covers the browser
 flow; `e2e/home.spec.ts` compares the mobile/desktop baselines rendered on
 Linux CI.
 
-Home builder (`/profile/home`, D42): the signed-in editor reads `getHome(did,
-did)` and renders `HomeEditor` from `home-edit-view.ts`. Both forms post natively
+Home builder and profile editor (`/profile/home`, D42): the signed-in builder
+reads `getMemberProfile(did)` / `getProfile(did, did)` for the Your profile
+editor defaults and removable-avatar state, and `getHome(did, did)` for the
+home editor, rendering `ProfileEditor` + `HomeEditor` from `profile-edit-view.ts`
+and `home-edit-view.ts`. Every form posts natively
 to `/profile/home` with `data-astro-reload` (D41), `readFormDataWithLimit` and
 `HOME_BUILDER_BODY_LIMIT` (the 12 MiB adapter cap; `/profile/home` is exempt
-from the `/profile` 64 KiB subpath cap). `intent=save` parses text, up to six
+from the `/profile` 64 KiB subpath cap). `intent=profile` parses display name
+(required, 1–64 characters), optional bio (256) and avatar intent (undefined
+keep the existing avatar blob ref, `null` remove, upload replace) into
+`putProfile` and redirects to `/profile`; `intent=save` parses text, up to six
 links, banner keep/remove/upload, existing photo keep indexes plus new photo
 uploads, and aligned `photosAlt` into `HomeWriteInput`, then calls `putHome` and
 redirects to `/profile`; `intent=reset` calls `deleteHome` and redirects to
-`/profile`. Field errors, `PayloadError` and `HomeUploadError` map to fixed
-friendly copy (no raw internals), and the re-rendered editor keeps the typed
-values. The `/profile` hub card previews the same home and links to the builder
-and view page; `/dev/home` adds deterministic builder screens, `/dev/gallery`
-renders the editor and hub card specimens, and `e2e/16-builder.spec.ts` covers
-the signed-out redirect, hub entry, save/uploads, keep/remove with alt,
-validation errors and reset.
+`/profile`. Field errors, `PayloadError`, `HomeUploadError` and avatar
+validation failures map to fixed friendly copy (no raw internals), and the
+re-rendered editors keep the typed values. A profile save fans the copy out to
+verified friends best-effort and invalidates cached avatar lookups so the
+edited identity shows at once on chatmo surfaces (chatmo profile display
+name/avatar win over the public Bluesky profile, bio space-only). The `/profile`
+hub card previews the same home and links to the builder and view page;
+`/dev/home` adds deterministic builder screens with the Your profile section,
+`/dev/gallery` renders the `ProfileEditor` and `HomeEditor` specimens, and
+`e2e/16-builder.spec.ts` covers the home builder; `e2e/19-profile-edit.spec.ts`
+covers the signed-out redirect, validation errors with preserved values,
+text-only save keeping the avatar, avatar replace/remove -> fallback and the
+edited identity for a mutual across home, circle rows, thread header and
+comment authors.
 
 A space action (stories, comments, friends, direct messages):
 

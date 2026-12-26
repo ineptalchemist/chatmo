@@ -285,7 +285,7 @@ export interface SpaceView {
     did: string,
     displayName: string,
     bio?: string,
-    avatar?: ProfileAvatar,
+    avatar?: ProfileAvatar | null,
   ): Promise<SpaceWriteOutput>;
   getProfile(did: string, subject?: string): Promise<ProfileItem | null>;
   listProfiles(did: string): Promise<ProfileItem[]>;

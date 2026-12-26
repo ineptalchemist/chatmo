@@ -164,6 +164,39 @@ describe('fake SpaceView profiles', () => {
     expect((await fakeSpaceView.listProfiles(did)).filter((p) => p.did === did)).toHaveLength(1);
   });
 
+  it('D42 keeps, removes and replaces the avatar across profile saves', async () => {
+    const did = carol;
+    const firstPng = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
+    const secondPng = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 9, 9]);
+
+    await fakeSpaceView.putProfile(did, 'Carol', 'bio', { data: firstPng, mime: 'image/png' });
+    const uploaded = (await fakeSpaceView.getProfile(did, did))?.avatar;
+    expect(uploaded).toMatchObject({ mimeType: 'image/png', size: firstPng.byteLength });
+
+    // Text-only save (avatar undefined) carries the existing avatar ref.
+    await fakeSpaceView.putProfile(did, 'Carol Edited', 'new bio');
+    const kept = await fakeSpaceView.getProfile(did, did);
+    expect(kept?.displayName).toBe('Carol Edited');
+    expect(kept?.avatar).toEqual(uploaded);
+    expect((await fakeSpaceView.getAvatar(did, did))?.data).toEqual(firstPng);
+
+    // Object replaces the avatar blob.
+    await fakeSpaceView.putProfile(did, 'Carol Edited', 'new bio', {
+      data: secondPng,
+      mime: 'image/png',
+    });
+    const replaced = (await fakeSpaceView.getProfile(did, did))?.avatar;
+    expect(replaced).not.toEqual(uploaded);
+    expect(replaced).toMatchObject({ mimeType: 'image/png', size: secondPng.byteLength });
+    expect((await fakeSpaceView.getAvatar(did, did))?.data).toEqual(secondPng);
+
+    // null removes the avatar.
+    await fakeSpaceView.putProfile(did, 'Carol Edited', 'new bio', null);
+    const removed = await fakeSpaceView.getProfile(did, did);
+    expect(removed?.avatar).toBeUndefined();
+    expect(await fakeSpaceView.getAvatar(did, did)).toBeNull();
+  });
+
   it('rejects malformed profile input and oversized avatars', async () => {
     const did = alice;
     await expect(fakeSpaceView.putProfile(did, '')).rejects.toThrow(/at least 1 grapheme/);

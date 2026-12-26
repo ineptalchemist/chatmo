@@ -41,8 +41,10 @@ and D34 in [decisions.md](decisions.md) / [decisions/foundations.md](decisions/f
   plaintext: the author's PDS, the peer's PDS through a valid credential, the
   space host and the web BFF operator can read message text (D39). Do not use
   chatmo for secrets.
-- **Public profile data is read for display.** To show `@handle` and your
-  Bluesky display name/avatar without a profile editor, the app reads your
+- **Public profile data is read for display.** To show `@handle` and the
+  Bluesky display name/avatar (a fallback once a `space.chatmo.profile` sets
+  chatmo display name/avatar, edited in the D42 builder's `Your profile`
+  section), the app reads your
   public DID document (handle + PDS endpoint), your public
   `app.bsky.actor.profile/self` record from your PDS, and that record's public
   avatar blob; on the web BFF avatar bytes are proxied through `/avatar/{did}`.

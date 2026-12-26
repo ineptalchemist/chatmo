@@ -9,10 +9,12 @@ import '../../styles/global.css';
 import SparkleGroup from '../../components/SparkleGroup.astro';
 import ProfileButton from '../../components/ProfileButton.astro';
 import HomePage from '../../components/HomePage.astro';
+import ProfileEditor from '../../components/ProfileEditor.astro';
 import HomeEditor from '../../components/HomeEditor.astro';
 import type { HomeItem, PublicProfile } from '../../server/space-view';
 import { buildHomeView, type HomeView } from '../../server/views/home-view';
 import { buildHomeEditorView } from '../../server/views/home-edit-view';
+import { buildProfileEditorView } from '../../server/views/profile-edit-view';
 
 const VIEWER_DID = 'did:plc:youyouyouyouyouyouyouyou';
 const ALICE_DID = 'did:plc:k72mqx4v5tz2b3n7w6r4yf2a';
@@ -77,6 +79,13 @@ const EDITOR_VIEW = buildHomeEditorView({
   mediaUrl: (_repo, cid) => previewScenes[cid] ?? '/dev/story-scenes/dusk.png',
 });
 
+// D42 "Your profile" editor section on the builder: merged identity defaults,
+// no avatar blob in the preview so no /avatar request is made.
+const PROFILE_EDITOR_VIEW = buildProfileEditorView({
+  did: ALICE_DID,
+  profile: aliceProfile,
+});
+
 interface PreviewScreen {
   key: string;
   frame: 'mobile' | 'desktop';
@@ -112,14 +121,14 @@ const SCREENS: PreviewScreen[] = [
     frame: 'mobile',
     state: 'builder',
     title: 'Mobile · home builder',
-    note: '390×844 · /profile/home builder: words (headline, status, description), 6 link rows, banner preview + replace/remove, 2 existing photos with keep + alt, 4 new photo slots, Save and Reset home',
+    note: '390×844 · /profile/home builder: Your profile (display name, bio, avatar), words (headline, status, description), 6 link rows, banner preview + replace/remove, 2 existing photos with keep + alt, 4 new photo slots, Save profile, Save and Reset home',
   },
   {
     key: 'builder-desktop',
     frame: 'desktop',
     state: 'builder',
     title: 'Desktop · home builder',
-    note: '1440×900 · 720px centered builder column with two-column link rows and photo grid, banner preview, Save and Reset home',
+    note: '1440×900 · 720px centered builder column with the Your profile section, two-column link rows and photo grid, banner preview, Save profile, Save and Reset home',
   },
 ];
 
@@ -152,10 +161,10 @@ const shownScreens = (selected ? [selected] : SCREENS).map((screen) => ({
           Deterministic D42 fixture: Alice (alice.test) with a sample home — banner, headline,
           status, description, one external link and two photos — plus the default identity view
           when a member has no home record and the /profile/home builder editor. The real
-          <code>buildHomeView</code>/<code>buildHomeEditorView</code> view models and the
-          <code>HomePage</code>/<code>HomeEditor</code> components render the chatmo theme with
-          local scene art; no auth, no network, no avatar requests, both themes follow
-          <code>prefers-color-scheme</code>.
+          <code>buildHomeView</code>/<code>buildHomeEditorView</code>/<code>buildProfileEditorView</code>
+          view models and the <code>HomePage</code>/<code>HomeEditor</code>/<code>ProfileEditor</code>
+          components render the chatmo theme with local scene art; no auth, no network, no avatar
+          requests, both themes follow <code>prefers-color-scheme</code>.
         </p>
         <p class="preview-links">
           Single screens:
@@ -201,6 +210,10 @@ const shownScreens = (selected ? [selected] : SCREENS).map((screen) => ({
                 {screen.state === 'builder' ? (
                   <div class="home-stage home-editor-stage" data-home-stage="builder">
                     <a class="builder-back" href="/profile">← your profile</a>
+                    <ProfileEditor
+                      view={PROFILE_EDITOR_VIEW}
+                      idPrefix={`preview-${screen.key}-profile`}
+                    />
                     <HomeEditor view={EDITOR_VIEW} idPrefix={`preview-${screen.key}`} />
                   </div>
                 ) : (
