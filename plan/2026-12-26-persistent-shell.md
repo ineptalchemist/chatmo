@@ -422,6 +422,28 @@ redirects (`data-astro-reload`), top bar persistence (one shared top bar in
 S3), and 404/500 (styled error HTML swaps like any page; status stays for
 hard loads). Bundle size remains unmeasured (S4).
 
+Slices landed since (implementation workspaces):
+
+- **S0** inner-scroll memory + unit/e2e — done (#138).
+- **S1** router core (Base `<ClientRouter />`, `prefetch: false`,
+  `data-astro-reload` guardrails, swap-aware idempotent composer/carousel/Base
+  scripts, unit + e2e rewrite) — done (#147, `8d51a897`).
+- **S2** persistent dock — done (#148): `transition:persist="dock"` on the
+  shared `.story-dock` element of `StoryDock.astro` (both `/stories` and the
+  `/messages` inbox emit the same `data-astro-transition-persist="dock"`
+  key; the page wrappers stay different); a window-guarded dock runtime
+  re-syncs the active tab (`aria-current` + dot) from `location.pathname` on
+  initial load and `astro:page-load` and closes an open `.dock-chooser` on
+  `astro:before-swap` (defensively on page-load); the composer runtime's
+  delegation/current-root lookup binds the persisted dock's triggers/inputs
+  to each new page's composer root without change; the `/messages` inbox
+  renders a static closed `StoryComposer` root (`action="/stories"`,
+  `cancelHref="/messages"`, fresh `submissionId`) after the streamed stage so
+  the chooser works on the messages tab, with posting still full-document
+  (`data-astro-reload`); units (`view-transitions`, `stories-dock-composer`)
+  and the new `e2e/17-persist-dock.spec.ts` cover node identity, active-tab
+  sync, chooser close on nav and the messages composer flow.
+
 ## Open questions / unverified
 
 - **No running-app verification:** this workspace has no `node_modules` and

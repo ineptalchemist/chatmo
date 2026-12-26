@@ -5,7 +5,12 @@
 // (capture/library) feeding StoryComposer. No hint copy and no link mode
 // (D40 retires the D35 gallery/friends labels and the /profile dock).
 // Props: idPrefix, formId, composerId, active ('stories'|'messages'), chooserOpen (previews).
-// Covered by stories-dock-composer/mobile-polish/stories-rail units and e2e/06, 12, 04.
+// D41 S2: the shared outer `.story-dock` element carries `transition:persist`
+// so the dock node (chooser state included) survives the ClientRouter swap
+// between /stories and the /messages inbox; a window-guarded runtime re-syncs
+// the active tab from location.pathname on astro:page-load and closes an open
+// chooser on/before the swap. Server markup is unchanged without JS.
+// Covered by stories-dock-composer/mobile-polish/stories-rail units and e2e/06, 12, 17.
 interface Props {
   // Unique prefix for deterministic previews (live /stories uses defaults).
   idPrefix?: string;
@@ -30,7 +35,7 @@ const galleryInputId = `${idPrefix}story-image-library`;
 const chooserId = `${idPrefix}story-chooser`;
 ---
 
-<div class="story-dock">
+<div class="story-dock" transition:persist="dock">
   <div
     id={chooserId}
     popover
@@ -117,6 +122,70 @@ const chooserId = `${idPrefix}story-chooser`;
     </a>
   </nav>
 </div>
+
+<script>
+  // D41 S2: with `transition:persist="dock"` the `.story-dock` node survives
+  // ClientRouter swaps between /stories and the /messages inbox, so the
+  // server-rendered `active` tab can go stale (persisted content is not
+  // refreshed) and an open chooser would ride into the next page. This
+  // runtime registers its document listeners once per window (swap-skipped
+  // scripts are not re-run) and re-syncs idempotently on initial load and
+  // every astro:page-load. No JavaScript: server markup is unchanged.
+  interface DockRuntime {
+    globalsBound: boolean;
+  }
+
+  const runtimeWindow = window as typeof window & {
+    __chatmoDockRuntime?: DockRuntime;
+  };
+  const dockRuntime = (runtimeWindow.__chatmoDockRuntime ??= {
+    globalsBound: false,
+  });
+
+  function closeDockChoosers(): void {
+    for (const chooser of document.querySelectorAll<HTMLElement>(
+      '.dock-chooser[popover]',
+    )) {
+      if (chooser.matches(':popover-open')) {
+        (chooser as HTMLElement & { hidePopover?: () => void }).hidePopover?.();
+      }
+    }
+  }
+
+  function syncDockTabs(): void {
+    const dock = document.querySelector<HTMLElement>('.story-dock');
+    if (!dock) return;
+    // The dock renders on /stories (any state) and the /messages inbox only,
+    // so the two tab hrefs decide which tab is current for the page at hand.
+    const path = window.location.pathname;
+    const storiesActive = path === '/stories' || path.startsWith('/stories/');
+    const messagesActive = path === '/messages' || path.startsWith('/messages/');
+    for (const tab of dock.querySelectorAll<HTMLAnchorElement>('a.dock-tab')) {
+      const href = tab.getAttribute('href') ?? '';
+      const isActive =
+        (href === '/stories' && storiesActive) ||
+        (href === '/messages' && messagesActive);
+      if (isActive) tab.setAttribute('aria-current', 'page');
+      else tab.removeAttribute('aria-current');
+    }
+  }
+
+  function onDockPageLoad(): void {
+    // Defensive: an open chooser must not survive into the swapped page (the
+    // composer runtime closes its own choosers here too).
+    closeDockChoosers();
+    syncDockTabs();
+  }
+
+  if (!dockRuntime.globalsBound) {
+    dockRuntime.globalsBound = true;
+    // Close an open camera chooser before the body swap so the popover never
+    // rides across pages.
+    document.addEventListener('astro:before-swap', closeDockChoosers);
+    document.addEventListener('astro:page-load', onDockPageLoad);
+  }
+  syncDockTabs();
+</script>
 
 <style>
   .story-dock {

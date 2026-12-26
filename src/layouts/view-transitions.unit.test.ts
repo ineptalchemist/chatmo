@@ -39,8 +39,28 @@ describe('D37 native cross-document view transitions and font preload (#107)', (
     expect(base).toContain('is:inline');
     expect(base).not.toMatch(/<script[^>]+src=/);
 
-    // D41 S1 does not persist the dock/top bar yet (S2/S3).
+    // The layout itself carries no persist directive: D41 S2 puts
+    // `transition:persist` on the shared StoryDock component (asserted in the
+    // dock test below), not on Base.
     expect(base).not.toContain('transition:persist');
+  });
+
+  it('persists the shared dock across /stories <-> /messages swaps (D41 S2)', async () => {
+    const dock = await read('src/components/StoryDock.astro');
+    // The persist key lives on the shared outer `.story-dock` element so both
+    // pages emit the same `data-astro-transition-persist="dock"` key.
+    expect(dock).toMatch(/<div class="story-dock" transition:persist="dock">/);
+    // Persisted content is not refreshed: the dock runtime re-syncs the
+    // active tab from location.pathname and closes an open chooser.
+    expect(dock).toContain('__chatmoDockRuntime');
+    expect(dock).toContain("document.addEventListener('astro:page-load'");
+    expect(dock).toContain("document.addEventListener('astro:before-swap'");
+
+    // Both dock pages render the shared component with the same default
+    // composer ids so the persisted chooser keeps targeting the new page's
+    // composer root (no idPrefix on live pages).
+    expect(await read('src/pages/stories.astro')).toContain('<StoryDock active="stories" />');
+    expect(await read('src/pages/messages/index.astro')).toContain('<StoryDock active="messages" />');
   });
 
   it('re-syncs the Base visualViewport inline vars after ClientRouter swaps', async () => {

@@ -223,7 +223,11 @@ chatmo/
 │       │                reads resolve, then renders the pure MessagesInboxView
 │       │                (rows newest last-message first, empty/no-mutuals/error)
 │       │                with verified-mutual filtering and the D40 main-menu
-│       │                dock as a shell footer row (messages tab active)
+│       │                dock as a shell footer row (messages tab active);
+│       │                D41 S2 adds the static closed StoryComposer root
+│       │                (action /stories, cancelHref /messages) after the
+│       │                streamed stage so the persisted dock's camera chooser
+│       │                works here too
 │       ├── messages/[peer].astro  D39 1:1 thread at `/messages/[peer]`
 │       │                (raw peer DID path segment, chosen over a query
 │       │                parameter): native POST send/delete with draft
@@ -403,9 +407,10 @@ disconnected; the Base viewport sync re-runs on `astro:page-load`; and the
 `astro:before-swap` and restores the incoming page on `astro:page-load` for
 `.page`, `.messages-page`, `.thread-scroll`, `.chat-scroll` and `.rail-track`
 (expanded positions stay URL/hash-driven). Slice S1 (router core, prefetch
-off, guardrails, swap-aware scripts/tests) is implemented; S2 (persist the
-shared D40 dock + active-tab sync), S3 (shared top bar + `ProfileButton`
-persistence) and S4 (polish) remain pending. Full decision and slices S0-S4:
+off, guardrails, swap-aware scripts/tests) and S2 (persist the shared D40
+dock + active-tab sync + the `/messages` inbox composer for its chooser) are
+implemented; S3 (shared top bar + `ProfileButton` persistence) and S4
+(polish) remain pending. Full decision and slices S0-S4:
 [decisions/story-screens.md](decisions/story-screens.md#d41---persistent-shell-astro-clientrouter-and-transitionpersist-prefetch-off-guardrails-2026-12-26)
 and [plan/2026-12-26-persistent-shell.md](../plan/2026-12-26-persistent-shell.md).
 
@@ -421,8 +426,8 @@ pure view models own the data work. `now` is always an explicit `TimeInput`.
 | `StoryRail.astro` | `items` (`StoryCardItem[]`), `now`, `hrefFor`, `imageFor`, `activeIndex`, `idPrefix` | `story-cards.ts` (`groupStoryCards` / `buildStoryCards`) over `getStoryFeed` items | `stories-rail`, `mobile-polish`; `e2e/05`, `09` |
 | `StoryCard.astro` | `story` (`StoryItem`), `variant`, `own`, `now`, `href`, `authorHref`, `imageSrc`, `imageAlt`, `id` | `StoryItem` + `story-cards.ts` time/tone/initials helpers; D42 `authorHref` links the expanded mutual author label to `/home/<did>` (rail cards stay one story anchor) | `story-cards`, `stories-rail`, `tokens`, `mobile-polish`, `home`; `e2e/05`, `09`, `14` |
 | `StoryIndicator.astro` | `count`, `active` | rail card count / selected index | `e2e/09-stories-rail`; `tokens` |
-| `StoryDock.astro` | `idPrefix`, `formId`, `composerId`, `active` (`stories`/`messages`), `chooserOpen` (previews) | D40 main-menu tab bar (`stories` \| camera popover chooser \| `messages`) on `/stories` + the `/messages` inbox; no dock on `/profile` or threads; D41 `transition:persist` shared node with `astro:page-load` active-tab sync and chooser close on nav | `stories-dock-composer`, `profile-hub`, `tokens`, `mobile-polish`; `e2e/06`, `12`, `04` |
-| `StoryComposer.astro` | `id`, `formId`, `action`, `cancelHref`, `headingId`, `imageId`, `captionId`, `submissionId`, `open`, `error`, `previewSrc`, `previewAlt`, `captionValue` | `StoriesView` composer fields + `parseStoriesPostForm` error; D41 `astro:page-load` idempotent init (delegation/current root for the persisted dock) and `data-astro-reload` form | `stories-dock-composer`, `stories-rail`, `mobile-polish`; `e2e/05`, `06` |
+| `StoryDock.astro` | `idPrefix`, `formId`, `composerId`, `active` (`stories`/`messages`), `chooserOpen` (previews) | D40 main-menu tab bar (`stories` \| camera popover chooser \| `messages`) on `/stories` + the `/messages` inbox; no dock on `/profile` or threads; D41 S2 `transition:persist="dock"` shared node (same `data-astro-transition-persist` key on both pages) with a window-guarded runtime that re-syncs the active tab from `location.pathname` on `astro:page-load` and closes an open chooser on `astro:before-swap`/page-load | `stories-dock-composer`, `profile-hub`, `tokens`, `mobile-polish`; `e2e/06`, `12`, `15`, `04` |
+| `StoryComposer.astro` | `id`, `formId`, `action`, `cancelHref`, `headingId`, `imageId`, `captionId`, `submissionId`, `open`, `error`, `previewSrc`, `previewAlt`, `captionValue` | `StoriesView` composer fields + `parseStoriesPostForm` error; D41 `astro:page-load` idempotent init (delegation/current root for the persisted dock) and `data-astro-reload` form; also rendered static-closed on the `/messages` inbox (D41 S2) for the persisted dock's chooser | `stories-dock-composer`, `stories-rail`, `mobile-polish`; `e2e/05`, `06`, `15` |
 | `CommentBar.astro` | `action`, `storyUri`, `storyCid`, `inputId` | slide story strongRef | `mobile-polish`; `e2e/07`, `08`, `10` |
 | `StoriesComments.astro` | `comments`, `errors`, `empty`, `headingId`, `overlay`, `now`, `chatAnchorId`, `photoAnchorId` | `StoryCommentItem[]` + `ListError[]` per slide; `story-chat.ts` grouping/copy; D42 comment avatar/name link to `/home/<repo>` | `story-chat`, `stories-view`, `mobile-polish`, `tokens`, `home`; `e2e/05`, `07`, `08`, `10`, `11`, `14` |
 | `StoriesEmptyState.astro` | `title`, `body`, `ctaLabel`, `ctaHref`, `variant` (`empty`/`no-mutuals`/`expired`), `headingId` | `StoriesView` empty / no-mutuals / expired branches | `e2e/05`, `09`; `stories.spec.ts` screenshots |
@@ -515,7 +520,11 @@ A non-mutual or malformed peer renders the error state and never message text.
 models/components, no network); `e2e/12-messages.spec.ts` covers the browser
 flow and `e2e/messages.spec.ts` compares the mobile/desktop inbox/thread
 baselines rendered on Linux CI. Under D41 the inbox dock persists across the
-`/stories` ↔ `/messages` switch, send/delete POSTs swap the thread inline
+`/stories` ↔ `/messages` switch (same `transition:persist` node with the
+active tab re-synced on `astro:page-load`), a static closed `StoryComposer`
+root after the streamed stage lets the dock's camera chooser share a story
+from the inbox (posting POSTs to `/stories` full-document), send/delete POSTs
+swap the thread inline
 (no fragment redirects), and the scroll memory restores `.messages-page` /
 `.thread-scroll`.
 

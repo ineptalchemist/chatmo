@@ -166,4 +166,78 @@ describe('D40 main-menu dock: tab bar, camera chooser and composer popup contrac
     expect(stories).toContain('cancelHref={composerCancelHref}');
     expect(stories).toContain('commentError');
   });
+
+  it('D41 S2: the shared dock persists and re-syncs its active tab across swaps', async () => {
+    const dock = await read('src/components/StoryDock.astro');
+
+    // The persist key sits on the shared outer `.story-dock` element (both
+    // pages emit the same `data-astro-transition-persist="dock"` key); the
+    // scoped stylesheet and view-transition geometry are untouched.
+    expect(dock).toMatch(/<div class="story-dock" transition:persist="dock">/);
+    expect(dock).toContain('grid-template-columns: 1fr auto 1fr;');
+    expect(dock).toContain('width: var(--size-dock-w);');
+
+    // One window-guarded runtime (single global listeners, idempotent init on
+    // astro:page-load plus the initial load).
+    expect(dock).toContain('__chatmoDockRuntime');
+    expect(dock).toContain('dockRuntime.globalsBound');
+    expect(dock.match(/document\.addEventListener\('astro:page-load'/g)?.length).toBe(1);
+    expect(dock).toContain("document.addEventListener('astro:before-swap', closeDockChoosers)");
+
+    // Active-tab sync from location.pathname; the dot follows CSS from the
+    // same aria-current attribute the server renders.
+    expect(dock).toContain('window.location.pathname');
+    expect(dock).toContain("tab.setAttribute('aria-current', 'page')");
+    expect(dock).toContain("tab.removeAttribute('aria-current')");
+    expect(dock).toContain("if (isActive) tab.setAttribute('aria-current', 'page');");
+
+    // An open camera chooser closes before the swap and defensively on
+    // page-load (composer runtime closes its own too).
+    expect(dock).toContain('closeDockChoosers();\n    syncDockTabs();');
+    expect(dock).toContain(".dock-chooser[popover]");
+
+    // No-JS server markup unchanged: aria-current stays server-rendered.
+    expect(dock).toContain(`aria-current={active === 'stories' ? 'page' : undefined}`);
+    expect(dock).toContain(`aria-current={active === 'messages' ? 'page' : undefined}`);
+  });
+
+  it('D41 S2: the /messages inbox renders the static composer the persisted dock feeds', async () => {
+    const messages = await read('src/pages/messages/index.astro');
+
+    expect(messages).toContain(
+      "import StoryComposer from '../../components/StoryComposer.astro';",
+    );
+    expect(messages).toContain(
+      "import { newStorySubmissionId } from '../../server/story-submission';",
+    );
+    expect(messages).toContain('<StoryComposer');
+    expect(messages).toContain('action="/stories"');
+    expect(messages).toContain('cancelHref="/messages"');
+    expect(messages).toContain('submissionId={newStorySubmissionId()}');
+
+    // The messages composer is never server-opened (no open/error/preview
+    // props): it exists so the persisted dock's camera chooser can feed the
+    // closed root on this page.
+    expect(messages).not.toMatch(/<StoryComposer[\s\S]*?(open|error|previewSrc)=/);
+
+    // Streaming order kept: top bar and skeleton flush first, the streamed
+    // inbox stage follows, and the static composer markup sits after the
+    // stage (posting stays a full-document POST to /stories via the form's
+    // data-astro-reload in StoryComposer).
+    const topBarIndex = messages.indexOf('<MessagesTopBar');
+    const skeletonIndex = messages.indexOf('<MessagesSkeleton');
+    const stageIndex = messages.indexOf('{inboxPromise.then');
+    const composerIndex = messages.indexOf('<StoryComposer');
+    for (const [label, index] of [
+      ['top bar', topBarIndex],
+      ['skeleton', skeletonIndex],
+      ['stage', stageIndex],
+      ['composer', composerIndex],
+    ] as const) {
+      expect(index, label).toBeGreaterThan(-1);
+    }
+    expect(topBarIndex).toBeLessThan(stageIndex);
+    expect(skeletonIndex).toBeLessThan(stageIndex);
+    expect(stageIndex).toBeLessThan(composerIndex);
+  });
 });

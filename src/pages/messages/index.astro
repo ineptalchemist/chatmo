@@ -2,15 +2,20 @@
 // D39 direct-message inbox at /messages: signed-in guard, streamed shell
 // (MessagesTopBar + MessagesSkeleton flush first), then the pure inbox view
 // model renders rows/empty/no-mutuals/error, with the D40 main-menu dock as a
-// shell footer row. Never renders non-mutual threads
-// (service gate plus mutualDids filter). Signed-out visitors redirect to `/`.
+// shell footer row. D41 S2: a static closed StoryComposer root (after the
+// stage) so the persisted dock's camera chooser can feed the composer on this
+// page too; story posts stay full-document POSTs to /stories. Never renders
+// non-mutual threads (service gate plus mutualDids filter). Signed-out
+// visitors redirect to `/`.
 // Data: resolveViewer, listDirectThreads, getFriendsState, getMemberProfile.
-// Tests: messages-view unit, messages-streaming unit; e2e/12-messages, messages.spec.ts screenshots.
+// Tests: messages-view unit, messages-streaming unit; e2e/12-messages, 17-persist-dock, messages.spec.ts screenshots.
 import Base from '../../layouts/Base.astro';
 import StoryDock from '../../components/StoryDock.astro';
+import StoryComposer from '../../components/StoryComposer.astro';
 import MessagesInbox from '../../components/MessagesInbox.astro';
 import MessagesSkeleton from '../../components/MessagesSkeleton.astro';
 import MessagesTopBar from '../../components/MessagesTopBar.astro';
+import { newStorySubmissionId } from '../../server/story-submission';
 import {
   resolveViewer,
   type DirectThreadItem,
@@ -99,6 +104,16 @@ const inboxPromise: Promise<MessagesInboxView> = (async () => {
     <div class="messages-dock">
       <StoryDock active="messages" />
     </div>
+
+    {/* D41 S2: the static closed composer root the persisted dock's chooser
+        feeds on this page. It sits after the streamed stage so the D39 shell
+        (top bar + skeleton) still flushes first; posting goes to /stories as
+        a full-document navigation (data-astro-reload on the composer form). */}
+    <StoryComposer
+      action="/stories"
+      cancelHref="/messages"
+      submissionId={newStorySubmissionId()}
+    />
   </div>
 </Base>
 

@@ -31,8 +31,12 @@ the `sessionStorage` inner-scroll memory restores `.messages-page` and
   with `aria-current="page"`, primary `color.text` label and a centered
   `0.25rem` berry dot; the inactive `stories` label is `color.muted`. The
   camera opens the same two-row chooser popover (`take a photo` /
-  `choose from gallery` → `StoryComposer`) as `/stories`; the messages-tab
-  centre action may later become **compose message** (D40 revisit trigger).
+  `choose from gallery` → `StoryComposer`) as `/stories`; D41 S2 renders that
+  `StoryComposer` root static-closed on the inbox after the streamed stage
+  (`action="/stories"`, `cancelHref="/messages"`), so the chooser works on the
+  messages tab while posting stays a full-document POST to `/stories`; the
+  messages-tab centre action may later become **compose message** (D40
+  revisit trigger).
   Dock geometry is in `rem` with the fluid width
   `min(15.5rem, calc(100vw - 2rem))` and `1fr auto 1fr` grid (see
   [stories-mobile.md §12.6](stories-mobile.md#126-main-menu-dock-camera-chooser-and-composer-popup-d35-d40-100));
