@@ -44,6 +44,7 @@ import { buildHomeView } from '../../server/views/home-view';
 import { buildHomeEditorView } from '../../server/views/home-edit-view';
 import { buildProfileEditorView } from '../../server/views/profile-edit-view';
 import {
+  buildComposeRecipientsView,
   buildMessagesInboxView,
   buildMessagesThreadView,
   messageThreadHref,
@@ -72,9 +73,11 @@ const PRIYA_REPO = 'did:plc:priyapriyapriyapriyapriya';
 const viewerProfile: PublicProfile = { displayName: 'you', handle: 'you.bsky.social' };
 const bobProfile: PublicProfile = { displayName: 'Bob', handle: 'bob.bsky.social' };
 const carolProfile: PublicProfile = { displayName: 'Carol', handle: 'carol.bsky.social' };
+const mayaProfile: PublicProfile = { displayName: 'maya', handle: 'maya.bsky.social' };
 const profiles = new Map<string, PublicProfile | null>([
   [BOB_DID, bobProfile],
   [CAROL_DID, carolProfile],
+  [MAYA_REPO, mayaProfile],
 ]);
 const viewerProfilePromise: Promise<PublicProfile | null> = Promise.resolve(viewerProfile);
 
@@ -145,6 +148,17 @@ const inboxError = buildMessagesInboxView({
   now: NOW,
   threads: null,
   loadError: ERROR_COPY.messagesLoadFailed,
+});
+// D43 recipient popover specimens: threads by recent activity, then remaining
+// mutuals by display name; plus the no-mutuals card.
+const composeRecipientsGallery = buildComposeRecipientsView({
+  mutuals: [BOB_DID, CAROL_DID, MAYA_REPO],
+  threads: [thread(BOB_DID, bobMessages), thread(CAROL_DID, carolMessages)],
+  profiles,
+});
+const composeNoMutualsGallery = buildComposeRecipientsView({
+  mutuals: [],
+  threads: [],
 });
 
 const threadPopulated = buildMessagesThreadView({
@@ -968,6 +982,50 @@ const storyComments: StoryCommentItem[] = [
           </div>
         </article>
 
+        <article class="spec-card" data-gallery-component="StoryDock" data-gallery-state="compose-centre">
+          <h3>StoryDock · compose centre (D43)</h3>
+          <p class="spec-note">messages active; foam → iris pencil in the cradle; aria-label New message, popovertarget the page-owned recipient popover</p>
+          <div class="spec-stage">
+            <div class="spec-column spec-column--center">
+              <StoryDock
+                idPrefix="gallery-dock-compose-"
+                active="messages"
+                recipients={composeRecipientsGallery}
+              />
+            </div>
+          </div>
+        </article>
+
+        <article class="spec-card" data-gallery-component="StoryDock" data-gallery-state="compose-popover-open">
+          <h3>StoryDock · compose popover open (D43)</h3>
+          <p class="spec-note">native recipient popover above the dock: threads Bob, Carol then remaining mutual maya · rows link to /messages/&lt;did&gt;?compose=1</p>
+          <div class="spec-stage">
+            <div class="spec-column spec-column--center">
+              <StoryDock
+                idPrefix="gallery-dock-compose-open-"
+                active="messages"
+                recipients={composeRecipientsGallery}
+                composeOpen
+              />
+            </div>
+          </div>
+        </article>
+
+        <article class="spec-card" data-gallery-component="StoryDock" data-gallery-state="compose-no-mutuals">
+          <h3>StoryDock · compose popover, no mutuals (D43)</h3>
+          <p class="spec-note">your circle is empty / invite a friend to start messaging. / invite friends → /profile</p>
+          <div class="spec-stage">
+            <div class="spec-column spec-column--center">
+              <StoryDock
+                idPrefix="gallery-dock-compose-empty-"
+                active="messages"
+                recipients={composeNoMutualsGallery}
+                composeOpen
+              />
+            </div>
+          </div>
+        </article>
+
         <article class="spec-card" data-gallery-component="StoryIndicator" data-gallery-state="position-3-of-4">
           <h3>StoryIndicator · position 3 of 4</h3>
           <div class="spec-stage">
@@ -1022,10 +1080,12 @@ const storyComments: StoryCommentItem[] = [
     </section>
   </div>
   <script is:inline>
-    // D40 preview-only: the open attribute alone does not display a native
+    // D40/D43 preview-only: the open attribute alone does not display a native
     // popover (it needs the top-layer :popover-open state); open the frames
-    // that pass chooserOpen so the /dev chooser previews show the card.
-    for (const chooser of document.querySelectorAll('[data-chooser-open]')) {
+    // that pass chooserOpen/composeOpen so the previews show the card.
+    for (const chooser of document.querySelectorAll(
+      '[data-chooser-open], [data-compose-open]',
+    )) {
       if (chooser instanceof HTMLElement && typeof chooser.showPopover === 'function' && !chooser.matches(':popover-open')) chooser.showPopover();
     }
   </script>

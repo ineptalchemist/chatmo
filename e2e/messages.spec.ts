@@ -40,6 +40,36 @@ test.describe('messages mobile screenshots', () => {
     await expect(page).toHaveScreenshot('messages-mobile-inbox-dark.png', SCREENSHOT_OPTIONS);
   });
 
+  test('messages mobile compose (light)', async ({ page }) => {
+    await openScreen(page, 'mobile-compose', 'light');
+    await expect(page).toHaveScreenshot('messages-mobile-compose-light.png', SCREENSHOT_OPTIONS);
+  });
+
+  test('messages mobile compose (dark)', async ({ page }) => {
+    await openScreen(page, 'mobile-compose', 'dark');
+    await expect(page).toHaveScreenshot('messages-mobile-compose-dark.png', SCREENSHOT_OPTIONS);
+  });
+
+  test('messages mobile inbox empty (light)', async ({ page }) => {
+    await openScreen(page, 'mobile-inbox-empty', 'light');
+    await expect(page).toHaveScreenshot('messages-mobile-inbox-empty-light.png', SCREENSHOT_OPTIONS);
+  });
+
+  test('messages mobile inbox empty (dark)', async ({ page }) => {
+    await openScreen(page, 'mobile-inbox-empty', 'dark');
+    await expect(page).toHaveScreenshot('messages-mobile-inbox-empty-dark.png', SCREENSHOT_OPTIONS);
+  });
+
+  test('messages mobile compose no mutuals (light)', async ({ page }) => {
+    await openScreen(page, 'mobile-compose-no-mutuals', 'light');
+    await expect(page).toHaveScreenshot('messages-mobile-compose-no-mutuals-light.png', SCREENSHOT_OPTIONS);
+  });
+
+  test('messages mobile compose no mutuals (dark)', async ({ page }) => {
+    await openScreen(page, 'mobile-compose-no-mutuals', 'dark');
+    await expect(page).toHaveScreenshot('messages-mobile-compose-no-mutuals-dark.png', SCREENSHOT_OPTIONS);
+  });
+
   test('messages mobile thread (light)', async ({ page }) => {
     await openScreen(page, 'mobile-thread', 'light');
     await expect(page).toHaveScreenshot('messages-mobile-thread-light.png', SCREENSHOT_OPTIONS);
@@ -63,6 +93,16 @@ test.describe('messages desktop screenshots', () => {
   test('messages desktop inbox (dark)', async ({ page }) => {
     await openScreen(page, 'desktop-inbox', 'dark');
     await expect(page).toHaveScreenshot('messages-desktop-inbox-dark.png', SCREENSHOT_OPTIONS);
+  });
+
+  test('messages desktop compose (light)', async ({ page }) => {
+    await openScreen(page, 'desktop-compose', 'light');
+    await expect(page).toHaveScreenshot('messages-desktop-compose-light.png', SCREENSHOT_OPTIONS);
+  });
+
+  test('messages desktop compose (dark)', async ({ page }) => {
+    await openScreen(page, 'desktop-compose', 'dark');
+    await expect(page).toHaveScreenshot('messages-desktop-compose-dark.png', SCREENSHOT_OPTIONS);
   });
 
   test('messages desktop thread (light)', async ({ page }) => {

@@ -7,9 +7,10 @@ interface Props {
   action: string;
   value?: string;
   inputId?: string;
+  autofocus?: boolean;
 }
 
-const { action, value = '', inputId = 'message-text' } = Astro.props;
+const { action, value = '', inputId = 'message-text', autofocus = false } = Astro.props;
 ---
 
 <form class="message-composer" method="post" action={action} aria-label="Send a message">
@@ -27,6 +28,7 @@ const { action, value = '', inputId = 'message-text' } = Astro.props;
     autocorrect="off"
     autocapitalize="sentences"
     enterkeyhint="send"
+    autofocus={autofocus ? true : undefined}
     required
   />
   <button class="message-composer__send" type="submit" aria-label="Send message">

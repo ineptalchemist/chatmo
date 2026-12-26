@@ -45,22 +45,25 @@ describe('D37 native cross-document view transitions and font preload (#107)', (
     expect(base).not.toContain('transition:persist');
   });
 
-  it('persists the shared dock across /stories <-> /messages swaps (D41 S2)', async () => {
+  it('persists only the shared nav pill across /stories <-> /messages swaps (D41 S2, D43)', async () => {
     const dock = await read('src/components/StoryDock.astro');
-    // The persist key lives on the shared outer `.story-dock` element so both
-    // pages emit the same `data-astro-transition-persist="dock"` key.
-    expect(dock).toMatch(/<div class="story-dock" transition:persist="dock">/);
-    // Persisted content is not refreshed: the dock runtime re-syncs the
-    // active tab from location.pathname and closes an open chooser.
+    // D43: the persist key lives on the `<nav class="dock">` pill only, so
+    // both pages emit the same data-astro-transition-persist="dock" key while
+    // the `.story-dock` wrapper and page-owned popovers are replaced.
+    expect(dock).toMatch(/<nav class="dock" aria-label="Main menu" transition:persist="dock">/);
+    expect(dock).not.toMatch(/<div class="story-dock" transition:persist/);
+    expect(dock).toContain('data-dock-popover="camera"');
+    expect(dock).toContain('data-dock-popover="compose"');
+    // Persisted content is not refreshed: the dock runtime re-syncs tabs and
+    // the centre mode from location.pathname, and closes open popovers.
     expect(dock).toContain('__chatmoDockRuntime');
-    expect(dock).toContain("document.addEventListener('astro:page-load'");
-    expect(dock).toContain("document.addEventListener('astro:before-swap'");
+    expect(dock).toContain("document.addEventListener('astro:after-swap', syncDock)");
+    expect(dock).toContain("document.addEventListener('astro:page-load', syncDock)");
+    expect(dock).toContain("document.addEventListener('astro:before-swap', closeDockPopovers)");
 
-    // Both dock pages render the shared component with the same default
-    // composer ids so the persisted chooser keeps targeting the new page's
-    // composer root (no idPrefix on live pages).
+    // Both dock pages render the shared component with the live defaults.
     expect(await read('src/pages/stories.astro')).toContain('<StoryDock active="stories" />');
-    expect(await read('src/pages/messages/index.astro')).toContain('<StoryDock active="messages" />');
+    expect(await read('src/pages/messages/index.astro')).toContain('<StoryDock active="messages" recipients={composeRecipientsPromise} />');
   });
 
   it('persists the shared top bar across /stories, the /messages inbox and /profile (D41 S3)', async () => {
@@ -124,7 +127,7 @@ describe('D37 native cross-document view transitions and font preload (#107)', (
     }
   });
 
-  it('names only the wordmark and dock for stable cross-document morphs', async () => {
+  it('names only the wordmark, dock and dock centre icon for stable cross-document morphs', async () => {
     const wordmarkFiles = [
       'src/components/AppTopBar.astro',
       'src/components/StoriesTopBar.astro',
@@ -135,12 +138,22 @@ describe('D37 native cross-document view transitions and font preload (#107)', (
       const source = await read(file);
       expect(source, file).toMatch(/view-transition-name:\s*wordmark;/);
     }
-    expect(await read('src/pages/stories.astro')).toMatch(/view-transition-name:\s*dock;/);
-    expect(await read('src/pages/messages/index.astro')).toMatch(/view-transition-name:\s*dock;/);
+    // D43: view-transition-name: dock moved from the page wrappers onto the
+    // persisted nav pill; the dual camera/pencil icon group gets its own name.
+    const dock = await read('src/components/StoryDock.astro');
+    expect(dock).toMatch(/view-transition-name:\s*dock;/);
+    expect(dock).toMatch(/view-transition-name:\s*dock-centre-icon;/);
+    expect(await read('src/pages/stories.astro')).not.toMatch(/view-transition-name:\s*dock;/);
+    expect(await read('src/pages/messages/index.astro')).not.toMatch(
+      /view-transition-name:\s*dock;/,
+    );
+    expect(await read('src/pages/dev/messages.astro')).not.toMatch(
+      /view-transition-name:\s*dock;/,
+    );
     // D40: /profile renders no dock, so it must not name the dock snapshot.
     expect(await read('src/pages/profile.astro')).not.toMatch(/view-transition-name:\s*dock;/);
 
-    // Keep the set tiny: no other files declare a view-transition-name.
+    // Keep the set tiny: no shared stylesheet declares a view-transition-name.
     const globalCss = await read('src/styles/global.css');
     expect(globalCss).not.toContain('view-transition-name');
   });

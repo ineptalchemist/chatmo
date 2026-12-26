@@ -103,6 +103,16 @@
   --gradient-camera-from: #d7827e;
   --gradient-camera-to: #907aa9;
   --gradient-camera: var(--gradient-camera-light);
+  --gradient-compose-angle: 135deg;
+  --gradient-compose-light-from: #56949f;
+  --gradient-compose-light-to: #907aa9;
+  --gradient-compose-dark-from: #9ccfd8;
+  --gradient-compose-dark-to: #c4a7e7;
+  --gradient-compose-light: linear-gradient(135deg, #56949f, #907aa9);
+  --gradient-compose-dark: linear-gradient(135deg, #9ccfd8, #c4a7e7);
+  --gradient-compose-from: #56949f;
+  --gradient-compose-to: #907aa9;
+  --gradient-compose: var(--gradient-compose-light);
   --gradient-art-dusk-top: #8775ab;
   --gradient-art-dusk-mid: #c3a2c1;
   --gradient-art-dusk-horizon: #ddacc2;
@@ -358,6 +368,9 @@
     --gradient-camera-from: #ebbcba;
     --gradient-camera-to: #c4a7e7;
     --gradient-camera: var(--gradient-camera-dark);
+    --gradient-compose-from: #9ccfd8;
+    --gradient-compose-to: #c4a7e7;
+    --gradient-compose: var(--gradient-compose-dark);
 
     /* Themed elevation */
     --elevation-dock: 0 8px 24px rgba(0, 0, 0, 0.35);

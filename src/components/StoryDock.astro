@@ -1,25 +1,41 @@
 ---
-// D40 main-menu dock: a two-tab glass pill — stories | camera chooser | messages —
-// rendered on /stories and the /messages inbox. The centre camera button is a
-// native HTML popover trigger whose chooser card holds the two D35 file inputs
-// (capture/library) feeding StoryComposer. No hint copy and no link mode
-// (D40 retires the D35 gallery/friends labels and the /profile dock).
-// Props: idPrefix, formId, composerId, active ('stories'|'messages'), chooserOpen (previews).
-// D41 S2: the shared outer `.story-dock` element carries `transition:persist`
-// so the dock node (chooser state included) survives the ClientRouter swap
-// between /stories and the /messages inbox; a window-guarded runtime re-syncs
-// the active tab from location.pathname on astro:page-load and closes an open
-// chooser on/before the swap. Server markup is unchanged without JS.
-// Covered by stories-dock-composer/mobile-polish/stories-rail units and e2e/06, 12, 17.
+// D40/D43 main-menu dock: a two-tab glass pill — stories | centre action |
+// messages — rendered on /stories and the /messages inbox. The centre is the
+// camera chooser on /stories (D40: native popover with the two D35 file inputs
+// feeding StoryComposer) and compose message on the inbox (D43: native
+// recipient popover from the pure ComposeRecipientsView, rows linking to
+// `/messages/<did>?compose=1`). No hint copy and no link mode.
+// Props: idPrefix, formId, composerId, active ('stories'|'messages'),
+// chooserOpen (camera preview), recipients (ComposeRecipientsView | Promise),
+// composeOpen (recipient preview).
+// D43: only `<nav class="dock">` carries `transition:persist="dock"`; the
+// `.story-dock` wrapper and the `[data-dock-popover]` popovers (camera on
+// /stories, compose on the inbox) are page-owned siblings, so recipient rows
+// stay fresh per render. `view-transition-name: dock` sits on the pill and
+// `dock-centre-icon` on the dual camera/pencil SVG group (toggled by
+// `data-centre-mode`). The window-guarded `__chatmoDockRuntime` syncs tabs and
+// centre mode (popovertarget, aria-label, data-centre-mode) from
+// location.pathname on initial load / astro:after-swap / astro:page-load and
+// closes open dock popovers on astro:before-swap; `/dev/*` keeps server markup.
+// Covered by stories-dock-composer/mobile-polish/view-transitions units and
+// e2e/06, 12, 17, 21.
+import ComposeRecipientList from './ComposeRecipientList.astro';
+import type { ComposeRecipientsView } from '../server/views/messages-view';
+
 interface Props {
-  // Unique prefix for deterministic previews (live /stories uses defaults).
+  // Unique prefix for deterministic previews (live pages use defaults).
   idPrefix?: string;
   formId?: string;
   composerId?: string;
   // Which tab is the current page; the other tab stays muted.
   active?: 'stories' | 'messages';
-  // Preview-only: server-render the chooser popover open for /dev frames.
+  // Preview-only: server-render the camera chooser popover open.
   chooserOpen?: boolean;
+  // D43: recipient rows for the /messages compose popover (streamed promise on
+  // the live inbox; resolved view in previews/gallery).
+  recipients?: ComposeRecipientsView | Promise<ComposeRecipientsView>;
+  // Preview-only: server-render the recipient popover open.
+  composeOpen?: boolean;
 }
 
 const {
@@ -28,60 +44,89 @@ const {
   composerId = `${idPrefix}story-composer`,
   active = 'stories',
   chooserOpen = false,
+  recipients,
+  composeOpen = false,
 } = Astro.props;
 
 const cameraInputId = `${idPrefix}story-image-camera`;
 const galleryInputId = `${idPrefix}story-image-library`;
 const chooserId = `${idPrefix}story-chooser`;
+const composePopoverId = `${idPrefix}compose-chooser`;
+const centreMode = active === 'messages' ? 'compose' : 'camera';
+const centrePopoverId = active === 'messages' ? composePopoverId : chooserId;
+const centreLabel = active === 'messages' ? 'New message' : 'Share a story';
+const streamedRecipients =
+  recipients && typeof (recipients as Promise<ComposeRecipientsView>).then === 'function'
+    ? (recipients as Promise<ComposeRecipientsView>)
+    : null;
+const resolvedRecipients = streamedRecipients === null ? (recipients as ComposeRecipientsView | undefined) : undefined;
 ---
 
-<div class="story-dock" transition:persist="dock">
-  <div
-    id={chooserId}
-    popover
-    class="dock-chooser"
-    {...(chooserOpen ? { open: true, 'data-chooser-open': '' } : {})}
-  >
-    <label
-      class="chooser-row"
-      data-composer-trigger="camera"
-      data-composer-target={composerId}
+<div class="story-dock">
+  {active === 'stories' ? (
+    <div
+      id={chooserId}
+      popover
+      class="dock-chooser"
+      data-dock-popover="camera"
+      {...(chooserOpen ? { open: true, 'data-chooser-open': '' } : {})}
     >
-      <input
-        class="dock-file-input"
-        id={cameraInputId}
-        type="file"
-        name="image"
-        accept="image/jpeg,image/png,image/webp"
-        capture="environment"
-        form={formId}
-        data-composer-input
+      <label
+        class="chooser-row"
+        data-composer-trigger="camera"
         data-composer-target={composerId}
-        data-composer-camera
-      />
-      <span class="chooser-row-text">take a photo</span>
-    </label>
-    <label
-      class="chooser-row"
-      data-composer-trigger="gallery"
-      data-composer-target={composerId}
+      >
+        <input
+          class="dock-file-input"
+          id={cameraInputId}
+          type="file"
+          name="image"
+          accept="image/jpeg,image/png,image/webp"
+          capture="environment"
+          form={formId}
+          data-composer-input
+          data-composer-target={composerId}
+          data-composer-camera
+        />
+        <span class="chooser-row-text">take a photo</span>
+      </label>
+      <label
+        class="chooser-row"
+        data-composer-trigger="gallery"
+        data-composer-target={composerId}
+      >
+        <input
+          class="dock-file-input"
+          id={galleryInputId}
+          type="file"
+          name="image"
+          accept="image/jpeg,image/png,image/webp"
+          form={formId}
+          data-composer-input
+          data-composer-target={composerId}
+          data-composer-library
+        />
+        <span class="chooser-row-text">choose from gallery</span>
+      </label>
+    </div>
+  ) : (
+    <div
+      id={composePopoverId}
+      popover
+      class="dock-recipients"
+      data-dock-popover="compose"
+      aria-label="New message"
+      {...(composeOpen ? { open: true, 'data-compose-open': '' } : {})}
     >
-      <input
-        class="dock-file-input"
-        id={galleryInputId}
-        type="file"
-        name="image"
-        accept="image/jpeg,image/png,image/webp"
-        form={formId}
-        data-composer-input
-        data-composer-target={composerId}
-        data-composer-library
-      />
-      <span class="chooser-row-text">choose from gallery</span>
-    </label>
-  </div>
+      {streamedRecipients
+        ? streamedRecipients.then((view) => <ComposeRecipientList view={view} />)
+        : resolvedRecipients
+          ? <ComposeRecipientList view={resolvedRecipients} />
+          : null}
+    </div>
+  )}
 
-  <nav class="dock" aria-label="Main menu">
+  <nav class="dock" aria-label="Main menu" transition:persist="dock">
     <a
       class="dock-tab"
       href="/stories"
@@ -95,21 +140,40 @@ const chooserId = `${idPrefix}story-chooser`;
       <button
         type="button"
         class="camera-button"
-        popovertarget={chooserId}
+        popovertarget={centrePopoverId}
         aria-haspopup="dialog"
-        aria-label="Share a story"
+        aria-label={centreLabel}
+        data-centre-mode={centreMode}
       >
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path
-            d="M4.5 8.5h2.2l1.3-2h8l1.3 2h2.2a1.5 1.5 0 0 1 1.5 1.5v8a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18v-8a1.5 1.5 0 0 1 1.5-1.5Z"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.8"
-            stroke-linejoin="round"
-          />
-          <circle cx="12" cy="14" r="3.2" fill="none" stroke="currentColor" stroke-width="1.8" />
-          <circle cx="17.4" cy="11.2" r="0.9" fill="currentColor" />
-        </svg>
+        <span class="dock-centre-icon" data-centre-mode={centreMode} aria-hidden="true">
+          <svg class="centre-icon centre-icon--camera" viewBox="0 0 24 24" aria-hidden="true">
+            <path
+              d="M4.5 8.5h2.2l1.3-2h8l1.3 2h2.2a1.5 1.5 0 0 1 1.5 1.5v8a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18v-8a1.5 1.5 0 0 1 1.5-1.5Z"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linejoin="round"
+            />
+            <circle cx="12" cy="14" r="3.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+            <circle cx="17.4" cy="11.2" r="0.9" fill="currentColor" />
+          </svg>
+          <svg class="centre-icon centre-icon--compose" viewBox="0 0 24 24" aria-hidden="true">
+            <path
+              d="M4 20l4.2-1 10.4-10.4a1.6 1.6 0 0 0 0-2.2l-1-1a1.6 1.6 0 0 0-2.2 0L5 15.8 4 20Z"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linejoin="round"
+            />
+            <path
+              d="M13.8 6.8l3.4 3.4"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+            />
+          </svg>
+        </span>
       </button>
     </span>
     <a
@@ -124,13 +188,25 @@ const chooserId = `${idPrefix}story-chooser`;
 </div>
 
 <script>
-  // D41 S2: with `transition:persist="dock"` the `.story-dock` node survives
-  // ClientRouter swaps between /stories and the /messages inbox, so the
-  // server-rendered `active` tab can go stale (persisted content is not
-  // refreshed) and an open chooser would ride into the next page. This
-  // runtime registers its document listeners once per window (swap-skipped
-  // scripts are not re-run) and re-syncs idempotently on initial load and
-  // every astro:page-load. No JavaScript: server markup is unchanged.
+  // D43: with `transition:persist="dock"` on the `<nav class="dock">` pill,
+  // only the nav (two tab links + the centre button) survives ClientRouter
+  // swaps; the `.story-dock` wrapper and the page-owned `[data-dock-popover]`
+  // siblings are replaced (fresh recipient rows/chooser inputs). Persisted
+  // content is not refreshed, so this runtime re-syncs the tabs' aria-current
+  // and the centre mode (popovertarget -> current page's popover id, aria-label,
+  // data-centre-mode camera/compose) from location.pathname on initial load,
+  // astro:after-swap (inside the view-transition update) and astro:page-load,
+  // and closes open dock popovers on astro:before-swap. Listeners register once
+  // per window; `/dev/*` previews keep their server markup.
+  type DockTab = 'stories' | 'messages';
+  type DockCentreMode = 'camera' | 'compose';
+
+  interface DockMode {
+    tab: DockTab;
+    centre: DockCentreMode;
+    label: string;
+  }
+
   interface DockRuntime {
     globalsBound: boolean;
   }
@@ -142,52 +218,65 @@ const chooserId = `${idPrefix}story-chooser`;
     globalsBound: false,
   });
 
-  function closeDockChoosers(): void {
-    for (const chooser of document.querySelectorAll<HTMLElement>(
-      '.dock-chooser[popover]',
+  function dockModeFor(path: string): DockMode | null {
+    if (path === '/stories' || path.startsWith('/stories/')) {
+      return { tab: 'stories', centre: 'camera', label: 'Share a story' };
+    }
+    if (path === '/messages' || path.startsWith('/messages/')) {
+      return { tab: 'messages', centre: 'compose', label: 'New message' };
+    }
+    return null;
+  }
+
+  function closeDockPopovers(): void {
+    for (const popover of document.querySelectorAll<HTMLElement>(
+      '[data-dock-popover][popover]',
     )) {
-      if (chooser.matches(':popover-open')) {
-        (chooser as HTMLElement & { hidePopover?: () => void }).hidePopover?.();
+      if (popover.matches(':popover-open')) {
+        (popover as HTMLElement & { hidePopover?: () => void }).hidePopover?.();
       }
     }
   }
 
-  function syncDockTabs(): void {
+  function syncDock(): void {
     const dock = document.querySelector<HTMLElement>('.story-dock');
     if (!dock) return;
-    // The dock renders on /stories (any state) and the /messages inbox only,
-    // so the two tab hrefs decide which tab is current for the page at hand.
-    const path = window.location.pathname;
-    const storiesActive = path === '/stories' || path.startsWith('/stories/');
-    const messagesActive = path === '/messages' || path.startsWith('/messages/');
     // Dev previews (/dev/stories, /dev/messages, /dev/gallery) render fixture
-    // docks with any server-rendered active tab; leave their markup alone.
-    if (!storiesActive && !messagesActive) return;
+    // docks with any server-rendered active tab and centre mode; leave their
+    // markup alone.
+    const mode = dockModeFor(window.location.pathname);
+    if (!mode) return;
     for (const tab of dock.querySelectorAll<HTMLAnchorElement>('a.dock-tab')) {
       const href = tab.getAttribute('href') ?? '';
       const isActive =
-        (href === '/stories' && storiesActive) ||
-        (href === '/messages' && messagesActive);
+        (href === '/stories' && mode.tab === 'stories') ||
+        (href === '/messages' && mode.tab === 'messages');
       if (isActive) tab.setAttribute('aria-current', 'page');
       else tab.removeAttribute('aria-current');
     }
-  }
-
-  function onDockPageLoad(): void {
-    // Defensive: an open chooser must not survive into the swapped page (the
-    // composer runtime closes its own choosers here too).
-    closeDockChoosers();
-    syncDockTabs();
+    const button = dock.querySelector<HTMLButtonElement>('.camera-button');
+    if (!button) return;
+    // The page owns the popover with its target id; a page swap replaces the
+    // sibling popover, so the persisted button must point at the new one.
+    const popover = dock.querySelector<HTMLElement>(
+      `[data-dock-popover="${mode.centre}"]`,
+    );
+    if (popover?.id) button.setAttribute('popovertarget', popover.id);
+    button.setAttribute('aria-label', mode.label);
+    button.dataset.centreMode = mode.centre;
+    const icon = dock.querySelector<HTMLElement>('.dock-centre-icon');
+    if (icon) icon.dataset.centreMode = mode.centre;
   }
 
   if (!dockRuntime.globalsBound) {
     dockRuntime.globalsBound = true;
-    // Close an open camera chooser before the body swap so the popover never
-    // rides across pages.
-    document.addEventListener('astro:before-swap', closeDockChoosers);
-    document.addEventListener('astro:page-load', onDockPageLoad);
+    // Close an open dock popover before the body swap so it never rides across
+    // pages; sync again after the swap (incoming snapshot) and on page-load.
+    document.addEventListener('astro:before-swap', closeDockPopovers);
+    document.addEventListener('astro:after-swap', syncDock);
+    document.addEventListener('astro:page-load', syncDock);
   }
-  syncDockTabs();
+  syncDock();
 </script>
 
 <style>
@@ -213,6 +302,7 @@ const chooserId = `${idPrefix}story-chooser`;
     backdrop-filter: blur(var(--glass-blur));
     user-select: none;
     anchor-name: --dock-chooser;
+    view-transition-name: dock;
   }
 
   .dock-tab {
@@ -284,13 +374,14 @@ const chooserId = `${idPrefix}story-chooser`;
     outline-offset: var(--focus-offset);
   }
 
-  /* Camera chooser card (D40): a native popover rendered above the dock.
-     Light dismiss, Escape and focus return are the platform's. A top-layer
-     popover's containing block is the viewport, so CSS anchor positioning
-     (supported wherever the popover API ships) places the card above the
-     nav; without it the platform centers the card on screen and every other
-     behaviour still works. */
-  .dock-chooser {
+  /* Camera chooser card (D40) and recipient popover card (D43): native
+     popovers rendered above the dock. Light dismiss, Escape and focus return
+     are the platform's. A top-layer popover's containing block is the
+     viewport, so CSS anchor positioning (supported wherever the popover API
+     ships) places the card above the nav; without it the platform centers the
+     card on screen and every other behaviour still works. */
+  .dock-chooser,
+  .dock-recipients {
     position: fixed;
     inset: auto;
     position-anchor: --dock-chooser;
@@ -314,13 +405,25 @@ const chooserId = `${idPrefix}story-chooser`;
       overlay var(--motion-hover) allow-discrete;
   }
 
-  .dock-chooser:popover-open {
+  .dock-recipients {
+    gap: 2px;
+    padding: var(--space-2) var(--space-1);
+    max-height: min(22rem, 50dvh);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+    scroll-padding-block: var(--space-2);
+  }
+
+  .dock-chooser:popover-open,
+  .dock-recipients:popover-open {
     display: flex;
     opacity: 1;
   }
 
   @starting-style {
-    .dock-chooser:popover-open {
+    .dock-chooser:popover-open,
+    .dock-recipients:popover-open {
       opacity: 0;
     }
   }
@@ -370,6 +473,11 @@ const chooserId = `${idPrefix}story-chooser`;
     transition: filter var(--motion-hover) var(--motion-ease-out);
   }
 
+  /* D43: the inbox centre is compose message (foam -> iris pencil). */
+  .camera-button[data-centre-mode='compose'] {
+    background: var(--gradient-compose);
+  }
+
   @media (hover: hover) and (pointer: fine) {
     .camera-button:hover {
       filter: brightness(1.04);
@@ -380,9 +488,23 @@ const chooserId = `${idPrefix}story-chooser`;
     filter: brightness(0.95);
   }
 
+  .dock-centre-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.625rem;
+    height: 1.625rem;
+    view-transition-name: dock-centre-icon;
+  }
+
   .camera-button svg {
     width: 1.625rem;
     height: 1.625rem;
+  }
+
+  .dock-centre-icon[data-centre-mode='camera'] .centre-icon--compose,
+  .dock-centre-icon[data-centre-mode='compose'] .centre-icon--camera {
+    display: none;
   }
 
   /* Concave cradle: a page-bg disk interrupts the glass pill around the
@@ -423,5 +545,11 @@ const chooserId = `${idPrefix}story-chooser`;
 
   :global([data-frame='mobile']) .camera-button {
     box-shadow: var(--elevation-glow), var(--elevation-dock);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .dock-centre-icon {
+      view-transition-name: none;
+    }
   }
 </style>

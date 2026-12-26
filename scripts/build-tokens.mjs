@@ -171,6 +171,7 @@ function validateTokens(tokens) {
     requireObject(tokens.glass[theme], `glass.${theme}`);
   }
   requireObject(tokens.gradient.camera, 'gradient.camera');
+  requireObject(tokens.gradient.compose, 'gradient.compose');
   requireObject(tokens.gradient.art, 'gradient.art');
   requireObject(tokens.glass.scrim, 'glass.scrim');
   requireObject(tokens.glass.pill, 'glass.pill');
@@ -261,37 +262,39 @@ function buildRoot(tokens) {
   }
 
   section('Gradients');
-  const camera = tokens.gradient.camera;
-  const cameraEntries = tokenEntries(camera);
-  const cameraValues = Object.fromEntries(
-    cameraEntries.map(([key, token]) => [
-      key,
-      formatValue(token, `gradient.camera.${key}`),
-    ]),
-  );
-  const angle = cameraValues.angle;
-  lines.push(declaration('gradient-camera-angle', angle));
-  for (const [key, token] of cameraEntries) {
-    if (key === 'angle') continue;
-    lines.push(
-      declaration(`gradient-camera-${kebab(key)}`, formatValue(token, `gradient.camera.${key}`)),
+  for (const name of ['camera', 'compose']) {
+    const recipe = tokens.gradient[name];
+    const entries = tokenEntries(recipe);
+    const values = Object.fromEntries(
+      entries.map(([key, token]) => [
+        key,
+        formatValue(token, `gradient.${name}.${key}`),
+      ]),
     );
+    const angle = values.angle;
+    lines.push(declaration(`gradient-${name}-angle`, angle));
+    for (const [key, token] of entries) {
+      if (key === 'angle') continue;
+      lines.push(
+        declaration(`gradient-${name}-${kebab(key)}`, formatValue(token, `gradient.${name}.${key}`)),
+      );
+    }
+    lines.push(
+      declaration(
+        `gradient-${name}-light`,
+        `linear-gradient(${angle}, ${values.lightFrom}, ${values.lightTo})`,
+      ),
+    );
+    lines.push(
+      declaration(
+        `gradient-${name}-dark`,
+        `linear-gradient(${angle}, ${values.darkFrom}, ${values.darkTo})`,
+      ),
+    );
+    lines.push(declaration(`gradient-${name}-from`, values.lightFrom));
+    lines.push(declaration(`gradient-${name}-to`, values.lightTo));
+    lines.push(declaration(`gradient-${name}`, `var(--gradient-${name}-light)`));
   }
-  lines.push(
-    declaration(
-      'gradient-camera-light',
-      `linear-gradient(${angle}, ${cameraValues.lightFrom}, ${cameraValues.lightTo})`,
-    ),
-  );
-  lines.push(
-    declaration(
-      'gradient-camera-dark',
-      `linear-gradient(${angle}, ${cameraValues.darkFrom}, ${cameraValues.darkTo})`,
-    ),
-  );
-  lines.push(declaration('gradient-camera-from', cameraValues.lightFrom));
-  lines.push(declaration('gradient-camera-to', cameraValues.lightTo));
-  lines.push(declaration('gradient-camera', 'var(--gradient-camera-light)'));
   for (const [key, token] of tokenEntries(tokens.gradient.art)) {
     if (isToken(token)) {
       lines.push(
@@ -453,22 +456,24 @@ function buildDark(tokens) {
       ),
     );
   }
-  const camera = tokens.gradient.camera;
-  lines.push(
-    declaration(
-      'gradient-camera-from',
-      formatValue(camera.darkFrom, 'gradient.camera.darkFrom'),
-      '    ',
-    ),
-  );
-  lines.push(
-    declaration(
-      'gradient-camera-to',
-      formatValue(camera.darkTo, 'gradient.camera.darkTo'),
-      '    ',
-    ),
-  );
-  lines.push(declaration('gradient-camera', 'var(--gradient-camera-dark)', '    '));
+  for (const name of ['camera', 'compose']) {
+    const recipe = tokens.gradient[name];
+    lines.push(
+      declaration(
+        `gradient-${name}-from`,
+        formatValue(recipe.darkFrom, `gradient.${name}.darkFrom`),
+        '    ',
+      ),
+    );
+    lines.push(
+      declaration(
+        `gradient-${name}-to`,
+        formatValue(recipe.darkTo, `gradient.${name}.darkTo`),
+        '    ',
+      ),
+    );
+    lines.push(declaration(`gradient-${name}`, `var(--gradient-${name}-dark)`, '    '));
+  }
 
   if (tokens.elevation.dark) {
     lines.push('');

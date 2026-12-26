@@ -5,9 +5,13 @@
 // error state and never renders message text. D41 S4: the page title is the
 // distinct `chatmo — chat` fallback, refined to `chatmo — chat with <peer>`
 // by a streamed `data-astro-rerun` script so the route announcer names the
-// conversation without delaying the streaming shell head.
+// conversation without delaying the streaming shell head. D43: `?compose=1`
+// marks the valid thread stage (`data-compose-focus`, composer autofocus for
+// full-load/no-JS, `data-scroll-skip` on the log so scroll memory does not
+// override the landing); the window-guarded script lands at the newest message,
+// focuses `#message-text`, and strips only `compose` with history.replaceState.
 // Data: resolveViewer, listDirectThread, getFriendsState, getMemberProfile, send/deleteDirectMessage.
-// Tests: messages-view unit, messages-streaming unit; e2e/12-messages, messages.spec.ts screenshots.
+// Tests: messages-view unit, messages-streaming unit; e2e/12-messages, 21-compose-message, messages.spec.ts screenshots.
 import Base from '../../layouts/Base.astro';
 import MessagesSkeleton from '../../components/MessagesSkeleton.astro';
 import MessagesThread from '../../components/MessagesThread.astro';
@@ -37,6 +41,7 @@ if (!session) return Astro.redirect('/');
 const { did, view } = session;
 const peerDid = Astro.params.peer ?? '';
 const isPeerDid = isDirectPeerDid(peerDid);
+const composeRequested = Astro.url.searchParams.get('compose') === '1';
 const now = Date.now();
 let actionError: string | null = null;
 let draftText: string | null = null;
@@ -158,7 +163,11 @@ const threadViewPromise: Promise<MessagesThreadView> = (async () => {
         <MessagesSkeleton variant="thread" />
       </div>
       {threadViewPromise.then((threadView) => (
-        <div class="thread-stage" data-thread-stage={threadView.kind}>
+        <div
+          class="thread-stage"
+          data-thread-stage={threadView.kind}
+          data-compose-focus={composeRequested && threadView.kind !== 'error' ? '' : undefined}
+        >
           {threadView.kind !== 'error' && (
             <script
               is:inline
@@ -168,12 +177,82 @@ const threadViewPromise: Promise<MessagesThreadView> = (async () => {
               document.title = threadTitle;
             </script>
           )}
-          <MessagesThread view={threadView} />
+          <MessagesThread
+            view={threadView}
+            composeFocus={composeRequested && threadView.kind !== 'error'}
+          />
         </div>
       ))}
     </div>
   </div>
 </Base>
+
+<script>
+  // D43: `/messages/<did>?compose=1` opens the thread at the newest message
+  // with the composer focused (the full-load/no-JS render also carries
+  // `autofocus` on #message-text). One window-guarded runtime: `landCompose`
+  // runs on initial script execution, astro:after-swap and astro:page-load.
+  // `astro:after-swap` lands the incoming snapshot before the view transition;
+  // page-load lands once more (after S4's swap-focus landing) and only then
+  // drops `data-scroll-skip`, so scroll memory's page-load restore never
+  // overrides the compose landing. The marker is consumed once with
+  // history.replaceState (drop only `compose`, keep pathname/hash, no history
+  // entry); a non-mutual/error stage ignores the marker and keeps the URL.
+  interface ThreadRuntime {
+    globalsBound: boolean;
+  }
+
+  const runtimeWindow = window as typeof window & {
+    __chatmoThreadRuntime?: ThreadRuntime;
+  };
+  const threadRuntime = (runtimeWindow.__chatmoThreadRuntime ??= {
+    globalsBound: false,
+  });
+
+  function landCompose(finalize: boolean): void {
+    const stage = document.querySelector<HTMLElement>('[data-thread-stage]');
+    if (!stage) return;
+    if (stage.dataset.threadStage === 'error') {
+      if (finalize) stage.removeAttribute('data-compose-focus');
+      return;
+    }
+    const flagged = stage.hasAttribute('data-compose-focus');
+    const url = new URL(window.location.href);
+    const marker = url.searchParams.get('compose') === '1';
+    if (!flagged && !marker) {
+      if (finalize) {
+        document
+          .querySelector<HTMLElement>('.thread-scroll')
+          ?.removeAttribute('data-scroll-skip');
+      }
+      return;
+    }
+    const scroller = document.querySelector<HTMLElement>('.thread-scroll');
+    if (scroller) scroller.scrollTop = scroller.scrollHeight;
+    const input = document.getElementById('message-text');
+    if (input instanceof HTMLElement) input.focus({ preventScroll: true });
+    if (marker) {
+      url.searchParams.delete('compose');
+      const search = url.searchParams.toString();
+      window.history.replaceState(
+        window.history.state,
+        '',
+        `${url.pathname}${search ? `?${search}` : ''}${url.hash}`,
+      );
+    }
+    if (finalize) {
+      stage.removeAttribute('data-compose-focus');
+      scroller?.removeAttribute('data-scroll-skip');
+    }
+  }
+
+  if (!threadRuntime.globalsBound) {
+    threadRuntime.globalsBound = true;
+    document.addEventListener('astro:after-swap', () => landCompose(false));
+    document.addEventListener('astro:page-load', () => landCompose(true));
+  }
+  landCompose(false);
+</script>
 
 <style>
   .messages-screen {

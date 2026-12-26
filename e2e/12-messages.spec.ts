@@ -37,7 +37,27 @@ test('direct messages: safe send/reply/delete, non-mutual denial and unfriend hi
     'href',
     '/profile',
   );
-  await page.goto(`/messages/${aliceDid}`);
+  // D43: the inbox centre is compose message; with no mutuals its recipient
+  // popover shows the same empty-circle copy + invite link.
+  const daveDock = page.getByRole('navigation', { name: 'Main menu' });
+  const daveComposeButton = daveDock.getByRole('button', { name: 'New message' });
+  await expect(daveComposeButton).toHaveAttribute('popovertarget', 'compose-chooser');
+  await daveComposeButton.click();
+  const daveCompose = page.locator('#compose-chooser');
+  await expect(daveCompose).toBeVisible();
+  await expect(daveCompose.getByText('your circle is empty')).toBeVisible();
+  await expect(daveCompose.getByText('invite a friend to start messaging.')).toBeVisible();
+  await expect(daveCompose.getByRole('link', { name: 'invite friends' })).toHaveAttribute(
+    'href',
+    '/profile',
+  );
+  await page.keyboard.press('Escape');
+  await expect(daveCompose).toBeHidden();
+  await expect(daveComposeButton).toBeFocused();
+  // Non-mutual/invalid peers ignore the compose handoff: error card, no
+  // message text, no composer autofocus, URL marker untouched.
+  await page.goto(`/messages/${aliceDid}?compose=1`);
+  await expect(page).toHaveURL(`${ORIGIN}/messages/${aliceDid}?compose=1`);
   await expect(page.locator('[data-thread-stage="error"]')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'conversation unavailable' })).toBeVisible();
   await expect(page.getByRole('alert')).toHaveText('that person is no longer in your circle.');
@@ -115,17 +135,39 @@ test('direct messages: safe send/reply/delete, non-mutual denial and unfriend hi
   );
   await signOut(page);
 
-  // Carol has mutuals but no messages yet: the empty inbox links to the circle.
+  // Carol has mutuals but no messages yet: the empty inbox links to the circle
+  // and its `new message` CTA opens the compose recipient popover.
   await signIn(page, 'carol');
   await page.goto('/messages');
   await expect(page.locator('[data-messages-stage="empty"]')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'no messages yet' })).toBeVisible();
+  await expect(
+    page.getByText('start a chat with someone in your circle.'),
+  ).toBeVisible();
   await expect(page.getByRole('link', { name: 'go to your circle' })).toHaveAttribute(
     'href',
     '/profile',
   );
-  // D40: the empty inbox still carries the main-menu dock.
-  await expect(page.getByRole('navigation', { name: 'Main menu' })).toBeVisible();
+  const carolNewMessage = page.getByRole('button', { name: 'new message', exact: true });
+  await expect(carolNewMessage).toHaveAttribute('popovertarget', 'compose-chooser');
+  // D40/D43: the empty inbox still carries the main-menu dock.
+  const carolDock = page.getByRole('navigation', { name: 'Main menu' });
+  await expect(carolDock).toBeVisible();
+  await expect(carolDock.getByRole('button', { name: 'New message' })).toHaveAttribute(
+    'popovertarget',
+    'compose-chooser',
+  );
+  await carolNewMessage.click();
+  const carolCompose = page.locator('#compose-chooser');
+  await expect(carolCompose).toBeVisible();
+  const carolRecipients = carolCompose.locator('a.recipient-row');
+  await expect(carolRecipients).toHaveCount(2);
+  await expect(carolRecipients).toHaveText([/Alice/, /Bob/]);
+  await expect(
+    carolCompose.locator(`a.recipient-row[href="/messages/${bobDid}?compose=1"]`),
+  ).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(carolCompose).toBeHidden();
   await signOut(page);
 
   // Alice sees the reply, her inbox preview updates, and deleting her own
@@ -157,12 +199,23 @@ test('direct messages: safe send/reply/delete, non-mutual denial and unfriend hi
     'aria-current',
     /.*/,
   );
-  await expect(inboxDock.getByRole('button', { name: 'Share a story' })).toHaveAttribute(
-    'popovertarget',
-    'story-chooser',
-  );
-  await aliceBobThreadRow.click();
+  // D43: the inbox centre is New message and opens the recipient popover;
+  // choosing Bob lands in the thread with the composer focused and the
+  // compose marker stripped from the URL.
+  const inboxComposeButton = inboxDock.getByRole('button', { name: 'New message' });
+  await expect(inboxComposeButton).toHaveAttribute('popovertarget', 'compose-chooser');
+  await expect(
+    inboxDock.getByRole('button', { name: 'Share a story' }),
+  ).toHaveCount(0);
+  await inboxComposeButton.click();
+  const inboxCompose = page.locator('#compose-chooser');
+  await expect(inboxCompose).toBeVisible();
+  await inboxCompose
+    .locator(`a.recipient-row[href="/messages/${bobDid}?compose=1"]`)
+    .click();
+  await expect(page).toHaveURL(`${ORIGIN}/messages/${bobDid}`);
   await expect(page.locator('[data-thread-stage="thread"]')).toBeVisible();
+  await expect(page.locator('#message-text')).toBeFocused();
   // D40: a /messages/<peer> thread renders no dock (it keeps its composer).
   await expect(page.getByRole('navigation', { name: 'Main menu' })).toHaveCount(0);
   await expect(page.locator('.story-composer')).toHaveCount(0);
@@ -198,7 +251,8 @@ test('direct messages: safe send/reply/delete, non-mutual denial and unfriend hi
   await page.goto('/messages');
   await expect(page.locator('[data-messages-stage="empty"]')).toBeVisible();
   await expect(page.locator(`a.thread-row[href="/messages/${bobDid}"]`)).toHaveCount(0);
-  await page.goto(`/messages/${bobDid}`);
+  await page.goto(`/messages/${bobDid}?compose=1`);
+  await expect(page).toHaveURL(`${ORIGIN}/messages/${bobDid}?compose=1`);
   await expect(page.locator('[data-thread-stage="error"]')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'conversation unavailable' })).toBeVisible();
   await expect(page.getByRole('alert')).toHaveText('that person is no longer in your circle.');
@@ -219,7 +273,8 @@ test('direct messages: safe send/reply/delete, non-mutual denial and unfriend hi
   await page.goto('/messages');
   await expect(page.locator('[data-messages-stage="empty"]')).toBeVisible();
   await expect(page.locator(`a.thread-row[href="/messages/${aliceDid}"]`)).toHaveCount(0);
-  await page.goto(`/messages/${aliceDid}`);
+  await page.goto(`/messages/${aliceDid}?compose=1`);
+  await expect(page).toHaveURL(`${ORIGIN}/messages/${aliceDid}?compose=1`);
   await expect(page.locator('[data-thread-stage="error"]')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'conversation unavailable' })).toBeVisible();
   await expect(page.getByRole('alert')).toHaveText('that person is no longer in your circle.');
@@ -249,6 +304,55 @@ test('D39 /dev/messages previews render deterministic inbox and thread frames', 
   await expect(page.locator('.messages-topbar .profile-button')).toBeVisible();
   await expect(page.locator('.frame img')).toHaveCount(0);
   expect(await page.locator('body').innerText()).not.toMatch(/private|encrypted/i);
+
+  // D43 previews: the compose recipient popover (threads first then remaining
+  // mutuals), the empty inbox card CTA and the no-mutuals popover.
+  await page.goto('/dev/messages?screen=mobile-compose', { waitUntil: 'networkidle' });
+  const composeFrame = page.locator('.frame');
+  await expect(composeFrame).toHaveAttribute('data-frame', 'mobile');
+  const composePopover = page.locator('#mobile-compose-compose-chooser');
+  await expect(composePopover).toBeVisible();
+  await expect(composePopover.locator('a.recipient-row .recipient-name')).toHaveText([
+    'Bob',
+    'Carol',
+    'Ari',
+  ]);
+  await expect(composePopover.locator('a.recipient-row').first()).toHaveAttribute(
+    'href',
+    '/messages/did:plc:bobbobbobbobbobbobbobbobb?compose=1',
+  );
+  await expect(page.getByRole('button', { name: 'New message' })).toHaveCount(1);
+
+  await page.goto('/dev/messages?screen=mobile-inbox-empty', { waitUntil: 'networkidle' });
+  await expect(page.getByRole('heading', { name: 'no messages yet' })).toBeVisible();
+  await expect(page.getByText('start a chat with someone in your circle.')).toBeVisible();
+  const emptyCta = page.getByRole('button', { name: 'new message', exact: true });
+  await expect(emptyCta).toHaveAttribute('popovertarget', 'mobile-inbox-empty-compose-chooser');
+  await expect(page.getByRole('link', { name: 'go to your circle' })).toHaveAttribute(
+    'href',
+    '/profile',
+  );
+
+  await page.goto('/dev/messages?screen=mobile-compose-no-mutuals', {
+    waitUntil: 'networkidle',
+  });
+  const noMutualsPopover = page.locator('#mobile-compose-no-mutuals-compose-chooser');
+  await expect(noMutualsPopover).toBeVisible();
+  await expect(noMutualsPopover.getByText('your circle is empty')).toBeVisible();
+  await expect(noMutualsPopover.getByRole('link', { name: 'invite friends' })).toHaveAttribute(
+    'href',
+    '/profile',
+  );
+
+  await page.goto('/dev/messages?screen=desktop-compose', { waitUntil: 'networkidle' });
+  await expect(page.locator('.frame')).toHaveAttribute('data-frame', 'desktop');
+  const desktopPopover = page.locator('#desktop-compose-compose-chooser');
+  await expect(desktopPopover).toBeVisible();
+  await expect(desktopPopover.locator('a.recipient-row .recipient-name')).toHaveText([
+    'Bob',
+    'Carol',
+    'Ari',
+  ]);
 
   await page.goto('/dev/messages?screen=desktop-thread', { waitUntil: 'networkidle' });
   await page.setViewportSize({ width: 1440, height: 900 });

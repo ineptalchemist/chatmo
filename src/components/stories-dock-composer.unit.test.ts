@@ -10,12 +10,12 @@ describe('D40 main-menu dock: tab bar, camera chooser and composer popup contrac
   it('dock is a two-tab main-menu nav with the camera popover chooser and no gallery/friends labels or hint copy', async () => {
     const dock = await read('src/components/StoryDock.astro');
 
-    // Two plain links plus the centre camera button; no D35 labels, no
-    // hint copy, no link mode and no ?compose=1 fallback link in the dock.
+    // Two plain links plus the centre action; no D35 labels, no hint copy, no
+    // link mode and no ?compose=1 story fallback link in the dock.
     expect(dock).not.toMatch(/>\s*gallery\s*</);
     expect(dock).not.toMatch(/>\s*friends\s*</);
     expect(dock).not.toContain('href="/friends"');
-    expect(dock).not.toContain('?compose=1');
+    expect(dock).not.toContain('href="/stories?compose=1"');
     expect(dock).not.toContain('dock-hint');
     expect(dock).not.toContain('tap to share');
     expect(dock).not.toContain('click to share');
@@ -31,12 +31,15 @@ describe('D40 main-menu dock: tab bar, camera chooser and composer popup contrac
     expect(dock).toContain('.dock-tab[aria-current=\'page\'] .dock-tab-dot {');
     expect(dock).toContain('var(--size-dock-active-dot)');
 
-    // The camera button is a native popover trigger; the chooser card holds
-    // two label rows wrapping hidden file inputs that feed StoryComposer.
+    // The centre is a native popover trigger: the camera chooser on /stories
+    // holds the two file-input rows feeding StoryComposer; the compose centre
+    // on the inbox points at the page-owned recipient popover (D43).
     expect(dock).toContain('popover');
-    expect(dock).toContain('popovertarget={chooserId}');
+    expect(dock).toContain('popovertarget={centrePopoverId}');
     expect(dock).toContain('aria-haspopup="dialog"');
     expect(dock).toContain('chooserOpen');
+    expect(dock).toContain('composeOpen');
+    expect(dock).toContain('recipients?: ComposeRecipientsView | Promise<ComposeRecipientsView>;');
     expect(dock).toContain('>take a photo</span>');
     expect(dock).toContain('>choose from gallery</span>');
     expect(dock).toContain('data-composer-library');
@@ -52,6 +55,23 @@ describe('D40 main-menu dock: tab bar, camera chooser and composer popup contrac
     expect(dock).toContain('data-composer-target={composerId}');
     expect(dock.match(/<label/g)?.length).toBe(2);
 
+    // D43 centre action per tab: dual camera/pencil SVGs in one icon group
+    // toggled by data-centre-mode; gradient.camera on /stories and
+    // gradient.compose on the inbox; aria-label + popovertarget per page.
+    expect(dock).toContain('data-centre-mode={centreMode}');
+    expect(dock).toContain('data-dock-popover="camera"');
+    expect(dock).toContain('data-dock-popover="compose"');
+    expect(dock).toContain('class="dock-centre-icon"');
+    expect(dock).toContain('view-transition-name: dock-centre-icon;');
+    expect(dock).toContain('view-transition-name: dock;');
+    expect(dock).toContain('var(--gradient-camera)');
+    expect(dock).toContain('var(--gradient-compose)');
+    expect(dock).toContain("'New message'");
+    expect(dock).toContain("'Share a story'");
+    expect(dock).toContain('centre-icon--camera');
+    expect(dock).toContain('centre-icon--compose');
+    expect(dock).toContain('<ComposeRecipientList');
+
     // Rem/fluid geometry (D40): fluid width token on a 1fr auto 1fr grid,
     // 4rem pill, 3.5rem camera, 2rem pill radius, concave cradle kept.
     expect(dock).toContain('grid-template-columns: 1fr auto 1fr;');
@@ -64,6 +84,29 @@ describe('D40 main-menu dock: tab bar, camera chooser and composer popup contrac
     expect(dock).not.toContain('224');
     expect(dock).not.toContain('56px');
     expect(dock).not.toContain('64px');
+  });
+
+  it('D43 recipient popover content renders mutual rows/no-mutuals from the pure view model', async () => {
+    const list = await read('src/components/ComposeRecipientList.astro');
+    expect(list).toContain('ComposeRecipientsView');
+    expect(list).toContain("view.kind === 'no-mutuals'");
+    expect(list).toContain('your circle is empty');
+    expect(list).toContain('invite a friend to start messaging.');
+    expect(list).toContain('href="/profile"');
+    expect(list).toContain('invite friends');
+    expect(list).toContain('href={row.href}');
+    expect(list).toContain('min-height: var(--size-hit-target);');
+    expect(list).toContain(':focus-visible');
+    expect(list).toContain('width: var(--size-friend-avatar);');
+    expect(list).toContain('src={avatarUrl(row.peerDid)}');
+    expect(list).toContain('recipient-name');
+    expect(list).toContain('recipient-meta');
+    // Long lists scroll in a capped card on the popover shell.
+    const dock = await read('src/components/StoryDock.astro');
+    expect(dock).toContain('max-height: min(22rem, 50dvh);');
+    expect(dock).toContain('overscroll-behavior: contain;');
+    expect(dock).toContain('position-anchor: --dock-chooser;');
+    expect(dock).toContain('position-area: top;');
   });
 
   it('keeps one hidden file-input rule and relies on the global visually-hidden pattern', async () => {
@@ -167,80 +210,135 @@ describe('D40 main-menu dock: tab bar, camera chooser and composer popup contrac
     expect(stories).toContain('commentError');
   });
 
-  it('D41 S2: the shared dock persists and re-syncs its active tab across swaps', async () => {
+  it('D43: only the nav pill persists; page-owned popovers and centre mode re-sync across swaps', async () => {
     const dock = await read('src/components/StoryDock.astro');
 
-    // The persist key sits on the shared outer `.story-dock` element (both
-    // pages emit the same `data-astro-transition-persist="dock"` key); the
-    // scoped stylesheet and view-transition geometry are untouched.
-    expect(dock).toMatch(/<div class="story-dock" transition:persist="dock">/);
+    // D43 restructure: the persist key sits on `<nav class="dock">` only; the
+    // `.story-dock` wrapper and the `[data-dock-popover]` siblings are
+    // page-owned so recipient rows/chooser inputs are fresh per render.
+    expect(dock).toMatch(/<nav class="dock" aria-label="Main menu" transition:persist="dock">/);
+    expect(dock).not.toMatch(/<div class="story-dock" transition:persist/);
+    expect(dock).toContain('data-dock-popover="camera"');
+    expect(dock).toContain('data-dock-popover="compose"');
+    expect(dock).toContain('view-transition-name: dock;');
+    expect(dock).toContain('view-transition-name: dock-centre-icon;');
     expect(dock).toContain('grid-template-columns: 1fr auto 1fr;');
     expect(dock).toContain('width: var(--size-dock-w);');
 
     // One window-guarded runtime (single global listeners, idempotent init on
-    // astro:page-load plus the initial load).
+    // initial load + astro:after-swap + astro:page-load, popovers closed on
+    // astro:before-swap).
     expect(dock).toContain('__chatmoDockRuntime');
     expect(dock).toContain('dockRuntime.globalsBound');
     expect(dock.match(/document\.addEventListener\('astro:page-load'/g)?.length).toBe(1);
-    expect(dock).toContain("document.addEventListener('astro:before-swap', closeDockChoosers)");
+    expect(dock.match(/document\.addEventListener\('astro:after-swap'/g)?.length).toBe(1);
+    expect(dock).toContain(
+      "document.addEventListener('astro:before-swap', closeDockPopovers)",
+    );
+    expect(dock).toContain("document.addEventListener('astro:after-swap', syncDock)");
+    expect(dock).toContain("document.addEventListener('astro:page-load', syncDock)");
+    expect(dock).toContain('[data-dock-popover][popover]');
 
-    // Active-tab sync from location.pathname; the dot follows CSS from the
-    // same aria-current attribute the server renders.
+    // Active-tab + centre-mode sync from location.pathname: aria-current, the
+    // current page's popover id, aria-label and data-centre-mode.
     expect(dock).toContain('window.location.pathname');
     expect(dock).toContain("tab.setAttribute('aria-current', 'page')");
     expect(dock).toContain("tab.removeAttribute('aria-current')");
     expect(dock).toContain("if (isActive) tab.setAttribute('aria-current', 'page');");
+    expect(dock).toContain("return { tab: 'stories', centre: 'camera', label: 'Share a story' };");
+    expect(dock).toContain("return { tab: 'messages', centre: 'compose', label: 'New message' };");
+    expect(dock).toContain("`[data-dock-popover=\"${mode.centre}\"]`");
+    expect(dock).toContain("button.setAttribute('popovertarget', popover.id)");
+    expect(dock).toContain("button.setAttribute('aria-label', mode.label)");
+    expect(dock).toContain('button.dataset.centreMode = mode.centre');
+    expect(dock).toContain('icon.dataset.centreMode = mode.centre');
     // Dev preview paths (/dev/stories, /dev/messages, /dev/gallery) keep the
     // server-rendered active tab instead of clearing both (screenshots).
-    expect(dock).toContain('if (!storiesActive && !messagesActive) return;');
+    expect(dock).toContain('if (!mode) return;');
 
-    // An open camera chooser closes before the swap and defensively on
-    // page-load (composer runtime closes its own too).
-    expect(dock).toContain('closeDockChoosers();\n    syncDockTabs();');
-    expect(dock).toContain(".dock-chooser[popover]");
-
-    // No-JS server markup unchanged: aria-current stays server-rendered.
+    // No-JS server markup unchanged: aria-current stays server-rendered and
+    // the banner centre carries the page's mode, gradient and label.
     expect(dock).toContain(`aria-current={active === 'stories' ? 'page' : undefined}`);
     expect(dock).toContain(`aria-current={active === 'messages' ? 'page' : undefined}`);
+    expect(dock).toContain('const centreMode = active === \'messages\' ? \'compose\' : \'camera\';');
+    expect(dock).toContain('popovertarget={centrePopoverId}');
+    expect(dock).toContain('aria-label={centreLabel}');
   });
 
-  it('D41 S2: the /messages inbox renders the static composer the persisted dock feeds', async () => {
+  it('D43: the /messages inbox retires the static composer/camera chooser and feeds the recipient popover', async () => {
     const messages = await read('src/pages/messages/index.astro');
 
+    expect(messages).not.toContain('StoryComposer.astro');
+    expect(messages).not.toContain('<StoryComposer');
+    expect(messages).not.toContain('newStorySubmissionId');
+    expect(messages).not.toContain('cancelHref="/messages"');
     expect(messages).toContain(
-      "import StoryComposer from '../../components/StoryComposer.astro';",
+      "import StoryDock from '../../components/StoryDock.astro';",
     );
-    expect(messages).toContain(
-      "import { newStorySubmissionId } from '../../server/story-submission';",
-    );
-    expect(messages).toContain('<StoryComposer');
-    expect(messages).toContain('action="/stories"');
-    expect(messages).toContain('cancelHref="/messages"');
-    expect(messages).toContain('submissionId={newStorySubmissionId()}');
-
-    // The messages composer is never server-opened (no open/error/preview
-    // props): it exists so the persisted dock's camera chooser can feed the
-    // closed root on this page.
-    expect(messages).not.toMatch(/<StoryComposer[\s\S]*?(open|error|previewSrc)=/);
+    expect(messages).toContain('<StoryDock active="messages" recipients={composeRecipientsPromise} />');
+    expect(messages).toContain('buildComposeRecipientsView(');
+    expect(messages).toContain('type ComposeRecipientsView');
+    expect(messages).toContain('composePopoverId="compose-chooser"');
 
     // Streaming order kept: top bar and skeleton flush first, the streamed
-    // inbox stage follows, and the static composer markup sits after the
-    // stage (posting stays a full-document POST to /stories via the form's
-    // data-astro-reload in StoryComposer).
+    // inbox stage follows, and the dock shell sits in the page footer.
     const topBarIndex = messages.indexOf('<AppTopBar');
     const skeletonIndex = messages.indexOf('<MessagesSkeleton');
     const stageIndex = messages.indexOf('{inboxPromise.then');
-    const composerIndex = messages.indexOf('<StoryComposer');
+    const dockIndex = messages.indexOf('<StoryDock');
     for (const [label, index] of [
       ['top bar', topBarIndex],
       ['skeleton', skeletonIndex],
       ['stage', stageIndex],
-      ['composer', composerIndex],
+      ['dock', dockIndex],
     ] as const) {
       expect(index, label).toBeGreaterThan(-1);
     }
     expect(topBarIndex).toBeLessThan(stageIndex);
     expect(skeletonIndex).toBeLessThan(stageIndex);
-    expect(stageIndex).toBeLessThan(composerIndex);
+    expect(stageIndex).toBeLessThan(dockIndex);
+  });
+
+  it('D43: inbox empty card CTA and thread compose handoff markup/script contract', async () => {
+    const inbox = await read('src/components/MessagesInbox.astro');
+    expect(inbox).toContain('composePopoverId?: string;');
+    expect(inbox).toContain('start a chat with someone in your circle.');
+    expect(inbox).toContain(
+      '<button type="button" class="messages-card__cta" popovertarget={composePopoverId}>',
+    );
+    expect(inbox).toContain('new message');
+    expect(inbox).toContain('<a class="messages-card__quiet" href="/profile">go to your circle</a>');
+    // No-mutuals and error cards stay unchanged.
+    expect(inbox).toContain('your circle is empty');
+    expect(inbox).toContain('invite a friend to start messaging.');
+    expect(inbox).toContain('<a class="messages-card__cta" href="/profile">invite friends</a>');
+    expect(inbox).toContain('messages unavailable');
+
+    const thread = await read('src/components/MessagesThread.astro');
+    expect(thread).toContain('composeFocus?: boolean;');
+    expect(thread).toContain("data-scroll-skip={composeFocus ? '' : undefined}");
+    expect(thread).toContain('autofocus={composeFocus}');
+    const composer = await read('src/components/MessageComposer.astro');
+    expect(composer).toContain('autofocus?: boolean;');
+    expect(composer).toContain('autofocus={autofocus ? true : undefined}');
+
+    const pageSource = await read('src/pages/messages/[peer].astro');
+    expect(pageSource).toContain("Astro.url.searchParams.get('compose') === '1'");
+    expect(pageSource).toContain('data-compose-focus=');
+    expect(pageSource).toContain('composeFocus={composeRequested');
+    expect(pageSource).toContain('__chatmoThreadRuntime');
+    expect(pageSource).toContain("document.addEventListener('astro:after-swap'");
+    expect(pageSource).toContain("document.addEventListener('astro:page-load'");
+    expect(pageSource).toContain("stage.dataset.threadStage === 'error'");
+    expect(pageSource).toContain('scroller.scrollTop = scroller.scrollHeight;');
+    expect(pageSource).toContain("document.getElementById('message-text')");
+    expect(pageSource).toContain('focus({ preventScroll: true })');
+    expect(pageSource).toContain("url.searchParams.delete('compose')");
+    expect(pageSource).toContain('window.history.replaceState(');
+    expect(pageSource).toContain('data-scroll-skip');
+    // The thread view model ignores the query (no compose marker field).
+    const viewModel = await read('src/server/views/messages-view.ts');
+    expect(viewModel).toContain('messageComposeHref');
+    expect(viewModel).toContain('?compose=1');
   });
 });

@@ -70,6 +70,9 @@ const STATES: ReadonlyArray<readonly [string, string]> = [
   ['StoriesRailSkeleton', 'default'],
   ['StoryDock', 'tab-bar'],
   ['StoryDock', 'chooser-open'],
+  ['StoryDock', 'compose-centre'],
+  ['StoryDock', 'compose-popover-open'],
+  ['StoryDock', 'compose-no-mutuals'],
   ['StoryIndicator', 'position-3-of-4'],
   ['ErrorScreen', '500-signed-in'],
   ['HomePage', 'with-home'],
@@ -122,6 +125,7 @@ describe('/dev/gallery live component contract (#130)', () => {
     );
     expect(gallery).toContain('buildMessagesInboxView(');
     expect(gallery).toContain('buildMessagesThreadView(');
+    expect(gallery).toContain('buildComposeRecipientsView(');
     expect(gallery).toContain('notMutual: true');
     expect(gallery).toContain('hasMutuals: false');
     expect(gallery).toContain('loadError: ERROR_COPY.messagesLoadFailed');

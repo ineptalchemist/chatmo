@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
+  buildComposeRecipientsView,
   buildMessagesInboxView,
   buildMessagesThreadView,
   isDirectPeerDid,
   MESSAGES_NOT_MUTUAL_COPY,
+  messageComposeHref,
   messageThreadHref,
   parseMessagesThreadPostForm,
 } from './messages-view';
@@ -50,6 +52,7 @@ function profile(overrides: Partial<PublicProfile> = {}): PublicProfile {
 describe('direct-message route helpers', () => {
   it('builds raw-DID thread URLs and validates peer DIDs', () => {
     expect(messageThreadHref(PEER)).toBe(`/messages/${PEER}`);
+    expect(messageComposeHref(PEER)).toBe(`/messages/${PEER}?compose=1`);
     expect(isDirectPeerDid(PEER)).toBe(true);
     expect(isDirectPeerDid('did:web:example.com')).toBe(true);
     for (const bad of ['', 'not-a-did', 'did:plc:', 'did:plc:bad/path', 'https://evil.test']) {
@@ -203,6 +206,105 @@ describe('messages inbox view model union', () => {
       kind: 'error',
       alerts: [ERROR_COPY.messagesLoadFailed],
     });
+  });
+});
+
+describe('D43 compose recipient popover view model', () => {
+  const THIRD = 'did:plc:thirdthirdthirdthirdthird';
+  const FOURTH = 'did:plc:fourthfourthfourthfourth';
+  const INTRUDER = 'did:plc:intruder000000000000000000';
+  const names = new Map<string, PublicProfile | null>([
+    [PEER, profile({ displayName: 'Bob', handle: 'bob.test' })],
+    [OTHER, profile({ displayName: 'Carol', handle: 'carol.test' })],
+    [THIRD, profile({ displayName: 'alice', handle: 'alice.test' })],
+    [FOURTH, null],
+    [INTRUDER, profile({ displayName: 'Mallory', handle: 'mallory.test' })],
+  ]);
+
+  it('orders existing threads by recent activity first, then remaining mutuals by display name', () => {
+    const view = buildComposeRecipientsView({
+      mutuals: [THIRD, FOURTH, PEER, OTHER],
+      threads: [
+        thread(PEER, [message(PEER, 'm1', '2026-12-25T17:00:00.000Z', 'older')]),
+        thread(OTHER, [message(OTHER, 'm2', '2026-12-25T17:40:00.000Z', 'newer')]),
+        // Non-mutual threads are never recipients even with recent activity.
+        thread(INTRUDER, [message(INTRUDER, 'm9', '2026-12-25T17:59:00.000Z', 'hidden')]),
+        // Empty threads fall through to the remaining-mutual name ordering.
+        {
+          peerDid: THIRD,
+          messages: [],
+          lastMessage: message(THIRD, 'm3', '2026-12-25T17:58:00.000Z', 'ghost'),
+          lastMessageAt: '2026-12-25T17:58:00.000Z',
+        },
+      ],
+      profiles: names,
+    });
+    expect(view.kind).toBe('recipients');
+    if (view.kind !== 'recipients') return;
+    expect(view.recipients.map((row) => row.peerDid)).toEqual([
+      OTHER,
+      PEER,
+      THIRD,
+      FOURTH,
+    ]);
+    expect(view.recipients[0]).toMatchObject({
+      name: 'Carol',
+      meta: '@carol.test',
+      href: `/messages/${OTHER}?compose=1`,
+      hasAvatar: false,
+    });
+    // Display-name ordering is case-insensitive (alice after thread rows).
+    expect(view.recipients[2].name).toBe('alice');
+    // Missing profiles fall back to the short DID and a deterministic initial.
+    expect(view.recipients[3]).toMatchObject({
+      peerDid: FOURTH,
+      meta: 'did:plc:four…urth',
+      href: `/messages/${FOURTH}?compose=1`,
+    });
+    expect(JSON.stringify(view)).not.toContain('Mallory');
+    expect(JSON.stringify(view)).not.toContain('hidden');
+  });
+
+  it('deduplicates repeated thread rows, sorts ties by uri desc and handles a single mutual', () => {
+    const tieA = message(PEER, 'aaa', '2026-12-25T17:00:00.000Z', 'peer tie');
+    const tieB = message(OTHER, 'zzz', '2026-12-25T17:00:00.000Z', 'other tie');
+    const view = buildComposeRecipientsView({
+      mutuals: [PEER, OTHER],
+      threads: [thread(PEER, [tieA]), thread(PEER, [tieA]), thread(OTHER, [tieB])],
+      profiles: names,
+    });
+    expect(view.kind).toBe('recipients');
+    if (view.kind !== 'recipients') return;
+    expect(view.recipients.map((row) => row.peerDid)).toEqual([OTHER, PEER]);
+
+    const one = buildComposeRecipientsView({ mutuals: [PEER], threads: [], profiles: names });
+    expect(one.kind).toBe('recipients');
+    if (one.kind !== 'recipients') return;
+    expect(one.recipients).toHaveLength(1);
+    expect(one.recipients[0].initial).toBe('B');
+    expect(one.recipients[0].tint).toMatch(/^(gold|foam|rose|iris)$/);
+  });
+
+  it('returns no-mutuals for an empty or unknown circle and falls back to handle then short DID', () => {
+    expect(buildComposeRecipientsView({ mutuals: [], threads: [] })).toEqual({
+      kind: 'no-mutuals',
+    });
+    expect(buildComposeRecipientsView({ threads: [] })).toEqual({ kind: 'no-mutuals' });
+    expect(buildComposeRecipientsView({ mutuals: null, threads: [] })).toEqual({
+      kind: 'no-mutuals',
+    });
+    const handleOnly = buildComposeRecipientsView({
+      mutuals: [PEER, FOURTH],
+      profiles: new Map<string, PublicProfile | null>([
+        [PEER, profile({ displayName: '  ', handle: 'bob.test' })],
+      ]),
+    });
+    expect(handleOnly.kind).toBe('recipients');
+    if (handleOnly.kind !== 'recipients') return;
+    expect(handleOnly.recipients.map((row) => row.name)).toEqual([
+      '@bob.test',
+      'did:plc:four…urth',
+    ]);
   });
 });
 

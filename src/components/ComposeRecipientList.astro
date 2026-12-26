@@ -1,0 +1,206 @@
+---
+// D43 recipient popover content: verified-mutual recipient rows (existing
+// threads first, then remaining mutuals by name) or the no-mutuals card with
+// `invite friends`. Renders only the pure ComposeRecipientsView; rows are one
+// link each to `/messages/<did>?compose=1` with the inbox row language.
+// Props: view. Tests: messages-view unit, stories-dock-composer unit; e2e/12, 21, messages.spec.ts screenshots.
+import { avatarUrl } from '../server/space-view';
+import type { ComposeRecipientsView } from '../server/views/messages-view';
+
+interface Props {
+  view: ComposeRecipientsView;
+}
+
+const { view } = Astro.props;
+---
+
+{view.kind === 'no-mutuals' ? (
+  <div class="recipients-empty">
+    <p class="recipients-empty__title">your circle is empty</p>
+    <p class="recipients-empty__body">invite a friend to start messaging.</p>
+    <a class="recipients-empty__cta" href="/profile">invite friends</a>
+  </div>
+) : (
+  <ul class="recipient-list">
+    {view.recipients.map((row) => (
+      <li class="recipient-item">
+        <a class="recipient-row" href={row.href}>
+          {row.hasAvatar ? (
+            <img
+              class="recipient-avatar recipient-avatar--img"
+              src={avatarUrl(row.peerDid)}
+              alt=""
+              width="40"
+              height="40"
+            />
+          ) : (
+            <span
+              class:list={['recipient-avatar', `recipient-avatar--${row.tint}`]}
+              aria-hidden="true"
+            >
+              {row.initial}
+            </span>
+          )}
+          <span class="recipient-main">
+            <span class="recipient-name">{row.name}</span>
+            <span class="recipient-meta" title={row.peerDid}>{row.meta}</span>
+          </span>
+        </a>
+      </li>
+    ))}
+  </ul>
+)}
+
+<style>
+  .recipient-list {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .recipient-item {
+    display: flex;
+  }
+
+  .recipient-row {
+    display: grid;
+    grid-template-columns: var(--size-friend-avatar) minmax(0, 1fr);
+    align-items: center;
+    gap: 10px;
+    flex: 1;
+    min-height: var(--size-hit-target);
+    padding: 4px var(--space-2);
+    border-radius: var(--radius-control);
+    color: var(--color-text);
+    text-decoration: none;
+    transition: background var(--motion-hover) var(--motion-ease-out);
+  }
+
+  .recipient-row:focus-visible,
+  .recipients-empty__cta:focus-visible {
+    outline: var(--border-width-strong) solid var(--color-focus);
+    outline-offset: var(--focus-offset);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .recipient-row:hover {
+      background: var(--color-bg);
+    }
+
+    .recipient-row:hover .recipient-name {
+      color: var(--color-berry);
+    }
+
+    .recipients-empty__cta:hover {
+      filter: brightness(1.06);
+    }
+  }
+
+  .recipient-avatar {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: var(--size-friend-avatar);
+    height: var(--size-friend-avatar);
+    overflow: hidden;
+    border-radius: var(--radius-pill);
+    color: var(--palette-light-ink);
+    font-size: 15px;
+    font-weight: 500;
+    line-height: 1;
+  }
+
+  .recipient-avatar--img {
+    display: block;
+    object-fit: cover;
+  }
+
+  .recipient-avatar--gold {
+    background: var(--palette-dark-gold);
+  }
+
+  .recipient-avatar--foam {
+    background: var(--palette-dark-foam);
+  }
+
+  .recipient-avatar--rose {
+    background: var(--palette-dark-rose);
+  }
+
+  .recipient-avatar--iris {
+    background: var(--palette-dark-iris);
+  }
+
+  .recipient-main {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  .recipient-name {
+    overflow: hidden;
+    color: var(--color-text);
+    font-size: var(--typography-size-body);
+    font-weight: 500;
+    line-height: var(--typography-line-height-tight);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    transition: color var(--motion-hover) var(--motion-ease-out);
+  }
+
+  .recipient-meta {
+    margin-top: 2px;
+    overflow: hidden;
+    color: var(--color-muted);
+    font-size: var(--typography-size-hint);
+    line-height: var(--typography-line-height-tight);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .recipients-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--space-2);
+    padding: var(--space-3) var(--space-2);
+    text-align: center;
+  }
+
+  .recipients-empty__title {
+    margin: 0;
+    color: var(--color-text);
+    font-family: var(--typography-family-wordmark);
+    font-size: var(--typography-size-author);
+    font-weight: var(--typography-weight-bold);
+    line-height: var(--typography-line-height-tight);
+  }
+
+  .recipients-empty__body {
+    max-width: 30ch;
+    margin: 0;
+    color: var(--color-muted);
+    font-size: var(--typography-size-caption);
+    line-height: var(--typography-line-height-body);
+  }
+
+  .recipients-empty__cta {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: var(--size-hit-target);
+    margin-top: var(--space-1);
+    padding: 0 var(--space-5);
+    border-radius: var(--radius-pill);
+    background: var(--color-berry);
+    color: var(--color-accent-ink);
+    font-size: var(--typography-size-body);
+    font-weight: var(--typography-weight-bold);
+    line-height: var(--typography-line-height-tight);
+    text-decoration: none;
+    transition: filter var(--motion-hover) var(--motion-ease-out);
+  }
+</style>

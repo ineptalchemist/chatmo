@@ -34,6 +34,15 @@
 
 export const STORAGE_PREFIX = 'chatmo-scroll:';
 
+// D43: a scroller marked with `data-scroll-skip` (the `/messages/<did>?compose=1`
+// thread handoff, which must land at the newest message) is not restored from
+// memory; compose landing wins over a saved offset for the same thread.
+export const SCROLL_SKIP_ATTR = 'data-scroll-skip';
+
+export function skipsScrollRestore(el: { hasAttribute(name: string): boolean }): boolean {
+  return el.hasAttribute(SCROLL_SKIP_ATTR);
+}
+
 export const SCROLL_SELECTORS = [
   '.messages-page',
   '.thread-scroll',
@@ -184,6 +193,7 @@ export function startScrollMemory(doc: Document = document): void {
     for (const [selector, offsets] of Object.entries(entry)) {
       const el = doc.querySelector(selector);
       if (!(el instanceof HTMLElement)) continue;
+      if (skipsScrollRestore(el)) continue;
       pending.set(el, { offsets, horizontal: HORIZONTAL_SELECTORS.has(selector) });
     }
     if (pending.size === 0) return;

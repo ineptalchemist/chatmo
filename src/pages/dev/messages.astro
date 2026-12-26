@@ -1,6 +1,6 @@
 ---
-// Deterministic /dev/messages previews (fixed instant, local fixture data, no network) for the inbox and thread screenshot baselines.
-// Uses the real D39 view models and components plus the D40 inbox dock; never production data.
+// Deterministic /dev/messages previews (fixed instant, local fixture data, no network) for the inbox, compose popover, empty/no-mutuals states and thread screenshot baselines.
+// Uses the real D39 view models and components plus the D40/D43 inbox dock; never production data.
 // Covered by e2e/messages.spec.ts screenshots and dev-gate.unit.test.ts.
 import '../../styles/tokens.css';
 import '../../styles/global.css';
@@ -14,8 +14,10 @@ import type {
   PublicProfile,
 } from '../../server/space-view';
 import {
+  buildComposeRecipientsView,
   buildMessagesInboxView,
   buildMessagesThreadView,
+  type MessagesInboxView,
 } from '../../server/views/messages-view';
 
 const NOW = '2026-12-21T18:00:00.000Z';
@@ -23,13 +25,18 @@ const NOW = '2026-12-21T18:00:00.000Z';
 const YOU_DID = 'did:plc:youyouyouyouyouyouyouyou';
 const BOB_DID = 'did:plc:bobbobbobbobbobbobbobbobb';
 const CAROL_DID = 'did:plc:carolcarolcarolcarolcaro';
+const ARI_DID = 'did:plc:ariariariariariariariari';
 
 const viewerProfile: PublicProfile = { displayName: 'you', handle: 'you.bsky.social' };
 const bobProfile: PublicProfile = { displayName: 'Bob', handle: 'bob.bsky.social' };
 const carolProfile: PublicProfile = { displayName: 'Carol', handle: 'carol.bsky.social' };
+// D43: a third mutual with no thread yet sits after the existing threads in
+// the recipient popover (ordered by display name).
+const ariProfile: PublicProfile = { displayName: 'Ari', handle: 'ari.bsky.social' };
 const profiles = new Map<string, PublicProfile | null>([
   [BOB_DID, bobProfile],
   [CAROL_DID, carolProfile],
+  [ARI_DID, ariProfile],
 ]);
 
 // No avatar blobs in the preview: the real components render their
@@ -68,8 +75,36 @@ const inboxView = buildMessagesInboxView({
   now: NOW,
   threads: [thread(BOB_DID, bobMessages), thread(CAROL_DID, carolMessages)],
   hasMutuals: true,
-  mutualDids: [BOB_DID, CAROL_DID],
+  mutualDids: [BOB_DID, CAROL_DID, ARI_DID],
   profiles,
+});
+
+const inboxEmptyView = buildMessagesInboxView({
+  now: NOW,
+  threads: [],
+  hasMutuals: true,
+  mutualDids: [BOB_DID, CAROL_DID, ARI_DID],
+  profiles,
+});
+
+const inboxNoMutualsView = buildMessagesInboxView({
+  now: NOW,
+  threads: [],
+  hasMutuals: false,
+  mutualDids: [],
+});
+
+// D43 recipient popover: existing threads by recent activity (Bob newest,
+// Carol older), then the remaining mutual Ari by display name.
+const composeRecipients = buildComposeRecipientsView({
+  mutuals: [BOB_DID, CAROL_DID, ARI_DID],
+  threads: [thread(BOB_DID, bobMessages), thread(CAROL_DID, carolMessages)],
+  profiles,
+});
+
+const composeNoMutuals = buildComposeRecipientsView({
+  mutuals: [],
+  threads: [],
 });
 
 const threadView = buildMessagesThreadView({
@@ -81,10 +116,14 @@ const threadView = buildMessagesThreadView({
   messages: bobMessages,
 });
 
+type InboxState = 'populated' | 'empty' | 'no-mutuals';
+
 interface PreviewScreen {
   key: string;
   frame: 'mobile' | 'desktop';
   state: 'inbox' | 'thread';
+  inbox?: InboxState;
+  composeOpen?: boolean;
   title: string;
   note: string;
 }
@@ -94,8 +133,35 @@ const SCREENS: PreviewScreen[] = [
     key: 'mobile-inbox',
     frame: 'mobile',
     state: 'inbox',
+    inbox: 'populated',
     title: 'Mobile · inbox',
-    note: '390×844 · two conversations, newest last message first, initials chips, relative times · D40 main-menu dock (messages active)',
+    note: '390×844 · two conversations, newest last message first, initials chips, relative times · D40/D43 main-menu dock (messages active, compose centre)',
+  },
+  {
+    key: 'mobile-compose',
+    frame: 'mobile',
+    state: 'inbox',
+    inbox: 'populated',
+    composeOpen: true,
+    title: 'Mobile · compose recipient popover',
+    note: '390×844 · the inbox compose centre opens the native recipient popover above the dock: existing threads first (Bob, Carol), then remaining mutuals by name (Ari) · rows link to /messages/<did>?compose=1',
+  },
+  {
+    key: 'mobile-inbox-empty',
+    frame: 'mobile',
+    state: 'inbox',
+    inbox: 'empty',
+    title: 'Mobile · inbox empty',
+    note: '390×844 · no messages yet / start a chat with someone in your circle. · primary new message popovertarget button + quiet go to your circle · compose centre on the dock',
+  },
+  {
+    key: 'mobile-compose-no-mutuals',
+    frame: 'mobile',
+    state: 'inbox',
+    inbox: 'no-mutuals',
+    composeOpen: true,
+    title: 'Mobile · compose popover, no mutuals',
+    note: '390×844 · no-mutuals inbox card behind the open recipient popover: your circle is empty / invite a friend to start messaging. / invite friends → /profile',
   },
   {
     key: 'mobile-thread',
@@ -108,8 +174,18 @@ const SCREENS: PreviewScreen[] = [
     key: 'desktop-inbox',
     frame: 'desktop',
     state: 'inbox',
+    inbox: 'populated',
     title: 'Desktop · inbox',
-    note: '1440×900 · 720px centered column, desktop gutters and type scale · D40 main-menu dock (messages active)',
+    note: '1440×900 · 720px centered column, desktop gutters and type scale · D40/D43 main-menu dock (messages active, compose centre)',
+  },
+  {
+    key: 'desktop-compose',
+    frame: 'desktop',
+    state: 'inbox',
+    inbox: 'populated',
+    composeOpen: true,
+    title: 'Desktop · compose recipient popover',
+    note: '1440×900 · desktop inbox with the native recipient popover open above the dock (threads Bob, Carol then remaining mutual Ari)',
   },
   {
     key: 'desktop-thread',
@@ -119,6 +195,12 @@ const SCREENS: PreviewScreen[] = [
     note: '1440×900 · 720px centered thread, desktop peer card, message log and composer',
   },
 ];
+
+function inboxViewFor(screen: PreviewScreen): MessagesInboxView {
+  if (screen.inbox === 'empty') return inboxEmptyView;
+  if (screen.inbox === 'no-mutuals') return inboxNoMutualsView;
+  return inboxView;
+}
 
 const selectedKey = Astro.url.searchParams.get('screen');
 const selected = SCREENS.find((screen) => screen.key === selectedKey) ?? null;
@@ -185,8 +267,14 @@ const shownScreens = selected ? [selected] : SCREENS;
               {screen.state === 'inbox' ? (
                 <div class="messages-page">
                   <div class="messages-inner">
-                    <div class="messages-stage" data-messages-stage={inboxView.kind}>
-                      <MessagesInbox view={inboxView} />
+                    <div
+                      class="messages-stage"
+                      data-messages-stage={inboxViewFor(screen).kind}
+                    >
+                      <MessagesInbox
+                        view={inboxViewFor(screen)}
+                        composePopoverId={`${screen.key}-compose-chooser`}
+                      />
                     </div>
                   </div>
                 </div>
@@ -199,7 +287,14 @@ const shownScreens = selected ? [selected] : SCREENS;
               )}
               {screen.state === 'inbox' && (
                 <div class="messages-dock">
-                  <StoryDock active="messages" />
+                  <StoryDock
+                    idPrefix={`${screen.key}-`}
+                    active="messages"
+                    recipients={
+                      screen.inbox === 'no-mutuals' ? composeNoMutuals : composeRecipients
+                    }
+                    composeOpen={screen.composeOpen}
+                  />
                 </div>
               )}
             </div>
@@ -207,6 +302,22 @@ const shownScreens = selected ? [selected] : SCREENS;
         </section>
       ))}
     </div>
+    <script is:inline>
+      // D43 preview-only: the open attribute alone does not display a native
+      // popover (it needs the top-layer :popover-open state); open the frames
+      // that render `chooserOpen` / `composeOpen` so the previews show the card.
+      for (const popover of document.querySelectorAll(
+        '[data-chooser-open], [data-compose-open]',
+      )) {
+        if (
+          popover instanceof HTMLElement &&
+          typeof popover.showPopover === 'function' &&
+          !popover.matches(':popover-open')
+        ) {
+          popover.showPopover();
+        }
+      }
+    </script>
   </body>
 </html>
 
@@ -380,13 +491,12 @@ const shownScreens = selected ? [selected] : SCREENS;
       calc(var(--space-5) + var(--safe-left));
   }
 
-  /* D40 main-menu dock footer row, shared with the live /messages inbox. */
+  /* D40/D43 main-menu dock footer row, shared with the live /messages inbox. */
   .messages-dock {
     flex: none;
     display: flex;
     justify-content: center;
     padding: var(--space-2) 0 calc(var(--space-4) + var(--safe-bottom));
-    view-transition-name: dock;
   }
 
   .messages-inner {

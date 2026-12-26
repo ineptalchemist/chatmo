@@ -1,7 +1,10 @@
 ---
-// D39 inbox view: conversation rows or the empty/no-mutuals/error card, with
-// fixed alert copy above. Renders only the pure MessagesInboxView.
-// Props: view. Tests: messages-view unit; e2e/12-messages, messages.spec.ts screenshots.
+// D39/D43 inbox view: conversation rows or the empty/no-mutuals/error card,
+// with fixed alert copy above. Renders only the pure MessagesInboxView. The
+// D43 empty card carries a primary `new message` popovertarget button (the
+// inbox compose popover, same target as the dock centre) beside a quiet
+// `go to your circle` link; no-mutuals and error cards are unchanged.
+// Props: view, composePopoverId. Tests: messages-view unit; e2e/12-messages, 21-compose-message, messages.spec.ts screenshots.
 import Alert from './Alert.astro';
 import SparkleGroup from './SparkleGroup.astro';
 import { avatarUrl } from '../server/space-view';
@@ -9,9 +12,12 @@ import type { MessagesInboxView } from '../server/views/messages-view';
 
 interface Props {
   view: MessagesInboxView;
+  // D43: id of the inbox compose popover the `new message` CTA opens
+  // (StoryDock's default `compose-chooser` on the live inbox).
+  composePopoverId?: string;
 }
 
-const { view } = Astro.props;
+const { view, composePopoverId = 'compose-chooser' } = Astro.props;
 ---
 
 <section class="messages-inbox" aria-labelledby="messages-heading">
@@ -72,10 +78,11 @@ const { view } = Astro.props;
     <section class="messages-card" aria-labelledby="messages-empty-heading">
       <SparkleGroup variant="empty" tone="rose" />
       <h2 id="messages-empty-heading">no messages yet</h2>
-      <p class="messages-card__body">
-        open a friend in your circle and tap Message to start a conversation.
-      </p>
-      <a class="messages-card__cta" href="/profile">go to your circle</a>
+      <p class="messages-card__body">start a chat with someone in your circle.</p>
+      <button type="button" class="messages-card__cta" popovertarget={composePopoverId}>
+        new message
+      </button>
+      <a class="messages-card__quiet" href="/profile">go to your circle</a>
     </section>
   )}
 
@@ -333,14 +340,40 @@ const { view } = Astro.props;
     min-height: var(--size-hit-target);
     margin-top: var(--space-2);
     padding: 0 var(--space-5);
+    border: 0;
     border-radius: var(--radius-pill);
     background: var(--color-berry);
     color: var(--color-accent-ink);
+    font-family: inherit;
     font-size: var(--typography-size-body);
     font-weight: var(--typography-weight-bold);
     line-height: var(--typography-line-height-tight);
     text-decoration: none;
     transition: filter var(--motion-hover) var(--motion-ease-out);
+  }
+
+  .messages-card__quiet {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: var(--size-hit-target);
+    color: var(--color-berry);
+    font-size: var(--typography-size-body);
+    font-weight: var(--typography-weight-bold);
+    line-height: var(--typography-line-height-tight);
+    text-decoration: none;
+  }
+
+  .messages-card__quiet:focus-visible,
+  .messages-card__cta:focus-visible {
+    outline: var(--border-width-strong) solid var(--color-focus);
+    outline-offset: var(--focus-offset);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .messages-card__quiet:hover {
+      text-decoration: underline;
+    }
   }
 
   @media (hover: hover) and (pointer: fine) {

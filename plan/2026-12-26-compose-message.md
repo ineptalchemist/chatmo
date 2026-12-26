@@ -245,3 +245,52 @@ all `stories-*`, `profile-*`, `home-*`, `landing-*`, `errors-*` baselines.
   (`docs/design/messages.md#102-direct-messages-d39-116`,
   `docs/design-stories.md#dock`, `#composer-popup-d35`, `#story-rail`,
   `#6-states-in-detail`, `#desktop-1440900`, `#mobile-390844--d18`).
+
+## Implementation status (2026-12-26, issue #152)
+
+Implemented in `chatmo-ws/compose-message`; all eight checklist items are in
+place:
+
+1. `gradient.compose` token group + generated CSS vars + `tokens.unit.test.ts`
+   AA guard (light 5.16/4.66, dark 10.37/8.43 against ink `#191724`).
+2. Nav-only dock persistence: only `<nav class="dock">` carries
+   `transition:persist="dock"`; `view-transition-name: dock` on the nav and
+   `dock-centre-icon` on the camera/pencil icon group; page-owned
+   `[data-dock-popover="camera"|"compose"]` siblings; dual-SVG centre icon
+   with `data-centre-mode` and `gradient.camera`/`gradient.compose`;
+   `__chatmoDockRuntime` syncs tabs + centre mode on initial load /
+   `astro:after-swap` / `astro:page-load` and closes popovers on
+   `astro:before-swap`; `/dev/*` keeps server markup; the `/messages` static
+   StoryComposer and camera chooser are removed.
+3. `ComposeRecipientsView` + `buildComposeRecipientsView` + `messageComposeHref`
+   in `messages-view.ts` with unit tests (existing threads by last activity,
+   then remaining mutuals by display name; mutuals only; no-mutuals; hrefs
+   `?compose=1`).
+4. Recipient popover in `StoryDock` (`active="messages"`, streamed
+   `ComposeRecipientsView | Promise<...>`) rendering `ComposeRecipientList.astro`
+   with anchor positioning, capped scroll, inbox row language, 44px targets,
+   focus rings and the no-mutuals card.
+5. `?compose=1` handoff on `/messages/[peer].astro`: `composeFocus` autofocus
+   for full-load/no-JS; window-guarded `__chatmoThreadRuntime` on initial load /
+   `astro:after-swap` / `astro:page-load` scrolls `.thread-scroll` to the
+   bottom, focuses `#message-text` (`preventScroll`), strips only `compose`
+   via `history.replaceState`; `data-scroll-skip` makes the compose landing win
+   over scroll memory; non-mutual/error stages ignore the marker.
+6. Inbox empty card: `start a chat with someone in your circle.` + primary
+   `new message` berry-pill button with `popovertarget` + quiet
+   `go to your circle` link.
+7. Previews: `/dev/messages` screens `mobile-compose`, `desktop-compose`,
+   `mobile-inbox-empty`, `mobile-compose-no-mutuals` (light/dark via existing
+   mechanism) with open-popover preview script; `/dev/gallery` compose centre /
+   compose popover open / no-mutuals specimens; manifest 58 → 66 entries
+   (8 new messages baselines, spec `docs/design/messages.md#102-direct-messages-d39-116`,
+   tests in `e2e/messages.spec.ts`); manifest unit counts bumped to 66.
+8. Tests/docs: units updated (`stories-dock-composer`, `gallery`,
+   `view-transitions`, `messages-view`, `tokens`, `design-manifest`),
+   `e2e/12-messages.spec.ts` extended, `e2e/17-persist-dock.spec.ts` rewritten
+   for nav-only persistence, new `e2e/21-compose-message.spec.ts`; docs
+   (`testing.md`, `shape.md`) updated.
+
+Verification recorded in the task handoff: typecheck, unit + protocol + node
+suites, doc links, `design:check` (66 entries once the 8 new PNGs are committed)
+and the targeted + full e2e runs.

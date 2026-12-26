@@ -248,6 +248,72 @@
       "test": { "file": "e2e/messages.spec.ts", "title": "messages mobile inbox (dark)" }
     },
     {
+      "id": "messages-mobile-compose-light",
+      "surface": "messages",
+      "title": "Messages · mobile compose recipient popover (light)",
+      "route": "/dev/messages?screen=mobile-compose",
+      "viewport": { "width": 390, "height": 844 },
+      "theme": "light",
+      "baseline": "e2e/__screenshots__/messages-mobile-compose-light.png",
+      "spec": "docs/design/messages.md#102-direct-messages-d39-116",
+      "test": { "file": "e2e/messages.spec.ts", "title": "messages mobile compose (light)" }
+    },
+    {
+      "id": "messages-mobile-compose-dark",
+      "surface": "messages",
+      "title": "Messages · mobile compose recipient popover (dark)",
+      "route": "/dev/messages?screen=mobile-compose",
+      "viewport": { "width": 390, "height": 844 },
+      "theme": "dark",
+      "baseline": "e2e/__screenshots__/messages-mobile-compose-dark.png",
+      "spec": "docs/design/messages.md#102-direct-messages-d39-116",
+      "test": { "file": "e2e/messages.spec.ts", "title": "messages mobile compose (dark)" }
+    },
+    {
+      "id": "messages-mobile-inbox-empty-light",
+      "surface": "messages",
+      "title": "Messages · mobile inbox empty (light)",
+      "route": "/dev/messages?screen=mobile-inbox-empty",
+      "viewport": { "width": 390, "height": 844 },
+      "theme": "light",
+      "baseline": "e2e/__screenshots__/messages-mobile-inbox-empty-light.png",
+      "spec": "docs/design/messages.md#102-direct-messages-d39-116",
+      "test": { "file": "e2e/messages.spec.ts", "title": "messages mobile inbox empty (light)" }
+    },
+    {
+      "id": "messages-mobile-inbox-empty-dark",
+      "surface": "messages",
+      "title": "Messages · mobile inbox empty (dark)",
+      "route": "/dev/messages?screen=mobile-inbox-empty",
+      "viewport": { "width": 390, "height": 844 },
+      "theme": "dark",
+      "baseline": "e2e/__screenshots__/messages-mobile-inbox-empty-dark.png",
+      "spec": "docs/design/messages.md#102-direct-messages-d39-116",
+      "test": { "file": "e2e/messages.spec.ts", "title": "messages mobile inbox empty (dark)" }
+    },
+    {
+      "id": "messages-mobile-compose-no-mutuals-light",
+      "surface": "messages",
+      "title": "Messages · mobile compose popover no mutuals (light)",
+      "route": "/dev/messages?screen=mobile-compose-no-mutuals",
+      "viewport": { "width": 390, "height": 844 },
+      "theme": "light",
+      "baseline": "e2e/__screenshots__/messages-mobile-compose-no-mutuals-light.png",
+      "spec": "docs/design/messages.md#102-direct-messages-d39-116",
+      "test": { "file": "e2e/messages.spec.ts", "title": "messages mobile compose no mutuals (light)" }
+    },
+    {
+      "id": "messages-mobile-compose-no-mutuals-dark",
+      "surface": "messages",
+      "title": "Messages · mobile compose popover no mutuals (dark)",
+      "route": "/dev/messages?screen=mobile-compose-no-mutuals",
+      "viewport": { "width": 390, "height": 844 },
+      "theme": "dark",
+      "baseline": "e2e/__screenshots__/messages-mobile-compose-no-mutuals-dark.png",
+      "spec": "docs/design/messages.md#102-direct-messages-d39-116",
+      "test": { "file": "e2e/messages.spec.ts", "title": "messages mobile compose no mutuals (dark)" }
+    },
+    {
       "id": "messages-mobile-thread-light",
       "surface": "messages",
       "title": "Messages · mobile thread (light)",
@@ -290,6 +356,28 @@
       "baseline": "e2e/__screenshots__/messages-desktop-inbox-dark.png",
       "spec": "docs/design/messages.md#102-direct-messages-d39-116",
       "test": { "file": "e2e/messages.spec.ts", "title": "messages desktop inbox (dark)" }
+    },
+    {
+      "id": "messages-desktop-compose-light",
+      "surface": "messages",
+      "title": "Messages · desktop compose recipient popover (light)",
+      "route": "/dev/messages?screen=desktop-compose",
+      "viewport": { "width": 1440, "height": 900 },
+      "theme": "light",
+      "baseline": "e2e/__screenshots__/messages-desktop-compose-light.png",
+      "spec": "docs/design/messages.md#102-direct-messages-d39-116",
+      "test": { "file": "e2e/messages.spec.ts", "title": "messages desktop compose (light)" }
+    },
+    {
+      "id": "messages-desktop-compose-dark",
+      "surface": "messages",
+      "title": "Messages · desktop compose recipient popover (dark)",
+      "route": "/dev/messages?screen=desktop-compose",
+      "viewport": { "width": 1440, "height": 900 },
+      "theme": "dark",
+      "baseline": "e2e/__screenshots__/messages-desktop-compose-dark.png",
+      "spec": "docs/design/messages.md#102-direct-messages-d39-116",
+      "test": { "file": "e2e/messages.spec.ts", "title": "messages desktop compose (dark)" }
     },
     {
       "id": "messages-desktop-thread-light",

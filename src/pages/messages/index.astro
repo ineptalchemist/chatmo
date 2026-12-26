@@ -1,32 +1,34 @@
 ---
 // D39 direct-message inbox at /messages: signed-in guard, streamed shell
 // (shared D41 AppTopBar + MessagesSkeleton flush first), then the pure inbox
-// view model renders rows/empty/no-mutuals/error, with the D40 main-menu dock
-// as a shell footer row. D41 S2: a static closed StoryComposer root (after
-// the stage) so the persisted dock's camera chooser can feed the composer on
-// this page too; story posts stay full-document POSTs to /stories. D41 S3:
-// the inbox renders the shared persisted AppTopBar (`transition:persist="topbar"`)
-// with the streamed D35 profile button. Never renders
-// non-mutual threads (service gate plus mutualDids filter). Signed-out
-// visitors redirect to `/`.
+// view model renders rows/empty/no-mutuals/error, with the D40/D43 main-menu
+// dock as a shell footer row (messages active, compose centre). D43: the dock
+// receives a streamed ComposeRecipientsView for its page-owned recipient
+// popover (docked sibling outside the persisted `<nav class="dock">`); the
+// D41 S2 static StoryComposer root and camera chooser are retired here (story
+// posting returns to /stories). D41 S3: the inbox renders the shared persisted
+// AppTopBar (`transition:persist="topbar"`) with the streamed D35 profile
+// button. Never renders non-mutual threads (service gate plus mutualDids
+// filter). Signed-out visitors redirect to `/`.
 // Data: resolveViewer, listDirectThreads, getFriendsState, getMemberProfile.
-// Tests: messages-view unit, messages-streaming unit; e2e/12-messages, 17-persist-dock, 18-persist-topbar, messages.spec.ts screenshots.
+// Tests: messages-view unit, messages-streaming unit; e2e/12-messages, 17-persist-dock, 18-persist-topbar, 21-compose-message, messages.spec.ts screenshots.
 import Base from '../../layouts/Base.astro';
 import AppTopBar from '../../components/AppTopBar.astro';
 import StoryDock from '../../components/StoryDock.astro';
-import StoryComposer from '../../components/StoryComposer.astro';
 import MessagesInbox from '../../components/MessagesInbox.astro';
 import MessagesSkeleton from '../../components/MessagesSkeleton.astro';
-import { newStorySubmissionId } from '../../server/story-submission';
 import {
   resolveViewer,
   type DirectThreadItem,
+  type FriendInfo,
   type ListError,
   type PublicProfile,
 } from '../../server/space-view';
 import { ERROR_COPY, logServerError } from '../../server/user-errors';
 import {
+  buildComposeRecipientsView,
   buildMessagesInboxView,
+  type ComposeRecipientsView,
   type MessagesInboxView,
 } from '../../server/views/messages-view';
 
@@ -40,51 +42,86 @@ const viewerProfilePromise: Promise<PublicProfile | null> = view
   .getMemberProfile(did)
   .catch(() => null);
 
-const inboxPromise: Promise<MessagesInboxView> = (async () => {
-  const friendsPromise = view
-    .getFriendsState(did)
-    .then((state) => ({ friends: state.friends }))
-    .catch((error) => {
-      logServerError('could not load friends for direct messages', error);
-      return null;
-    });
+const friendsPromise: Promise<{ friends: FriendInfo[] } | null> = view
+  .getFriendsState(did)
+  .then((state) => ({ friends: state.friends }))
+  .catch((error) => {
+    logServerError('could not load friends for direct messages', error);
+    return null;
+  });
 
-  let threads: DirectThreadItem[] | null = null;
-  let errors: ListError[] = [];
-  let loadError: string | null = null;
+interface ThreadsOutcome {
+  threads: DirectThreadItem[] | null;
+  errors: ListError[];
+  loadError: string | null;
+}
+
+const threadsPromise: Promise<ThreadsOutcome> = (async () => {
   try {
     const result = await view.listDirectThreads(did);
-    threads = result.items;
-    errors = result.errors;
-    if (errors.length > 0) {
-      console.error('chatmo: direct message inbox reported errors:', errors);
+    if (result.errors.length > 0) {
+      console.error('chatmo: direct message inbox reported errors:', result.errors);
     }
+    return { threads: result.items, errors: result.errors, loadError: null };
   } catch (error) {
     logServerError('could not load direct messages', error);
-    loadError = ERROR_COPY.messagesLoadFailed;
+    return {
+      threads: null,
+      errors: [],
+      loadError: ERROR_COPY.messagesLoadFailed,
+    };
   }
+})();
 
-  const friends = await friendsPromise;
+// One memoized profile lookup per peer shared by the inbox rows and the
+// compose recipient popover (bounded by threads + circle size; failures fall
+// back to the handle/short-DID presentation and never block either view).
+const profileCache = new Map<string, Promise<PublicProfile | null>>();
+function profileFor(peerDid: string): Promise<PublicProfile | null> {
+  let pending = profileCache.get(peerDid);
+  if (!pending) {
+    pending = view.getMemberProfile(did, peerDid).catch(() => null);
+    profileCache.set(peerDid, pending);
+  }
+  return pending;
+}
+
+const inboxPromise: Promise<MessagesInboxView> = (async () => {
+  const [threadsOutcome, friends] = await Promise.all([threadsPromise, friendsPromise]);
   const profiles = new Map<string, PublicProfile | null>();
-  if (threads) {
+  if (threadsOutcome.threads) {
     await Promise.all(
-      threads.map(async (thread) => {
-        try {
-          profiles.set(thread.peerDid, await view.getMemberProfile(did, thread.peerDid));
-        } catch {
-          profiles.set(thread.peerDid, null);
-        }
+      threadsOutcome.threads.map(async (thread) => {
+        profiles.set(thread.peerDid, await profileFor(thread.peerDid));
       }),
     );
   }
 
   return buildMessagesInboxView({
     now,
-    threads,
-    errors,
-    loadError,
+    threads: threadsOutcome.threads,
+    errors: threadsOutcome.errors,
+    loadError: threadsOutcome.loadError,
     hasMutuals: friends ? friends.friends.length > 0 : null,
     mutualDids: friends ? friends.friends.map((friend) => friend.did) : null,
+    profiles,
+  });
+})();
+
+// D43: recipient popover rows stream with the inbox view; the popover element
+// itself flushes with the dock shell so the centre button always targets it.
+const composeRecipientsPromise: Promise<ComposeRecipientsView> = (async () => {
+  const [threadsOutcome, friends] = await Promise.all([threadsPromise, friendsPromise]);
+  const mutuals = friends ? friends.friends.map((friend) => friend.did) : [];
+  const profiles = new Map<string, PublicProfile | null>();
+  await Promise.all(
+    mutuals.map(async (peerDid) => {
+      profiles.set(peerDid, await profileFor(peerDid));
+    }),
+  );
+  return buildComposeRecipientsView({
+    mutuals,
+    threads: threadsOutcome.threads,
     profiles,
   });
 })();
@@ -102,24 +139,14 @@ const inboxPromise: Promise<MessagesInboxView> = (async () => {
         <MessagesSkeleton />
         {inboxPromise.then((inboxView) => (
           <div class="messages-stage" data-messages-stage={inboxView.kind}>
-            <MessagesInbox view={inboxView} />
+            <MessagesInbox view={inboxView} composePopoverId="compose-chooser" />
           </div>
         ))}
       </div>
     </div>
     <div class="messages-dock">
-      <StoryDock active="messages" />
+      <StoryDock active="messages" recipients={composeRecipientsPromise} />
     </div>
-
-    {/* D41 S2: the static closed composer root the persisted dock's chooser
-        feeds on this page. It sits after the streamed stage so the D39 shell
-        (top bar + skeleton) still flushes first; posting goes to /stories as
-        a full-document navigation (data-astro-reload on the composer form). */}
-    <StoryComposer
-      action="/stories"
-      cancelHref="/messages"
-      submissionId={newStorySubmissionId()}
-    />
   </div>
 </Base>
 
@@ -151,7 +178,6 @@ const inboxPromise: Promise<MessagesInboxView> = (async () => {
     display: flex;
     justify-content: center;
     padding: var(--space-2) 0 calc(var(--space-4) + var(--safe-bottom));
-    view-transition-name: dock;
   }
 
   .messages-inner {

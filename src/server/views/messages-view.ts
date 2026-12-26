@@ -40,6 +40,11 @@ export function messageThreadHref(peerDid: string): string {
   return `/messages/${peerDid}`;
 }
 
+// D43: recipient popover rows land in the thread with the composer focused.
+export function messageComposeHref(peerDid: string): string {
+  return `${messageThreadHref(peerDid)}?compose=1`;
+}
+
 const DID_PATTERN = /^did:[a-z0-9]+:[A-Za-z0-9._:%-]+$/;
 
 export function isDirectPeerDid(value: string): boolean {
@@ -186,6 +191,95 @@ export interface MessagesPeerView {
   initial: string;
   tint: ReturnType<typeof avatarTint>;
   hasAvatar: boolean;
+}
+
+// D43 recipient popover: one row per verified mutual, threads first (most
+// recent activity first), then remaining mutuals by display name. The pure
+// model owns ordering and the no-mutuals state; the popover only renders it.
+export interface ComposeRecipientRowView {
+  peerDid: string;
+  name: string;
+  meta: string;
+  initial: string;
+  tint: ReturnType<typeof avatarTint>;
+  hasAvatar: boolean;
+  href: string;
+}
+
+export type ComposeRecipientsView =
+  | { kind: 'recipients'; recipients: ComposeRecipientRowView[] }
+  | { kind: 'no-mutuals' };
+
+export interface BuildComposeRecipientsViewInput {
+  // Verified mutual DIDs from the friends state; null/empty means no circle.
+  mutuals?: readonly string[] | null;
+  threads?: readonly DirectThreadItem[] | null;
+  profiles?: ReadonlyMap<string, PublicProfile | null>;
+}
+
+function composeRecipientRow(
+  peerDid: string,
+  profiles: ReadonlyMap<string, PublicProfile | null> | undefined,
+): ComposeRecipientRowView {
+  const profile = profiles?.get(peerDid) ?? undefined;
+  return {
+    peerDid,
+    name: profileName(profile, peerDid, shortDid),
+    meta: handleLabel(profile) ?? shortDid(peerDid),
+    initial: profileInitial(profile, peerDid),
+    tint: avatarTint(peerDid),
+    hasAvatar: Boolean(profile?.avatar),
+    href: messageComposeHref(peerDid),
+  };
+}
+
+function compareMutualNames(
+  a: ComposeRecipientRowView,
+  b: ComposeRecipientRowView,
+): number {
+  const al = a.name.toLowerCase();
+  const bl = b.name.toLowerCase();
+  if (al !== bl) return al < bl ? -1 : 1;
+  if (a.peerDid === b.peerDid) return 0;
+  return a.peerDid < b.peerDid ? -1 : 1;
+}
+
+export function buildComposeRecipientsView(
+  input: BuildComposeRecipientsViewInput,
+): ComposeRecipientsView {
+  const mutuals = Array.from(new Set(input.mutuals ?? []));
+  if (mutuals.length === 0) return { kind: 'no-mutuals' };
+  const mutualSet = new Set(mutuals);
+
+  const threadEntries = (input.threads ?? [])
+    .filter((thread) => mutualSet.has(thread.peerDid))
+    .map((thread) => {
+      const messages = Array.isArray(thread.messages) ? thread.messages : [];
+      const lastMessage = thread.lastMessage ?? messages[messages.length - 1];
+      if (!lastMessage || messages.length === 0) return null;
+      return { peerDid: thread.peerDid, lastMessage };
+    })
+    .filter(
+      (entry): entry is { peerDid: string; lastMessage: DirectMessageItem } =>
+        entry !== null,
+    )
+    .sort((a, b) => compareInboxEntriesDesc(a.lastMessage, b.lastMessage));
+
+  const recipients: ComposeRecipientRowView[] = [];
+  const seen = new Set<string>();
+  for (const entry of threadEntries) {
+    if (seen.has(entry.peerDid)) continue;
+    seen.add(entry.peerDid);
+    recipients.push(composeRecipientRow(entry.peerDid, input.profiles));
+  }
+
+  const remaining = mutuals
+    .filter((did) => !seen.has(did))
+    .map((did) => composeRecipientRow(did, input.profiles))
+    .sort(compareMutualNames);
+  recipients.push(...remaining);
+
+  return { kind: 'recipients', recipients };
 }
 
 export interface DirectMessageRowView {

@@ -5,7 +5,9 @@ import {
   parseScrollEntry,
   scrollKey,
   SCROLL_SELECTORS,
+  SCROLL_SKIP_ATTR,
   serializeScrollEntry,
+  skipsScrollRestore,
   type ScrollEntry,
 } from './scroll-memory';
 
@@ -115,5 +117,13 @@ describe('scroll-memory clamping', () => {
     expect(clampOffset(-20, 300)).toBe(0);
     expect(clampOffset(120, 0)).toBe(0);
     expect(clampOffset(0, 0)).toBe(0);
+  });
+
+  it('D43 skips restoring a scroller opted out by the compose handoff', () => {
+    expect(SCROLL_SKIP_ATTR).toBe('data-scroll-skip');
+    expect(skipsScrollRestore({ hasAttribute: (name) => name === 'data-scroll-skip' })).toBe(
+      true,
+    );
+    expect(skipsScrollRestore({ hasAttribute: () => false })).toBe(false);
   });
 });

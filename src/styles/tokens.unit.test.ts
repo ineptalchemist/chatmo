@@ -58,7 +58,11 @@ function kebab(name: string): string {
 
 const tokens = JSON.parse(await readFile(path.join(ROOT, 'design', 'tokens.json'), 'utf8')) as {
   palette: Record<'light' | 'dark', Record<string, Token>>;
-  gradient: { camera: Record<string, Token>; art: Record<string, Token> };
+  gradient: {
+    camera: Record<string, Token>;
+    compose: Record<string, Token>;
+    art: Record<string, Token>;
+  };
   glass: {
     light: Record<string, Token>;
     dark: Record<string, Token>;
@@ -342,6 +346,26 @@ describe('WCAG AA contrast pairs from docs/design/foundations.md', () => {
         expect(Number(toRatio.toFixed(2))).toBe(8.43);
       }
     }
+  });
+
+  it('D43 compose gradient glyph ink passes AA at both stops in both themes', () => {
+    const documented: Record<'light' | 'dark', [number, number]> = {
+      light: [5.16, 4.66],
+      dark: [10.37, 8.43],
+    };
+    for (const theme of ['light', 'dark'] as const) {
+      const p = palette(theme);
+      const from = tokens.gradient.compose[`${theme}From`].$value as string;
+      const to = tokens.gradient.compose[`${theme}To`].$value as string;
+      const ratios = [contrast(p.ink, from), contrast(p.ink, to)];
+      for (const ratio of ratios) expect(ratio).toBeGreaterThanOrEqual(4.5);
+      expect(ratios.map((ratio) => Number(ratio.toFixed(2)))).toEqual(documented[theme]);
+    }
+    expect(tokens.gradient.compose.angle.$value).toBe('135deg');
+    expect(tokens.gradient.compose.lightFrom.$value).toBe('#56949f');
+    expect(tokens.gradient.compose.lightTo.$value).toBe('#907aa9');
+    expect(tokens.gradient.compose.darkFrom.$value).toBe('#9ccfd8');
+    expect(tokens.gradient.compose.darkTo.$value).toBe('#c4a7e7');
   });
 
   it('glass text roles pass AA over each theme composite fill', () => {
@@ -1076,6 +1100,10 @@ describe('generated tokens.css', () => {
       '--glass-pill-time-urgent: rgba(25, 23, 36, 0.78);',
       '--gradient-camera: var(--gradient-camera-light);',
       '--gradient-camera-angle: 135deg;',
+      '--gradient-compose: var(--gradient-compose-light);',
+      '--gradient-compose-angle: 135deg;',
+      '--gradient-compose-light: linear-gradient(135deg, #56949f, #907aa9);',
+      '--gradient-compose-dark: linear-gradient(135deg, #9ccfd8, #c4a7e7);',
       '--gradient-art-dusk-top: #8775ab;',
       '--typography-family-wordmark: "Space Mono", ui-monospace, monospace;',
       '--typography-family-ui: "DM Mono", ui-monospace, monospace;',
@@ -1188,6 +1216,8 @@ describe('generated tokens.css', () => {
     expect(darkBlock).toContain('--color-muted-soft: #908caa;');
     expect(darkBlock).toContain('--glass-fill: rgba(31, 29, 46, 0.82);');
     expect(darkBlock).toContain('--gradient-camera: var(--gradient-camera-dark);');
+    expect(darkBlock).toContain('--gradient-compose: var(--gradient-compose-dark);');
+    expect(darkBlock).toContain('--gradient-compose-from: #9ccfd8;');
     expect(darkBlock).toContain('--elevation-dock: 0 8px 24px rgba(0, 0, 0, 0.35);');
     expect(darkBlock).toContain('--elevation-sheet: 0 -12px 32px rgba(7, 6, 12, 0.5);');
     expect(darkBlock).toContain('--elevation-glow: 0 0 0 6px rgba(235, 188, 186, 0.25);');

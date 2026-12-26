@@ -14,9 +14,12 @@ import {
 
 interface Props {
   view: MessagesThreadView;
+  // D43: `/messages/<did>?compose=1` handoff: autofocus the composer (full
+  // load/no-JS) and opt the log out of scroll-memory restore for this mount.
+  composeFocus?: boolean;
 }
 
-const { view } = Astro.props;
+const { view, composeFocus = false } = Astro.props;
 const peerDid = view.kind === 'error' ? view.peerDid : view.peer.did;
 const action = messageThreadHref(peerDid);
 ---
@@ -84,7 +87,12 @@ const action = messageThreadHref(peerDid);
     </div>
   ) : (
     <>
-      <div class="thread-scroll" tabindex="0" aria-label={`Messages with ${view.peer.name}`}>
+      <div
+        class="thread-scroll"
+        tabindex="0"
+        aria-label={`Messages with ${view.peer.name}`}
+        data-scroll-skip={composeFocus ? '' : undefined}
+      >
         <div class="thread-inner">
           {view.alerts.length > 0 && (
             <div class="messages-alerts">
@@ -126,7 +134,7 @@ const action = messageThreadHref(peerDid);
 
       <div class="thread-composer">
         <div class="thread-inner">
-          <MessageComposer action={action} value={view.draftText} />
+          <MessageComposer action={action} value={view.draftText} autofocus={composeFocus} />
         </div>
       </div>
     </>
