@@ -205,52 +205,92 @@ block; overflow: hidden; isolation: isolate`) carries `data-detent="photo|commen
 
 Implemented from owner direction D35 (2026-12-25) and reworked by D40
 (owner-approved 2026-12-26, design settled; the implementation slice follows
-this spec). The D35 composer popup, D32 lock and desktop file-dialog
-behaviour below are unchanged; the dock composition, labels, hint and camera
-trigger are the D40 target. Measured D35 popup geometry is kept on the
-`/dev/stories` previews at 390×844 and 1440×900.
+this spec). D43 (2026-12-26) amends D40/D41 here: the `/messages` inbox centre
+becomes compose message with a recipient popover, only the `<nav class="dock">`
+pill persists, and the dock popovers are page-owned siblings. The D35 composer
+popup, D32 lock and desktop file-dialog behaviour below are unchanged; the dock
+composition, labels, hint and centre actions are the D40/D43 target. Measured
+D35 popup geometry is kept on the `/dev/stories` previews at 390×844 and
+1440×900.
 
-- **Dock (`StoryDock`) — main-menu tab bar (D40):** rendered on `/stories`
+- **Dock (`StoryDock`) — main-menu tab bar (D40, D43):** rendered on `/stories`
   and the `/messages` inbox only. A `<nav>` glass pill with `stories` link
-  (`/stories`, active there) | centre camera button | `messages` link
+  (`/stories`, active there) | centre action | `messages` link
   (`/messages`, active there). `/messages/<peer>` threads, `/profile` and the
   expanded `/stories?story=` view render no dock (D40 retires the D35
   link-mode dock and `.friends-dock` footer row on `/profile`). Geometry in
-  `rem`: pill height `4rem`, pill radius `2rem`, camera `3.5rem`, label
+  `rem`: pill height `4rem`, pill radius `2rem`, centre button `3.5rem`, label
   `0.875rem`, active dot `0.25rem`; width fluid
   `min(15.5rem, calc(100vw - 2rem))` (≈248px at a 16px root, up from 224px)
-  on a `1fr auto 1fr` grid (tab · camera · tab), centered with the `16px`
+  on a `1fr auto 1fr` grid (tab · centre · tab), centered with the `16px`
   `.stories-dock` bottom padding + safe-area inset. Active tab: `color.text`
   label + centered `0.25rem` berry dot under it + `aria-current="page"`;
-  inactive label `color.muted`; plain links, no JS tabs. Under D41 the shared
-  dock is one `transition:persist` node (same component/styles on `/stories`
-  and the `/messages` inbox), so its DOM survives the client-side
-  `/stories` ↔ `/messages` switch; an idempotent `astro:page-load` handler
-  syncs the active tab (`aria-current` + dot) and closes an open chooser on
-  navigation. Under D41 S3 the shared `AppTopBar` (`wordmark` + D35
-  `ProfileButton`) is likewise a persisted node across `/stories`, the
+  inactive label `color.muted`; plain links, no JS tabs. Under D41/D43 only
+  the `<nav class="dock">` pill is one `transition:persist="dock"` node (same
+  component/styles on `/stories` and the `/messages` inbox), so it survives
+  the client-side `/stories` ↔ `/messages` switch; the page owns the `.story-dock`
+  wrapper and the popovers, which sit outside the persisted nav. The
+  window-guarded `astro` runtime syncs the active tab (`aria-current` + dot)
+  and the centre mode from `location.pathname` on `astro:after-swap` and
+  `astro:page-load` and closes any open dock popover on `astro:before-swap`
+  (`/dev/*` previews keep server markup). The pill keeps
+  `view-transition-name: dock` (moved from the page wrappers onto the nav) and
+  its centre icon group carries `view-transition-name: dock-centre-icon`, so
+  camera ↔ pencil morphs inside the cradle across the tab switch (reduced
+  motion skips the morph). Under D41 S3 the shared `AppTopBar` (`wordmark` +
+  D35 `ProfileButton`) is likewise a persisted node across `/stories`, the
   `/messages` inbox and `/profile` (variant metric classes + profile-button
   `aria-current` synced from `location.pathname` on `astro:page-load`;
   `/dev/*` previews keep server markup; expanded-story and thread bars remain
-  native without a persist key). The dock keeps `view-transition-name: dock`
-  for full loads and cross-document morphs under D37/D41.
-  No `friends` label and no hint copy (`tap to share` / `click to share`
-  removed; D40 rule: the affordance carries its own meaning). Zoom stays
-  enabled (no `maximum-scale` / `user-scalable=no`).
-- **Camera chooser (D40):** the centre camera button is a native HTML
-  popover trigger (`popover` / `popovertarget`) with a CSS chooser card
+  native without a persist key). No `friends` label and no hint copy (`tap to
+  share` / `click to share` removed; D40 rule: the affordance carries its own
+  meaning). Zoom stays enabled (no `maximum-scale` / `user-scalable=no`).
+- **Centre action per tab (D43):** `/stories` keeps the D40 camera button as
+  the centre; the `/messages` inbox centre is **compose message** - the same
+  `.dock-camera` slot, `3.5rem` size and concave cradle, a pencil icon in ink,
+  the new `gradient.compose` foam → iris gradient (light `#56949F → #907AA9`,
+  dark `#9CCFD8 → #C4A7E7`, 135°; ink `#191724` is 5.16 → 4.66:1 light and
+  10.37 → 8.43:1 dark across the ramp), `aria-label="New message"` and
+  `aria-haspopup="dialog"`. It is a native popover trigger
+  (`popovertarget` the inbox recipient popover). The persisted centre button
+  carries both SVGs in one icon group with `data-centre-mode="camera|compose"`
+  toggling which displays; the page renders the correct mode on the server so
+  no-JS/full loads and previews are right before the runtime syncs a
+  client-side swap. The button's `popovertarget`, `aria-label` and mode are
+  re-synced per page from the current page's `[data-dock-popover]` sibling
+  (`camera` on `/stories`, `compose` on the inbox).
+- **Recipient popover (D43):** the inbox centre opens a native HTML `popover`
+  card above the dock, using the same CSS anchor-positioning pattern as the
+  D40 camera chooser (`position: fixed; position-anchor: --dock-chooser;
+  position-area: top;` against the persisted `<nav class="dock">`; platform
+  light dismiss, Escape and focus return; no script; without anchor
+  positioning the browser centres the card). It is a page-owned
+  `[data-dock-popover="compose"]` sibling, never inside the persisted nav; the
+  live inbox streams its rows with the inbox view. Rows are the viewer's
+  verified mutuals only: existing threads first by most recent activity (the
+  inbox order), then remaining mutuals without a thread by display name
+  (case-insensitive, handle/short-DID fallback). Row language matches the
+  inbox rows - 40px proxied `/avatar/<did>` or pastel initials chip, display
+  name plus `@handle`/short DID - each row one link to
+  `/messages/<did>?compose=1` (≥44px hit target, visible focus ring). Long
+  lists scroll inside a capped card (`max-height: min(22rem, 50dvh)`,
+  `overscroll-behavior: contain`); no search or filter in v1. With no mutuals
+  the card shows `your circle is empty` / `invite a friend to start
+  messaging.` and an `invite friends` link to `/profile`.
+- **Camera chooser (D40):** the `/stories` centre camera button is a native
+  HTML popover trigger (`popover` / `popovertarget`) with a CSS chooser card
   above the dock; the platform provides light dismiss, Escape and focus
-  return (no script). Two rows, each a `<label>` wrapping a visually hidden
-  native file input (`name="image"`,
-  `accept="image/jpeg,image/png,image/webp"`,
+  return (no script). It is a page-owned sibling of the persisted nav on
+  `/stories`. Two rows, each a `<label>` wrapping a visually hidden native
+  file input (`name="image"`, `accept="image/jpeg,image/png,image/webp"`,
   `form="<prefix>story-composer-form"`): `take a photo` carries
-  `capture="environment"` (device camera on mobile); `choose from gallery`
-  is the photo-library input without capture. On desktop
+  `capture="environment"` (device camera on mobile); `choose from gallery` is
+  the photo-library input without capture. On desktop
   (`(hover: hover) and (pointer: fine)`) the same two-row chooser opens the
   normal file dialog (`capture` is ignored). Either row feeds the existing
-  `StoryComposer` popup below; same chooser on both tabs for now, the
-  messages-tab centre action may later become **compose message** (D40
-  revisit trigger).
+  `StoryComposer` popup below. D43 narrows it to `/stories`: the inbox no
+  longer renders the chooser or the D41 S2 static `StoryComposer` root (story
+  posting returns to `/stories`).
 - **Composer popup (`StoryComposer`):** in-page `role="dialog"`
   `aria-modal="true"` overlay (`position: absolute; inset: 0; z-index: 20`)
   over the locked `.app-shell`, scrim `glass.scrim.card` 63% ink; outer
@@ -282,9 +322,10 @@ trigger are the D40 target. Measured D35 popup geometry is kept on the
   Cancel keeps modifier/middle-click navigation native. Under D41 its
   initialization runs idempotently on `astro:page-load`: it resolves the
   current `.story-composer` root/form at event time (delegation or
-  current-root lookup) because a persisted dock's hidden inputs and
-  `data-composer-trigger` labels live in the persisted node while each swapped
-  page has a new composer root. The composer form carries `data-astro-reload`
+  current-root lookup); D43 keeps the chooser page-owned on `/stories` (so its
+  hidden inputs and `data-composer-trigger` labels travel with the page) and
+  the same delegation still resolves the current composer root. The composer
+  form carries `data-astro-reload`
   so the success redirect's `#story-slide-<slug>` fragment survives. No-JS fallback: the
   `<noscript>` `Share a story` link (and the empty-state CTA) opens the same
   server-rendered popup at `/stories?compose=1`, whose native form POSTs
@@ -301,7 +342,7 @@ trigger are the D40 target. Measured D35 popup geometry is kept on the
   decorative; the opaque surface panel carries all text. File selector
   button text berry on surface 6.41:1 / 7.00:1. All ≥ 4.5:1 normal text and
   ≥ 3:1 control boundaries.
-- **Tokens (D40, implemented):** D40 replaces the fixed dock values with rem/fluid geometry in `design/tokens.json` and the generated `src/styles/tokens.css`: label `0.875rem` (`typography.sizeBody`), `size.dockH`
+- **Tokens (D40, implemented; D43):** D40 replaces the fixed dock values with rem/fluid geometry in `design/tokens.json` and the generated `src/styles/tokens.css`: label `0.875rem` (`typography.sizeBody`), `size.dockH`
   `4rem`, `size.cameraButton` `3.5rem`, `radius.dock` `2rem`, active tab
   dot `size.dockActiveDot` `0.25rem`, dock width `size.dockW`
   `min(15.5rem, calc(100vw - 2rem))` on a
@@ -309,7 +350,10 @@ trigger are the D40 target. Measured D35 popup geometry is kept on the
   equivalents. D35 had set `size.dockW` 286px → 224px and added
   `size.composerW` 350px; `size.composerW`, `radius.card` /
   `radius.cardDesktop`, `elevation.dock`, `glass.scrim.card` and the composer
-  popup tokens stay.
+  popup tokens stay. D43 adds one colour token, `gradient.compose` (foam →
+  iris, 135°: light `foam → iris` `#56949F → #907AA9`, dark `#9CCFD8 →
+  #C4A7E7`), used by the `/messages` centre button alongside the unchanged
+  `gradient.camera`; no geometry token changes.
 - **Verification (implemented):** the D40 dock contract is asserted by
   `src/components/stories-dock-composer.unit.test.ts` (two-tab nav,
   `aria-current` + active dot, native popover chooser, rem/fluid geometry,
@@ -330,4 +374,11 @@ trigger are the D40 target. Measured D35 popup geometry is kept on the
   baselines from the Linux CI screenshots artifact; real-device
   camera/library sheets (iOS Safari, Android Chrome; iOS capture may deliver
   HEIC) remain a manual follow-up recorded in the task report — Playwright
-  cannot open native pickers.
+  cannot open native pickers. D43 adds (implementation slice): units for the
+  dual centre/recipient ordering/no-mutuals view model, persisted-nav-only
+  contract, `dock-centre-icon` name and centre sync; e2e for the compose
+  popover → `/messages/<did>?compose=1` focus/scroll/marker-strip, empty-card
+  CTA, no-mutuals popover copy, node identity of `<nav class="dock">` vs
+  replaced page-owned popovers, back/forward mode sync, reduced motion and
+  no-JS; `/dev/messages` + `/dev/gallery` preview screens and refreshed
+  Linux CI baselines (`plan/2026-12-26-compose-message.md`).

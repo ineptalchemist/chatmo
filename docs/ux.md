@@ -23,16 +23,19 @@ password — approve access on your server.`). Native form `POST /login`,
 The account's host does not matter - bsky.social, Blacksky, Northsky behave the
 same, because the handle resolves to that member's server.
 
-**Navigation (D41):** signed-in app pages (`/stories`, `/messages`, `/profile`)
+**Navigation (D41, D43):** signed-in app pages (`/stories`, `/messages`, `/profile`)
 swap client-side through Astro's `<ClientRouter />` (`prefetch: false`), so
-the main-menu dock (and later the shared top bar) persists between screens
-and components keep their state. The old screen stays visible while the
+the main-menu dock pill (`<nav class="dock">`) and the shared top bar persist
+between screens and components keep their state (the dock's camera/recipient
+popovers are page-owned siblings, so their contents stay fresh). The old
+screen stays visible while the
 streamed response buffers; the D37 skeleton only appears on hard loads.
 Sign-in and sign-out stay full-document navigations (`data-astro-reload`),
 and inner scroll positions (`/profile`, inbox, thread, chat sheet, rail) are
 restored per URL from `sessionStorage`. Story and comment posts that land on
 the expanded view with a fragment also stay full-document; message send/delete
-and `/profile` friend actions swap inline.
+and `/profile` friend actions swap inline. The dock centre is the camera on
+`/stories` and compose message on the `/messages` inbox (D43).
 
 If sign-in cannot start or finish, the page returns to `/` with a fixed,
 friendly alert (`role="alert"`): missing handle ("enter your handle to
@@ -55,8 +58,9 @@ out." The visual contract, geometry, tokens and contrast ratios are in
   native swipe on mobile, clamped prev/next arrows on desktop), and a bottom
   dock that is the main-menu tab bar shared with the `/messages` inbox (D40):
   `stories` (link → `/stories`, active here; primary label + `0.25rem` berry
-  dot under it, `aria-current="page"`) | centre camera button | `messages`
-  (link → `/messages`, active in the inbox). The camera opens a native
+  dot under it, `aria-current="page"`) | centre action (camera on `/stories`,
+  compose pencil on `/messages`, D43) | `messages` (link → `/messages`, active
+  in the inbox). On `/stories` the camera opens a native
   popover chooser card above the dock — `take a photo` (`capture="environment"`)
   and `choose from gallery`, both feeding the story composer popup; desktop
   uses the same chooser with the normal file dialog. There is no `gallery`
@@ -124,21 +128,34 @@ out." The visual contract, geometry, tokens and contrast ratios are in
   with verified mutuals that have at least one message, newest last-message
   first, with each mutual's avatar/name/handle, last-message preview and
   relative time; signed-out visits redirect to `/`. The inbox carries the
-  D40 main-menu dock (`stories` | camera | `messages`, with `messages` active
-  here); a thread has no dock and keeps its composer bar. A thread lives at
+  D40/D43 main-menu dock (`stories` | compose centre | `messages`, with
+  `messages` active here): the centre is a foam → iris pencil **compose**
+  button (`New message`) that opens a native recipient popover above the dock
+  - existing threads first by recent activity, then remaining mutuals by
+  display name, each row a link to `/messages/<did>?compose=1` (no search or
+  filter in v1). Picking a mutual opens the thread at the latest message with
+  the composer focused (a one-shot `?compose=1` marker is dropped from the URL
+  without a history entry). With no mutuals the popover shows `your circle is
+  empty` / `invite a friend to start messaging.` and an `invite friends` link
+  to `/profile`; an empty inbox card gains a `new message` CTA that opens the
+  same popover beside its `go to your circle` link. A thread has no dock and
+  keeps its composer bar. A thread lives at
   `/messages/<peer-did>` and shows the two outboxes merged oldest-first as a
   story-chat-style bubble log (10-minute same-author grouping, relative
   times), a peer header with a `messages` back link, and a glass composer bar
   (`write a message…`, send). Sending and deleting (only your own messages)
   are native form POSTs that work without JavaScript; a failed send keeps the
-  draft and shows a fixed alert. Empty inbox (`no messages yet`, link to your
-  circle), no-mutuals (`your circle is empty`, invite link), empty thread
+  draft and shows a fixed alert. Empty inbox (`no messages yet`,
+  `start a chat with someone in your circle.`), no-mutuals (`your circle is
+  empty`, invite link), empty thread
   (`no messages yet`) and load/non-mutual errors all have deliberate states;
-  a non-mutual's messages are never rendered. The inbox streams its shell
+  a non-mutual's messages are never rendered (a non-mutual `/messages/<did>?compose=1`
+  keeps the same error state and does not focus anything). The inbox streams its shell
   (top bar + pulse skeleton) before the thread reads resolve. Direct messages
   are members-only, never described as private or encrypted. Entry is the
-  `Message` link on each `Mutuals` row on `/profile`. The visual contract is
-  in `docs/design/messages.md` section 10.2.
+  `Message` link on each `Mutuals` row on `/profile` plus the inbox compose
+  centre, its recipient rows and the empty-card `new message` CTA. The visual
+  contract is in `docs/design/messages.md` section 10.2.
 - Home page at `/home/<actor>` (D42): a signed-in member's customizable home,
   opened by a mutual (or the owner) from the member's name/avatar on the
   friends list (`Mutuals` rows), comment authors in the story chat sheet, the

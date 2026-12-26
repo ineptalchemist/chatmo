@@ -142,6 +142,11 @@ mode.
 - **Camera/send gradient:** rose → iris at 135° (`#D7827E → #907AA9` light,
   `#EBBCBA → #C4A7E7` dark), sampled from the exports (midpoints read
   `#A57C9C` light / `#D3AFD5` dark).
+- **Compose gradient (D43):** foam → iris at 135° for the `/messages` centre
+  compose button - `#56949F → #907AA9` light, `#9CCFD8 → #C4A7E7` dark
+  (`gradient.compose`). Ink `#191724` on the ramp is 5.16 → 4.66:1 light and
+  10.37 → 8.43:1 dark, so the pencil glyph passes AA like the camera glyph.
+  The camera button keeps `gradient.camera`.
 - **Card art gradients** (fixture scenes only): dusk `#8775AB → #C3A2C1 →
   #DDACC2` with hills `#2F284C`/`#4B3F64`; sea and garden stops are in the
   token file. Live story cards show member photos, never these gradients.
@@ -285,8 +290,9 @@ properties into `src/styles/tokens.css`.
   bar 32px (fully rounded 64px-tall pills; the D40 dock pill is `4rem` tall),
   camera button `3.5rem` (56px at a 16px root) with the active-tab dot
   `0.25rem` (4px at a 16px root), time pill / dots `9999px`, non-pill
-  controls 12px. **Concave cradle:** the dock's scoop around the camera button
-  (~24px) is the single intentional concave motif.
+  controls 12px. **Concave cradle:** the dock's scoop around the centre button
+  (~24px; camera on `/stories`, compose on the `/messages` inbox per D43) is
+  the single intentional concave motif.
 - **Border:** 1px everywhere; hairlines use `hairline`, control boundaries use
   `boundary` (≥ 3:1). Focus rings are 2px.
 - **Elevation:** mobile keeps the soft `0 8px 24px` dock/comment-bar shadow
@@ -325,25 +331,35 @@ properties into `src/styles/tokens.css`.
   item at initial load (symmetric padding); the expanded desktop script's
   scroll focus and near-fullscreen transitions are progressive enhancement and
   collapse under `prefers-reduced-motion: reduce`.
-- **Page transitions and persistent shell (D37/D40/D41, #107):**
+- **Page transitions and persistent shell (D37/D40/D41, #107; D43):**
   `src/styles/global.css` opts into cross-document View Transitions
   (`@view-transition { navigation: auto; }`) and turns them off under
   `@media (prefers-reduced-motion: reduce)` with
   `@view-transition { navigation: none; }` (the global animation/transition
   collapse does not cover view-transition pseudo-elements). Only the wordmark
-  (`wordmark`) and the bottom dock (`dock`) share stable
-  `view-transition-name`s; everything else crossfades. D40 relies on the
-  `dock` name so the main-menu bar persists/morphs across the `/stories` ↔
-  `/messages` inbox switch on full loads; routes without the dock (message
-  thread, `/profile`, expanded story) have no dock name. Browsers without
+  (`wordmark`), the bottom dock pill (`dock`) and the dock centre icon group
+  (`dock-centre-icon`, D43) share stable `view-transition-name`s; everything
+  else crossfades. D40 relies on the `dock` name so the main-menu bar
+  persists/morphs across the `/stories` ↔ `/messages` inbox switch on full
+  loads; routes without the dock (message thread, `/profile`, expanded story)
+  have no dock name. D43 moves `view-transition-name: dock` from the page
+  wrappers onto the persisted `<nav class="dock">` pill and puts
+  `dock-centre-icon` on the centre icon group (camera and pencil SVGs toggled
+  by `data-centre-mode`), so camera ↔ pencil morphs inside the cradle across
+  the tab switch; the centre-mode sync runs on `astro:after-swap` so the
+  incoming view-transition snapshot already carries the new icon. The morph
+  collapses under `prefers-reduced-motion: reduce` like every other
+  transition. Browsers without
   cross-document View Transitions ignore the at-rule and keep instant
   navigation. MDN lists `@view-transition` as Baseline 2026 (newly available
   since December 2026) — <https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/At-rules/@view-transition>
   (checked 2026-12-25). D41 (2026-12-26) mounts Astro's `<ClientRouter />` in
   `Base.astro` with `prefetch: false` (`astro.config.mjs`), so app-page
   links/forms swap client-side through the native View Transition API (same
-  names) with instant-swap fallback; persisted shared chrome (D40 dock first,
-  then shared top bar) keeps its DOM with `transition:persist`. `/login`,
+  names) with instant-swap fallback; persisted shared chrome (the
+  `<nav class="dock">` pill first, then the shared top bar) keeps its DOM with
+  `transition:persist` (under D43 dock popovers are page-owned siblings
+  outside the persisted nav). `/login`,
   `/logout` and story/comment POST forms with fragment redirects carry
   `data-astro-reload` and stay full-document navigations (D41). HTML stays
   `private, no-store`, streaming shells stay for cold loads (client
@@ -370,8 +386,11 @@ scene gradients in dev mode) is theme-independent by design.
   (visual 32px mobile / 36px desktop circle in a padded 44×44px hit box) and
   comment send button (44px mobile / 48px desktop). The active main-menu tab
   is never colour-only: `aria-current="page"` plus the `0.25rem` berry dot;
-  the D40 camera chooser is a native popover (platform light dismiss, Escape
-  and focus return).
+  the D40 camera chooser and the D43 recipient popover are native popovers
+  (platform light dismiss, Escape and focus return). The dock centre differs
+  by tab and is always labelled: `Share a story` on `/stories`, `New message`
+  on the `/messages` inbox (updated after a client swap); recipient rows are
+  full-width ≥44px links with a visible focus ring.
 - **Focus:** `:focus-visible` gets a 2px berry ring with 2px offset on every
   interactive element; the rail cards, close link and comment input included.
   The slide-width comment bar draws one ring around the whole bar on
@@ -519,23 +538,30 @@ scene gradients in dev mode) is theme-independent by design.
   Copy: `chatmo — easy chat on the Atmosphere` /
   `24-hour stories and comments for your circle. Members-only, no feed, no
   strangers — just your people.`
-- **Main-menu dock (D40):** the bottom dock is a `<nav>` glass pill on
+- **Main-menu dock (D40; D43):** the bottom dock is a `<nav>` glass pill on
   `/stories` and the `/messages` inbox only: `stories` link (`/stories`,
-  active there) | centre camera | `messages` link (`/messages`, active there).
+  active there) | centre | `messages` link (`/messages`, active there).
   Active tab = `color.text` label + centered `0.25rem` berry dot +
   `aria-current="page"`; inactive = `color.muted`; plain links, with active
   tab state synced on `astro:page-load` when the dock is persisted by D41's
   ClientRouter (`transition:persist`; no JS tabs).
-  Geometry/typography in `rem` (label `0.875rem`, pill height `4rem`, camera
-  `3.5rem`, radius `2rem`, dot `0.25rem`), width
-  `min(15.5rem, calc(100vw - 2rem))` on a `1fr auto 1fr` grid; the camera is a
-  native HTML popover trigger with a CSS chooser card (`take a photo` input
-  `capture="environment"` / `choose from gallery` input; both feed the D35
-  `StoryComposer` popup, desktop uses the normal file dialog). No hint copy.
+  Geometry/typography in `rem` (label `0.875rem`, pill height `4rem`, centre
+  button `3.5rem`, radius `2rem`, dot `0.25rem`), width
+  `min(15.5rem, calc(100vw - 2rem))` on a `1fr auto 1fr` grid. The centre is
+  the D40 camera button on `/stories` (native HTML popover trigger with a CSS
+  chooser card: `take a photo` input `capture="environment"` / `choose from
+  gallery` input; both feed the D35 `StoryComposer` popup, desktop uses the
+  normal file dialog) and the D43 compose button on the `/messages` inbox
+  (foam → iris pencil, same cradle/size/position, `New message`, native
+  recipient popover listing verified mutuals - existing threads by recent
+  activity then remaining mutuals by name - each row linking to
+  `/messages/<did>?compose=1`; no search v1). No hint copy.
   `/profile`, `/messages/<peer>` threads and expanded stories render no dock.
   Implemented (2026-12-26): `design/tokens.json` carries the rem/fluid dock
   geometry, `StoryDock` is the tab bar + chooser, and the previews, manifest
-  and tests follow; see
+  and tests follow; D43 adds `gradient.compose`, the recipient popover,
+  page-owned popovers outside the persisted `<nav class="dock">`, the
+  `dock-centre-icon` morph and the empty-inbox `new message` CTA; see
   [stories-mobile.md §12.6](stories-mobile.md#126-main-menu-dock-camera-chooser-and-composer-popup-d35-d40-100),
   [messages.md §10.2](messages.md#102-direct-messages-d39-116) and
   [profile.md §10.1](profile.md#101-profile-hub-spec-and-geometry-d35-101).
@@ -556,7 +582,13 @@ scene gradients in dev mode) is theme-independent by design.
   `sessionStorage` inner-scroll memory script restores `.page`,
   `.messages-page`, `.thread-scroll`, `.chat-scroll` and rail/expanded
   `scrollLeft` per `pathname+search`. Full details and fallback in D41
-  (`decisions/story-screens.md`).
+  (`decisions/story-screens.md`). D43 narrows the persisted dock node to the
+  `<nav class="dock">` pill itself; the `.story-dock` wrapper and dock popovers
+  are page-owned siblings (fresh on every render), the dock runtime also syncs
+  the centre mode (`popovertarget`, `aria-label`, `data-centre-mode`) from
+  `location.pathname` on `astro:after-swap` and `astro:page-load` (so the
+  `dock-centre-icon` morph sees the incoming icon), and the D41 S2 static
+  `StoryComposer` root on `/messages` is retired.
 - The old warm tokens (`--bg #faf7f2`, `--accent #a8431f`, …) are retired
   with this document; screenshot baselines are refreshed on Linux CI.
 - Marked token provenance: `ADJUSTED` (changed from the mockup for

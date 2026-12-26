@@ -429,6 +429,15 @@ stays browser-native" milestone is superseded - app pages mount
 switch. The dock design, camera chooser, active tab, rem/fluid units, no-hint
 rule and view-transition names stand.
 
+Amended by D43 (2026-12-26): the "same chooser on both tabs for now" clause and
+the compose-message revisit trigger are met. The `/messages` inbox centre
+becomes **compose message** - a pencil icon in the same cradle/size/position
+with a foam → iris gradient (`aria-label="New message"`) opening a native
+recipient popover above the dock; the camera chooser stays on `/stories` only
+and the inbox no longer renders the D41 S2 `StoryComposer` root. Only the
+`<nav class="dock">` pill persists (D41 S2 amended); page-owned popovers sit
+outside it. The rest of D40 stands.
+
 ## D41 - Persistent shell: Astro ClientRouter and transition:persist, prefetch off, guardrails (2026-12-26)
 
 Decision (2026-12-26, owner-approved; research in
@@ -561,3 +570,14 @@ ships, cross-browser View Transition support shifts, a mid-navigation pending
 state is needed while buffered streams wait, prefetch policy changes (HTML
 caching makes prefetch viable), persisted dock/top-bar/composer coupling
 cannot stay simple, or native apps (D33) take over navigation.
+
+Amended by D43 (2026-12-26): the persisted dock chrome is the
+`<nav class="dock">` pill only (two tab links + centre button), not the
+`.story-dock` wrapper. The camera chooser (`/stories`) and the D43 recipient
+popover (`/messages` inbox) are page-owned siblings outside the persisted
+node, so their contents stay fresh; the persisted centre re-syncs
+`popovertarget`, `aria-label` and its camera/pencil mode from
+`location.pathname` on `astro:after-swap` (inside the view-transition update)
+and `astro:page-load`, and the `dock-centre-icon` name morphs the icon inside
+the cradle. The D41 S2 static-closed `StoryComposer` root on `/messages` is
+retired. The rest of D41 stands.

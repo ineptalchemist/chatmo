@@ -12,7 +12,13 @@ script. D40
 Base ClientRouter: the inbox dock is a persisted `transition:persist` node,
 thread send/delete POSTs redirect without fragments so they swap inline, and
 the `sessionStorage` inner-scroll memory restores `.messages-page` and
-`.thread-scroll` per `pathname+search`.
+`.thread-scroll` per `pathname+search`. D43 (2026-12-26) gives the inbox
+centre a compose-message button (foam → iris pencil, same cradle/size/position
+as the camera) opening a native recipient popover; `/messages/<did>?compose=1`
+opens the thread at latest with the composer focused; only `<nav class="dock">`
+persists, with the popover page-owned beside it, and the camera chooser and
+static `StoryComposer` root leave the inbox (they stay on `/stories`). The
+only new token is `gradient.compose`.
 
 - **Routes and layout:** signed-in `GET /messages` is the inbox (signed-out
   redirects to `/`); `GET /messages/<peer>` is the 1:1 thread, where `<peer>` is
@@ -28,36 +34,86 @@ the `sessionStorage` inner-scroll memory restores `.messages-page` and
   `size.gutterDesktop` gutters. POST forms target `/messages/<peer>` and the
   `/messages` path family is capped at 64 KiB through `SMALL_BODY_PATHS`
   (prefix subpaths included).
-- **Inbox dock (D40):** the `/messages` inbox carries the shared main-menu
+- **Inbox dock (D40, D43):** the `/messages` inbox carries the shared main-menu
   dock as a `flex: none` shell footer row below `.messages-page`:
-  `stories` link → `/stories` | centre camera | `messages` link → `/messages`
-  with `aria-current="page"`, primary `color.text` label and a centered
-  `0.25rem` berry dot; the inactive `stories` label is `color.muted`. The
-  camera opens the same two-row chooser popover (`take a photo` /
-  `choose from gallery` → `StoryComposer`) as `/stories`; D41 S2 renders that
-  `StoryComposer` root static-closed on the inbox after the streamed stage
-  (`action="/stories"`, `cancelHref="/messages"`), so the chooser works on the
-  messages tab while posting stays a full-document POST to `/stories`; the
-  messages-tab centre action may later become **compose message** (D40
-  revisit trigger).
+  `stories` link → `/stories` | centre compose button | `messages` link →
+  `/messages` with `aria-current="page"`, primary `color.text` label and a
+  centered `0.25rem` berry dot; the inactive `stories` label is
+  `color.muted`. Under D43 the centre is **compose message** (the D40 camera
+  chooser stays on `/stories` only): the same `.dock-camera` slot and `3.5rem`
+  button in the same cradle, a pencil icon in ink, the `gradient.compose`
+  foam → iris gradient (light `#56949F → #907AA9`, dark `#9CCFD8 → #C4A7E7`,
+  135°; ink `#191724` 5.16 → 4.66:1 light / 10.37 → 8.43:1 dark, AA), and
+  `aria-label="New message"` with `aria-haspopup="dialog"` as a native
+  popover trigger (`popovertarget` the inbox recipient popover). The D41 S2
+  static-closed `StoryComposer` root and the camera chooser are retired from
+  the inbox (story posting returns to `/stories`).
   Dock geometry is in `rem` with the fluid width
   `min(15.5rem, calc(100vw - 2rem))` and `1fr auto 1fr` grid (see
   [stories-mobile.md §12.6](stories-mobile.md#126-main-menu-dock-camera-chooser-and-composer-popup-d35-d40-100));
   the wordmark still goes home to `/stories` and the top-bar avatar stays
-  the `/profile` entry. Under D41 the dock is the same `StoryDock` component
-  with `transition:persist`, so its DOM survives the client-side
-  `/stories` ↔ `/messages` switch and its active tab/chooser state is synced
-  on `astro:page-load` (inbox = `messages` active). Under D41 S3 the inbox top
-  bar is the shared persisted `AppTopBar` (`transition:persist="topbar"`,
-  wordmark + streamed profile button, messages variant metrics); the same DOM
-  node survives `/stories` ↔ `/messages` ↔ `/profile` and the runtime re-syncs
-  its metric class and `aria-current` from `location.pathname` on
-  `astro:page-load` (threads keep their native `MessagesTopBar` bar with no
-  persist key, so no stale shared bar survives there). The dock is only on the
-  inbox: `/messages/<peer>` threads render no dock and keep their own
-  `MessageComposer` footer bar. `.messages-page` inner scroll keeps safe-area
-  bottom padding above the dock footer row (no document scroll, D12 shell
-  rules) and its scroll position is restored per URL by the D41 scroll memory.
+  the `/profile` entry. Under D41/D43 only the `<nav class="dock">` pill is
+  `transition:persist` (same `StoryDock` component on both pages), so the pill
+  survives the client-side `/stories` ↔ `/messages` switch; the recipient
+  popover is a page-owned sibling outside the persisted node and the
+  window-guarded dock runtime re-syncs the active tab plus the centre mode
+  (`popovertarget`, `aria-label`, camera ↔ pencil icon, `data-centre-mode`)
+  from `location.pathname` on `astro:after-swap` and `astro:page-load` (inbox =
+  `messages` active, compose centre), closing an open dock popover on
+  `astro:before-swap`. The pill keeps `view-transition-name: dock`; the centre
+  icon group carries `view-transition-name: dock-centre-icon` so camera ↔
+  pencil morphs inside the cradle (suppressed under reduced motion). Under
+  D41 S3 the inbox top bar is the shared persisted `AppTopBar`
+  (`transition:persist="topbar"`, wordmark + streamed profile button,
+  messages variant metrics); the same DOM node survives `/stories` ↔
+  `/messages` ↔ `/profile` and the runtime re-syncs its metric class and
+  `aria-current` from `location.pathname` on `astro:page-load` (threads keep
+  their native `MessagesTopBar` bar with no persist key, so no stale shared bar
+  survives there). The dock is only on the inbox: `/messages/<peer>` threads
+  render no dock and keep their own `MessageComposer` footer bar.
+  `.messages-page` inner scroll keeps safe-area bottom padding above the dock
+  footer row (no document scroll, D12 shell rules) and its scroll position is
+  restored per URL by the D41 scroll memory.
+- **Compose entry and recipient popover (D43):** the inbox centre button opens
+  a native HTML `popover` card above the dock (same CSS anchor-positioning
+  pattern as the D40 camera chooser: `position: fixed; position-anchor:
+  --dock-chooser; position-area: top;` against the persisted `<nav
+  class="dock">`; the platform supplies light dismiss, Escape and focus
+  return; no script; without anchor positioning the browser centres the card
+  and every other behaviour still works). Rows are the viewer's verified
+  mutuals, server-rendered per inbox request from a pure
+  `ComposeRecipientsView`: existing threads first by most recent activity (the
+  inbox list order, newest last message first), then remaining mutuals
+  without a thread by display name (case-insensitive, handle/short-DID
+  fallback). Row language matches the inbox rows - 40px proxied
+  `/avatar/<did>` or pastel initials chip, display name and `@handle`/short
+  DID - each row one link to `/messages/<did>?compose=1` with a ≥44px hit
+  target and `:focus-visible` ring. Long lists scroll inside the card
+  (`max-height: min(22rem, 50dvh)`, `overscroll-behavior: contain`). No search
+  or filter in v1. The popover markup is page-owned (a `[data-dock-popover]`
+  sibling outside the persisted nav; on the live inbox its rows stream with
+  the inbox view). Only verified mutuals appear - never non-mutuals or error
+  rows.
+- **Empty states (D43):** the `empty` inbox card (mutuals exist, no threads
+  yet) keeps `no messages yet`, changes its body to `start a chat with someone
+  in your circle.`, and gains a primary `new message` berry pill **button**
+  whose `popovertarget` opens the same recipient popover, beside a quiet
+  secondary `go to your circle` link to `/profile`. The `no-mutuals` card is
+  unchanged (`your circle is empty` / `invite a friend to start messaging.` /
+  `invite friends` → `/profile`), and the popover itself has a `no-mutuals`
+  state with the same copy and `invite friends` link to `/profile`. The `error`
+  card is unchanged and the compose button still opens the popover (showing
+  the `no-mutuals` state only when the viewer has none).
+- **Thread compose handoff (D43):** `/messages/<did>?compose=1` opens the
+  thread at latest (`.thread-scroll` at the newest message, overriding scroll
+  memory) with the composer input (`#message-text`) focused
+  (`focus({ preventScroll: true })`, so the touch keyboard opens;
+  `autofocus` on the full-load/no-JS render). The `compose=1` marker is
+  consumed once with `history.replaceState` (drop only `compose`, keep
+  pathname/hash, no history entry) so reload/back do not re-focus; posting
+  still redirects to the canonical `/messages/<did>` (the query is gone). A
+  non-mutual/invalid peer keeps the error card, never renders message text and
+  ignores the marker; the thread view model ignores the query.
 - **Inbox:** heading eyebrow berry dot `messages` + right `N conversations`
   (`1 conversation` singular), Space Mono `direct messages` title, lede
   `1:1 conversations with your mutuals. members-only.` Thread rows are a
@@ -95,12 +151,18 @@ the `sessionStorage` inner-scroll memory restores `.messages-page` and
   thread read renders an error card and never renders message text.
 - **Entry point:** each `Mutuals` row on `/profile` gains a `Message` link
   (`aria-label="Message <name>"`) to `/messages/<did>` beside the quiet
-  `remove` action.
+  `remove` action. Under D43 the inbox centre compose button, its recipient
+  popover rows and the empty inbox card's `new message` CTA are the in-tab
+  compose entries.
 - **Deterministic preview:** `/dev/messages` renders the inbox and thread at
   390×844 and 1440×900 from the real view models/components with a fixed NOW
   and local fixture profiles (initials chips, no `/avatar` requests), and is
   the source for the `e2e/messages.spec.ts` screenshot baselines (Linux CI
-  only).
+  only). D43 adds the open recipient popover (`mobile-compose`,
+  `desktop-compose`), the empty inbox card with its `new message` CTA
+  (`mobile-inbox-empty`) and the no-mutuals popover (`mobile-compose-no-mutuals`)
+  screens; the four existing inbox baselines change (compose centre icon and
+  gradient) and the thread baselines stay unchanged.
 - **Accessibility and wording:** one `<h1>` per page, labelled forms/buttons,
   `role="alert"` fixed error copy, visible focus rings, ≥44px hit targets,
   light/dark AA text pairs from the existing palette; use "direct messages"
@@ -112,4 +174,11 @@ the `sessionStorage` inner-scroll memory restores `.messages-page` and
   thread/inbox response buffers (skeleton on hard loads), the persisted dock
   keeps focus across tab swaps, the persisted `AppTopBar` syncs its profile
   button `aria-current`/metrics on nav, and the router's route announcer
-  covers the rest.
+  covers the rest. Under D43 the compose centre carries `aria-label="New
+  message"` and `aria-haspopup="dialog"` in both states (synced after a swap),
+  the recipient popover and camera chooser are native popovers (platform light
+  dismiss, Escape and focus return; Escape returns focus to the centre
+  button), every recipient row is a full-width ≥44px link with visible focus,
+  the compose handoff focuses the labelled composer input (and does not move
+  focus on a non-mutual error or without `?compose=1`), and the icon morph is
+  skipped under `prefers-reduced-motion: reduce`.

@@ -58,14 +58,25 @@ This supersedes the earlier "no `theme-color`" handoff notes in
   `pathname+search`: `.page`, `.messages-page`, `.thread-scroll`,
   `.chat-scroll` (scrollTop) and the rail/expanded tracks' horizontal
   `scrollLeft`, restoring after the streamed content resolves. The D40 dock is
-  persisted across `/stories` ↔ `/messages` with `transition:persist` and the
-  extracted shared `AppTopBar` (`wordmark` + D35 `ProfileButton`) is persisted
-  across `/stories`, `/messages` and `/profile` with
-  `transition:persist="topbar"`; the dock's active tab/chooser state and the
-  shared top bar's per-page metrics plus profile-button `aria-current` are
-  synced on `astro:page-load` (expanded-story close-link and thread bars stay
-  native without a matching persist key; `/dev/*` previews keep server
-  markup). Navigation
+  persisted across `/stories` ↔ `/messages`, but under D43 only the
+  `<nav class="dock">` pill (tabs + centre button) carries
+  `transition:persist="dock"`: the `.story-dock` wrapper and the dock popovers
+  (camera chooser on `/stories`, recipient popover on `/messages` inbox) are
+  page-owned siblings outside the persisted node so their contents stay fresh
+  after a swap. The extracted shared `AppTopBar` (`wordmark` + D35
+  `ProfileButton`) is persisted across `/stories`, `/messages` and `/profile`
+  with `transition:persist="topbar"`; the dock's active tab and centre mode
+  (`popovertarget`, `aria-label`, camera ↔ pencil icon via
+  `data-centre-mode`) are synced from `location.pathname` on
+  `astro:after-swap` (so the incoming view-transition snapshot shows the new
+  icon) and `astro:page-load`, an open dock popover closes on
+  `astro:before-swap`, and the shared top bar's per-page metrics plus
+  profile-button `aria-current` are synced on `astro:page-load`
+  (expanded-story close-link and thread bars stay native without a matching
+  persist key; `/dev/*` previews keep server markup). The pill keeps
+  `view-transition-name: dock` and the centre icon group carries
+  `view-transition-name: dock-centre-icon`, so camera ↔ pencil morphs inside
+  the cradle across the tab switch (suppressed under reduced motion). Navigation
   buffers the streamed body (old screen stays until the response completes);
   the D37 skeleton remains a hard-load state. S4 polish (#150) makes the
   buffered navigation legible without changing a pixel: while the next HTML
@@ -106,7 +117,8 @@ This supersedes the earlier "no `theme-color`" handoff notes in
   0 var(--space-5) calc(23px + var(--safe-bottom))`, preserving dock top
   `y=736` at 390×844 and `y=792` at 1440×900) are retired. `.page` fills the
   shell with its safe-area padding and no dock clearance. The D40 main-menu
-  dock (`stories` | camera | `messages`) is a shell footer row on `/stories`
+  dock (`stories` | centre | `messages`; camera on `/stories`, compose message
+  on `/messages` inbox, D43) is a shell footer row on `/stories`
   and the `/messages` inbox only (see
   [stories-mobile.md §12.6](stories-mobile.md#126-main-menu-dock-camera-chooser-and-composer-popup-d35-d40-100)).
 - **Errors:** `ErrorScreen` keeps `.app-shell.error-screen` and makes

@@ -2,6 +2,12 @@
 
 Working notes from design sessions, newest first.
 
+- [`2026-12-26-compose-message.md`](2026-12-26-compose-message.md) -
+  D43 compose-message from the `/messages` tab: inbox centre compose pencil
+  (foam → iris), recipient popover (threads first, then mutuals by name),
+  `/messages/<did>?compose=1` composer handoff, empty/no-mutuals CTAs and the
+  persisted `<nav class="dock">`-only restructure (page-owned popovers);
+  implementation slice checklist, previews/baselines and risks.
 - [`2026-12-26-profile-home-builder.md`](2026-12-26-profile-home-builder.md) -
   D42 profile/home builder: `space.chatmo.home` record, payload v1, chatmo
   theme only, `/home/<actor>` view + `/profile/home` builder, profile editing

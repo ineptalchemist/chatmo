@@ -1,6 +1,6 @@
 # Decisions: direct messages
 
-Direct messages (D39). Status: settled for v1. Part of the [decisions index](../decisions.md); each decision names its revisit trigger. D numbers are stable and referenced across docs and code.
+Direct messages (D39, D43). Status: settled for v1. Part of the [decisions index](../decisions.md); each decision names its revisit trigger. D numbers are stable and referenced across docs and code.
 
 ## D39 - Direct messages v1: per-author direct spaces, no E2EE (2026-12-25)
 
@@ -101,3 +101,167 @@ Revisit when: group chats, attachments, receipts/typing or push are wanted;
 E2EE becomes a promise (D16 trigger); a PDS refuses the space type, read-only
 member or computed-URI reads; inbox probe fan-out needs a sync service; or the
 beta spaces terms change.
+
+## D43 - Compose-message from the messages tab: centre compose button, recipient popover, ?compose=1 and persisted-nav dock restructure (2026-12-26)
+
+Decision (2026-12-26, owner-approved from the #151 sketch artifact
+`w0lujahljjdv`; amends D40 and D41 S2): the `/messages` inbox centre of the
+shared main-menu dock becomes **compose message** - a pencil icon in the same
+cradle, size and position as the `/stories` camera button, with a foam → iris
+gradient - opening a native HTML **recipient popover** above the dock. Choosing
+a mutual navigates to `/messages/<did>?compose=1`, which opens the thread at
+latest with the composer focused. With D41's ClientRouter, only the
+`<nav class="dock">` pill is `transition:persist`; both dock popovers (camera
+chooser on `/stories`, recipient popover on `/messages`) are page-owned
+siblings outside the persisted node, and the persisted centre re-syncs its
+mode (popovertarget, aria-label, camera ↔ pencil icon) from
+`location.pathname` on each swap. D40's "same chooser on both tabs for now"
+clause and its compose-message revisit trigger are met; the rest of D40 and
+D41 stands. HTML popover API and CSS anchor positioning are the same platform
+features D40 relies on (<https://developer.mozilla.org/en-US/docs/Web/API/Popover_API>,
+<https://developer.mozilla.org/en-US/docs/Web/CSS/CSS_anchor_positioning>, checked
+2026-12-26); the Astro 7.5.3 `transition:persist` swap order is the one
+verified in [plan/2026-12-26-persistent-shell.md](../../plan/2026-12-26-persistent-shell.md).
+
+Because: compose is one action (pick a person, land in the thread); D40's
+camera chooser stops making sense as the messages centre, D39 already has the
+thread + composer, and a native popover above the dock adds the entry without
+a new route, a new POST boundary or a client framework. Keeping the popovers
+page-owned keeps recipient data (mutuals, profiles) fresh; persisting them
+would freeze stale rows after an invite or unfriend.
+
+### Centre action per tab
+
+- `/stories` centre stays the D40 camera button (rose → iris gradient, camera
+  icon, `aria-label="Share a story"`, `popovertarget` the camera chooser);
+  unchanged.
+- `/messages` inbox centre becomes compose message: the same `.dock-camera`
+  slot and `3.5rem` button in the same cradle, a pencil icon in ink, a new
+  `gradient.compose` foam → iris gradient (light `#56949F → #907AA9`, dark
+  `#9CCFD8 → #C4A7E7`, 135°; ink `#191724` is 5.16 → 4.66:1 light and 10.37 →
+  8.43:1 dark across the ramp, so the glyph passes AA like the camera), and
+  `aria-label="New message"` with `aria-haspopup="dialog"`. It is a native
+  popover trigger (`popovertarget` the inbox compose popover). The two tabs
+  keep their D40 labels, dots and `aria-current`.
+- Geometry tokens are unchanged; only `gradient.compose` is new.
+
+### Recipient popover
+
+- A native HTML `popover` card rendered above the dock using the D40 chooser's
+  CSS anchor-positioning pattern (`position: fixed; position-anchor:
+  --dock-chooser; position-area: top;` against the persisted `<nav
+  class="dock">`; the platform supplies light dismiss, Escape and focus
+  return; no script; browsers without anchor positioning centre the card and
+  keep every other behaviour).
+- Rows are the viewer's verified mutuals, server-rendered per inbox request:
+  existing threads first by most recent activity (the same ordering as the
+  inbox list - newest last message first), then the remaining mutuals without
+  a thread by display name (case-insensitive, handle/short-DID fallback).
+  Each row reuses the inbox row language - 40px proxied `/avatar/<did>` or
+  pastel initials chip, display name plus `@handle`/short DID - and is one
+  link to `/messages/<did>?compose=1` (44px minimum hit target). Long lists
+  scroll inside a capped card (`max-height: min(22rem, 50dvh)`,
+  `overscroll-behavior: contain`). No search or filter in v1.
+- The list is read from the same friends state + profiles as the inbox: only
+  verified mutuals, never non-mutuals or error rows. A pure view model
+  (`ComposeRecipientsView`) in `messages-view.ts` owns the ordering and the
+  `no-mutuals` state so it is unit-tested independently of the popover
+  markup.
+
+### Empty states
+
+- **Popover with no mutuals** (`no-mutuals`): the card shows the same copy as
+  the inbox no-mutuals card - `your circle is empty` /
+  `invite a friend to start messaging.` - with an `invite friends` link to
+  `/profile`.
+- **Inbox `empty` card** (viewer has mutuals, no threads yet): heading stays
+  `no messages yet`, body becomes `start a chat with someone in your circle.`;
+  the card gains a primary `new message` berry pill **button** with
+  `popovertarget` set to the inbox compose popover (opening the same recipient
+  popover as the centre button) and keeps a quiet secondary
+  `go to your circle` link to `/profile`.
+- **Inbox `no-mutuals` card** is unchanged: `your circle is empty` /
+  `invite a friend to start messaging.` / `invite friends` → `/profile`.
+- The compose centre is never a dead button: it opens the popover in every
+  inbox state (including no-mutuals and error), and the popover no-mutuals
+  state is the only path it needs there.
+
+### Thread handoff (`?compose=1`)
+
+- `/messages/<did>?compose=1` opens the thread at latest (`.thread-scroll`
+  scrolled to the newest message) with the composer input (`#message-text`)
+  focused (`focus({ preventScroll: true })`, so the keyboard opens on touch;
+  `autofocus` on the full-load/no-JS render). The thread view model ignores
+  the query parameter; it is a page-level handoff marker only.
+- The marker is one-shot: a small window-guarded script consumes it with
+  `history.replaceState` (dropping only `compose`, keeping pathname and any
+  hash; no history entry), so reload, back/forward and later visits to
+  `/messages/<did>` do not re-focus the composer. Submit lands on the
+  canonical `/messages/<did>` (the native POST redirect already drops the
+  query; the ClientRouter follows it inline); no composer "close" control is
+  added to a thread.
+- The non-mutual/invalid peer path is unchanged: the error card renders and
+  never message text; `?compose=1` is ignored and nothing is focused. The D41
+  scroll memory must not override the compose landing (latest wins).
+
+### Persisted dock restructure (amends D41 S2)
+
+- Only the `<nav class="dock" aria-label="Main menu">` pill - two tab links +
+  centre button - carries `transition:persist="dock"`. The `.story-dock`
+  wrapper and the popovers are page-owned siblings outside the persisted
+  node, so the recipient list (mutuals and profiles) is fresh on every inbox
+  render and a persisted camera chooser cannot point at a stale composer root
+  or an old page. The popover trigger ids differ per page
+  (`<prefix>story-chooser` on `/stories`, the inbox compose popover id on
+  `/messages`).
+- The persisted centre syncs from `location.pathname` on initial load and
+  every client swap: `popovertarget` (this page's popover id, found from the
+  page-owned `[data-dock-popover]` sibling - `camera` on `/stories`, `compose`
+  on the `/messages` inbox), `aria-label` (`Share a story` / `New message`),
+  the gradient/icon mode (`data-centre-mode="camera|compose"`) and the tabs'
+  `aria-current` + dot. The sync runs on `astro:after-swap` (inside the
+  view-transition update, so the incoming snapshot already shows the new icon
+  and tab) and again idempotently on `astro:page-load`; the existing
+  window-guarded `__chatmoDockRuntime` owns it, `astro:before-swap` closes any
+  open page-owned dock popover (both chooser and compose), and `/dev/*`
+  previews keep their server markup.
+- **Icon morph:** the centre button contains one icon group carrying
+  `view-transition-name: dock-centre-icon` with camera and pencil SVGs toggled
+  by `data-centre-mode` (only the active icon displays). Across the
+  `/stories` ↔ `/messages` switch the group morphs camera ↔ pencil inside the
+  cradle while the pill keeps `view-transition-name: dock` (moved from the
+  page wrappers onto `<nav class="dock">`, so page-owned popovers are not
+  inside the `dock` snapshot). Reduced-motion rules suppress the morph (the
+  global transition collapse and `@view-transition { navigation: none; }`
+  continue to apply).
+- **Server markup stays correct without JavaScript:** each page renders its
+  own centre button state, popover and popovertarget, so full loads, no-JS
+  users and previews never need the sync; the runtime only corrects the
+  persisted node after a client swap.
+- The D41 S2 static-closed `StoryComposer` root on `/messages` (and the
+  camera chooser there) is retired: the inbox centre is compose message, the
+  camera chooser lives on `/stories` only, and story posting returns to
+  `/stories`. The persisted nav plus a page-owned popover sibling is the dock
+  DOM contract from here on.
+
+### Out of scope and rejected
+
+- Option B (a dedicated `/messages/new` picker page): a new route for the same
+  list, and no dock while picking; unnecessary when the popover carries the
+  list.
+- Option C (inbox `?compose=1` swapping the thread list for mutuals): makes
+  the inbox two views and still needs the same ordering; rejected for the same
+  reason.
+- Option D (one-sheet `To:` + text): needs a new POST boundary and duplicates
+  the thread composer; deferred.
+- Search/filter, attachments, groups, unread and the D39 non-goals: unchanged.
+- Persisting the popovers alongside the nav: rejected because persisted
+  content is not refreshed after a swap, so recipient rows and counts would go
+  stale.
+
+Revisit when: search/filter or one-sheet compose is wanted; circle sizes make
+the popover list long; groups, attachments, receipts/typing or push are wanted
+(D39 trigger); a composer close/cancel or drafts are added to threads; the
+page-owned popover cannot stay fresh/simple with the persisted nav (D41
+trigger); the HTML popover/anchor-positioning or Astro swap behaviour changes;
+or native apps take over compose (D33).

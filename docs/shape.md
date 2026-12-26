@@ -127,9 +127,12 @@ chatmo/
 │   │                    ProfileButton, variant metrics, `transition:persist="topbar"`
 │   │                    across /stories, /messages inbox and /profile),
 │   │                    StoryRail, StoryCard, StoryIndicator,
-│   │                    StoryDock (D40 main-menu tab bar: `stories` link |
-│   │                    camera popover chooser | `messages` link, rem/fluid
-│   │                    geometry; #106 hoists its one hidden
+│   │                    StoryDock (D40/D43 main-menu tab bar: `stories` link |
+│   │                    centre action (camera chooser popover on /stories,
+│   │                    compose recipient popover on /messages) | `messages`
+│   │                    link, rem/fluid geometry; only `<nav class="dock">`
+│   │                    persists, page-owned popovers sit outside it; #106
+│   │                    hoists its one hidden
 │   │                    `.dock-file-input` rule and reuses the global
 │   │                    `.visually-hidden` utility), StoryComposer (D35 in-page popup
 │   │                    preview/caption + D32 submission id + submit lock),
@@ -179,7 +182,8 @@ chatmo/
 │   │                    streamed profile button, no persist key; the
 │   │                    /messages inbox uses the shared persisted AppTopBar),
 │   │                    MessagesSkeleton (shell loading state), MessagesInbox
-│   │                    (thread rows or empty/no-mutuals/error card),
+│   │                    (thread rows or empty/no-mutuals/error card; D43
+│   │                    empty card adds the `new message` popovertarget CTA),
 │   │                    MessagesThread (peer header, grouped message log,
 │   │                    empty/error states), MessageRow (story-chat bubble +
 │   │                    own-message delete form), MessageComposer (glass send
@@ -271,19 +275,22 @@ chatmo/
 │       │                MessagesSkeleton before the thread
 │       │                reads resolve, then renders the pure MessagesInboxView
 │       │                (rows newest last-message first, empty/no-mutuals/error)
-│       │                with verified-mutual filtering and the D40 main-menu
-│       │                dock as a shell footer row (messages tab active);
-│       │                D41 S2 adds the static closed StoryComposer root
-│       │                (action /stories, cancelHref /messages) after the
-│       │                streamed stage so the persisted dock's camera chooser
-│       │                works here too
+│       │                with verified-mutual filtering and the D40/D43
+│       │                main-menu dock as a shell footer row (messages tab
+│       │                active, compose centre); D43 renders the page-owned
+│       │                recipient popover (`ComposeRecipientsView`, rows
+│       │                stream with the inbox view) as a `[data-dock-popover]`
+│       │                sibling outside the persisted `<nav class="dock">`;
+│       │                the D41 S2 static StoryComposer root is retired here
 │       ├── messages/[peer].astro  D39 1:1 thread at `/messages/[peer]`
 │       │                (raw peer DID path segment, chosen over a query
 │       │                parameter): native POST send/delete with draft
 │       │                preservation, streams native MessagesTopBar (no
 │       │                persist key) + MessagesThread (separate
 │       │                message log + composer) and renders an error state
-│       │                without message text for non-mutual/malformed peers
+│       │                without message text for non-mutual/malformed peers;
+│       │                D43 consumes `/messages/<did>?compose=1` (latest
+│       │                scroll + composer focus, one-shot replaceState)
 │       ├── home/[actor].astro  D42 home page at `/home/<actor>` (handle or
 │       │                DID): signed-in guard, handle resolution via
 │       │                resolveHandle, owner-or-verified-mutual gate (else
@@ -508,6 +515,28 @@ S0-S4:
 [decisions/story-screens.md](decisions/story-screens.md#d41---persistent-shell-astro-clientrouter-and-transitionpersist-prefetch-off-guardrails-2026-12-26)
 and [plan/2026-12-26-persistent-shell.md](../plan/2026-12-26-persistent-shell.md).
 
+**D43 restructure (amends D41 S2).** Only `<nav class="dock" aria-label="Main
+menu">` (two tab links + the centre button) carries `transition:persist="dock"`;
+the `.story-dock` wrapper and the dock popovers are page-owned siblings outside
+the persisted node, marked `[data-dock-popover]` (`camera` on `/stories`,
+`compose` on the `/messages` inbox) so recipient rows/profiles and chooser
+inputs are fresh on every render. The window-guarded `__chatmoDockRuntime`
+syncs the tabs' `aria-current` + dot and the centre mode from
+`location.pathname` - `popovertarget` (the current page's popover id),
+`aria-label` (`Share a story` / `New message`) and `data-centre-mode`
+(`camera` / `compose`, toggling camera vs pencil SVGs in one icon group with
+`view-transition-name: dock-centre-icon`) - on initial load, `astro:after-swap`
+(inside the view-transition update so the incoming snapshot carries the new
+icon/tab) and `astro:page-load`, and closes any open dock popover on
+`astro:before-swap`; `/dev/*` previews keep server markup. The pill owns
+`view-transition-name: dock` (moved off the page wrappers). The `/messages`
+inbox no longer renders the D41 S2 static `StoryComposer` root or a camera
+chooser. The `/messages/[peer]` thread page consumes `/messages/<did>?compose=1`
+(a marker only; the view model ignores it): a small window-guarded script
+scrolls `.thread-scroll` to latest, focuses `#message-text`
+(`preventScroll: true`), and strips `compose` with `history.replaceState` (no
+history entry), skipping the error/non-mutual state.
+
 ## Component contracts
 
 The render-only layer. Props are the complete component input; pages and the
@@ -521,8 +550,8 @@ pure view models own the data work. `now` is always an explicit `TimeInput`.
 | `StoryRail.astro` | `items` (`StoryCardItem[]`), `now`, `hrefFor`, `imageFor`, `activeIndex`, `idPrefix` | `story-cards.ts` (`groupStoryCards` / `buildStoryCards`) over `getStoryFeed` items | `stories-rail`, `mobile-polish`; `e2e/05`, `09` |
 | `StoryCard.astro` | `story` (`StoryItem`), `variant`, `own`, `now`, `href`, `authorHref`, `imageSrc`, `imageAlt`, `id` | `StoryItem` + `story-cards.ts` time/tone/initials helpers; D42 `authorHref` links the expanded mutual author label to `/home/<did>` (rail cards stay one story anchor) | `story-cards`, `stories-rail`, `tokens`, `mobile-polish`, `home`; `e2e/05`, `09`, `14` |
 | `StoryIndicator.astro` | `count`, `active` | rail card count / selected index | `e2e/09-stories-rail`; `tokens` |
-| `StoryDock.astro` | `idPrefix`, `formId`, `composerId`, `active` (`stories`/`messages`), `chooserOpen` (previews) | D40 main-menu tab bar (`stories` \| camera popover chooser \| `messages`) on `/stories` + the `/messages` inbox; no dock on `/profile` or threads; D41 S2 `transition:persist="dock"` shared node (same `data-astro-transition-persist` key on both pages) with a window-guarded runtime that re-syncs the active tab from `location.pathname` on `astro:page-load` and closes an open chooser on `astro:before-swap`/page-load | `stories-dock-composer`, `profile-hub`, `tokens`, `mobile-polish`; `e2e/06`, `12`, `15`, `04` |
-| `StoryComposer.astro` | `id`, `formId`, `action`, `cancelHref`, `headingId`, `imageId`, `captionId`, `submissionId`, `open`, `error`, `previewSrc`, `previewAlt`, `captionValue` | `StoriesView` composer fields + `parseStoriesPostForm` error; D41 `astro:page-load` idempotent init (delegation/current root for the persisted dock) and `data-astro-reload` form; also rendered static-closed on the `/messages` inbox (D41 S2) for the persisted dock's chooser | `stories-dock-composer`, `stories-rail`, `mobile-polish`; `e2e/05`, `06`, `15` |
+| `StoryDock.astro` | `idPrefix`, `formId`, `composerId`, `active` (`stories`/`messages`), `chooserOpen` (previews), `recipients?` (`ComposeRecipientsView \| Promise<ComposeRecipientsView>`), `composeOpen` (previews) | D40/D43 main-menu tab bar (`stories` \| centre: camera chooser on `/stories`, compose recipient popover on `/messages` \| `messages`) on `/stories` + the `/messages` inbox; no dock on `/profile` or threads. D43: only `<nav class="dock">` carries `transition:persist="dock"`; the `.story-dock` wrapper and the `[data-dock-popover]` popovers (`camera` chooser with the hidden file inputs; `compose` recipient list from the pure `ComposeRecipientsView` - existing threads by recent activity then remaining mutuals by name, rows linking to `/messages/<did>?compose=1`, no-mutuals copy + `invite friends`, no search) are page-owned siblings; `view-transition-name: dock` on the pill and `dock-centre-icon` on the centre icon group (camera/pencil SVGs toggled by `data-centre-mode`); window-guarded `__chatmoDockRuntime` syncs tabs + centre mode (`popovertarget`, `aria-label`, mode) from `location.pathname` on initial load/`astro:after-swap`/`astro:page-load` and closes open popovers on `astro:before-swap`; server markup per page (`/dev/*` keeps server markup) | `stories-dock-composer`, `messages-view`, `profile-hub`, `tokens`, `mobile-polish`, `view-transitions`; `e2e/06`, `12`, `15`, `17`, `04`, `21` |
+| `StoryComposer.astro` | `id`, `formId`, `action`, `cancelHref`, `headingId`, `imageId`, `captionId`, `submissionId`, `open`, `error`, `previewSrc`, `previewAlt`, `captionValue` | `StoriesView` composer fields + `parseStoriesPostForm` error; D41 `astro:page-load` idempotent init (delegation/current root; D43 keeps the chooser page-owned on `/stories`) and `data-astro-reload` form; rendered on `/stories` only (D43 retires the D41 S2 static-closed `/messages` inbox copy and camera chooser there) | `stories-dock-composer`, `stories-rail`, `mobile-polish`; `e2e/05`, `06`, `15` |
 | `CommentBar.astro` | `action`, `storyUri`, `storyCid`, `inputId` | slide story strongRef | `mobile-polish`; `e2e/07`, `08`, `10` |
 | `StoriesComments.astro` | `comments`, `errors`, `empty`, `headingId`, `overlay`, `now`, `chatAnchorId`, `photoAnchorId` | `StoryCommentItem[]` + `ListError[]` per slide; `story-chat.ts` grouping/copy; D42 comment avatar/name link to `/home/<repo>` | `story-chat`, `stories-view`, `mobile-polish`, `tokens`, `home`; `e2e/05`, `07`, `08`, `10`, `11`, `14` |
 | `StoriesEmptyState.astro` | `title`, `body`, `ctaLabel`, `ctaHref`, `variant` (`empty`/`no-mutuals`/`expired`), `headingId` | `StoriesView` empty / no-mutuals / expired branches | `e2e/05`, `09`; `stories.spec.ts` screenshots |
@@ -535,10 +564,10 @@ pure view models own the data work. `now` is always an explicit `TimeInput`.
 | `ProfileCircleLists.astro` | `incoming`, `outgoing`, `mutuals`, `showEmpty` | `ProfileView` invite/mutual rows and empty-circle card; each mutual adds the D39 `Message` link (`messageHref`) and the D42 `/home/<did>` link on its avatar/name | `profile-hub`, `tokens`, `messages-view`, `home`; `e2e/04`, `11`, `12`, `14` |
 | `MessagesTopBar.astro` | `viewerDid`, `viewerProfile` (`Promise<PublicProfile \| null>`) | D39 native thread/dev wordmark + streamed `ProfileButton` (no persist key; the `/messages` inbox uses the shared persisted `AppTopBar`) | `messages-view`, `messages-streaming`, `profile-hub`; `e2e/12`, `messages.spec.ts` screenshots |
 | `MessagesSkeleton.astro` | `variant` (`inbox`/`thread`) | D39 shell loading state (pulse bars + hidden `Loading messages…` status), hidden by `:has([data-messages-stage])` / `data-thread-stage` | `messages-streaming`; `e2e/12` |
-| `MessagesInbox.astro` | `view` (`MessagesInboxView`) | `messages-view.ts` `buildMessagesInboxView`; rows / empty / no-mutuals / error card and alerts | `messages-view`, `messages-streaming`; `e2e/12`, `messages.spec.ts` screenshots |
-| `MessagesThread.astro` | `view` (`MessagesThreadView`) | `messages-view.ts` `buildMessagesThreadView`; peer header (D42 link to `/home/<peer>`), back link, log, empty/error card, composer footer | `messages-view`, `messages-streaming`, `home`; `e2e/12`, `14`, `messages.spec.ts` screenshots |
+| `MessagesInbox.astro` | `view` (`MessagesInboxView`), `composePopoverId?` | `messages-view.ts` `buildMessagesInboxView`; rows / empty / no-mutuals / error card and alerts; D43 empty card keeps `no messages yet`, body `start a chat with someone in your circle.`, primary `new message` `popovertarget` button (same compose popover as the dock centre) + quiet `go to your circle` link; no-mutuals unchanged | `messages-view`, `messages-streaming`; `e2e/12`, `21`, `messages.spec.ts` screenshots |
+| `MessagesThread.astro` | `view` (`MessagesThreadView`), `composeFocus?` | `messages-view.ts` `buildMessagesThreadView`; peer header (D42 link to `/home/<peer>`), back link, log, empty/error card, composer footer; D43 `composeFocus` marks the `/messages/<did>?compose=1` handoff (`autofocus`/focus hook on `#message-text`) | `messages-view`, `messages-streaming`, `home`; `e2e/12`, `14`, `21`, `messages.spec.ts` screenshots |
 | `MessageRow.astro` | `row` (`DirectMessageRowView`), `action` | D39 story-chat bubble row; own-message delete POST (`intent=delete`, `rkey`) | `messages-view`; `e2e/12`, `messages.spec.ts` screenshots |
-| `MessageComposer.astro` | `action`, `value?`, `inputId?` | D39 glass send form (`intent=send`, `name=text`, max 1000 graphemes, `Write a message` / `Send message`) | `messages-view`, `messages-streaming`; `e2e/12`, `messages.spec.ts` screenshots |
+| `MessageComposer.astro` | `action`, `value?`, `inputId?`, `autofocus?` | D39 glass send form (`intent=send`, `name=text`, max 1000 graphemes, `Write a message` / `Send message`); D43 optional `autofocus` for the `/messages/<did>?compose=1` handoff (focus landing handled on the thread page; no-JS full load uses the attribute) | `messages-view`, `messages-streaming`; `e2e/12`, `21`, `messages.spec.ts` screenshots |
 | `ProfileSettings.astro` | none | `ProfileView` settings (`Sign out` POST `/logout`) | `profile-hub`, `tokens`; `e2e/04` |
 | `ProfileHomeCard.astro` | `view` (`HomeView`) | `views/home-view.ts` `buildHomeView` for the viewer's own home; compact banner/headline/status/description preview or default copy, `Edit home` → `/profile/home`, `View` → `/home/<did>` | `home-builder`, `profile-hub`, `home`; `e2e/04`, `16-builder`, `profile.spec.ts` screenshots |
 | `HomePage.astro` | `view` (`HomeView`) | `views/home-view.ts` `buildHomeView`; chatmo-theme identity + default state, fixed-order home content, safe `rel="nofollow noopener noreferrer ugc"` links, `/media` images | `home-view`, `home`; `e2e/15-home`, `home.spec.ts` screenshots |
@@ -623,17 +652,27 @@ A non-mutual or malformed peer renders the error state and never message text.
 `/dev/messages` is the deterministic screenshot preview (fixed NOW, real view
 models/components, no network); `e2e/12-messages.spec.ts` covers the browser
 flow and `e2e/messages.spec.ts` compares the mobile/desktop inbox/thread
-baselines rendered on Linux CI. Under D41 the inbox dock persists across the
-`/stories` ↔ `/messages` switch (same `transition:persist` node with the
-active tab re-synced on `astro:page-load`), the inbox top bar is the shared
+baselines rendered on Linux CI. Under D41/D43 the inbox dock persists across
+the `/stories` ↔ `/messages` switch as the `<nav class="dock">` pill only
+(active tab + centre mode re-synced on `astro:after-swap`/`astro:page-load`;
+page-owned popovers sit outside it, and the D41 S2 static `StoryComposer` root
+is retired by D43), the inbox top bar is the shared
 persisted `AppTopBar` (`transition:persist="topbar"`, profile-button
 `aria-current` cleared there and set on `/profile`; threads keep native
-`MessagesTopBar` with no persist key), a static closed `StoryComposer`
-root after the streamed stage lets the dock's camera chooser share a story
-from the inbox (posting POSTs to `/stories` full-document), send/delete POSTs
+`MessagesTopBar` with no persist key), send/delete POSTs
 swap the thread inline
 (no fragment redirects), and the scroll memory restores `.messages-page` /
-`.thread-scroll`.
+`.thread-scroll`. D43 adds the inbox compose centre and native recipient
+popover (page-owned `[data-dock-popover="compose"]` sibling outside the
+persisted `<nav class="dock">`, rows from `buildComposeRecipientsView`: verified
+mutuals only, existing threads by recent activity then remaining mutuals by
+name, each row `/messages/<did>?compose=1`; `no-mutuals` copy plus `invite
+friends` link; rows stream with the inbox view), the empty-card `new message`
+`popovertarget` CTA, and the one-shot `?compose=1` handoff on the thread page
+(latest scroll + composer focus + `history.replaceState` strip; the view
+model ignores the query; non-mutual error unchanged). The centre mode
+(`popovertarget`, `aria-label`, `data-centre-mode`) is synced from
+`location.pathname` on `astro:after-swap`/`astro:page-load`.
 
 Home page (`/home/<actor>`, D42): the signed-in page resolves a handle through
 `com.atproto.identity.resolveHandle` (`SpaceView.resolveActor`) or accepts a
