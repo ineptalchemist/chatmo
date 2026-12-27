@@ -16,19 +16,25 @@ const ready = (id: string): SettingsReadySection => ({
 });
 
 describe('settings view registry', () => {
-  it('exposes stable reserved extension points in order', () => {
+  it('exposes ready sessions and keeps account deletion reserved', () => {
     expect(SETTINGS_SECTIONS.map(({ id, state }) => ({ id, state }))).toEqual([
-      { id: 'sessions', state: 'reserved' },
+      { id: 'sessions', state: 'ready' },
       { id: 'account-deletion', state: 'reserved' },
     ]);
   });
 
-  it('builds a frozen stable empty view while keeping reserved metadata', () => {
+  it('builds a frozen ready view while keeping reserved metadata', () => {
     const view = buildSettingsView();
 
-    expect(view.kind).toBe('empty');
-    expect(view.reserved).toEqual(SETTINGS_SECTIONS);
-    expect('sections' in view).toBe(false);
+    expect(view.kind).toBe('ready');
+    if (view.kind !== 'ready') throw new Error('expected a ready settings view');
+    expect(view.sections).toHaveLength(1);
+    expect(view.sections[0]).toMatchObject({
+      id: 'sessions',
+      href: '/settings/sessions',
+      state: 'ready',
+    });
+    expect(view.reserved).toEqual([SETTINGS_SECTIONS[1]]);
     expect(Object.isFrozen(view)).toBe(true);
     expect(Object.isFrozen(view.reserved)).toBe(true);
     expect(view.reserved.every(Object.isFrozen)).toBe(true);

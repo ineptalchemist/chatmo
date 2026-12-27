@@ -11,7 +11,7 @@ Status: settled
 - `reserved`: metadata for an extension point whose subroute does not exist yet. Reserved entries are not rendered as controls, links or visible metadata.
 - `ready`: an actionable entry with an `href` exactly equal to `/settings/<id>`. The builder rejects unsafe or duplicate ids, unsafe text, and any external, relative, cross-id or decorated href.
 
-`buildSettingsView` freezes the view and its entries, preserves registry order within the ready and reserved lists, and returns `empty` while no ready entry exists. `SETTINGS_SECTIONS` defaults to reserved `sessions` and `account-deletion`, so production `/settings` remains the bare empty state until an owning issue supplies a complete setting route.
+`buildSettingsView` freezes the view and its entries, preserves registry order within the ready and reserved lists, and returns `empty` while no ready entry exists. `SETTINGS_SECTIONS` keeps account deletion reserved and promotes `sessions` to ready at `/settings/sessions`; reserved metadata stays non-rendered. `/settings` has no incoming global link.
 
 `SettingsFramework.astro` consumes only the validated model. An empty view renders the existing sentence. A ready view renders its ready list as semantic links with title and summary. Reserved metadata never reaches the framework output.
 
@@ -23,6 +23,10 @@ Status: settled
 4. Do not request scopes, PDS records, storage or persistence unless the owning setting actually requires them. A setting-specific need is a protocol/domain decision, not a framework default.
 5. Update `docs/shape.md` with the route/view/component contract and `docs/ux.md` plus the relevant design document with the member-visible behavior and states. Update the owning decision if the setting changes a settled boundary.
 6. An incoming link from `/profile`, `AppTopBar`, the dock, dev navigation or any other global entry point is a separate approval. Do not add it unless the owning issue explicitly grants that navigation change.
+
+## Sessions example
+
+`sessions` demonstrates the complete route: `src/pages/settings/sessions.astro` resolves the viewer, parses native GET/POST input, calls `src/server/session-management.ts`, and passes `src/server/views/settings-sessions-view.ts` safe summaries to `SettingsSessions.astro`. The route lists active web `app_session` rows, not OAuth JSON or native device credentials; it never sends the stored hash or raw `sid`. Each row shows only UTC created, last-used and expiry timestamps—no IP, user agent, device name or custom label. The component offers DID-scoped revoke for non-current rows and a required confirmation checkbox for sign-out-everywhere. The 30-day absolute expiry remains; idle expiry and device metadata are not implied by this setting.
 
 ## Authentication and mutations
 

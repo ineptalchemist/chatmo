@@ -172,7 +172,7 @@ describe('D35 profile hub and top-bar profile button (#101)', () => {
     expect(invite).not.toContain('href="/friends"');
 
     const limits = await read('src/server/request-limits.ts');
-    expect(limits).toContain("['/login', '/logout', '/profile', '/messages']");
+    expect(limits).toContain("['/login', '/logout', '/profile', '/settings', '/messages']");
     expect(limits).not.toContain("'/friends'");
 
     // Nav retired with its Base wiring and dev-gallery preview (D37): every

@@ -1,0 +1,147 @@
+---
+// D42 #86 sessions setting presentation only: safe render model, native forms,
+// no session, cookie, OAuth or persistence imports. Props: SessionSettingsView.
+// Tests: settings/sessions.unit.test.ts.
+import type { SessionSettingsView } from '../server/views/settings-sessions-view';
+
+interface Props {
+  view: SessionSettingsView;
+}
+
+const { view } = Astro.props;
+---
+
+<section class="sessions-setting" aria-labelledby="sessions-title">
+  <header>
+    <h1 id="sessions-title">Sessions</h1>
+    <p>Manage the web sessions signed in to your account. Native app sessions stay on their devices.</p>
+  </header>
+
+  {view.alert && <p class="sessions-alert" role="alert">{view.alert}</p>}
+  {view.status && <p class="sessions-status" role="status">{view.status}</p>}
+
+  <div class="sessions-list-heading">
+    <h2>Active sessions</h2>
+    <p>{view.countLabel}</p>
+  </div>
+
+  {view.empty ? (
+    <p class="sessions-empty">No active web sessions.</p>
+  ) : (
+    <ul class="sessions-list" aria-label="Active web sessions">
+      {view.rows.map((row) => (
+        <li class:list={["session-row", row.isCurrent && "session-row--current"]}>
+          <div>
+            <h3>{row.isCurrent ? 'Current session' : 'Signed in'}</h3>
+            <p>Created {row.createdLabel}</p>
+            <p>Last used {row.lastUsedLabel}</p>
+            <p>Expires {row.expiresLabel}</p>
+          </div>
+          {!row.isCurrent && (
+            <form method="post" action="/settings/sessions">
+              <input type="hidden" name="intent" value="revoke" />
+              <input type="hidden" name="session" value={row.id} />
+              <button type="submit">Sign out this session</button>
+            </form>
+          )}
+        </li>
+      ))}
+    </ul>
+  )}
+
+  <section class="sessions-danger" aria-labelledby="sign-out-everywhere-title">
+    <h2 id="sign-out-everywhere-title">Sign out everywhere</h2>
+    <p>This removes every web session, including this one, and revokes the web sign-in grant with your provider. You will need to sign in again.</p>
+    <form method="post" action="/settings/sessions">
+      <label class="sessions-confirmation">
+        <input type="checkbox" name="intent" value="revoke-all" required />
+        <span>I understand this signs out every web session.</span>
+      </label>
+      <button type="submit" class="sessions-danger-button">Sign out everywhere</button>
+    </form>
+  </section>
+</section>
+
+<style>
+  .sessions-setting {
+    width: min(100%, var(--size-profile-column-w));
+    margin: 56px auto 0;
+    font-family: var(--typography-family-ui);
+  }
+
+  .sessions-setting h1 {
+    font-size: var(--typography-size-display);
+    line-height: var(--typography-line-height-display);
+  }
+
+  .sessions-setting header > p,
+  .sessions-danger > p,
+  .sessions-empty,
+  .sessions-list-heading > p,
+  .session-row p {
+    color: var(--color-muted);
+  }
+
+  .sessions-alert,
+  .sessions-status {
+    margin-top: var(--space-4);
+    padding: var(--space-3) var(--space-4);
+    border-radius: var(--radius-control);
+  }
+
+  .sessions-alert { background: var(--color-danger-bg); color: var(--color-danger); }
+  .sessions-status { background: var(--color-surface); }
+
+  .sessions-list-heading {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-3);
+    margin-top: var(--space-6);
+  }
+
+  .sessions-list {
+    display: grid;
+    gap: var(--space-3);
+    margin: var(--space-3) 0 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .session-row,
+  .sessions-danger {
+    padding: var(--space-4);
+    border: var(--border-width) solid var(--color-hairline);
+    border-radius: var(--radius-card);
+    background: var(--color-surface);
+  }
+
+  .session-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-4);
+  }
+
+  .session-row h3 { margin-bottom: var(--space-1); }
+  .session-row p { margin: 0; }
+  .session-row--current { border-color: var(--color-accent); }
+
+  .sessions-danger {
+    margin-top: var(--space-6);
+    border-color: var(--color-danger);
+  }
+
+  .sessions-danger form { margin-top: var(--space-4); }
+  .sessions-confirmation { display: flex; gap: var(--space-2); align-items: start; }
+  .sessions-confirmation input { margin-top: 0.2em; }
+
+  .sessions-danger-button {
+    margin-top: var(--space-3);
+    color: var(--color-surface);
+    background: var(--color-danger);
+  }
+
+
+</style>

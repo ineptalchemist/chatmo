@@ -124,16 +124,22 @@ out." The visual contract, geometry, tokens and contrast ratios are in
   `/`. The `/profile` Settings section holds `Sign out` (POST `/logout`); `/friends` redirects to
   `/profile`. The visual contract, geometry, tokens and contrast ratios are in
   `docs/design/profile.md` section 10.
-- Settings at `/settings` (D42 #145/#155): the dedicated authenticated framework
-  for future app settings exists at a directly addressable URL. Signed-out visits
-  redirect to `/`. It is intentionally bare for now — a `Settings` heading and
-  `Settings sections will appear here.` — with no links into it from `/profile`,
-  the profile button, dock, top bar or dev navigation, no form or controls and
-  no browser-side behavior. The validated pure registry keeps session management
-  (#86) and account deletion (#97) `reserved`; a registry entry becomes `ready`
-  only with its complete `/settings/<id>` subroute, then renders as a semantic
-  title/summary link. Reserved metadata is never shown. Contributors follow
-  [settings.md](settings.md). Sign out remains on `/profile`.
+- Settings at `/settings` (D42 #145/#155/#86): the dedicated authenticated
+  framework is still directly addressable and has no incoming global link. It
+  now renders one semantic `Sessions` entry; account deletion remains reserved
+  and hidden. `/settings/sessions` lists the signed-in DID's active **web BFF**
+  sessions newest first with `Current session` or `Signed in`; each row shows only
+  UTC created, last-used and absolute-expiry labels, never device names, IPs,
+  user-agent details or labels. A non-current row has `Sign out this session`; the current row cannot be revoked individually.
+  `Sign out everywhere` uses a required native confirmation checkbox, removes
+  all web app-session rows, attempts the shared web OAuth grant revoke, clears
+  this browser and redirects to `/?signedout=1`. A local deletion failure keeps
+  the current cookie, stays on the page and shows fixed error copy. A PDS failure
+  does not restore local rows or keep this browser signed in, and the page shows
+  only fixed error copy. Web rows expire after 30 days absolute; idle expiry and
+  session management are not added. The `/profile` `Sign out` row remains
+  one-browser sign-out. Reserved metadata and global entry links stay hidden;
+  contributors follow [settings.md](settings.md).
 - Direct messages at `/messages` (D39): the signed-in inbox lists 1:1 threads
   with verified mutuals that have at least one message, newest last-message
   first, with each mutual's avatar/name/handle, last-message preview and

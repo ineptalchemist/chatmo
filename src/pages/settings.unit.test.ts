@@ -50,7 +50,7 @@ describe('D42 unlinked /settings framework', () => {
     expect(response.headers.get('location')).toBe('/');
   });
 
-  it('renders the authenticated bare framework without actions', async () => {
+  it('renders the authenticated ready sessions link without reserved actions', async () => {
     mockState.session = { did: 'did:plc:settingsviewer', view: {} };
     const container = await AstroContainer.create();
     const response = await container.renderToResponse(SettingsPage, {
@@ -63,9 +63,10 @@ describe('D42 unlinked /settings framework', () => {
     expect(response.status).toBe(200);
     expect(html).toContain('class="settings-stage"');
     expect(html).toContain('<h1 id="settings-title">Settings</h1>');
-    expect(html).toContain('Settings sections will appear here.');
-    expect(html).toContain('data-settings-state="empty"');
-    expect(html).not.toContain('Sessions');
+    expect(html).toContain('data-settings-state="ready"');
+    expect(html).toContain('<a href="/settings/sessions">');
+    expect(html).toContain('<h2>Sessions</h2>');
+    expect(html).not.toContain('Settings sections will appear here.');
     expect(html).not.toContain('Account deletion');
     expect(html).not.toMatch(/<(form|button)\b/i);
   });

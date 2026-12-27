@@ -18,7 +18,11 @@ chatmo/
 │   │   ├── dev-gate.ts  pure /dev/* dev-build gate decision (used by middleware)
 │   │   ├── user-errors.ts   fixed user-facing error copy + server error logging
 │   │   ├── stores.ts    OAuth state / session stores (memory for tests, SQLite default)
-│   │   ├── session.ts   app sessions: opaque sid cookie -> DID (SHA-256 id)
+│   │   ├── session.ts   app sessions: opaque sid cookie -> DID (SHA-256 id),
+│   │   │                created/last-used/expiry metadata, safe DID-scoped
+│   │   │                list/action-id/revoke/destroy-all methods
+│   │   ├── session-management.ts  #86 other-session + sign-out-everywhere
+│   │   │                orchestration; per-DID lock, local-first remote revoke
 │   │   ├── oauth-binding.ts  sign-in browser binding: short-lived
 │   │   │                oauth_bind cookie, SHA-256 hash in OAuth appState,
 │   │   │                verified before the callback exchanges code
@@ -83,8 +87,11 @@ chatmo/
 │   │   │                    discriminated reserved/ready view contract; stable
 │   │   │                    safe ids/title/summary, exact `/settings/<id>` href
 │   │   │                    validation, duplicate rejection and frozen input-order
-│   │   │                    ready/reserved lists; sessions/account deletion stay
-│   │   │                    reserved (unit tests beside it; no Astro/session/PDS/clock)
+│   │   │                    ready/reserved lists; sessions is ready and account
+│   │   │                    deletion reserved (unit tests beside it;
+│   │   │                    no Astro/session/PDS/clock)
+│   │   ├── views/settings-sessions-view.ts  pure #86 UTC summaries/counts,
+│   │   │                    fixed alerts/status and exact native form parser
 │   │   ├── story-chat.ts    pure story-chat room helpers: deterministic sort,
 │   │   │                    10-min same-author grouping, counts/copy/handles,
 │   │   │                    relative times and display-name/DID fallback (D18)
@@ -176,7 +183,9 @@ chatmo/
 │   │                    four D37 `/profile` sections), SettingsFramework
 │   │                    (#145/#155 `SettingsView`: bare empty sentence or semantic
 │   │                    links from validated ready sections; reserved entries never
-│   │                    render; no controls/scripts/navigation), HomePage (D42
+│   │                    render; no controls/scripts/navigation), SettingsSessions
+│   │                    (#86 safe web rows + native revoke/confirmed-everywhere
+│   │                    forms; no auth/session/OAuth imports), HomePage (D42
 │   │                    chatmo-theme home body: identity/default + content,
 │   │                    safe links, proxied images), ProfileEditor (D42
 │   │                    `/profile/home` "Your profile" form: display name,
@@ -215,7 +224,7 @@ chatmo/
 │   │                    profile.css (shared `/profile` group-heading and
 │   │                    rows-card primitives used by the section components)
 │   ├── middleware.ts    gates /dev/* to dev builds (plain-text 404 in production);
-│   │                    caps POST bodies on /login, /logout, /profile and the
+│   │                    caps POST bodies on /login, /logout, /profile, /settings and the
 │   │                    /messages family at 64 KiB (plain-text 413, including
 │   │                    chunked requests; D42 `/profile/home` is exempt so the
 │   │                    multipart builder is bounded by the 12 MiB adapter
@@ -275,13 +284,16 @@ chatmo/
 │       │                View → /home/<did>);
 │       │                displayName/@handle/truncated-DID mapping and proxied
 │       │                avatars, docs/design/profile.md section 10
-│       ├── settings.astro  authenticated bare `GET /settings` (#145/#155): signed-out
+│       ├── settings.astro  authenticated `GET /settings` (#145/#155/#86): signed-out
 │       │                → `/`, Base + `.settings-page` geometry, pure
-│       │                `buildSettingsView()` + `SettingsFramework`; default
-│       │                `sessions` and `account-deletion` remain reserved and
-│       │                non-rendered, ready entries need a tested
-│       │                `/settings/<id>` subroute and render only exact model
-│       │                hrefs; route owns no POST/form/script or incoming nav
+│       │                `buildSettingsView()` + `SettingsFramework`; `sessions`
+│       │                is ready and links to its exact route, `account-deletion`
+│       │                stays reserved/non-rendered; no incoming global nav
+│       ├── settings/sessions.astro  #86 authenticated GET/POST boundary:
+│       │                DID-owned active app rows, created/last-used/expiry UTC,
+│       │                current mark, other-row revoke, fixed local-failure state,
+│       │                required-confirmation sign-out-everywhere, fixed errors,
+│       │                64 KiB cap, cookie cleanup and no secret/raw-hash output
 │       ├── friends.astro  retired `/friends` route: 302 redirect to /profile
 │       │                (D35, #101) with a plain fallback link
 │       ├── messages/index.astro  D39 direct-message inbox at `/messages`
@@ -346,8 +358,8 @@ chatmo/
 │       ├── login.ts        POST handle -> OAuth redirect (sets the oauth_bind
 │       │                cookie bound to the state); missing/failed handle
 │       │                redirects to `/?error=handle` / `handle-not-found`
-│       ├── logout.ts       POST sign-out: drop the session row, clear the cookie,
-│       │                redirect to `/?signedout=1`
+│       ├── logout.ts       POST one-browser sign-out: drop that app-session row,
+│       │                clear cookies; revoke OAuth only when no app row remains
 │       ├── oauth/callback.ts   checks the oauth_bind cookie against the state,
 │       │                clears it; success -> /stories; missing/mismatched
 │       │                binding, denial or expired/failed -> `/?error=signin`
@@ -471,7 +483,7 @@ server function and render its result.
 | A new record type | `lexicons/space/chatmo/*.json` + `pnpm lex:build`, a payload kind/limits in `shared/payload.ts` (re-exported by `src/server/payload.ts`), a scope in `config.ts` |
 | A record shape change | `lexicons/` and `payload.ts` (D14 is settled; after v1 launch new content is a new NSID, D8) |
 | A new space operation | `src/server/space.ts` (and `fake-space.ts`), exposed by a page |
-| Sign-in / session behavior | `src/server/oauth.ts`, `oauth-binding.ts`, `stores.ts`, `session.ts`, `db.ts`, `pages/login.ts`, `pages/oauth/callback.ts`, `pages/logout.ts` |
+| Sign-in / session behavior | `src/server/oauth.ts`, `oauth-binding.ts`, `stores.ts`, `session.ts`, `session-management.ts`, `db.ts`, `pages/login.ts`, `pages/oauth/callback.ts`, `pages/logout.ts`, `pages/settings/sessions.astro` |
 | UI | `src/components/`, `src/layouts/`, `src/styles/`, `src/pages/` |
 | A setting under `/settings` | `src/pages/settings/<id>.astro`, a pure `src/server/views/settings-<id>-view.ts`, a focused `Settings<Feature>.astro`, and the matching `[ready/reserved extension procedure](settings.md)`; promote a registry entry only after its subroute exists |
 | Configuration | `src/server/config.ts`, documented in `.env.example` |
@@ -602,6 +614,7 @@ pure view models own the data work. `now` is always an explicit `TimeInput`.
 | `MessageComposer.astro` | `action`, `value?`, `inputId?`, `autofocus?` | D39 glass send form (`intent=send`, `name=text`, max 1000 graphemes, `Write a message` / `Send message`); D43 optional `autofocus` for the `/messages/<did>?compose=1` handoff (focus landing handled on the thread page; no-JS full load uses the attribute) | `messages-view`, `messages-streaming`; `e2e/12`, `21`, `messages.spec.ts` screenshots |
 | `ProfileSettings.astro` | none | `ProfileView` settings (`Sign out` POST `/logout`) | `profile-hub`, `tokens`; `e2e/04` |
 | `SettingsFramework.astro` | `view` (`SettingsView`) | #155 `settings-view.ts`: `empty` renders the bare sentence; `ready` renders only validated `SettingsReadySection` links in stable list order with title + summary; reserved metadata never renders | `settings-view`, `settings` units |
+| `SettingsSessions.astro` | `view` (`SessionSettingsView`) | #86 presentation-only created/last-used/expiry UTC active web rows, current mark, other-row revoke forms and required-checkbox sign-out-everywhere form; no raw identifiers or server dependencies | `settings-sessions-view`, `settings/sessions`, `e2e/22` |
 | `ProfileHomeCard.astro` | `view` (`HomeView`) | `views/home-view.ts` `buildHomeView` for the viewer's own home; compact banner/headline/status/description preview or default copy, `Edit home` → `/profile/home`, `View` → `/home/<did>` | `home-builder`, `profile-hub`, `home`; `e2e/04`, `16-builder`, `profile.spec.ts` screenshots |
 | `HomePage.astro` | `view` (`HomeView`) | `views/home-view.ts` `buildHomeView`; chatmo-theme identity + default state, fixed-order home content, safe `rel="nofollow noopener noreferrer ugc"` links, `/media` images | `home-view`, `home`; `e2e/15-home`, `home.spec.ts` screenshots |
 | `HomeEditor.astro` | `view` (`HomeEditorView`), `action?`, `idPrefix?` | `views/home-edit-view.ts` builder state/field errors; words, 6 link rows, banner replace/remove, existing photo keep + alt and 4 new photo slots (jpeg/png/webp, limits shown), Save and separate Reset home form, both native multipart POST with `data-astro-reload` | `home-edit-view`, `home-builder`, `gallery`; `e2e/16-builder`, `home.spec.ts` screenshots |

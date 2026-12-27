@@ -51,6 +51,13 @@ D40 (2026-12-26) removes the D35 link-mode dock and its shell footer row from
 and the `/messages` inbox only), the wordmark still goes home to `/stories`
 and the top-bar avatar remains the profile entry.
 
+The profile Settings `Sign out` row remains the one-browser `POST /logout`
+control. It deliberately does **not** open or replace session management:
+`/settings` is unlinked and now exposes the ready sessions setting internally,
+so members with the direct settings URL can inspect/revoke other web sessions
+or confirm sign out everywhere. This separation keeps the existing profile
+sign-out behavior and its full-document navigation stable.
+
 D35 (2026-12-25) makes this the profile hub: a read-only identity header
 (avatar, display name, `@handle`, short DID) sits above the friends content,
 `Sign out` moves into a Settings section, the top-right decorative sparkle
@@ -58,11 +65,11 @@ cluster is replaced by the profile button, the body limit and every friends
 form post to `/profile`, and `/friends` retires to a redirect to `/profile`.
 Under D41 the Settings `Sign out` form (`POST /logout`) carries
 `data-astro-reload` so sign-out stays a full-document navigation. The bare
-`/settings` framework landed separately in D42 #145 and its ready/reserved
-extension contract in #155, but is unlinked and does not replace or absorb this
-`/profile` Sign out row. Reserved registry metadata stays non-rendered; a future
-entry becomes ready only after its `/settings/<id>` subroute exists, following
-[the settings procedure](../settings.md).
+`/settings` framework landed separately in D42 #145/#155 and is unlinked;
+#86 promotes only `sessions` to the tested `/settings/sessions` route. Account
+deletion stays reserved and non-rendered. `/profile` Sign out still ends only the
+current browser unless it is the last app session; session management is not a
+profile navigation entry.
 
 ### 10.1 Profile hub spec and geometry (D35, #101)
 
@@ -129,9 +136,10 @@ entry becomes ready only after its `/settings/<id>` subroute exists, following
   the moved glass `Sign out` pill on the right (native `POST /logout`, 44px
   hit target, `glass.fill`/`glass.border`, `elevation.dock` / desktop
   `elevation.desktop.close`, `color.text` caption bold). The section stays on
-  `/profile`; it is not an entry to the separate `/settings` framework. Session
-  management (#86) and account deletion (#97) are reserved there by #145's pure
-  registry, but no surfaced `/settings` rows or profile links are built in v1.
+  `/profile`; it is not an entry to the separate `/settings` framework. The
+  framework now contains only a ready `sessions` row at its own direct URL;
+  account deletion remains reserved. The profile row still performs ordinary
+  one-browser sign-out, not sign-out-everywhere.
 - **Profile button (`ProfileButton`, top bar right):** a 44×44px
   (`size.hitTarget`) anchor linking to `/profile`, accessible name
   `Your profile` (`aria-label`; `aria-current="page"` on `/profile`), no

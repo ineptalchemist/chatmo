@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { mkdtempSync, rmSync, statSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import type { NodeSavedSession, NodeSavedState } from '@atproto/oauth-client-node';
-import { closeDatabase, databaseFile, getDatabase } from './db';
+import { closeDatabase, databaseFile, getDatabase, openDatabase } from './db';
 import {
   SESSION_TTL_MS,
   createAppSessionStore,
@@ -49,6 +50,87 @@ afterEach(() => {
 });
 
 describe('app sessions', () => {
+  it('migrates a populated old schema by adding and backfilling last-used time', async () => {
+    mkdirSync(dataDir, { recursive: true });
+    const file = databaseFile();
+    const old = new DatabaseSync(file);
+    old.exec(`
+      CREATE TABLE app_session (
+        id_hash TEXT PRIMARY KEY,
+        did TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        expires_at INTEGER NOT NULL
+      )
+    `);
+    const createdAt = Date.now() - 1_000;
+    old.prepare(
+      'INSERT INTO app_session (id_hash, did, created_at, expires_at) VALUES (?, ?, ?, ?)',
+    ).run(hashSid('old-schema-cookie'), DID, createdAt, Date.now() + SESSION_TTL_MS);
+    old.close();
+
+    const migrated = openDatabase(file);
+    try {
+      const columns = migrated.prepare('PRAGMA table_info(app_session)').all() as {
+        name: string;
+        notnull: number;
+      }[];
+      expect(columns.map((column) => column.name)).toContain('last_used_at');
+      expect(
+        migrated.prepare('SELECT created_at, last_used_at FROM app_session').get(),
+      ).toEqual({ created_at: createdAt, last_used_at: createdAt });
+      const store = createAppSessionStore({ db: migrated, now: () => createdAt + 500 });
+      await expect(store.resolve('old-schema-cookie')).resolves.toBe(DID);
+      expect(
+        migrated.prepare('SELECT last_used_at FROM app_session').get(),
+      ).toEqual({ last_used_at: createdAt + 500 });
+    } finally {
+      migrated.close();
+    }
+  });
+
+  it('creates last-used time as a required field on new databases', () => {
+    const columns = getDatabase().prepare('PRAGMA table_info(app_session)').all() as {
+      name: string;
+      notnull: number;
+    }[];
+    const lastUsed = columns.find((column) => column.name === 'last_used_at');
+    expect(lastUsed?.notnull).toBe(1);
+  });
+
+  it('creates and touches last-used time only for successful resolutions', async () => {
+    let now = 1_700_000_000_000;
+    const store = createAppSessionStore({ now: () => now });
+    const created = await store.create(DID);
+    const selectLastUsed = () =>
+      (
+        getDatabase()
+          .prepare('SELECT created_at, last_used_at, expires_at FROM app_session WHERE id_hash = ?')
+          .get(hashSid(created.sid)) as {
+          created_at: number;
+          last_used_at: number;
+          expires_at: number;
+        }
+      );
+
+    expect(selectLastUsed()).toEqual({
+      created_at: now,
+      last_used_at: now,
+      expires_at: now + SESSION_TTL_MS,
+    });
+
+    now += 1_000;
+    expect(await store.resolve('unknown-cookie')).toBeNull();
+    expect(selectLastUsed().last_used_at).toBe(1_700_000_000_000);
+    expect(await store.resolve(created.sid)).toBe(DID);
+    expect(selectLastUsed().last_used_at).toBe(now);
+
+    now = selectLastUsed().expires_at;
+    expect(await store.resolve(created.sid)).toBeNull();
+    expect(
+      getDatabase().prepare('SELECT 1 FROM app_session WHERE id_hash = ?').get(hashSid(created.sid)),
+    ).toBeUndefined();
+  });
+
   it('creates, resolves and destroys a session', async () => {
     const store = createAppSessionStore();
     const created = await store.create(DID);
@@ -92,6 +174,67 @@ describe('app sessions', () => {
     expect(
       getDatabase().prepare('SELECT 1 FROM app_session WHERE id_hash = ?').get(hashSid(sid)),
     ).toBeUndefined();
+  });
+
+  it('lists only safe DID-owned active session summaries newest first', async () => {
+    let now = 1_700_000_000_000;
+    const store = createAppSessionStore({ now: () => now });
+    const older = await store.create(DID);
+    now += 1_000;
+    const current = await store.create(DID);
+    await store.create('did:plc:other-session-owner');
+    now += 1_000;
+    await store.resolve(older.sid);
+
+    const listed = await store.listForDid(DID, current.sid);
+
+    expect(listed).toHaveLength(2);
+    expect(listed[0]?.isCurrent).toBe(true);
+    expect(listed[1]?.isCurrent).toBe(false);
+    expect(listed[0]?.createdAt).toBe(new Date(1_700_000_001_000).toISOString());
+    expect(listed[0]?.lastUsedAt).toBe(new Date(1_700_000_001_000).toISOString());
+    expect(listed[1]?.createdAt).toBe(new Date(1_700_000_000_000).toISOString());
+    expect(listed[1]?.lastUsedAt).toBe(new Date(now).toISOString());
+    expect(listed[0]?.id).toMatch(/^sa_[0-9a-f]{32}$/);
+    expect(JSON.stringify(listed)).not.toContain(current.sid);
+    expect(JSON.stringify(listed)).not.toContain(older.sid);
+    expect(JSON.stringify(listed)).not.toContain(hashSid(current.sid));
+    expect(JSON.stringify(listed)).not.toContain(hashSid(older.sid));
+  });
+
+  it('revokes one own action id without accepting a raw hash or another DID', async () => {
+    const store = createAppSessionStore();
+    const first = await store.create(DID);
+    const otherDid = 'did:plc:other-session-owner';
+    const secondDidSession = await store.create(otherDid);
+    const own = (await store.listForDid(DID, first.sid))[0];
+    const foreign = (await store.listForDid(otherDid, secondDidSession.sid))[0];
+    if (!own || !foreign) throw new Error('expected test session summaries');
+
+    expect(await store.revokeForDid(otherDid, own.id)).toBe(false);
+    expect(await store.revokeForDid(DID, hashSid(first.sid))).toBe(false);
+    expect(await store.resolve(first.sid)).toBe(DID);
+    expect(await store.revokeForDid(DID, foreign.id)).toBe(false);
+    expect(await store.resolve(secondDidSession.sid)).toBe(otherDid);
+    expect(await store.revokeForDid(DID, own.id)).toBe(true);
+    expect(await store.resolve(first.sid)).toBeNull();
+  });
+
+  it('destroys every session row for one DID and reports the count', async () => {
+    let now = 1_700_000_000_000;
+    const store = createAppSessionStore({ now: () => now });
+    const own = await store.create(DID);
+    await store.create(DID);
+    const other = await store.create('did:plc:other-session-owner');
+    now += SESSION_TTL_MS + 1;
+
+    expect(await store.destroyAllForDid(DID)).toBe(2);
+    expect(await store.resolve(own.sid)).toBeNull();
+    expect(await store.countForDid('did:plc:other-session-owner')).toBe(0);
+    expect(await store.destroyAllForDid(DID)).toBe(0);
+    expect(
+      getDatabase().prepare('SELECT did FROM app_session WHERE id_hash = ?').get(hashSid(other.sid)),
+    ).toEqual({ did: 'did:plc:other-session-owner' });
   });
 
   it('does not count expired sessions for a DID', async () => {

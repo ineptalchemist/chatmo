@@ -1,0 +1,128 @@
+---
+// D42 #86 authenticated web session management at /settings/sessions: the
+// route owns viewer resolution, exact form parsing, mutations and cookie cleanup;
+// the view/component receive only safe summaries and fixed copy.
+// Tests: settings/sessions.unit.test.ts; e2e/22-session-settings.
+import Base from '../../layouts/Base.astro';
+import SettingsSessions from '../../components/SettingsSessions.astro';
+import { loadConfig } from '../../server/config';
+import { readFormDataWithLimit } from '../../server/request-limits';
+import { resolveViewer } from '../../server/space-view';
+import {
+  SESSION_COOKIE,
+  listForDid,
+  sessionCookieDeleteOptions,
+  type AppSessionSummary,
+} from '../../server/session';
+import {
+  CurrentSessionRevokeError,
+  revokeOtherSession,
+  signOutEverywhere,
+} from '../../server/session-management';
+import {
+  buildSettingsSessionsView,
+  parseSessionSettingsForm,
+  type SessionSettingsError,
+  type SessionSettingsStatus,
+} from '../../server/views/settings-sessions-view';
+
+const method = Astro.request.method;
+if (method !== 'GET' && method !== 'POST') {
+  return new Response(null, { status: 405, headers: { Allow: 'GET, POST' } });
+}
+
+const sid = Astro.cookies.get(SESSION_COOKIE)?.value;
+const session = await resolveViewer(sid);
+if (!session) return Astro.redirect('/');
+const { did } = session;
+
+let error: SessionSettingsError | undefined;
+let status: SessionSettingsStatus | undefined;
+let responseStatus = 200;
+let summaries: AppSessionSummary[] = [];
+
+if (method === 'POST') {
+  let form: FormData | null = null;
+  try {
+    form = await readFormDataWithLimit(Astro.request);
+  } catch {
+    form = new FormData();
+  }
+  if (!form) {
+    return new Response('payload too large', {
+      status: 413,
+      headers: { 'content-type': 'text/plain; charset=utf-8' },
+    });
+  }
+
+  const parsed = parseSessionSettingsForm(form);
+  if (!parsed.ok) {
+    error = 'invalid-action';
+    responseStatus = 400;
+  } else if (parsed.intent === 'revoke-all') {
+    try {
+      await signOutEverywhere(did);
+    } catch {
+      error = 'action-failed';
+      responseStatus = 500;
+      console.error('chatmo: local sign-out-everywhere failed');
+    }
+    if (!error) {
+      const origin = loadConfig().origin;
+      Astro.cookies.delete(SESSION_COOKIE, sessionCookieDeleteOptions(origin));
+      Astro.cookies.delete('did', { path: '/' });
+      return Astro.redirect(origin + '/?signedout=1', 302);
+    }
+  } else {
+    try {
+      await revokeOtherSession(did, sid ?? '', parsed.session);
+      return Astro.redirect('/settings/sessions', 303);
+    } catch (cause) {
+      error = cause instanceof CurrentSessionRevokeError ? 'current-session' : 'action-failed';
+      responseStatus = 400;
+      console.error('chatmo: could not apply session settings action');
+    }
+  }
+}
+
+try {
+  summaries = await listForDid(did, sid ?? '');
+} catch {
+  error ??= 'load-failed';
+  console.error('chatmo: could not load web sessions');
+}
+
+if (responseStatus !== 200) Astro.response.status = responseStatus;
+const sessionsView = buildSettingsSessionsView({
+  summaries,
+  now: Date.now(),
+  error,
+  status,
+});
+---
+
+<Base title="chatmo — sessions">
+  <main class="app-shell sessions-page">
+    <SettingsSessions view={sessionsView} />
+  </main>
+</Base>
+
+<style>
+  .sessions-page {
+    min-height: 0;
+    width: 100%;
+    max-width: var(--size-viewport-desktop);
+    margin: 0 auto;
+    padding: calc(22px + var(--safe-top)) var(--space-5)
+      calc(var(--space-6) + var(--safe-bottom));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  @media (min-width: 1100px) {
+    .sessions-page {
+      padding: calc(var(--space-8) + var(--safe-top)) var(--size-gutter-desktop)
+        calc(var(--space-12) + var(--safe-bottom));
+    }
+  }
+</style>

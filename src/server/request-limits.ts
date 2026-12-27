@@ -8,7 +8,7 @@ import { MAX_MEDIA_BLOB_BYTES } from './media-limits';
 export { MAX_MEDIA_BLOB_BYTES } from './media-limits';
 export const ADAPTER_BODY_SIZE_LIMIT = MAX_MEDIA_BLOB_BYTES + 2 * 1024 * 1024;
 export const SMALL_BODY_LIMIT = 64 * 1024;
-export const SMALL_BODY_PATHS = ['/login', '/logout', '/profile', '/messages'] as const;
+export const SMALL_BODY_PATHS = ['/login', '/logout', '/profile', '/settings', '/messages'] as const;
 // D42 `/profile/home` is a multipart builder form (banner + up to 4 photos), so
 // it is exempt from the 64 KiB `/profile` subpath cap and bounded by the
 // adapter body limit instead (`HOME_BUILDER_BODY_LIMIT`).

@@ -77,6 +77,8 @@ test('oversized form posts are rejected with a plain 413, including chunked bodi
     '/login',
     '/logout',
     '/profile',
+    '/settings',
+    '/settings/sessions',
     '/messages',
     '/messages/did:plc:example',
   ]) {

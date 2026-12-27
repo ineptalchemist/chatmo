@@ -53,11 +53,18 @@ and D34 in [decisions.md](decisions.md) / [decisions/foundations.md](decisions/f
   repo (`docs/architecture.md`). Native handle resolution is on-device
   (HTTPS well-known then DNS TXT, or a chosen DoH resolver), never the
   `public.api.bsky.app` default (D33/D36, `docs/native.md`).
-- **You can revoke access at your PDS** in the account's connected apps / OAuth
-  authorization settings. On the web app, signing out removes that browser's
-  session and revokes the grant only when no other chatmo session remains
-  (`src/pages/logout.ts`); a native app signs out locally and revokes its OAuth
-  grant the same way.
+- **You can revoke web access from chatmo.** `/settings/sessions` lists only the
+  active web BFF rows owned by your DID, marks the current browser and shows
+  only created, last-used and absolute-expiry times in UTC. It stores no user
+  agent, IP or device name. Revoking another row is DID-scoped and keeps the
+  shared web OAuth grant while the current session remains; **Sign out
+  everywhere** deletes every web app-session row, clears this browser and revokes
+  the web grant. The rows have a 30-day absolute lifetime and no separate
+  idle-expiry policy. If local deletion fails, the browser keeps its session and
+  the page shows fixed error copy; if the remote revoke call fails after local
+  deletion, the rows stay removed and this browser stays signed out. You can still revoke access in your PDS's connected-app settings. The
+  existing `/profile` Sign out control remains one-browser sign-out; native
+  credentials remain device-held and are outside this view.
 
 There is no separate chatmo password. Your identity is your AT Protocol DID.
 
@@ -82,7 +89,7 @@ There is no separate chatmo password. Your identity is your AT Protocol DID.
 | Table | Contents | Protection |
 |---|---|---|
 | `oauth_session` | Web BFF only (no native sessions under D33): the delegated OAuth session as JSON, including access/refresh tokens | No application-level encryption; readable by the server user/root |
-| `app_session` | SHA-256 hashes of browser `sid` cookies (30-day sessions) | Opaque hashes only |
+| `app_session` | Web BFF only: SHA-256 hashes of browser `sid` cookies plus DID and created, last-used and 30-day absolute-expiry times; session management also derives a separate non-credential action id in memory/HTML | Opaque hashes only at rest; no raw `sid`, IP, user agent, device name or labels; action ids cannot authenticate |
 | `oauth_state` | Short-lived OAuth request state (expires after 60 minutes, usually minutes) | No application-level encryption |
 | `friend_local_state` | Ephemeral per-viewer web-local evidence for D34 cleanup: whether an edge was previously verified, first-denial time + sync count, accepted-pending-half expiry, and a legacy-migration marker; not authoritative friendship state; cleared on own-half removal and pruned with rows | Plain rows | 
 | `friend_invite` (legacy) | Old web BFF invite rows by DID, status, timestamps; read-only migration input after #99, no new writes, deleted on drain; table dropped after production drain check | Plain rows |
@@ -250,10 +257,11 @@ changes to architectural ones.
   feature is rarely needed; split write scopes from read; narrower named-space
   grants are now in place after the 2026-12-25 lexicon publication (#32), with
   `authority=*` read grants still needed for friends' spaces.
-- **Make revocation easy and visible.** Add a sessions view with revoke /
-  sign-out-everywhere, automatic expiry of idle app sessions, and clear
-  revocation instructions in the app. Today sign-out only revokes the grant
-  when it is the last session.
+- **Use the session controls for account recovery.** The implemented
+  `/settings/sessions` view lets a member revoke another web session or confirm
+  sign-out-everywhere. Idle expiry is still deferred; absolute app-session
+  expiry remains 30 days. Clear PDS connected-app entries remain the final
+  recovery path if chatmo cannot reach the provider during revocation.
 - **Protect session data at rest and in backups.** Encrypt `oauth_session`
   with a key held outside the database/backup (KMS/secret manager or
   sealed file), keep backups offsite and access-controlled, and alert on

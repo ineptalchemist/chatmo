@@ -30,12 +30,16 @@ export type SettingsView =
       reserved: readonly SettingsReservedSection[];
     };
 
+const SECTION_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const UNSAFE_TEXT = /[\u0000-\u001f\u007f<>]/;
+
 export const SETTINGS_SECTIONS = Object.freeze([
   Object.freeze({
     id: 'sessions',
     title: 'Sessions',
     summary: 'Manage sessions on signed-in devices.',
-    state: 'reserved',
+    state: 'ready',
+    href: settingsHref('sessions'),
   }),
   Object.freeze({
     id: 'account-deletion',
@@ -43,10 +47,7 @@ export const SETTINGS_SECTIONS = Object.freeze([
     summary: 'Permanently delete this chatmo account.',
     state: 'reserved',
   }),
-] as const satisfies readonly SettingsReservedSection[]);
-
-const SECTION_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
-const UNSAFE_TEXT = /[\u0000-\u001f\u007f<>]/;
+] as const satisfies readonly SettingsSection[]);
 
 function assertSafeSectionId(id: string): void {
   if (!SECTION_ID.test(id)) throw new Error(`unsafe settings section id: ${id}`);

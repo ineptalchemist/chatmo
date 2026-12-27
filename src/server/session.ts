@@ -30,6 +30,28 @@ export interface CreatedAppSession {
   expiresAt: number;
 }
 
+export interface AppSessionSummary {
+  id: string;
+  createdAt: string;
+  lastUsedAt: string;
+  expiresAt: string;
+  isCurrent: boolean;
+}
+
+const ACTION_ID_PREFIX = 'sa_';
+const ACTION_ID_CONTEXT = 'chatmo:web-session-action:v1:';
+
+// Action ids select a DID-owned database row in the management route. They are
+// derived separately from the raw cookie and its stored hash, contain no
+// credential, and can never replace the `sid` hash used for authentication.
+export function sessionActionId(idHash: string): string {
+  return `${ACTION_ID_PREFIX}${createHash('sha256')
+    .update(ACTION_ID_CONTEXT)
+    .update(idHash)
+    .digest('hex')
+    .slice(0, 32)}`;
+}
+
 export class AppSessionStore {
   #db: DatabaseSync | undefined;
   #now: () => number;
@@ -52,8 +74,8 @@ export class AppSessionStore {
     const db = this.#database();
     db.prepare('DELETE FROM app_session WHERE did = ? AND expires_at <= ?').run(did, createdAt);
     db.prepare(
-      'INSERT INTO app_session (id_hash, did, created_at, expires_at) VALUES (?, ?, ?, ?)',
-    ).run(hashSid(sid), did, createdAt, expiresAt);
+      'INSERT INTO app_session (id_hash, did, created_at, last_used_at, expires_at) VALUES (?, ?, ?, ?, ?)',
+    ).run(hashSid(sid), did, createdAt, createdAt, expiresAt);
     return { sid, did, expiresAt };
   }
 
@@ -65,10 +87,12 @@ export class AppSessionStore {
       .prepare('SELECT did, expires_at FROM app_session WHERE id_hash = ?')
       .get(idHash) as { did: string; expires_at: number } | undefined;
     if (!row) return null;
-    if (row.expires_at <= this.#now()) {
+    const now = this.#now();
+    if (row.expires_at <= now) {
       db.prepare('DELETE FROM app_session WHERE id_hash = ?').run(idHash);
       return null;
     }
+    db.prepare('UPDATE app_session SET last_used_at = ? WHERE id_hash = ?').run(now, idHash);
     return row.did;
   }
 
@@ -90,6 +114,51 @@ export class AppSessionStore {
       .prepare('SELECT COUNT(*) AS count FROM app_session WHERE did = ? AND expires_at > ?')
       .get(did, this.#now()) as { count: number };
     return Number(row.count);
+  }
+
+  async listForDid(did: string, currentSid: string): Promise<AppSessionSummary[]> {
+    const now = this.#now();
+    const db = this.#database();
+    db.prepare('DELETE FROM app_session WHERE did = ? AND expires_at <= ?').run(did, now);
+    const currentHash = hashSid(currentSid);
+    const rows = db
+      .prepare(
+        'SELECT id_hash, created_at, last_used_at, expires_at FROM app_session WHERE did = ? AND expires_at > ? ORDER BY created_at DESC',
+      )
+      .all(did, now) as {
+      id_hash: string;
+      created_at: number;
+      last_used_at: number;
+      expires_at: number;
+    }[];
+    return rows
+      .map((row) => ({
+        id: sessionActionId(row.id_hash),
+        createdAt: new Date(row.created_at).toISOString(),
+        lastUsedAt: new Date(row.last_used_at).toISOString(),
+        expiresAt: new Date(row.expires_at).toISOString(),
+        isCurrent: row.id_hash === currentHash,
+      }))
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt) || a.id.localeCompare(b.id));
+  }
+
+  async revokeForDid(did: string, actionId: string): Promise<boolean> {
+    if (!/^sa_[0-9a-f]{32}$/.test(actionId)) return false;
+    const db = this.#database();
+    const rows = db.prepare('SELECT id_hash FROM app_session WHERE did = ?').all(did) as {
+      id_hash: string;
+    }[];
+    const matches = rows.filter((row) => sessionActionId(row.id_hash) === actionId);
+    if (matches.length !== 1) return false;
+    const result = db
+      .prepare('DELETE FROM app_session WHERE did = ? AND id_hash = ?')
+      .run(did, matches[0]!.id_hash);
+    return Number(result.changes) === 1;
+  }
+
+  async destroyAllForDid(did: string): Promise<number> {
+    const result = this.#database().prepare('DELETE FROM app_session WHERE did = ?').run(did);
+    return Number(result.changes);
   }
 }
 
@@ -117,6 +186,30 @@ export function destroyAppSession(sid: string): Promise<string | null> {
 
 export function countAppSessionsForDid(did: string): Promise<number> {
   return appSessionStore().countForDid(did);
+}
+
+export function listForDid(did: string, currentSid: string): Promise<AppSessionSummary[]> {
+  return appSessionStore().listForDid(did, currentSid);
+}
+
+export function revokeForDid(did: string, actionId: string): Promise<boolean> {
+  return appSessionStore().revokeForDid(did, actionId);
+}
+
+export function destroyAllForDid(did: string): Promise<number> {
+  return appSessionStore().destroyAllForDid(did);
+}
+
+export function listAppSessionsForDid(did: string, currentSid: string): Promise<AppSessionSummary[]> {
+  return listForDid(did, currentSid);
+}
+
+export function revokeAppSessionForDid(did: string, actionId: string): Promise<boolean> {
+  return revokeForDid(did, actionId);
+}
+
+export function destroyAllAppSessionsForDid(did: string): Promise<number> {
+  return destroyAllForDid(did);
 }
 
 export function sessionCookieOptions(origin: string = loadConfig().origin) {

@@ -117,8 +117,22 @@ callback or app session. A native handle resolver must not default to
 - Restoring a session checks that its granted scope covers the currently
   configured scope list; otherwise the viewer is signed out and must re-consent
   (`src/server/config.ts`, `src/server/space-view.ts:337`).
-- Signing out drops that browser's `app_session` and revokes the OAuth grant
-  only when no other app session remains for the DID (`src/pages/logout.ts`).
+- `app_session` rows have a 30-day absolute lifetime. The session store lists only
+  unexpired rows owned by the authenticated DID and returns a separately derived,
+  compact action id rather than the stored cookie hash; the id selects a row only
+  inside that DID-scoped operation and is not an authentication credential.
+  `/settings/sessions` shows only created, last-used and absolute-expiry UTC
+  timestamps, marks the row created from the current `sid`, permits revocation of
+  another active row, and never offers current-row revocation.
+  There is no idle-expiry policy, device name, user agent or IP metadata.
+- Signing out at `/profile` keeps the existing one-browser behavior: it drops
+  that row and revokes the OAuth grant only when no other active app session
+  remains. `signOutEverywhere` at `/settings/sessions` instead serializes per DID,
+  removes every app-session row, awaits web OAuth grant revocation and clears the
+  browser cookies. If local deletion fails, the browser keeps its current cookie
+  and the route renders fixed failure copy; if remote revocation fails after
+  local deletion, local rows stay removed and the browser still signs out; that
+  remote failure is logged generically.
 - Consent covers `atproto`, image blob scopes, and 20 space grants: 14
   own-space grants with `authority=self` and 6 cross-space grants with
   `authority=*` (read friends' spaces, profile copies, story-comment

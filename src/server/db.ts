@@ -10,6 +10,7 @@ const SCHEMA = `
     id_hash TEXT PRIMARY KEY,
     did TEXT NOT NULL,
     created_at INTEGER NOT NULL,
+    last_used_at INTEGER NOT NULL,
     expires_at INTEGER NOT NULL
   );
   CREATE TABLE IF NOT EXISTS oauth_state (
@@ -47,6 +48,16 @@ export function openDatabase(file: string = databaseFile()): DatabaseSync {
   db.exec('PRAGMA busy_timeout = 5000');
   db.exec('PRAGMA journal_mode = WAL');
   db.exec(SCHEMA);
+  const appSessionColumns = db.prepare('PRAGMA table_info(app_session)').all() as {
+    name: string;
+  }[];
+  if (!appSessionColumns.some((column) => column.name === 'last_used_at')) {
+    // A nullable ALTER column is accepted by SQLite for populated tables; all
+    // existing rows are backfilled before startup returns. New databases use
+    // the NOT NULL shape in SCHEMA and every write remains explicit.
+    db.exec('ALTER TABLE app_session ADD COLUMN last_used_at INTEGER');
+  }
+  db.exec('UPDATE app_session SET last_used_at = created_at WHERE last_used_at IS NULL');
   // Prune expired OAuth state and app sessions on startup.
   const now = Date.now();
   db.prepare('DELETE FROM oauth_state WHERE expires_at <= ?').run(now);

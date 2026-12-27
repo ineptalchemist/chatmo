@@ -37,7 +37,7 @@ describe('request body limits', () => {
 
   it('caps only the small form routes (and their subpaths) at 64 KiB', () => {
     expect(SMALL_BODY_LIMIT).toBe(64 * 1024);
-    expect(SMALL_BODY_PATHS).toEqual(['/login', '/logout', '/profile', '/messages']);
+    expect(SMALL_BODY_PATHS).toEqual(['/login', '/logout', '/profile', '/settings', '/messages']);
     for (const path of SMALL_BODY_PATHS) {
       expect(smallBodyLimitFor(path)).toBe(SMALL_BODY_LIMIT);
       expect(smallBodyLimitFor(`${path}/`)).toBe(SMALL_BODY_LIMIT);

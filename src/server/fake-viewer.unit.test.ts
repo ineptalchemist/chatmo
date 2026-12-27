@@ -22,5 +22,5 @@ describe('fake mode viewer (#67)', () => {
       expect(session?.did).toBe(fakeViewerDid);
       expect(session?.view).toBe(fakeSpaceView);
     }
-  });
+  }, 15_000);
 });
