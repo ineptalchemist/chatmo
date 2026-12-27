@@ -54,9 +54,13 @@ v1 home pages render in the chatmo theme: the same `design/tokens.json` colour r
 ### Roadmap notes (not v1)
 
 - chatmo theme settings (#144): member-selectable home themes from chatmo-authored presets (palette ideas: `rose`, `iris`, `foam`, `gold`, `berry`, `night`).
-- chatmo settings page (#145): **framework landed** as authenticated, unlinked
-  `/settings`; a pure typed registry reserves session management (#86) and account
-  deletion (#97), while the route remains a bare empty state with no surfaced UI.
+- chatmo settings page (#145/#155): **framework and extension contract landed**
+  as authenticated, unlinked `/settings`; the pure typed registry keeps session
+  management (#86) and account deletion (#97) reserved, validates exact
+  `/settings/<id>` links for ready entries and never renders reserved metadata.
+  A feature is promoted only when its subroute exists, following
+  `docs/settings.md`; the production route remains a bare empty state with no
+  surfaced UI until an owning setting is complete.
 - chatmo profile page/mechanism (#146): a dedicated member profile surface or mechanism separate from the `/profile` hub and the home page.
 
 Because: members have no self-expression beyond the space profile's display name and bio and no way to open another member's profile page; a separate home record leaves the existing identity record and its copies intact while the new page carries the customization.

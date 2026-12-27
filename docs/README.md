@@ -12,6 +12,7 @@ The reference layer for chatmo. Start with concepts, then architecture and shape
 | [shape.md](shape.md) | The repository outline: modules, where a change goes, flows |
 | [development.md](development.md) | Running the dev environment (the netns, the fixture, the e2e) |
 | [testing.md](testing.md) | Test layers, CI mapping, property-test rules |
+| [settings.md](settings.md) | Settings ready/reserved extension contract and contributor procedure |
 | [smoke-test.md](smoke-test.md) | Real-network smoke check: cloudflared quick tunnel, gates, runbook |
 | [ux.md](ux.md) | What a member sees: sign-in, stories, the profile hub (friends, home card, settings), the home page and builder, nothing escaping to Bluesky |
 | [design.md](design.md) | Index of the visual design spec: per-surface files, design-change checklist; token source `design/tokens.json` |

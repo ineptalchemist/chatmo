@@ -58,8 +58,11 @@ cluster is replaced by the profile button, the body limit and every friends
 form post to `/profile`, and `/friends` retires to a redirect to `/profile`.
 Under D41 the Settings `Sign out` form (`POST /logout`) carries
 `data-astro-reload` so sign-out stays a full-document navigation. The bare
-`/settings` framework landed separately in D42 #145, but is unlinked and does
-not replace or absorb this `/profile` Sign out row.
+`/settings` framework landed separately in D42 #145 and its ready/reserved
+extension contract in #155, but is unlinked and does not replace or absorb this
+`/profile` Sign out row. Reserved registry metadata stays non-rendered; a future
+entry becomes ready only after its `/settings/<id>` subroute exists, following
+[the settings procedure](../settings.md).
 
 ### 10.1 Profile hub spec and geometry (D35, #101)
 

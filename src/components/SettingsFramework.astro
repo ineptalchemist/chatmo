@@ -1,7 +1,7 @@
 ---
-// Bare D42 #145 settings framework: semantic empty state only; reserved
-// registry metadata is deliberately not surfaced as controls. Props: SettingsView.
-// Tests: settings route + settings-view units.
+// D42 #145/#155 settings framework: render the bare empty state or validated
+// ready links only; reserved registry metadata is never surfaced. Props:
+// SettingsView. Tests: settings.unit.test.ts + settings-view.unit.test.ts.
 import type { SettingsView } from '../server/views/settings-view';
 
 interface Props {
@@ -18,6 +18,20 @@ const { view } = Astro.props;
 >
   <h1 id="settings-title">Settings</h1>
   {view.kind === 'empty' && <p>Settings sections will appear here.</p>}
+  {
+    view.kind === 'ready' && (
+      <ul class="settings-sections" aria-label="Settings sections">
+        {view.sections.map((section) => (
+          <li>
+            <a href={section.href}>
+              <h2>{section.title}</h2>
+              <p>{section.summary}</p>
+            </a>
+          </li>
+        ))}
+      </ul>
+    )
+  }
 </section>
 
 <style is:global>
@@ -34,10 +48,39 @@ const { view } = Astro.props;
     line-height: var(--typography-line-height-display);
   }
 
-  .settings-stage p {
+  .settings-stage > p {
     margin-top: var(--space-3);
     color: var(--color-muted);
     font-size: var(--typography-size-body);
+  }
+
+  .settings-sections {
+    display: grid;
+    gap: var(--space-3);
+    margin: var(--space-5) 0 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .settings-sections a {
+    display: block;
+    padding: var(--space-4);
+    border: 1px solid var(--color-hairline);
+    border-radius: var(--radius-card);
+    background: var(--color-surface);
+    color: inherit;
+    text-decoration: none;
+  }
+
+  .settings-sections h2 {
+    color: var(--color-text);
+    font-size: var(--typography-size-body);
+  }
+
+  .settings-sections p {
+    margin-top: var(--space-1);
+    color: var(--color-muted);
+    font-size: var(--typography-size-hint);
   }
 
   @media (min-width: 1100px) {

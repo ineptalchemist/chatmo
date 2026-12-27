@@ -79,11 +79,12 @@ chatmo/
 │   │   │                    (displayName, bio, avatar keep/remove/replace,
 │   │   │                    field errors, draft preservation, fixed error
 │   │   │                    copy; unit tests beside it)
-│   │   ├── views/settings-view.ts  pure #145 settings-section registry and
-│   │   │                    empty/ready view state; stable safe `id` + title +
-│   │   │                    summary + ready/reserved state, with sessions and
-│   │   │                    account deletion reserved but not actionable in v1
-│   │   │                    (unit tests beside it; no Astro/session/PDS/clock)
+│   │   ├── views/settings-view.ts  pure #145/#155 settings-section registry and
+│   │   │                    discriminated reserved/ready view contract; stable
+│   │   │                    safe ids/title/summary, exact `/settings/<id>` href
+│   │   │                    validation, duplicate rejection and frozen input-order
+│   │   │                    ready/reserved lists; sessions/account deletion stay
+│   │   │                    reserved (unit tests beside it; no Astro/session/PDS/clock)
 │   │   ├── story-chat.ts    pure story-chat room helpers: deterministic sort,
 │   │   │                    10-min same-author grouping, counts/copy/handles,
 │   │   │                    relative times and display-name/DID fallback (D18)
@@ -173,8 +174,9 @@ chatmo/
 │   │                    `/profile` "Your home" preview + Edit home/View
 │   │                    entry), ProfileSettings (the
 │   │                    four D37 `/profile` sections), SettingsFramework
-│   │                    (#145 bare `.settings-stage`: Settings heading + empty
-│   │                    state, no controls/scripts/navigation), HomePage (D42
+│   │                    (#145/#155 `SettingsView`: bare empty sentence or semantic
+│   │                    links from validated ready sections; reserved entries never
+│   │                    render; no controls/scripts/navigation), HomePage (D42
 │   │                    chatmo-theme home body: identity/default + content,
 │   │                    safe links, proxied images), ProfileEditor (D42
 │   │                    `/profile/home` "Your profile" form: display name,
@@ -273,12 +275,13 @@ chatmo/
 │       │                View → /home/<did>);
 │       │                displayName/@handle/truncated-DID mapping and proxied
 │       │                avatars, docs/design/profile.md section 10
-│       ├── settings.astro  authenticated bare `GET /settings` (#145): signed-out
+│       ├── settings.astro  authenticated bare `GET /settings` (#145/#155): signed-out
 │       │                → `/`, Base + `.settings-page` geometry, pure
-│       │                `buildSettingsView()` + `SettingsFramework`, stable
-│       │                empty state; reserved `sessions` and `account-deletion`
-│       │                metadata stays non-rendered, route owns no POST/form/script
-│       │                or identity read and is not linked from app navigation
+│       │                `buildSettingsView()` + `SettingsFramework`; default
+│       │                `sessions` and `account-deletion` remain reserved and
+│       │                non-rendered, ready entries need a tested
+│       │                `/settings/<id>` subroute and render only exact model
+│       │                hrefs; route owns no POST/form/script or incoming nav
 │       ├── friends.astro  retired `/friends` route: 302 redirect to /profile
 │       │                (D35, #101) with a plain fallback link
 │       ├── messages/index.astro  D39 direct-message inbox at `/messages`
@@ -470,6 +473,7 @@ server function and render its result.
 | A new space operation | `src/server/space.ts` (and `fake-space.ts`), exposed by a page |
 | Sign-in / session behavior | `src/server/oauth.ts`, `oauth-binding.ts`, `stores.ts`, `session.ts`, `db.ts`, `pages/login.ts`, `pages/oauth/callback.ts`, `pages/logout.ts` |
 | UI | `src/components/`, `src/layouts/`, `src/styles/`, `src/pages/` |
+| A setting under `/settings` | `src/pages/settings/<id>.astro`, a pure `src/server/views/settings-<id>-view.ts`, a focused `Settings<Feature>.astro`, and the matching `[ready/reserved extension procedure](settings.md)`; promote a registry entry only after its subroute exists |
 | Configuration | `src/server/config.ts`, documented in `.env.example` |
 | Local tooling | `scripts/`, documented in `docs/development.md` (including `scripts/start.mjs`, the production preflight for `pnpm start`) |
 | Tests | `src/**/*.unit.test.ts` (Vitest), `test/protocol/` (dev-env PDS), `e2e/` (Playwright via `pnpm e2e`) |
@@ -597,6 +601,7 @@ pure view models own the data work. `now` is always an explicit `TimeInput`.
 | `MessageRow.astro` | `row` (`DirectMessageRowView`), `action` | D39 story-chat bubble row; own-message delete POST (`intent=delete`, `rkey`) | `messages-view`; `e2e/12`, `messages.spec.ts` screenshots |
 | `MessageComposer.astro` | `action`, `value?`, `inputId?`, `autofocus?` | D39 glass send form (`intent=send`, `name=text`, max 1000 graphemes, `Write a message` / `Send message`); D43 optional `autofocus` for the `/messages/<did>?compose=1` handoff (focus landing handled on the thread page; no-JS full load uses the attribute) | `messages-view`, `messages-streaming`; `e2e/12`, `21`, `messages.spec.ts` screenshots |
 | `ProfileSettings.astro` | none | `ProfileView` settings (`Sign out` POST `/logout`) | `profile-hub`, `tokens`; `e2e/04` |
+| `SettingsFramework.astro` | `view` (`SettingsView`) | #155 `settings-view.ts`: `empty` renders the bare sentence; `ready` renders only validated `SettingsReadySection` links in stable list order with title + summary; reserved metadata never renders | `settings-view`, `settings` units |
 | `ProfileHomeCard.astro` | `view` (`HomeView`) | `views/home-view.ts` `buildHomeView` for the viewer's own home; compact banner/headline/status/description preview or default copy, `Edit home` → `/profile/home`, `View` → `/home/<did>` | `home-builder`, `profile-hub`, `home`; `e2e/04`, `16-builder`, `profile.spec.ts` screenshots |
 | `HomePage.astro` | `view` (`HomeView`) | `views/home-view.ts` `buildHomeView`; chatmo-theme identity + default state, fixed-order home content, safe `rel="nofollow noopener noreferrer ugc"` links, `/media` images | `home-view`, `home`; `e2e/15-home`, `home.spec.ts` screenshots |
 | `HomeEditor.astro` | `view` (`HomeEditorView`), `action?`, `idPrefix?` | `views/home-edit-view.ts` builder state/field errors; words, 6 link rows, banner replace/remove, existing photo keep + alt and 4 new photo slots (jpeg/png/webp, limits shown), Save and separate Reset home form, both native multipart POST with `data-astro-reload` | `home-edit-view`, `home-builder`, `gallery`; `e2e/16-builder`, `home.spec.ts` screenshots |

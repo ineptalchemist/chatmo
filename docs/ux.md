@@ -124,14 +124,16 @@ out." The visual contract, geometry, tokens and contrast ratios are in
   `/`. The `/profile` Settings section holds `Sign out` (POST `/logout`); `/friends` redirects to
   `/profile`. The visual contract, geometry, tokens and contrast ratios are in
   `docs/design/profile.md` section 10.
-- Settings at `/settings` (D42 #145): the dedicated authenticated framework for
-  future app settings exists at a directly addressable URL. Signed-out visits
+- Settings at `/settings` (D42 #145/#155): the dedicated authenticated framework
+  for future app settings exists at a directly addressable URL. Signed-out visits
   redirect to `/`. It is intentionally bare for now — a `Settings` heading and
   `Settings sections will appear here.` — with no links into it from `/profile`,
   the profile button, dock, top bar or dev navigation, no form or controls and
-  no browser-side behavior. The pure registry reserves session management (#86)
-  and account deletion (#97), but neither section is surfaced. Sign out remains
-  on `/profile`.
+  no browser-side behavior. The validated pure registry keeps session management
+  (#86) and account deletion (#97) `reserved`; a registry entry becomes `ready`
+  only with its complete `/settings/<id>` subroute, then renders as a semantic
+  title/summary link. Reserved metadata is never shown. Contributors follow
+  [settings.md](settings.md). Sign out remains on `/profile`.
 - Direct messages at `/messages` (D39): the signed-in inbox lists 1:1 threads
   with verified mutuals that have at least one message, newest last-message
   first, with each mutual's avatar/name/handle, last-message preview and

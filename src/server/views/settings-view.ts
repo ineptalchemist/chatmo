@@ -1,25 +1,33 @@
-// Pure D42 #145 settings registry and view model: section metadata only, with
-// no Astro, session, PDS, network or wall-clock dependencies.
+// Pure D42 #145/#155 settings registry and view model: validated section
+// metadata only, with no Astro, session, PDS, network or clock dependencies.
 // Tests: settings-view.unit.test.ts.
 
-export type SettingsSectionState = 'ready' | 'reserved';
-
-export interface SettingsSection {
+interface SettingsSectionMetadata {
   id: string;
   title: string;
   summary: string;
-  state: SettingsSectionState;
 }
+
+export interface SettingsReservedSection extends SettingsSectionMetadata {
+  state: 'reserved';
+}
+
+export interface SettingsReadySection extends SettingsSectionMetadata {
+  state: 'ready';
+  href: string;
+}
+
+export type SettingsSection = SettingsReservedSection | SettingsReadySection;
 
 export type SettingsView =
   | {
       kind: 'empty';
-      reserved: readonly SettingsSection[];
+      reserved: readonly SettingsReservedSection[];
     }
   | {
       kind: 'ready';
-      sections: readonly SettingsSection[];
-      reserved: readonly SettingsSection[];
+      sections: readonly SettingsReadySection[];
+      reserved: readonly SettingsReservedSection[];
     };
 
 export const SETTINGS_SECTIONS = Object.freeze([
@@ -35,13 +43,27 @@ export const SETTINGS_SECTIONS = Object.freeze([
     summary: 'Permanently delete this chatmo account.',
     state: 'reserved',
   }),
-] as const satisfies readonly SettingsSection[]);
+] as const satisfies readonly SettingsReservedSection[]);
 
 const SECTION_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const UNSAFE_TEXT = /[\u0000-\u001f\u007f<>]/;
 
+function assertSafeSectionId(id: string): void {
+  if (!SECTION_ID.test(id)) throw new Error(`unsafe settings section id: ${id}`);
+}
+
+export function settingsHref(id: string): string {
+  assertSafeSectionId(id);
+  return `/settings/${id}`;
+}
+
 function validateSection(section: SettingsSection): void {
-  if (!SECTION_ID.test(section.id)) throw new Error(`unsafe settings section id: ${section.id}`);
+  const state = (section as { state: unknown }).state;
+  if (state !== 'ready' && state !== 'reserved') {
+    throw new Error(`unknown settings section state: ${String(state)}`);
+  }
+  assertSafeSectionId(section.id);
+
   for (const [name, value] of [
     ['title', section.title],
     ['summary', section.summary],
@@ -50,8 +72,11 @@ function validateSection(section: SettingsSection): void {
       throw new Error(`unsafe settings section ${name}`);
     }
   }
-  if (section.state !== 'ready' && section.state !== 'reserved') {
-    throw new Error(`unknown settings section state: ${String(section.state)}`);
+  if (section.state === 'ready') {
+    if (section.href !== settingsHref(section.id)) {
+      throw new Error(`unsafe settings section href: ${section.href}`);
+    }
+    return;
   }
 }
 
@@ -63,11 +88,31 @@ export function buildSettingsView(
     validateSection(section);
     if (ids.has(section.id)) throw new Error(`duplicate settings section id: ${section.id}`);
     ids.add(section.id);
-    return Object.freeze({ ...section });
+    if (section.state === 'ready') {
+      return Object.freeze({
+        id: section.id,
+        title: section.title,
+        summary: section.summary,
+        state: 'ready' as const,
+        href: section.href,
+      }) satisfies SettingsReadySection;
+    }
+    return Object.freeze({
+      id: section.id,
+      title: section.title,
+      summary: section.summary,
+      state: 'reserved' as const,
+    }) satisfies SettingsReservedSection;
   });
 
-  const ready = Object.freeze(validated.filter((section) => section.state === 'ready'));
-  const reserved = Object.freeze(validated.filter((section) => section.state === 'reserved'));
+  const ready = Object.freeze(
+    validated.filter((section): section is SettingsReadySection => section.state === 'ready'),
+  );
+  const reserved = Object.freeze(
+    validated.filter(
+      (section): section is SettingsReservedSection => section.state === 'reserved',
+    ),
+  );
   if (ready.length > 0) return Object.freeze({ kind: 'ready', sections: ready, reserved });
   return Object.freeze({ kind: 'empty', reserved });
 }

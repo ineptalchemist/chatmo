@@ -16,7 +16,9 @@ vi.mock('../server/space-view', async (importOriginal) => {
   };
 });
 
+import SettingsFramework from '../components/SettingsFramework.astro';
 import SettingsPage from './settings.astro';
+import { buildSettingsView, settingsHref } from '../server/views/settings-view';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const read = (relative: string) => readFile(path.join(ROOT, relative), 'utf8');
@@ -68,6 +70,35 @@ describe('D42 unlinked /settings framework', () => {
     expect(html).not.toMatch(/<(form|button)\b/i);
   });
 
+  it('renders ready sections as links without surfacing reserved metadata', async () => {
+    const view = buildSettingsView([
+      {
+        id: 'sessions',
+        title: 'Sessions',
+        summary: 'Manage sessions on signed-in devices.',
+        state: 'ready',
+        href: settingsHref('sessions'),
+      },
+      {
+        id: 'account-deletion',
+        title: 'Account deletion',
+        summary: 'Permanently delete this chatmo account.',
+        state: 'reserved',
+      },
+    ]);
+    const container = await AstroContainer.create();
+    const html = await container.renderToString(SettingsFramework, { props: { view } });
+
+    expect(html).toContain('data-settings-state="ready"');
+    expect(html).toContain('<ul');
+    expect(html.match(/<li\b/g)).toHaveLength(1);
+    expect(html).toContain('<a href="/settings/sessions">');
+    expect(html).toContain('<h2>Sessions</h2>');
+    expect(html).toContain('<p>Manage sessions on signed-in devices.</p>');
+    expect(html).not.toContain('Account deletion');
+    expect(html).not.toContain('Permanently delete this chatmo account.');
+    expect(html).not.toMatch(/<(form|button|script)\b/i);
+  });
   it('rejects POST without a settings form action', async () => {
     mockState.session = { did: 'did:plc:settingsviewer', view: {} };
     const container = await AstroContainer.create();
