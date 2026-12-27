@@ -924,7 +924,7 @@ export const fakeSpaceView: SpaceView = {
   },
 
   async deleteStory(did, rkey) {
-    if (typeof rkey !== 'string' || !rkey.trim() || rkey !== rkey.trim()) {
+    if (typeof rkey !== 'string' || rkey === '.' || rkey === '..' || !/^[A-Za-z0-9._:~-]{1,512}$/.test(rkey)) {
       throw new Error('story rkey is required');
     }
     const storyUri = storyRecordUri(did, rkey);

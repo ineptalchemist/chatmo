@@ -253,7 +253,7 @@ export async function parseStoriesPostForm(
 
   if (intent === 'delete') {
     const rkey = field(form, 'rkey');
-    if (!rkey.trim() || rkey !== rkey.trim()) {
+    if (rkey === '.' || rkey === '..' || !/^[A-Za-z0-9._:~-]{1,512}$/.test(rkey)) {
       return { ok: false, intent, error: 'invalid story rkey' };
     }
     return { ok: true, intent, rkey };
