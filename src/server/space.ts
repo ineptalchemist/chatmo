@@ -414,7 +414,10 @@ function blobErrorTag(error: unknown): string {
 
 export function createSpaceService(
   deps: SpaceServiceDeps = {},
-): SpaceView & DirectMessageSpaceView & { clearViewerCaches(did: string): void } {
+): SpaceView & DirectMessageSpaceView & {
+  clearViewerCaches(did: string): void;
+  clearInviteViewCaches(did: string): void;
+} {
   const serviceScope = {};
   const oauthScope = deps.getOAuthClient ? serviceScope : DEFAULT_OAUTH_SCOPE;
   const getOAuthClient = deps.getOAuthClient ?? oauthClient;
@@ -3591,6 +3594,7 @@ export function createSpaceService(
     const outgoing: FriendInviteInfo[] = outgoingRows.map((invite) => ({
       did: invite.inviteeDid ?? '',
       id: invite.id,
+      requiresSecret: invite.requiresSecret,
       status:
         invite.status === 'accepting'
           ? 'accepting'
@@ -3822,6 +3826,14 @@ export function createSpaceService(
     getFriendState().clearAfterOwnHalfRemoved(did, friendDid);
   }
 
+  function clearInviteViewCaches(did: string): void {
+    invalidateViewerReadCaches(did);
+    invalidateRequest(
+      ({ scope, viewer, key }) =>
+        scope === serviceScope && viewer === did && key === 'reconcile:force',
+    );
+  }
+
   function clearViewerCaches(did: string): void {
     invalidateVerifiedOAuthSession(did, oauthScope);
     invalidateViewerReadCaches(did);
@@ -3832,6 +3844,7 @@ export function createSpaceService(
 
   return {
     clearViewerCaches,
+    clearInviteViewCaches,
     listFeed,
     createPost,
     createReply,
@@ -3882,6 +3895,11 @@ export function clearViewerCaches(did: string): void {
     if (key.startsWith(`${did}\0`)) spaceCredentialCache.delete(key);
   }
   service().clearViewerCaches(did);
+}
+
+
+export function clearInviteViewCaches(did: string): void {
+  service().clearInviteViewCaches(did);
 }
 
 export function listFeed(did: string, opts?: ListOptions) {

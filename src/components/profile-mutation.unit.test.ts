@@ -1,7 +1,7 @@
 // D44 profile progressive mutation contract and window-guarded lifecycle.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { PROFILE_MUTATION_TIMEOUT_MS } from './profile-mutation';
+import { PROFILE_MUTATION_TIMEOUT_MS, createInviteLinkResult } from './profile-mutation';
 
 const source = readFileSync(new URL('./profile-mutation.ts', import.meta.url), 'utf8');
 const page = readFileSync(new URL('../pages/profile.astro', import.meta.url), 'utf8');
@@ -31,5 +31,35 @@ describe('profile progressive mutations', () => {
     }
     expect(page).toContain("return Astro.redirect('/profile');");
     expect(page.indexOf('data-profile-friend-actions')).toBeLessThan(page.indexOf('<ProfileFriendsIntro')); 
+  });
+});
+
+
+describe('capability invite links', () => {
+  it('renders open outgoing invites as a link row with id-only cancellation', () => {
+    expect(lists).toContain('invite.isOpenLink ?');
+    expect(lists).toContain('<p class="person__name">{invite.name}</p>');
+    expect(lists).toContain('invite-link-icon');
+    expect(lists).toContain('{!invite.isOpenLink && <span class="person__did"');
+  });
+
+  it('assembles the capability URL and returns fixed copy for 429', () => {
+    expect(createInviteLinkResult(200, true, { invite: { id: 'abcdefghijklmnop' }, secret: 'a'.repeat(32) }, 'https://chatmo.test')).toEqual({
+      ok: true,
+      url: `https://chatmo.test/invite/abcdefghijklmnop#${'a'.repeat(32)}`,
+    });
+    expect(createInviteLinkResult(429, false, { error: 'RateLimited' }, 'https://chatmo.test')).toEqual({
+      ok: false,
+      message: 'You have five open invite links. Cancel one before creating another.',
+    });
+  });
+
+  it('creates outside the invite form, exposes the one-time URL, and handles rate limits', () => {
+    const intro = readFileSync(new URL('./ProfileFriendsIntro.astro', import.meta.url), 'utf8');
+    const closeForm = intro.indexOf('</form>');
+    const createButton = intro.indexOf('data-create-invite-link');
+    expect(createButton).toBeGreaterThan(closeForm);
+    expect(source).toContain("fetch('/api/invites/create'");
+    expect(source).toContain("body: '{}'");
   });
 });

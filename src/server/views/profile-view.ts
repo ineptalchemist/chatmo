@@ -53,6 +53,7 @@ export interface ProfileOutgoingInviteView extends ProfilePersonView {
   declined: boolean;
   canCancel: boolean;
   canDismiss: boolean;
+  isOpenLink: boolean;
 }
 
 export type ProfileMutualView = ProfilePersonView & {
@@ -175,12 +176,14 @@ export function buildProfileView(input: BuildProfileViewInput): ProfileView {
   }));
   const outgoing: ProfileOutgoingInviteView[] = state.outgoing.map((invite) => ({
     ...personView(invite, Boolean(invite.avatar)),
+    ...(invite.requiresSecret ? { name: 'Invite link', meta: 'sent', initial: 'L' } : {}),
     id: invite.id,
     sentLabel: dateLabel(invite.createdAt),
     accepting: invite.status === 'accepting',
     declined: invite.status === 'declined',
     canCancel: invite.status === undefined || invite.status === 'pending',
     canDismiss: invite.status === 'declined',
+    isOpenLink: invite.requiresSecret === true,
   }));
   const mutuals: ProfileMutualView[] = state.friends.map((friend) => ({
     ...personView(friend, Boolean(friend.avatar)),

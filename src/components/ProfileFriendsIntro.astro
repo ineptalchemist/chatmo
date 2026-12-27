@@ -62,6 +62,17 @@ const { mutualLabel } = Astro.props;
     <p class="invite-card__note" id="invite-note">
       no one sees your stories until you're mutuals.
     </p>
+    <div class="invite-link-create">
+      <button class="invite-link-create__button" type="button" data-create-invite-link>
+        Create invite link
+      </button>
+      <div class="invite-link-result" data-invite-link-result hidden>
+        <label class="sr-only" for="invite-link-url">Invite link</label>
+        <input id="invite-link-url" data-invite-link-url readonly value="" />
+        <button type="button" data-copy-invite-link>Copy link</button>
+      </div>
+      <p class="invite-link-status" data-invite-link-status role="status" aria-live="polite"></p>
+    </div>
   </section>
 
   <p class="brand-note">no feed · no strangers · just your circle</p>
@@ -243,6 +254,46 @@ const { mutualLabel } = Astro.props;
     font-size: var(--typography-size-hint);
     line-height: var(--typography-line-height-tight);
     text-align: center;
+  }
+
+  .invite-link-create {
+    margin-top: 10px;
+    text-align: center;
+  }
+
+  .invite-link-create__button,
+  .invite-link-result button {
+    min-height: 44px;
+    border: var(--border-width) solid var(--color-boundary);
+    border-radius: var(--radius-pill);
+    background: var(--color-bg);
+    color: var(--color-berry);
+    font: inherit;
+    font-size: var(--typography-size-hint);
+    font-weight: 500;
+    cursor: pointer;
+  }
+
+  .invite-link-create__button { padding: 0 18px; }
+  .invite-link-result { display: flex; gap: 8px; margin-top: 8px; }
+  .invite-link-result[hidden] { display: none; }
+  .invite-link-result input {
+    min-width: 0;
+    flex: 1;
+    padding: 0 10px;
+    border: var(--border-width) solid var(--color-boundary);
+    border-radius: var(--radius-control);
+    background: var(--color-bg);
+    color: var(--color-text);
+    font: inherit;
+  }
+  .invite-link-result button { padding: 0 14px; white-space: nowrap; }
+  .invite-link-status {
+    min-height: 1.2em;
+    margin: 6px 0 0;
+    color: var(--color-muted);
+    font-size: var(--typography-size-hint);
+    line-height: var(--typography-line-height-body);
   }
 
   .brand-note {

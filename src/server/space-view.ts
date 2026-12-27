@@ -187,6 +187,8 @@ export interface FriendInviteInfo {
   id?: string;
   status?: 'pending' | 'accepting' | 'declined';
   expiresAt?: string;
+  /** Open capability links have no invitee DID and require their URL secret. */
+  requiresSecret?: boolean;
   displayName?: string;
   avatar?: BlobRefView;
   handle?: string;
@@ -294,6 +296,7 @@ export interface SpaceWriteOutput {
 export type ReplyTarget = StrongRef | string;
 
 export interface SpaceView {
+  clearInviteViewCaches?(did: string): void;
   listFeed(did: string, opts?: ListOptions): Promise<ListResult<TimelineEntry>>;
   createPost(did: string, text: string): Promise<SpaceWriteOutput>;
   createReply(did: string, text: string, target: ReplyTarget): Promise<SpaceWriteOutput>;

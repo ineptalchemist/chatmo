@@ -173,6 +173,22 @@ describe('profile view model union', () => {
     });
   });
 
+  it('maps open outgoing links without fabricating identity fields', () => {
+    const view = buildProfileView({
+      viewerDid: VIEWER,
+      friends: emptyState({ outgoing: [invite({ did: '', id: 'open-link-1', requiresSecret: true, handle: undefined })] }),
+    });
+    if (view.kind !== 'ready') throw new Error('expected ready');
+    expect(view.outgoing[0]).toMatchObject({
+      did: '',
+      id: 'open-link-1',
+      name: 'Invite link',
+      meta: 'sent',
+      isOpenLink: true,
+      canCancel: true,
+    });
+  });
+
   it('pluralises the mutual count and shows the empty card only with no circle rows', () => {
     const empty = buildProfileView({
       viewerDid: VIEWER,

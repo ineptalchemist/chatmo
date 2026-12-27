@@ -220,3 +220,7 @@ them independently. Never weaken or skip a test to make it pass.
 
 If a property finds a production bug, shrink it and report/block for a decision
 instead of fixing production in the same change.
+
+## Capability invite links
+
+`TMPDIR=/tmp pnpm e2e e2e/04-profile.spec.ts` covers profile link creation, clipboard display, signed-out link acceptance, mutual reconciliation, and rejection after reuse. Profile unit suites cover open-link view mapping and 429/create response handling.

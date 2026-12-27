@@ -92,22 +92,24 @@ const {
     <ul class="rows-card">
       {outgoing.map((invite) => (
         <li class="person-row person-row--pending" data-profile-row data-profile-kind="outgoing">
-          <Avatar
-            hasAvatar={invite.hasAvatar}
-            src={avatarUrl(invite.did)}
-            initial={invite.initial}
-            tint={invite.tint}
-            class={['avatar', 'avatar--sm']}
-            imageClass="avatar--img"
-            tintClass={`avatar--${invite.tint}`}
-            size={32}
-          />
+          {invite.isOpenLink ? (
+            <span class="invite-link-icon" aria-hidden="true">↗</span>
+          ) : (
+            <Avatar
+              hasAvatar={invite.hasAvatar}
+              src={avatarUrl(invite.did)}
+              initial={invite.initial}
+              tint={invite.tint}
+              class={['avatar', 'avatar--sm']}
+              imageClass="avatar--img"
+              tintClass={`avatar--${invite.tint}`}
+              size={32}
+            />
+          )}
           <div class="person person--inline">
             <p class="person__name">{invite.name}</p>
             <p class="person__handle">
-              <span class="person__did" title={invite.did}>
-                {invite.meta}
-              </span>
+              {!invite.isOpenLink && <span class="person__did" title={invite.did}>{invite.meta}</span>}
               <span class="person__date"> · sent {invite.sentLabel}</span>
               {invite.accepting && <span class="person__date"> · accepting…</span>}
               {invite.declined && <span class="person__date"> · declined</span>}
@@ -268,6 +270,19 @@ const {
     min-height: 68px;
     gap: 10px;
     padding: 14px 16px;
+  }
+
+  .invite-link-icon {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: var(--size-friend-avatar-small);
+    height: var(--size-friend-avatar-small);
+    border-radius: var(--radius-pill);
+    background: var(--color-bg);
+    box-shadow: inset 0 0 0 var(--border-width) var(--color-boundary);
+    color: var(--color-berry);
+    font-size: var(--typography-size-caption);
   }
 
   .person-row--pending {

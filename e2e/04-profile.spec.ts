@@ -463,3 +463,47 @@ test('profile friend actions keep the native no-JS 302 fallback', async ({ brows
   await context.close();
 });
 
+
+
+test('shareable capability invite links create, copy, accept and reject reuse', async ({ page, browser }) => {
+  await signIn(page, 'dave');
+  await page.goto('/profile');
+  const create = page.getByRole('button', { name: 'Create invite link' });
+  await create.click();
+  const result = page.locator('[data-invite-link-result]');
+  await expect(result).toBeVisible();
+  const link = await page.locator('[data-invite-link-url]').inputValue();
+  expect(link).toMatch(/^https?:\/\/[^/]+\/invite\/[A-Za-z0-9_-]{16,64}#[A-Za-z0-9_-]{32,128}$/);
+  await page.getByRole('button', { name: 'Copy link' }).click();
+  await expect(page.locator('[data-invite-link-status]')).toHaveText(/copied|select and copy/i);
+  const openRow = page.locator('.person-row--pending').filter({ hasText: 'Invite link' });
+  await expect(openRow).toBeVisible();
+  await expect(openRow.locator('.person__did')).toHaveCount(0);
+
+  const recipientContext = await browser.newContext();
+  const recipient = await recipientContext.newPage();
+  await recipient.goto(link);
+  await expect(recipient.locator('#status')).toContainText('Sign in');
+  await signIn(recipient, 'carol');
+  await recipient.goto(link);
+  await expect(recipient.locator('#status')).toHaveText('Invite accepted.');
+  await recipient.getByRole('link', { name: 'Go to profile' }).click();
+  const members = fixtureMembers();
+  await expect(
+    recipient.locator('.person-row--mutual').filter({ has: recipient.locator(`.person__handle[title="${members.dave.did}"]`) }),
+  ).toHaveCount(0);
+
+  // Dave's next visit reconciles his own accepted-outgoing half, establishing mutuality.
+  await page.goto('/profile');
+  await expect(
+    page.locator('.person-row--mutual').filter({ has: page.locator(`.person__handle[title="${members.carol.did}"]`) }),
+  ).toBeVisible();
+  await recipient.goto('/profile');
+  await expect(
+    recipient.locator('.person-row--mutual').filter({ has: recipient.locator(`.person__handle[title="${members.dave.did}"]`) }),
+  ).toBeVisible();
+
+  await recipient.goto(link);
+  await expect(recipient.locator('#status')).toHaveText('This invite is no longer available.');
+  await recipientContext.close();
+});

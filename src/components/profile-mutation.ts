@@ -258,9 +258,113 @@ function bindLifecycle(): void {
   document.addEventListener('astro:page-load', refresh);
 }
 
+
+interface CreateInviteLinkResponse {
+  invite: { id: string };
+  secret: string;
+}
+
+function isCreateInviteLinkResponse(value: unknown): value is CreateInviteLinkResponse {
+  if (!value || typeof value !== 'object') return false;
+  const response = value as Partial<CreateInviteLinkResponse>;
+  return Boolean(
+    response.invite &&
+      typeof response.invite.id === 'string' &&
+      typeof response.secret === 'string',
+  );
+}
+
+async function copyText(text: string): Promise<void> {
+  if (navigator.clipboard?.writeText) {
+    await navigator.clipboard.writeText(text);
+    return;
+  }
+  const input = document.createElement('textarea');
+  input.value = text;
+  input.setAttribute('readonly', '');
+  input.style.position = 'fixed';
+  input.style.opacity = '0';
+  document.body.appendChild(input);
+  input.select();
+  const copied = document.execCommand?.('copy') === true;
+  input.remove();
+  if (!copied) throw new Error('copy failed');
+}
+
+export function createInviteLinkResult(status: number, ok: boolean, payload: unknown, origin: string):
+  | { ok: true; url: string }
+  | { ok: false; message: string } {
+  if (status === 429) return { ok: false, message: 'You have five open invite links. Cancel one before creating another.' };
+  if (!ok || !isCreateInviteLinkResponse(payload)) {
+    return { ok: false, message: 'Could not create an invite link. Try again.' };
+  }
+  return { ok: true, url: `${origin}/invite/${encodeURIComponent(payload.invite.id)}#${payload.secret}` };
+}
+
+async function createInviteLink(root: HTMLElement, button: HTMLButtonElement): Promise<void> {
+  const status = root.querySelector<HTMLElement>('[data-invite-link-status]');
+  const result = root.querySelector<HTMLElement>('[data-invite-link-result]');
+  const field = root.querySelector<HTMLInputElement>('[data-invite-link-url]');
+  const setStatus = (text: string) => { if (status) status.textContent = text; };
+  button.disabled = true;
+  setStatus('Creating invite link…');
+  try {
+    const response = await fetch('/api/invites/create', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'content-type': 'application/json', accept: 'application/json' },
+      body: '{}',
+    });
+    const payload: unknown = await response.json().catch(() => null);
+    const created = createInviteLinkResult(response.status, response.ok, payload, window.location.origin);
+    if (!created.ok) {
+      setStatus(created.message);
+      return;
+    }
+    const url = created.url;
+    if (field) field.value = url;
+    setStatus('Refreshing your pending invites…');
+    try { await reconcileFromProfile(root); } catch { /* the one-time URL remains usable */ }
+    if (result) result.hidden = false;
+    setStatus('Your invite link is ready to share.');
+  } catch {
+    setStatus('Could not create an invite link. Try again.');
+  } finally {
+    button.disabled = false;
+  }
+}
+
+export function initInviteLinkCreation(root: ParentNode = document): void {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return;
+  root.querySelectorAll<HTMLElement>('[data-profile-friend-actions]').forEach((profileRoot) => {
+    if (profileRoot.dataset.inviteLinkReady === 'true') return;
+    profileRoot.dataset.inviteLinkReady = 'true';
+    const create = profileRoot.querySelector<HTMLButtonElement>('[data-create-invite-link]');
+    const copy = profileRoot.querySelector<HTMLButtonElement>('[data-copy-invite-link]');
+    const field = profileRoot.querySelector<HTMLInputElement>('[data-invite-link-url]');
+    create?.addEventListener('click', () => { void createInviteLink(profileRoot, create); });
+    copy?.addEventListener('click', async () => {
+      if (!field?.value) return;
+      const status = profileRoot.querySelector<HTMLElement>('[data-invite-link-status]');
+      copy.disabled = true;
+      try {
+        await copyText(field.value);
+        if (status) status.textContent = 'Invite link copied.';
+      } catch {
+        field.focus();
+        field.select();
+        if (status) status.textContent = 'Select and copy the invite link.';
+      } finally {
+        copy.disabled = false;
+      }
+    });
+  });
+}
+
 export function initProfileMutations(root: ParentNode = document): void {
   if (typeof window === 'undefined' || typeof document === 'undefined') return;
   bindLifecycle();
+  initInviteLinkCreation(root);
   const state = runtime();
   for (const [element, controller] of state.roots) {
     if (!element.isConnected) {
