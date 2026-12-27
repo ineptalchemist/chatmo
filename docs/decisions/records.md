@@ -371,6 +371,14 @@ for worst-case JSON escaping.
   ignored. Friends have space write membership so they can comment, but the app
   offers no friend UI for posting stories into another space and only writes
   `storyComment` records on their behalf.
+- Active-story deletion is owner-only and idempotent: the service derives the
+  owner's canonical space record URI, addresses only the caller's own personal
+  space, and treats missing story/space records as success. It best-effort
+  deletes the caller's own `storyComment` records targeting that URI, leaves
+  mutuals' records untouched (they become unreadable because the target story no
+  longer exists), and invalidates viewer and subject caches with a feed-epoch
+  bump so every mutual feed drops the story immediately. Image blobs are left
+  for PDS garbage collection.
 - App view: do not rely on `listSpaces` to find mutuals' spaces - it only
   returns spaces the caller is the authority of or already holds a repo in, so
   a freshly added friend's space is absent until they write there. Enumerate

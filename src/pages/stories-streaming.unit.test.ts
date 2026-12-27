@@ -56,9 +56,9 @@ function makeView(feedPromise: Promise<unknown>, profilePromise?: Promise<unknow
     getFriendsState: vi.fn(async () => ({ friends: [], incoming: [], outgoing: [] })),
     listStoryComments: vi.fn(async () => ({ items: [], errors: [] })),
     createStoryComment: vi.fn(),
+    deleteStory: vi.fn(),
   };
 }
-
 
 const SUBMISSION_ID = '3k2z6x5w4v3t2';
 const MUTATION_HEADERS = {
@@ -477,5 +477,61 @@ describe('D44 /stories enhanced comment POST boundary', () => {
       `/stories?story=${encodeURIComponent(`${MUTUAL_DID}/native-comment`)}&carousel=1#story-chat-did-plc-mutualuser-native-comment`,
     );
     expect(fakeView.createStoryComment).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('D92 /stories story deletion POST boundary', () => {
+  it('returns canonical progressive JSON and calls owner-only delete', async () => {
+    const fakeView = makeView(Promise.resolve({ own: [], mutuals: [], errors: [] }));
+    mockState.viewer = { did: VIEWER_DID, view: fakeView };
+
+    const response = await renderStories(storiesRequest(
+      new URLSearchParams({ intent: 'delete', rkey: 'own-story' }),
+      { enhanced: true },
+    ));
+
+    expectJsonResponse(response, 200);
+    expect(await response.json()).toEqual({ ok: true, deleted: true, rkey: 'own-story' });
+    expect(fakeView.deleteStory).toHaveBeenCalledWith(VIEWER_DID, 'own-story');
+  });
+
+  it('returns 302 to /stories for a native delete POST', async () => {
+    const fakeView = makeView(Promise.resolve({ own: [], mutuals: [], errors: [] }));
+    mockState.viewer = { did: VIEWER_DID, view: fakeView };
+
+    const response = await renderStories(storiesRequest(
+      new URLSearchParams({ intent: 'delete', rkey: 'own-story' }),
+    ));
+
+    expect(response.status).toBe(302);
+    expect(response.headers.get('location')).toBe('/stories');
+    expect(fakeView.deleteStory).toHaveBeenCalledWith(VIEWER_DID, 'own-story');
+  });
+
+  it.each(['', '   '])('rejects invalid or empty rkey %j before deletion', async (rkey) => {
+    const fakeView = makeView(Promise.resolve({ own: [], mutuals: [], errors: [] }));
+    mockState.viewer = { did: VIEWER_DID, view: fakeView };
+
+    const response = await renderStories(storiesRequest(
+      new URLSearchParams({ intent: 'delete', rkey }),
+      { enhanced: true },
+    ));
+
+    expectJsonResponse(response, 400);
+    expect(await response.json()).toEqual({ error: 'InvalidRequest', message: 'invalid story rkey' });
+    expect(fakeView.deleteStory).not.toHaveBeenCalled();
+  });
+
+  it('does not let a request select another owner', async () => {
+    const fakeView = makeView(Promise.resolve({ own: [], mutuals: [], errors: [] }));
+    mockState.viewer = { did: VIEWER_DID, view: fakeView };
+
+    await renderStories(storiesRequest(
+      new URLSearchParams({ intent: 'delete', rkey: 'their-story', owner: MUTUAL_DID }),
+      { enhanced: true },
+    ));
+
+    expect(fakeView.deleteStory).toHaveBeenCalledWith(VIEWER_DID, 'their-story');
+    expect(fakeView.deleteStory).not.toHaveBeenCalledWith(MUTUAL_DID, expect.anything());
   });
 });

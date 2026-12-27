@@ -986,6 +986,43 @@ describe('real space service against the dev-env PDS', () => {
     expect(bobAfter).toEqual([carol.did]);
   });
 
+  it('D92 author-only story deletion hides the story, comments, and own comment records idempotently', async () => {
+    const { service, people, spaceUris } = await setupPersonal(['alice', 'bob']);
+    const { alice, bob } = people;
+    await makeMutuals(service, alice, bob);
+    const created = await service.createOwnStory(alice.did, PNG_BYTES, 'image/png', 'delete target');
+    const rkey = rkeyFromUri(created.uri);
+    const ref = { uri: created.uri, cid: created.cid };
+    const aliceComment = await service.createStoryComment(alice.did, ref, 'owner comment');
+    await service.createStoryComment(bob.did, ref, 'mutual comment');
+
+    expect((await service.getStoryFeed(bob.did)).mutuals.map((item) => item.uri)).toContain(created.uri);
+    expect((await service.listStoryComments(bob.did, ref)).items).toHaveLength(2);
+
+    await service.deleteStory(alice.did, rkey);
+    await service.deleteStory(alice.did, rkey);
+
+    expect((await service.getStoryFeed(alice.did)).own.some((item) => item.uri === created.uri)).toBe(false);
+    expect((await service.getStoryFeed(bob.did)).mutuals.some((item) => item.uri === created.uri)).toBe(false);
+    expect(await service.listStoryComments(bob.did, ref)).toEqual({ items: [], errors: [] });
+    const aliceComments = openRawSpace(alice, spaceUris.get(alice.did)!);
+    await expect(
+      aliceComments.get(storyComment.$type, { repo: alice.did, rkey: rkeyFromUri(aliceComment.uri) }),
+    ).rejects.toThrow();
+    const bobCommentRkeys: string[] = [];
+    for await (const record of aliceComments.listAll(storyComment.$type, { repo: bob.did })) {
+      if (record.valid) bobCommentRkeys.push(record.rkey);
+    }
+    expect(bobCommentRkeys).not.toHaveLength(0);
+
+    // Addressing is always the caller's own repo/space, so Bob cannot delete
+    // Alice's story merely by submitting Alice's rkey.
+    await service.deleteStory(bob.did, rkey);
+    expect((await service.getStoryFeed(bob.did)).own.some((item) => item.rkey === rkey)).toBe(false);
+    await expect(
+      openRawSpace(alice, spaceUris.get(alice.did)!).get(story.$type, { repo: alice.did, rkey }),
+    ).rejects.toThrow();
+  });
   it('D18 idempotent own-story submissions return one record on replay and concurrent duplicate posts', async () => {
     const { service, people, spaceUris } = await setupPersonal(['alice']);
     const { alice } = people;

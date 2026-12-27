@@ -104,8 +104,20 @@ if (Astro.request.method === 'POST') {
   const parsed = enhancedMutation
     ? await parseStoriesPostForm(form, { enhanced: true })
     : await parseStoriesPostForm(form);
-  if (parsed.submissionId) postedSubmissionId = parsed.submissionId;
+  if ('submissionId' in parsed && parsed.submissionId) postedSubmissionId = parsed.submissionId;
   if (enhancedMutation) {
+    if (parsed.intent === 'delete') {
+      if (!parsed.ok) {
+        return mutationJson(400, { error: 'InvalidRequest', message: parsed.error });
+      }
+      try {
+        await view.deleteStory(did, parsed.rkey);
+        return mutationJson(200, { ok: true, deleted: true, rkey: parsed.rkey });
+      } catch (e) {
+        logServerError('could not delete a story', e);
+        return mutationErrorJson(e);
+      }
+    }
     if (parsed.intent !== 'comment' || !parsed.ok) {
       return mutationJson(400, { error: 'InvalidRequest', message: 'invalid request' });
     }
@@ -128,6 +140,16 @@ if (Astro.request.method === 'POST') {
     } catch (e) {
       logServerError('could not add a comment', e);
       return mutationErrorJson(e);
+    }
+  }
+  if (parsed.intent === 'delete') {
+    if (!parsed.ok) return new Response(parsed.error, { status: 400 });
+    try {
+      await view.deleteStory(did, parsed.rkey);
+      return Astro.redirect('/stories');
+    } catch (e) {
+      logServerError('could not delete a story', e);
+      return new Response('could not delete a story', { status: 500 });
     }
   }
   if (parsed.intent === 'comment') {

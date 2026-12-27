@@ -337,6 +337,7 @@ export interface SpaceView {
   getAvatar(viewerDid: string, subjectDid: string): Promise<AvatarResult | null>;
   // D17/D18 personal story spaces, mutual invitations and story comments.
   getStoryFeed(did: string): Promise<StoryFeedResult>;
+  deleteStory(did: string, rkey: string): Promise<void>;
   createOwnStory(
     did: string,
     image: Uint8Array,

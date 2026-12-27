@@ -291,3 +291,22 @@ describe('fake direct messages (D39)', () => {
     expect(refriended.items.map((m) => m.text)).toEqual(fixtureTexts);
   });
 });
+
+describe('fake SpaceView story deletion', () => {
+  it('is idempotent and removes only the owner story and own matching comments', async () => {
+    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    const owner = 'did:plc:p4n7w3x2q6z5v4b3m2k7r6yf';
+    const other = 'did:plc:k72mqx4v5tz2b3n7w6r4yf2a';
+    const created = await fakeSpaceView.createOwnStory(owner, png, 'image/png', 'delete me', '3jstorydelete');
+    const ref = { uri: created.uri, cid: created.cid };
+    await fakeSpaceView.createStoryComment(owner, ref, 'own comment', '3jowncomment2');
+    await fakeSpaceView.createStoryComment(other, ref, 'other comment', '3jothercomme2');
+
+    await fakeSpaceView.deleteStory(owner, '3jstorydelete');
+    await fakeSpaceView.deleteStory(owner, '3jstorydelete');
+
+    expect((await fakeSpaceView.getStoryFeed(owner)).own.some((s) => s.rkey === '3jstorydelete')).toBe(false);
+    expect((await fakeSpaceView.listStoryComments(owner, ref)).items).toEqual([]);
+    await expect(fakeSpaceView.deleteStory(owner, '')).rejects.toThrow('story rkey is required');
+  });
+});

@@ -28,6 +28,7 @@ const memberCollection = 'space.chatmo.member';
 const profileCollection = 'space.chatmo.profile';
 const homeCollection = 'space.chatmo.home';
 const storyCollection = 'space.chatmo.story';
+const storyCommentCollection = 'space.chatmo.storyComment';
 const openDbs: DatabaseSync[] = [];
 
 function blob(cid = 'bafycache') {
@@ -98,6 +99,7 @@ function setupCacheService(options: CacheFixtureOptions = {}) {
       expiresAt: '2099-01-01T00:00:00.000Z',
     }]]),
   );
+  const storyComments = new Map<string, { rkey: string; storyUri: string }[]>();
   const messages = new Map<string, MessageRecord[]>();
   messages.set(`${ALICE}\0${CAROL}`, [{
     rkey: 'alice-carol-1', cid: 'cid-ac', text: 'alice to carol', createdAt: '2026-01-01T01:00:00.000Z',
@@ -179,6 +181,10 @@ function setupCacheService(options: CacheFixtureOptions = {}) {
               payload: encodeHomePayload(home),
             },
           };
+        } else if (collection === storyCommentCollection) {
+          for (const item of storyComments.get(`${owner}\0${repo}`) ?? []) yield {
+            valid: true, rkey: item.rkey, value: { story: { uri: item.storyUri } },
+          };
         } else if (collection === storyCollection) {
           increment(counts.stories, `${actor}\0${owner}`);
           for (const item of stories.get(owner) ?? []) yield {
@@ -230,6 +236,15 @@ function setupCacheService(options: CacheFixtureOptions = {}) {
       async delete(collection: string, params: { rkey: string }) {
         if (collection === memberCollection) rosters.get(owner)?.delete(params.rkey);
         if (collection === homeCollection) homes.delete(owner);
+        if (collection === storyCollection) {
+          const index = (stories.get(owner) ?? []).findIndex((item) => item.rkey === params.rkey);
+          if (index >= 0) stories.get(owner)!.splice(index, 1);
+          else throw Object.assign(new Error('missing'), { error: 'RecordNotFound' });
+        }
+        if (collection === storyCommentCollection) {
+          const key = `${owner}\0${actor}`;
+          storyComments.set(key, (storyComments.get(key) ?? []).filter((item) => item.rkey !== params.rkey));
+        }
         if (collection === directCollection) {
           const peer = DIDS.find((candidate) => directSpaceUriFor(owner, candidate) === uri);
           if (peer) messages.set(`${owner}\0${peer}`, (messages.get(`${owner}\0${peer}`) ?? []).filter((item) => item.rkey !== params.rkey));
@@ -375,7 +390,7 @@ function setupCacheService(options: CacheFixtureOptions = {}) {
       );
     },
   });
-  return { service: requestService, state: { members, rosters, profiles, homes, stories, messages, local, credentials }, counts, now, verifier };
+  return { service: requestService, state: { members, rosters, profiles, homes, stories, storyComments, messages, local, credentials }, counts, now, verifier };
 }
 
 function count(map: Map<string, number>, prefix = '') {
@@ -574,6 +589,38 @@ describe('space process read caches', () => {
     expect((await service.getStoryFeed(BOB)).mutuals.some((story) => story.text === 'new story')).toBe(true);
   });
 
+  it('deletes own stories and matching own comments idempotently, then invalidates all story feeds', async () => {
+    const { service, state } = setupCacheService();
+    const rkey = `${ALICE}-story`;
+    const uri = `at:space/${ALICE}/space.chatmo.community/self/${ALICE}/space.chatmo.story/${rkey}`;
+    state.storyComments.set(`${ALICE}\0${ALICE}`, [
+      { rkey: 'own-match', storyUri: uri },
+      { rkey: 'own-other', storyUri: `${uri}-other` },
+    ]);
+    state.storyComments.set(`${ALICE}\0${BOB}`, [
+      { rkey: 'mutual-match', storyUri: uri },
+    ]);
+    expect((await service.getStoryFeed(ALICE)).own.some((story) => story.rkey === rkey)).toBe(true);
+    expect((await service.getStoryFeed(BOB)).mutuals.some((story) => story.rkey === rkey)).toBe(true);
+
+    await service.deleteStory(ALICE, rkey);
+    await service.deleteStory(ALICE, rkey);
+
+    expect((await service.getStoryFeed(ALICE)).own.some((story) => story.rkey === rkey)).toBe(false);
+    expect((await service.getStoryFeed(BOB)).mutuals.some((story) => story.rkey === rkey)).toBe(false);
+    expect(state.storyComments.get(`${ALICE}\0${ALICE}`)).toEqual([
+      { rkey: 'own-other', storyUri: `${uri}-other` },
+    ]);
+    expect(state.storyComments.get(`${ALICE}\0${BOB}`)).toEqual([
+      { rkey: 'mutual-match', storyUri: uri },
+    ]);
+  });
+
+  it('rejects an empty story rkey before opening a space', async () => {
+    const { service, counts } = setupCacheService();
+    await expect(service.deleteStory(ALICE, '')).rejects.toThrow('story rkey is required');
+    expect(count(counts.restores, ALICE)).toBe(0);
+  });
   it('invalidates both-direction thread and inbox caches after DM create and replay', async () => {
     const { service } = setupCacheService();
     await Promise.all([

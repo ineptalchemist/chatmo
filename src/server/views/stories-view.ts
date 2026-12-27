@@ -197,7 +197,7 @@ export function buildStoriesView(input: BuildStoriesViewInput): StoriesView {
   return { kind: 'empty', activeMutualCount: 0, alerts };
 }
 
-export const STORIES_FORM_INTENTS = ['comment', 'story'] as const;
+export const STORIES_FORM_INTENTS = ['comment', 'delete', 'story'] as const;
 export type StoriesFormIntent = (typeof STORIES_FORM_INTENTS)[number];
 
 export type StoriesPostFormResult =
@@ -208,6 +208,11 @@ export type StoriesPostFormResult =
       storyUri: string;
       storyCid: string;
       text: string;
+    }
+  | {
+      ok: true;
+      intent: 'delete';
+      rkey: string;
     }
   | {
       ok: true;
@@ -241,8 +246,18 @@ export async function parseStoriesPostForm(
   const submissionId = isStorySubmissionId(rawSubmissionId)
     ? rawSubmissionId
     : undefined;
-  const intent: StoriesFormIntent =
-    field(form, 'intent') === 'comment' ? 'comment' : 'story';
+  const rawIntent = field(form, 'intent');
+  const intent: StoriesFormIntent = rawIntent === 'comment' || rawIntent === 'delete'
+    ? rawIntent
+    : 'story';
+
+  if (intent === 'delete') {
+    const rkey = field(form, 'rkey');
+    if (!rkey.trim() || rkey !== rkey.trim()) {
+      return { ok: false, intent, error: 'invalid story rkey' };
+    }
+    return { ok: true, intent, rkey };
+  }
 
   if (options.enhanced && !submissionId) {
     return {

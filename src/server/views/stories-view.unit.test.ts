@@ -86,6 +86,30 @@ function baseInput() {
   };
 }
 
+describe('stories delete form', () => {
+  it('parses owner-only delete intent without requiring an enhanced submission id', async () => {
+    const form = new FormData();
+    form.set('intent', 'delete');
+    form.set('rkey', '3kdeleteown2');
+    await expect(parseStoriesPostForm(form)).resolves.toEqual({
+      ok: true,
+      intent: 'delete',
+      rkey: '3kdeleteown2',
+    });
+    await expect(parseStoriesPostForm(form, { enhanced: true })).resolves.toEqual({
+      ok: true,
+      intent: 'delete',
+      rkey: '3kdeleteown2',
+    });
+    form.set('rkey', '   ');
+    await expect(parseStoriesPostForm(form)).resolves.toEqual({
+      ok: false,
+      intent: 'delete',
+      error: 'invalid story rkey',
+    });
+  });
+});
+
 describe('stories request target helpers', () => {
   it('suppresses ?story= while the composer popup is open', () => {
     expect(storiesTargetFromRequest('did:plc:a/b', false)).toBe('did:plc:a/b');

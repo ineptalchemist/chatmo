@@ -923,6 +923,20 @@ export const fakeSpaceView: SpaceView = {
     return { own, mutuals, errors: [] };
   },
 
+  async deleteStory(did, rkey) {
+    if (typeof rkey !== 'string' || !rkey.trim() || rkey !== rkey.trim()) {
+      throw new Error('story rkey is required');
+    }
+    const storyUri = storyRecordUri(did, rkey);
+    for (let i = stories.length - 1; i >= 0; i -= 1) {
+      if (stories[i]?.repo === did && stories[i]?.rkey === rkey) stories.splice(i, 1);
+    }
+    for (let i = storyCommentItems.length - 1; i >= 0; i -= 1) {
+      const comment = storyCommentItems[i];
+      if (comment?.repo === did && comment.storyUri === storyUri) storyCommentItems.splice(i, 1);
+    }
+  },
+
   async createOwnStory(did, image, mime, caption, submissionId) {
     const payload = validateStoryUpload(image, mime, caption);
     const cleaned = decodeStoryPayload(payload);

@@ -2090,6 +2090,56 @@ export function createSpaceService(
     return result;
   }
 
+  async function deleteStory(did: string, rkey: string): Promise<void> {
+    if (typeof rkey !== 'string' || !rkey.trim() || rkey !== rkey.trim()) {
+      throw new Error('story rkey is required');
+    }
+    const storyUri = storyRecordUri(did, rkey);
+    try {
+      const restored = await restoreSessionFor(did);
+      if (!restored) throw new Error('sign-in session unavailable');
+      const ownUri = selectOwnCommunitySpace(
+        (await restored.lexClient.call(listSpaces, { spaceType: communitySpace.spaceType })).spaces,
+        did,
+        communitySpace.spaceType,
+      );
+      if (!ownUri) return;
+      const space = SpaceClient.openSpace(communitySpace, ownUri, {
+        agent: restored.lexClient.agent,
+        didResolver: getDidResolver(),
+        credentialProvider: credentialProviderFor(restored.lexClient.agent),
+      });
+      await space.authorize();
+      try {
+        await space.delete(story.$type, { rkey: rkey as never });
+      } catch (error) {
+        if (!isRecordNotFoundError(error) && !isSpaceMissingError(error)) throw error;
+      }
+      const ownComments: { rkey: string }[] = [];
+      try {
+        for await (const r of space.listAll(storyComment.$type, { repo: did as Did })) {
+          if (r.valid && r.value.story.uri === storyUri) ownComments.push({ rkey: r.rkey });
+        }
+      } catch (error) {
+        if (!isSpaceMissingError(error)) {
+          console.warn('chatmo: could not list own story comments for deletion:', error);
+        }
+      }
+      await mapBounded(ownComments, SPACE_READ_CONCURRENCY, async ({ rkey: commentRkey }) => {
+        try {
+          await space.delete(storyComment.$type, { rkey: commentRkey as never });
+        } catch (error) {
+          if (!isRecordNotFoundError(error) && !isSpaceMissingError(error)) {
+            console.warn('chatmo: could not delete own story comment:', error);
+          }
+        }
+      });
+    } finally {
+      invalidateViewerReadCaches(did);
+      invalidateSubjectCaches(did, true);
+    }
+  }
+
   async function createOwnStory(
     did: string,
     image: Uint8Array,
@@ -2191,7 +2241,9 @@ export function createSpaceService(
     try {
       target = await space.get(story.$type, { repo: owner as Did, rkey });
     } catch (error) {
-      if (isMembershipNotReadyError(error)) return { items: [], errors: [] };
+      if (isMembershipNotReadyError(error) || isRecordNotFoundError(error) || isSpaceMissingError(error)) {
+        return { items: [], errors: [] };
+      }
       throw error;
     }
     if (target.uri !== storyRef.uri) return { items: [], errors: [] };
@@ -3802,6 +3854,7 @@ export function createSpaceService(
     getBlob,
     getAvatar,
     getStoryFeed,
+    deleteStory,
     createOwnStory,
     listStoryComments,
     createStoryComment,
