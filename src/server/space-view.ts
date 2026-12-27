@@ -4,8 +4,8 @@
 // production builds compile that branch away.
 // Tests: space-view.upload.unit.test.ts, stories.unit.test.ts, space-methods.unit.test.ts, direct-messages.unit.test.ts, fake-home.unit.test.ts.
 import {
+  clearViewerCaches,
   createSpaceService,
-  invalidateVerifiedOAuthSession,
   restoreVerifiedOAuthSession,
 } from './space';
 import { encodeStoryPayload, type HomePayload, type HomePayloadInput } from './payload';
@@ -548,6 +548,7 @@ export async function resolveViewer(cookieSid: string | undefined): Promise<View
     }
     if (!(await sessionStore.get(did))) {
       await destroyAppSession(cookieSid);
+      clearViewerCaches(did);
       perfCounter('session.miss');
       return null;
     }
@@ -555,13 +556,13 @@ export async function resolveViewer(cookieSid: string | undefined): Promise<View
     if (outcome.status === 'scope-miss') {
       await sessionStore.del(did);
       await destroyAppSession(cookieSid);
-      invalidateVerifiedOAuthSession(did);
+      clearViewerCaches(did);
       perfCounter('session.scope.miss');
       return null;
     }
     if (outcome.status === 'expected-error') {
       await destroyAppSession(cookieSid);
-      invalidateVerifiedOAuthSession(did);
+      clearViewerCaches(did);
       perfCounter('session.miss');
       return null;
     }

@@ -202,6 +202,32 @@ path has an explicit trigger, freshness/cooldown rule, and invalidation boundary
 | `stories.astro` expanded-carousel comments | `/stories` `GET` & slide navigation | SSR renders comments only for the selected slide; navigating slides fetches comments on demand via authenticated `GET /api/stories/comments`. | Enforces the same mutual-rule and roster gates per request. |
 | `astro.config.mjs` prefetch | Client navigation | Stays `prefetch: false` until Slice 4 (viewer-partitioned invalidation for `private, no-store` personalized HTML). | Re-evaluated only after Slice 3 and Slice 4 land. |
 
+### Short-lived read-cache & invalidation policy (web BFF, #160)
+
+Short-lived in-memory read caches in the web BFF accelerate repeat navigation
+within a single process without delaying access-control checks or serving stale
+mutations. Every cache is bounded, viewer-partitioned (keys include viewer DID,
+target/subject/kind, and required epoch), and uses deterministic `clock()` TTLs
+(5s–30s). `verifyMutual` remains fail-closed on every gated read before any
+cached content is served.
+
+| Trigger / event | Scope & invalidation | Freshness / SWR policy |
+|---|---|---|
+| Local friend accept / unfriend / invite ack (`acceptInvite`, `unfriend`, `applyOwnHalf`, `repairOwnHalf`, legacy/outgoing acks) | Synchronous invalidation of friend-graph and peer read caches + `viewerEpoch` bump for both sides. | No SWR. |
+| Invite create / cancel / decline (`inviteFriend`, `cancelInvite`, `declineInvite`) | Synchronous invalidation of `friendsStateCache` + `invalidateFriendReadCaches`. | No SWR. |
+| Profile save (`putProfile`) | Synchronous invalidation of `avatarCacheEpoch`, `ownProfileCache`, subject `peerProfileCache`, `feedEpoch`, and `storyFeedCache`. | No SWR for own/space profile (`public-profiles.ts` retains SWR for public Bluesky fallback only). |
+| Home save / delete (`putHome`, `deleteHome`) | Synchronous invalidation of `ownHomeCache` + subject `peerHomeCache`. | No SWR. |
+| Story create / expired story delete | Synchronous invalidation of `storyFeedCache` + `feedEpoch` (`listStoryComments` stays uncached). | No SWR. |
+| DM send / delete | Synchronous invalidation of `directProbeCache`, `directThreadCache` (both directions), `directThreadsCache` (both directions), and `ownDirectSpaceUrisCache`. | No SWR. |
+| Counterpart external change | Bounded `clock()` TTLs (5s–30s); `verifyMutual` always runs fail-closed before serving gated reads (`directThreadCache`, `peerHomeCache`). | No SWR on mutual gate, DMs, or feed. |
+| Grace cleanup (`maybeCleanupOwnHalf`) | Synchronous removal invalidation + `viewerEpoch` bump. | No SWR. |
+| Session revocation / auth lifecycle (`logout`, `signOutEverywhere`, `oauth/callback`, `resolveViewer` error/miss) | `clearViewerCaches(did)` clears `invalidateVerifiedOAuthSession(did)`, `spaceCredentialCache`, and viewer caches (`restoreVerifiedOAuthSession` stays request-local only). | No SWR; fail-closed on missing/revoked session. |
+| Process restart & `clock()` TTL expiry | In-memory only, disposable across restarts; deterministic `clock()` expiry. | Cold miss re-reads authoritative PDS/space state. |
+
+`astro.config.mjs` stays `prefetch: false` in Slice 4 (client-side speculative
+prefetch of personalized `Cache-Control: private, no-store` HTML remains
+disabled).
+
 ## Pending invites and the thin rendezvous
 
 Pending invites cannot live in a space record: all space members (mutuals)

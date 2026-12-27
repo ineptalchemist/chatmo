@@ -369,27 +369,38 @@ delayed, and idempotent recovery survives crash/retry with documented deadlines.
 
 **Goal:** improve repeat navigation without stale security/freshness ambiguity.
 
-Before implementing, add an invalidation/freshness table for:
+Invalidation and freshness policy is documented in
+`docs/friends.md#short-lived-read-cache--invalidation-policy-web-bff-160`:
 
-- local accept/unfriend/invite acknowledgement;
-- profile save;
-- message send/delete;
-- counterpart external change;
-- grace cleanup and revocation;
-- process restart and TTL expiry.
-
-High-ROI targets for this slice:
-
-- `(viewerDid, epoch)` → `readOwnHalf`;
-- own profile (`space.listAll` self profile);
-- `listOwnDirectSpaceUris`;
-- short-TTL/SWR peer stories and threads.
-
-Invalidate viewer-partitioned entries synchronously on local mutations while
-keeping `verifyMutual` fail-closed. Cache keys include viewer, target/data
-kind and required epoch; TTL alone is not cross-user invalidation. Every cache
-is bounded. Document whether stale-while-revalidate is allowed for each fact
-(for example, public profile vs mutual gate vs direct-message content).
+- **Local friend accept / unfriend / invite ack** (`acceptInvite`, `unfriend`,
+  `applyOwnHalf`, `repairOwnHalf`, legacy/outgoing acks): synchronous
+  invalidation + `viewerEpoch` bump for both sides; no SWR.
+- **Invite create / cancel / decline** (`inviteFriend`, `cancelInvite`,
+  `declineInvite`): synchronous `friendsStateCache` +
+  `invalidateFriendReadCaches`; no SWR.
+- **Profile save** (`putProfile`): synchronous `avatarCacheEpoch`,
+  `ownProfileCache`, subject `peerProfileCache`, `feedEpoch` /
+  `storyFeedCache` invalidation; no SWR for own/space profile
+  (`public-profiles.ts` retains SWR for public Bluesky fallback only).
+- **Home save / delete** (`putHome`, `deleteHome`): synchronous `ownHomeCache` +
+  subject `peerHomeCache` invalidation; no SWR.
+- **Story create / expired story delete**: synchronous `storyFeedCache` +
+  `feedEpoch` invalidation (`listStoryComments` stays uncached); no SWR.
+- **DM send / delete**: synchronous `directProbeCache`, `directThreadCache`
+  (both directions), `directThreadsCache` (both directions), and
+  `ownDirectSpaceUrisCache` invalidation; no SWR.
+- **Counterpart external change**: bounded `clock()` TTLs (5s–30s);
+  `verifyMutual` always runs fail-closed before serving gated reads
+  (`directThreadCache`, `peerHomeCache`); no SWR on mutual gate, DMs, or feed.
+- **Grace cleanup** (`maybeCleanupOwnHalf`): synchronous removal invalidation +
+  `viewerEpoch` bump; no SWR.
+- **Session revocation / auth lifecycle** (`logout`, `signOutEverywhere`,
+  `oauth/callback`, `resolveViewer` error/miss): `clearViewerCaches(did)`
+  clears `invalidateVerifiedOAuthSession(did)`, `spaceCredentialCache`, and
+  viewer caches (`restoreVerifiedOAuthSession` stays request-local only).
+- **Process restart & `clock()` TTL expiry**: in-memory only, disposable,
+  deterministic `clock()` expiry.
+- **`astro.config.mjs` prefetch**: stays `prefetch: false` in Slice 4.
 
 **Acceptance:** repeat-navigation improvement is demonstrated with mutation,
 counterpart-change and stale-cache fault cases. A correctness failure retracts

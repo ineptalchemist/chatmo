@@ -2,6 +2,7 @@
 // Covered by oauth-binding.unit.test.ts, auth-errors.unit.test.ts and e2e/01-auth.
 import type { APIRoute } from 'astro';
 import { oauthClient } from '../../server/oauth';
+import { clearViewerCaches } from '../../server/space';
 import { loadConfig } from '../../server/config';
 import {
   OAUTH_BIND_COOKIE,
@@ -37,6 +38,7 @@ export const GET: APIRoute = async ({ url, cookies }) => {
       return Response.redirect(origin + SIGN_IN_PATHS.error('signin'), 302);
     }
     const { session } = await client.callback(url.searchParams);
+    clearViewerCaches(session.did);
     const { sid } = await createAppSession(session.did);
     cookies.set(SESSION_COOKIE, sid, sessionCookieOptions(origin));
     // The old unsigned DID cookie is no longer accepted.

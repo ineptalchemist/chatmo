@@ -3,6 +3,7 @@
 import type { APIRoute } from 'astro';
 import { requestLocalLock } from '@atproto/oauth-client-node';
 import { oauthClient } from '../server/oauth';
+import { clearViewerCaches } from '../server/space';
 import { loadConfig } from '../server/config';
 import { SIGN_IN_PATHS } from '../server/sign-in-messages';
 import {
@@ -20,6 +21,7 @@ export const POST: APIRoute = async ({ cookies }) => {
   if (sid) {
     const did = await destroyAppSession(sid);
     if (did) {
+      clearViewerCaches(did);
       // Serialize the count + revoke with the OAuth client's per-sub session
       // lock, so a concurrent callback cannot have a fresh grant revoked.
       await requestLocalLock(did, async () => {

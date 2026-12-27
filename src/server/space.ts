@@ -312,6 +312,8 @@ export interface SpaceServiceDeps {
   legacyFriends?: LegacyFriendsStore;
   // Clock injection for protocol tests of invite expiry and unfriend grace.
   now?: () => number;
+  // Slice 4 viewer-partitioned read caches; 0 keeps Slice 3 behavior only.
+  readCacheTtlMs?: number;
   // Test seam: open the legacy shared community space for a non-mutual blob.
   openLegacyBlobSpace?: (
     lexClient: Client,
@@ -409,7 +411,7 @@ function blobErrorTag(error: unknown): string {
 
 export function createSpaceService(
   deps: SpaceServiceDeps = {},
-): SpaceView & DirectMessageSpaceView {
+): SpaceView & DirectMessageSpaceView & { clearViewerCaches(did: string): void } {
   const serviceScope = {};
   const oauthScope = deps.getOAuthClient ? serviceScope : DEFAULT_OAUTH_SCOPE;
   const getOAuthClient = deps.getOAuthClient ?? oauthClient;
@@ -448,12 +450,12 @@ export function createSpaceService(
     return publicProfiles;
   }
 
-  const avatarResultCache = new BoundedTtlCache<AvatarResult>(32, () => Date.now());
+  const avatarResultCache = new BoundedTtlCache<AvatarResult>(32, () => clock());
   // Bumped on every profile save so an edited or removed avatar shows at once
   // instead of waiting for the short avatar cache TTL.
   let avatarCacheEpoch = 0;
-  const mutualVerificationCache = new BoundedTtlCache<MutualEvaluation>(512, () => Date.now());
-  const profileCopySynced = new BoundedTtlCache<boolean>(512, () => Date.now());
+  const mutualVerificationCache = new BoundedTtlCache<MutualEvaluation>(512, () => clock());
+  const profileCopySynced = new BoundedTtlCache<boolean>(512, () => clock());
   const repairOwnHalfCooldown = new BoundedTtlCache<boolean>(512, () => clock());
   const ownHalfCleanupProbeCooldown = new BoundedTtlCache<boolean>(512, () => clock());
   const directMembershipVerified = new BoundedTtlCache<boolean>(512, () => clock());
@@ -463,6 +465,131 @@ export function createSpaceService(
     DIRECT_PROBE_CACHE_MAX,
     () => clock(),
   );
+
+  const readCachesEnabled = deps.readCacheTtlMs !== 0;
+  async function useProcessReadCaches(): Promise<boolean> {
+    return readCachesEnabled;
+  }
+  const readCacheTtl = (defaultTtlMs: number): number =>
+    readCachesEnabled ? (deps.readCacheTtlMs ?? defaultTtlMs) : 0;
+  const viewerEpochs = new Map<string, number>();
+  let nextViewerEpoch = 0;
+  let feedEpoch = 0;
+  const subjectEpochs = new Map<string, number>();
+  let nextSubjectEpoch = 0;
+  function subjectEpochOf(did: string): number {
+    const existing = subjectEpochs.get(did);
+    if (existing !== undefined) {
+      subjectEpochs.delete(did);
+      subjectEpochs.set(did, existing);
+      return existing;
+    }
+    if (subjectEpochs.size >= 1024) {
+      const oldest = subjectEpochs.keys().next().value;
+      if (oldest !== undefined) subjectEpochs.delete(oldest);
+    }
+    const epoch = ++nextSubjectEpoch;
+    subjectEpochs.set(did, epoch);
+    return epoch;
+  }
+  function bumpSubjectEpoch(did: string): void {
+    subjectEpochs.delete(did);
+    subjectEpochs.set(did, ++nextSubjectEpoch);
+    while (subjectEpochs.size > 1024) {
+      const oldest = subjectEpochs.keys().next().value;
+      if (oldest === undefined) break;
+      subjectEpochs.delete(oldest);
+    }
+  }
+  function rememberViewerEpoch(did: string): number {
+    const existing = viewerEpochs.get(did);
+    if (existing !== undefined) {
+      viewerEpochs.delete(did);
+      viewerEpochs.set(did, existing);
+      return existing;
+    }
+    if (viewerEpochs.size >= 1024) {
+      const oldest = viewerEpochs.keys().next().value;
+      if (oldest !== undefined) viewerEpochs.delete(oldest);
+    }
+    const epoch = ++nextViewerEpoch;
+    viewerEpochs.set(did, epoch);
+    return epoch;
+  }
+  function epochOf(did: string): number {
+    return rememberViewerEpoch(did);
+  }
+  function bumpViewerEpoch(did: string): number {
+    const epoch = ++nextViewerEpoch;
+    viewerEpochs.delete(did);
+    if (viewerEpochs.size >= 1024) {
+      const oldest = viewerEpochs.keys().next().value;
+      if (oldest !== undefined) viewerEpochs.delete(oldest);
+    }
+    viewerEpochs.set(did, epoch);
+    return epoch;
+  }
+
+  type ProfileCacheValue = {
+    record?: ProfileItem | null;
+    member?: PublicProfile | null;
+  };
+  const ownHalfCache = new BoundedTtlCache<OwnHalfEvidence>(256, () => clock());
+  const ownDirectSpaceUrisCache = new BoundedTtlCache<string[]>(256, () => clock());
+  const ownProfileCache = new BoundedTtlCache<ProfileCacheValue>(256, () => clock());
+  const ownHomeCache = new BoundedTtlCache<HomeItem | null>(256, () => clock());
+  const storyFeedCache = new BoundedTtlCache<StoryFeedResult>(128, () => clock());
+  const directThreadsCache = new BoundedTtlCache<ListResult<DirectThreadItem>>(128, () => clock());
+  const directThreadCache = new BoundedTtlCache<ListResult<DirectMessageItem>>(256, () => clock());
+  const friendsStateCache = new BoundedTtlCache<FriendsState>(128, () => clock());
+  const peerProfileCache = new BoundedTtlCache<ProfileCacheValue>(256, () => clock());
+  const peerHomeCache = new BoundedTtlCache<HomeItem | null>(256, () => clock());
+  const peerProfileKeySubjects = new Map<string, string>();
+  const peerHomeKeySubjects = new Map<string, string>();
+  const directThreadKeys = new Map<string, string>();
+  const ownHalfKeys = new Map<string, string>();
+
+  function rememberKey(index: Map<string, string>, key: string, owner: string, limit: number): void {
+    index.delete(key);
+    index.set(key, owner);
+    while (index.size > limit) {
+      const oldest = index.keys().next().value;
+      if (oldest === undefined) break;
+      index.delete(oldest);
+    }
+  }
+  function deleteKeysFor(index: Map<string, string>, owner: string, remove: (key: string) => void): void {
+    for (const [key, value] of [...index]) {
+      if (value !== owner) continue;
+      remove(key);
+      index.delete(key);
+    }
+  }
+  function invalidateSubjectCaches(subjectDid: string, bumpFeed = false): void {
+    bumpSubjectEpoch(subjectDid);
+    deleteKeysFor(peerProfileKeySubjects, subjectDid, (key) => peerProfileCache.delete(key));
+    deleteKeysFor(peerHomeKeySubjects, subjectDid, (key) => peerHomeCache.delete(key));
+    if (bumpFeed) feedEpoch += 1;
+  }
+  function invalidateViewerReadCaches(did: string): void {
+    const epoch = epochOf(did);
+    ownDirectSpaceUrisCache.delete(`${did}\0${epoch}`);
+    ownProfileCache.delete(`${did}\0${epoch}`);
+    ownHomeCache.delete(`${did}\0${epoch}`);
+    storyFeedCache.delete(`${did}\0${epoch}\0${feedEpoch}`);
+    directThreadsCache.delete(`${did}\0${epoch}`);
+    friendsStateCache.delete(`${did}\0${epoch}`);
+    deleteKeysFor(ownHalfKeys, did, (key) => ownHalfCache.delete(key));
+    bumpViewerEpoch(did);
+  }
+  function invalidateDirectThreadPair(a: string, b: string): void {
+    directProbeCache.delete(`${a}\0${b}`);
+    directProbeCache.delete(`${b}\0${a}`);
+    deleteKeysFor(directThreadKeys, `${a}\0${b}`, (key) => directThreadCache.delete(key));
+    deleteKeysFor(directThreadKeys, `${b}\0${a}`, (key) => directThreadCache.delete(key));
+    invalidateViewerReadCaches(a);
+    invalidateViewerReadCaches(b);
+  }
 
   async function openCommunitySpace(did: string) {
     const restored = await restoreSessionFor(did);
@@ -947,6 +1074,8 @@ export function createSpaceService(
     });
     const result = await space.put(record, { rkey: 'self' });
     avatarCacheEpoch += 1;
+    invalidateViewerReadCaches(did);
+    invalidateSubjectCaches(did, true);
     // D42: a profile save refreshes the member's profile copy into verified
     // friends' spaces best-effort instead of waiting for the 24 h sync.
     await fanOutOwnProfileCopy(did, { lexClient });
@@ -990,9 +1119,26 @@ export function createSpaceService(
 
   async function getProfile(did: string, subject?: string): Promise<ProfileItem | null> {
     perfCounter('profile.record.read');
+    const processReadCache = await useProcessReadCaches();
+    const targetDid = subject ?? did;
+    const own = targetDid === did;
+    const cache = own ? ownProfileCache : peerProfileCache;
+    const key = own
+      ? `${did}\0${epochOf(did)}`
+      : `${did}\0${epochOf(did)}\0${targetDid}`;
+    const subjectEpoch = subjectEpochOf(targetDid);
+    const cached = processReadCache ? cache.get(key) : undefined;
+    if (cached?.record !== undefined) {
+      if (!own) rememberKey(peerProfileKeySubjects, key, targetDid, 256);
+      return cached.record;
+    }
     const opened = await openCommunitySpace(did);
-    if (!opened) return null;
-    return readProfile(opened.space, (subject ?? did) as Did);
+    const value = opened ? await readProfile(opened.space, targetDid as Did) : null;
+    if (processReadCache && subjectEpoch === subjectEpochOf(targetDid)) {
+      cache.set(key, { ...(cached ?? {}), record: value }, readCacheTtl(own ? 30_000 : 15_000));
+      if (!own) rememberKey(peerProfileKeySubjects, key, targetDid, 256);
+    }
+    return value;
   }
 
   // D35/D42: resolved member identity for the profile hub and the top-bar
@@ -1006,7 +1152,19 @@ export function createSpaceService(
     subject?: string,
   ): Promise<PublicProfile | null> {
     perfCounter('profile.member.read');
+    const processReadCache = await useProcessReadCaches();
     const targetDid = subject ?? did;
+    const own = targetDid === did;
+    const cache = own ? ownProfileCache : peerProfileCache;
+    const key = own
+      ? `${did}\0${epochOf(did)}`
+      : `${did}\0${epochOf(did)}\0${targetDid}`;
+    const subjectEpoch = subjectEpochOf(targetDid);
+    const cached = processReadCache ? cache.get(key) : undefined;
+    if (cached?.member !== undefined) {
+      if (!own) rememberKey(peerProfileKeySubjects, key, targetDid, 256);
+      return cached.member;
+    }
     let spaceProfile: PublicProfile | undefined;
     // D42: when the viewer is the owner or a verified mutual, read the
     // subject's own space profile so a set displayName/bio/avatar blob ref
@@ -1046,7 +1204,12 @@ export function createSpaceService(
     const identities = await getPublicProfiles()
       .lookupMany([targetDid])
       .catch(() => new Map());
-    return mergePublicProfile(spaceProfile, identities.get(targetDid)) ?? null;
+    const value = mergePublicProfile(spaceProfile, identities.get(targetDid)) ?? null;
+    if (processReadCache && subjectEpoch === subjectEpochOf(targetDid)) {
+      cache.set(key, { ...(cached ?? {}), member: value }, readCacheTtl(own ? 30_000 : 15_000));
+      if (!own) rememberKey(peerProfileKeySubjects, key, targetDid, 256);
+    }
+    return value;
   }
 
   async function listProfiles(did: string): Promise<ProfileItem[]> {
@@ -1106,6 +1269,7 @@ export function createSpaceService(
   // forbidden all answer null (no existence leak).
   async function getHome(viewerDid: string, subjectDid: string): Promise<HomeItem | null> {
     perfCounter('home.read');
+    const processReadCache = await useProcessReadCaches();
     if (!/^did:[a-z0-9]+:[A-Za-z0-9._:%-]+$/.test(subjectDid)) return null;
     let restored: Awaited<ReturnType<typeof restoreSessionFor>>;
     try {
@@ -1114,20 +1278,37 @@ export function createSpaceService(
       return null;
     }
     if (!restored) return null;
-    if (viewerDid !== subjectDid) {
+    const own = viewerDid === subjectDid;
+    if (!own) {
       try {
         if (!(await verifyMutual(viewerDid, subjectDid, restored)).mutual) return null;
       } catch {
         return null;
       }
     }
+    const cache = own ? ownHomeCache : peerHomeCache;
+    const key = own
+      ? `${viewerDid}\0${epochOf(viewerDid)}`
+      : `${viewerDid}\0${epochOf(viewerDid)}\0${subjectDid}`;
+    const subjectEpoch = subjectEpochOf(subjectDid);
+    const cached = processReadCache ? cache.get(key) : undefined;
+    if (cached !== undefined) {
+      if (!own) rememberKey(peerHomeKeySubjects, key, subjectDid, 256);
+      return cached;
+    }
     const space = spaceFromLexClient(restored.lexClient, subjectDid);
+    let value: HomeItem | null;
     try {
-      return await readHome(space, subjectDid as Did);
+      value = await readHome(space, subjectDid as Did);
     } catch (error) {
       if (isMembershipNotReadyError(error) || isSpaceMissingError(error)) return null;
       throw error;
     }
+    if (processReadCache && subjectEpoch === subjectEpochOf(subjectDid)) {
+      cache.set(key, value, readCacheTtl(own ? 30_000 : 15_000));
+      if (!own) rememberKey(peerHomeKeySubjects, key, subjectDid, 256);
+    }
+    return value;
   }
 
   async function putHome(did: string, input: HomeWriteInput): Promise<SpaceWriteOutput> {
@@ -1199,7 +1380,10 @@ export function createSpaceService(
       ...(bannerRef !== undefined ? { banner: bannerRef } : {}),
       ...(photosRef !== undefined && photosRef.length > 0 ? { photos: photosRef } : {}),
     });
-    return space.put(record, { rkey: 'self' });
+    const result = await space.put(record, { rkey: 'self' });
+    invalidateViewerReadCaches(did);
+    invalidateSubjectCaches(did);
+    return result;
   }
 
   // D42 `/home/<actor>`: a DID path segment is accepted as-is; a handle is
@@ -1230,6 +1414,8 @@ export function createSpaceService(
     const space = spaceFromLexClient(restored.lexClient, did);
     try {
       await space.delete(home.$type, { rkey: 'self' });
+      invalidateViewerReadCaches(did);
+      invalidateSubjectCaches(did);
     } catch (error) {
       if (isRecordNotFoundError(error) || isSpaceMissingError(error)) return;
       throw error;
@@ -1528,10 +1714,33 @@ export function createSpaceService(
     options?: { bypassMemo?: boolean },
   ): Promise<OwnHalfEvidence> {
     const uri = opened?.uri ?? personalSpaceUriFor(viewerDid);
-    if (options?.bypassMemo) return readOwnHalfUncached(restored, viewerDid, opened);
-    return memoizeRequest(serviceScope, viewerDid, `own-half:${uri}`, () =>
+    if (options?.bypassMemo) {
+      invalidateOwnHalfRequestState(viewerDid);
+      return memoizeRequest(serviceScope, viewerDid, `own-half:${uri}`, () =>
+        readOwnHalfUncached(restored, viewerDid, opened),
+      );
+    }
+    if (!(await useProcessReadCaches())) {
+      return memoizeRequest(serviceScope, viewerDid, `own-half:${uri}`, () =>
+        readOwnHalfUncached(restored, viewerDid, opened),
+      );
+    }
+    const key = `${viewerDid}\0${epochOf(viewerDid)}\0${uri}`;
+    const cached = ownHalfCache.get(key);
+    if (cached) {
+      rememberKey(ownHalfKeys, key, viewerDid, 256);
+      perfCounter('own_half.cache.hit');
+      return cached;
+    }
+    perfCounter('own_half.cache.miss');
+    const value = await memoizeRequest(serviceScope, viewerDid, `own-half:${uri}`, () =>
       readOwnHalfUncached(restored, viewerDid, opened),
     );
+    if (value.roster !== null && value.members !== null) {
+      ownHalfCache.set(key, value, readCacheTtl(15_000));
+      rememberKey(ownHalfKeys, key, viewerDid, 256);
+    }
+    return value;
   }
 
   async function readOwnHalfUncached(
@@ -1764,6 +1973,14 @@ export function createSpaceService(
 
   async function getStoryFeed(did: string): Promise<StoryFeedResult> {
     perfCounter('stories.feed');
+    const processReadCache = await useProcessReadCaches();
+    const cacheKey = `${did}\0${epochOf(did)}\0${feedEpoch}`;
+    const cached = processReadCache ? storyFeedCache.get(cacheKey) : undefined;
+    if (cached) {
+      perfCounter('stories.feed.cache.hit');
+      return cached;
+    }
+    perfCounter('stories.feed.cache.miss');
     const errors: ListError[] = [];
     let restored: Awaited<ReturnType<typeof restoreSessionFor>> = null;
     try {
@@ -1784,7 +2001,7 @@ export function createSpaceService(
       const cleanup: ExpirableStoryEntry[] = [];
       const rawOwn = await collectOwnerStories(ownSpace, did, now, cleanup);
       if (cleanup.length > 0) {
-        await deleteExpiredStories({
+        const cleanupResult = await deleteExpiredStories({
           entries: cleanup,
           viewerDid: did,
           now,
@@ -1792,6 +2009,7 @@ export function createSpaceService(
           deleteRecord: ({ rkey }) => ownSpace.delete(story.$type, { rkey }),
           warn: (message) => console.warn(message),
         });
+        if (cleanupResult.deleted > 0) invalidateSubjectCaches(did, true);
       }
       const authors = await authorsForRepository(ownSpace, did, errors);
       own = sortEntries(filterActiveStories(rawOwn, now).map((item) => withAuthor(item, authors)));
@@ -1840,10 +2058,16 @@ export function createSpaceService(
             error: null,
           };
         } catch (error) {
+          const membershipNotReady = isMembershipNotReadyError(error);
+          if (membershipNotReady) {
+            await maybeCleanupOwnHalf(did, mutualDid, restored, clock()).catch((cleanupError: unknown) => {
+              console.warn('chatmo: could not evaluate unfriend cleanup:', cleanupError);
+            });
+          }
           return {
             mutual: false as const,
             items: [] as StoryItem[],
-            error: isMembershipNotReadyError(error) ? null : { repo: mutualDid, message: toErrorMessage(error) },
+            error: membershipNotReady ? null : { repo: mutualDid, message: toErrorMessage(error) },
           };
         }
       },
@@ -1856,7 +2080,11 @@ export function createSpaceService(
       }
       mutuals.push(...result.items);
     }
-    return { own, mutuals: sortEntries(mutuals), errors };
+    const result = { own, mutuals: sortEntries(mutuals), errors };
+    if (processReadCache && errors.length === 0 && epochOf(did) === Number(cacheKey.split('\0')[1]) && feedEpoch === Number(cacheKey.split('\0')[2])) {
+      storyFeedCache.set(cacheKey, result, readCacheTtl(10_000));
+    }
+    return result;
   }
 
   async function createOwnStory(
@@ -1897,9 +2125,17 @@ export function createSpaceService(
       expiresAt: expires.toISOString() as never,
       payload,
     });
-    if (!submissionKey) return opened.space.create(record);
+    if (!submissionKey) {
+      const result = await opened.space.create(record);
+      invalidateViewerReadCaches(did);
+      invalidateSubjectCaches(did, true);
+      return result;
+    }
     try {
-      return await opened.space.create(record, { rkey: submissionKey as never });
+      const result = await opened.space.create(record, { rkey: submissionKey as never });
+      invalidateViewerReadCaches(did);
+      invalidateSubjectCaches(did, true);
+      return result;
     } catch (error) {
       if (!isRecordAlreadyExistsError(error)) throw error;
       return existingStoryWrite();
@@ -2307,13 +2543,15 @@ export function createSpaceService(
     const { space } = await ensureOwnDirectSpace(did, restored.lexClient, peerDid);
     await putDirectMemberReadOnly(did, restored.lexClient, peerDid);
     directMembershipVerified.set(`${did}\0${peerDid}`, true, 5 * 60 * 1000);
-    directProbeCache.delete(`${peerDid}\0${did}`);
-    return space.create(
+    const result = await space.create(
       message.build({
         createdAt: new Date().toISOString() as never,
         payload,
       }),
     );
+    invalidateDirectThreadPair(did, peerDid);
+    ownDirectSpaceUrisCache.delete(`${did}\0${epochOf(did)}`);
+    return result;
   }
 
   async function listDirectThread(
@@ -2321,9 +2559,18 @@ export function createSpaceService(
     peerDid: string,
   ): Promise<ListResult<DirectMessageItem>> {
     perfCounter('threads.read');
+    const processReadCache = await useProcessReadCaches();
     const restored = await restoreSessionFor(did);
     if (!restored) return { items: [], errors: [{ message: 'sign-in session unavailable' }] };
     if (!(await verifyMutual(did, peerDid, restored)).mutual) throw new Error('not a mutual');
+    const cacheKey = `${did}\0${epochOf(did)}\0${peerDid}`;
+    const cached = processReadCache ? directThreadCache.get(cacheKey) : undefined;
+    if (cached) {
+      rememberKey(directThreadKeys, cacheKey, `${did}\0${peerDid}`, 256);
+      perfCounter('threads.cache.hit');
+      return cached;
+    }
+    perfCounter('threads.cache.miss');
     await repairOwnDirectMembership(did, restored.lexClient, peerDid);
     const ownErrors: ListError[] = [];
     const peerErrors: ListError[] = [];
@@ -2343,13 +2590,22 @@ export function createSpaceService(
         peerErrors,
       ),
     ]);
-    return {
+    const result = {
       items: mergeDirectMessages(ownItems, peerItems),
       errors: [...ownErrors, ...peerErrors],
     };
+    if (processReadCache && result.errors.length === 0) {
+      directThreadCache.set(cacheKey, result, readCacheTtl(5_000));
+      rememberKey(directThreadKeys, cacheKey, `${did}\0${peerDid}`, 256);
+    }
+    return result;
   }
 
   async function listOwnDirectSpaceUris(did: string, lexClient: Client): Promise<string[]> {
+    const processReadCache = await useProcessReadCaches();
+    const cacheKey = `${did}\0${epochOf(did)}`;
+    const cached = processReadCache ? ownDirectSpaceUrisCache.get(cacheKey) : undefined;
+    if (cached) return cached;
     const ownPrefix = `at:space/${did}/${directSpace.spaceType}/`;
     const uris: string[] = [];
     const seen = new Set<string>();
@@ -2367,6 +2623,7 @@ export function createSpaceService(
       const next = (result as { cursor?: string }).cursor;
       cursor = next && next !== cursor ? next : undefined;
     } while (cursor);
+    if (processReadCache) ownDirectSpaceUrisCache.set(cacheKey, uris, readCacheTtl(30_000));
     return uris;
   }
 
@@ -2398,6 +2655,14 @@ export function createSpaceService(
 
   async function listDirectThreads(did: string): Promise<ListResult<DirectThreadItem>> {
     perfCounter('threads.inbox.read');
+    const processReadCache = await useProcessReadCaches();
+    const cacheKey = `${did}\0${epochOf(did)}`;
+    const cached = processReadCache ? directThreadsCache.get(cacheKey) : undefined;
+    if (cached) {
+      perfCounter('threads.inbox.cache.hit');
+      return cached;
+    }
+    perfCounter('threads.inbox.cache.miss');
     let restored: Awaited<ReturnType<typeof restoreSessionFor>> = null;
     try {
       restored = await reconcileOwnFriendChanges(did);
@@ -2423,7 +2688,11 @@ export function createSpaceService(
       },
     );
     const peers = peerChecks.filter((candidate): candidate is string => candidate !== null);
-    if (peers.length === 0) return { items: [], errors: [] };
+    if (peers.length === 0) {
+      const result = { items: [], errors: [] };
+      if (processReadCache) directThreadsCache.set(cacheKey, result, readCacheTtl(5_000));
+      return result;
+    }
     let ownUris: string[];
     try {
       ownUris = await listOwnDirectSpaceUris(did, restored.lexClient);
@@ -2474,7 +2743,11 @@ export function createSpaceService(
         lastMessageAt: lastMessage.createdAt,
       });
     }
-    return { items: sortDirectThreads(threads), errors };
+    const result = { items: sortDirectThreads(threads), errors };
+    if (processReadCache && errors.length === 0) {
+      directThreadsCache.set(cacheKey, result, readCacheTtl(5_000));
+    }
+    return result;
   }
 
   async function deleteDirectMessage(
@@ -2486,6 +2759,7 @@ export function createSpaceService(
     if (!restored) throw new Error('sign-in session unavailable');
     const space = openDirectSpace(restored.lexClient, directSpaceUriFor(did, peerDid));
     await space.delete(message.$type, { rkey: rkey as never });
+    invalidateDirectThreadPair(did, peerDid);
   }
 
   async function addMemberInOwnSpace(
@@ -2524,6 +2798,8 @@ export function createSpaceService(
       }
     }
     invalidateOwnHalfRequestState(ownerDid, friendDid);
+    invalidateViewerReadCaches(ownerDid);
+    invalidateViewerReadCaches(friendDid);
     await addFriendToDirectSpace(ownerDid, lexClient, friendDid);
   }
 
@@ -2565,6 +2841,8 @@ export function createSpaceService(
       if (!isSpaceMissingError(error)) throw error;
     }
     invalidateOwnHalfRequestState(ownerDid, friendDid);
+    invalidateViewerReadCaches(ownerDid);
+    invalidateViewerReadCaches(friendDid);
     await removeFriendFromDirectSpace(ownerDid, lexClient, friendDid);
   }
 
@@ -2651,6 +2929,8 @@ export function createSpaceService(
     }
     invalidateMutualCache(ownerDid, friendDid);
     invalidateFriendReadCaches(ownerDid, friendDid);
+    invalidateViewerReadCaches(ownerDid);
+    invalidateViewerReadCaches(friendDid);
   }
 
   async function ownHalfHas(
@@ -2768,6 +3048,8 @@ export function createSpaceService(
         ) {
           getFriendState().markAcceptedPending(did, otherDid, nowMs + getRendezvous().ttlMs);
         }
+        invalidateViewerReadCaches(did);
+        invalidateViewerReadCaches(otherDid);
       } catch (error) {
         console.warn('chatmo: could not migrate legacy accepted friend:', error);
       }
@@ -2801,7 +3083,12 @@ export function createSpaceService(
   async function repairOwnHalf(did: string, restored: { lexClient: Client }): Promise<void> {
     let own: OwnHalfEvidence;
     try {
-      own = await readOwnHalf(restored, did);
+      own = await readOwnHalf(
+        restored,
+        did,
+        undefined,
+        (await useProcessReadCaches()) ? { bypassMemo: true } : undefined,
+      );
     } catch {
       return;
     }
@@ -2843,6 +3130,8 @@ export function createSpaceService(
           { rkey: memberDid as never },
         );
         invalidateMutualCache(did, memberDid);
+        invalidateViewerReadCaches(did);
+        invalidateViewerReadCaches(memberDid);
       } catch (error) {
         console.warn('chatmo: could not repair missing friend roster record:', error);
       }
@@ -2868,6 +3157,8 @@ export function createSpaceService(
             await space.delete(member.$type, { rkey: entry.rkey });
           }
           invalidateMutualCache(did, subject);
+          invalidateViewerReadCaches(did);
+          invalidateViewerReadCaches(subject);
         }
       } catch (error) {
         console.warn('chatmo: could not repair stale friend roster records:', error);
@@ -2997,6 +3288,8 @@ export function createSpaceService(
       profileCopySynced.delete(`${did}\0${otherDid}`);
       invalidateMutualCache(did, otherDid);
       invalidateFriendReadCaches(did, otherDid);
+      invalidateViewerReadCaches(did);
+      invalidateViewerReadCaches(otherDid);
     } catch (error) {
       console.warn('chatmo: could not clean up stale own membership half:', error);
     }
@@ -3019,6 +3312,14 @@ export function createSpaceService(
 
   async function getFriendsState(did: string): Promise<FriendsState> {
     perfCounter('friends.viewmodel');
+    const processReadCache = await useProcessReadCaches();
+    const cacheKey = `${did}\0${epochOf(did)}`;
+    const cached = processReadCache ? friendsStateCache.get(cacheKey) : undefined;
+    if (cached) {
+      perfCounter('friends.cache.hit');
+      return cached;
+    }
+    perfCounter('friends.cache.miss');
     const nowMs = clock();
     let restored: Awaited<ReturnType<typeof restoreSessionFor>> = null;
     try {
@@ -3135,7 +3436,11 @@ export function createSpaceService(
       expiresAt: invite.expiresAt,
       ...inviteFields(invite.inviteeDid ?? ''),
     }));
-    return { friends: friendList, incoming, outgoing };
+    const result = { friends: friendList, incoming, outgoing };
+    if (processReadCache && restored && epochOf(did) === Number(cacheKey.split('\0')[1])) {
+      friendsStateCache.set(cacheKey, result, readCacheTtl(10_000));
+    }
+    return result;
   }
 
   async function inviteFriend(did: string, handleOrDid: string): Promise<InviteResult> {
@@ -3149,6 +3454,8 @@ export function createSpaceService(
     try {
       getRendezvous().createInvite({ inviterDid: did, inviteeDid: target });
       invalidateFriendReadCaches(did, target);
+      invalidateViewerReadCaches(did);
+      invalidateViewerReadCaches(target);
     } catch (error) {
       throw friendActionError(error);
     }
@@ -3247,10 +3554,14 @@ export function createSpaceService(
       }
       invalidateMutualCache(did, view.inviterDid);
       invalidateFriendReadCaches(did, view.inviterDid);
+      invalidateViewerReadCaches(did);
+      invalidateViewerReadCaches(view.inviterDid);
       throw friendActionError(error);
     }
     invalidateMutualCache(did, view.inviterDid);
     invalidateFriendReadCaches(did, view.inviterDid);
+    invalidateViewerReadCaches(did);
+    invalidateViewerReadCaches(view.inviterDid);
     try {
       const mutualNow = (await verifyMutual(did, view.inviterDid, restored)).mutual;
       if (!mutualNow) {
@@ -3286,6 +3597,8 @@ export function createSpaceService(
     try {
       getRendezvous().declineInvite({ id, did });
       invalidateFriendReadCaches(did, inviterDid);
+      invalidateViewerReadCaches(did);
+      invalidateViewerReadCaches(inviterDid);
     } catch (error) {
       throw friendActionError(error);
     }
@@ -3312,9 +3625,13 @@ export function createSpaceService(
     try {
       if (row.status === 'declined') {
         getRendezvous().ackInvite({ id: row.id, did });
-            return;
+        invalidateViewerReadCaches(did);
+        invalidateViewerReadCaches(row.inviteeDid ?? inviteeDid);
+        return;
       }
       getRendezvous().cancelInvite({ id: row.id, did });
+      invalidateViewerReadCaches(did);
+      invalidateViewerReadCaches(row.inviteeDid ?? inviteeDid);
       } catch (error) {
       throw friendActionError(error);
     }
@@ -3329,12 +3646,27 @@ export function createSpaceService(
     await removeMemberFromOwnSpace(did, restored.lexClient, friendDid);
     invalidateMutualCache(did, friendDid);
     invalidateFriendReadCaches(did, friendDid);
+    invalidateViewerReadCaches(did);
+    invalidateViewerReadCaches(friendDid);
+    spaceCredentialCache.delete(`${did}\0${personalSpaceUriFor(friendDid)}`);
+    spaceCredentialCache.delete(`${friendDid}\0${personalSpaceUriFor(did)}`);
+    spaceCredentialCache.delete(`${did}\0${directSpaceUriFor(did, friendDid)}`);
+    spaceCredentialCache.delete(`${friendDid}\0${directSpaceUriFor(friendDid, did)}`);
     profileCopySynced.delete(`${did}\0${friendDid}`);
     getLegacyFriends().deleteAcceptedBetween(did, friendDid);
     getFriendState().clearAfterOwnHalfRemoved(did, friendDid);
   }
 
+  function clearViewerCaches(did: string): void {
+    invalidateVerifiedOAuthSession(did, oauthScope);
+    invalidateViewerReadCaches(did);
+    for (const key of [...spaceCredentialCache.keys()]) {
+      if (key.startsWith(`${did}\0`)) spaceCredentialCache.delete(key);
+    }
+  }
+
   return {
+    clearViewerCaches,
     listFeed,
     createPost,
     createReply,
@@ -3376,6 +3708,14 @@ export function createSpaceService(
 let defaultService: ReturnType<typeof createSpaceService> | undefined;
 function service() {
   return (defaultService ??= createSpaceService());
+}
+
+export function clearViewerCaches(did: string): void {
+  invalidateVerifiedOAuthSession(did);
+  for (const key of [...spaceCredentialCache.keys()]) {
+    if (key.startsWith(`${did}\0`)) spaceCredentialCache.delete(key);
+  }
+  service().clearViewerCaches(did);
 }
 
 export function listFeed(did: string, opts?: ListOptions) {

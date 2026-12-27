@@ -3,6 +3,7 @@
 // Tests: session-management.unit.test.ts.
 import { requestLocalLock } from '@atproto/oauth-client-node';
 import { oauthClient } from './oauth';
+import { clearViewerCaches } from './space';
 import {
   appSessionStore,
   type AppSessionSummary,
@@ -72,6 +73,7 @@ export function createSessionManagementService(deps: SessionManagementDeps = {})
     async signOutEverywhere(did: string): Promise<SignOutEverywhereResult> {
       return withLock(did, async () => {
         const destroyed = await appSessions.destroyAllForDid(did);
+        clearViewerCaches(did);
         try {
           await revokeGrant(did);
           return { destroyed, grantRevoked: true };

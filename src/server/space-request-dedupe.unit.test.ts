@@ -125,6 +125,7 @@ function setupService() {
     friendLocalState: new FriendLocalStateStore({ db }),
     legacyFriends: new LegacyFriendsStore({ db }),
     publicProfiles: { lookupMany: async () => new Map() } as never,
+    readCacheTtlMs: 0,
   });
 
   return { service, counts };

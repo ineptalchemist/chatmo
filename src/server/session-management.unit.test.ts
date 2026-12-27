@@ -1,4 +1,10 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const cacheMocks = vi.hoisted(() => ({ clearViewerCaches: vi.fn() }));
+vi.mock('./space', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./space')>()),
+  clearViewerCaches: cacheMocks.clearViewerCaches,
+}));
 import {
   CurrentSessionRevokeError,
   createSessionManagementService,
@@ -33,6 +39,7 @@ function store() {
 }
 
 describe('session management service', () => {
+  beforeEach(() => cacheMocks.clearViewerCaches.mockReset());
   it('revokes only a listed non-current session and never the OAuth grant', async () => {
     const appSessions = store();
     const revokeGrant = vi.fn();
@@ -42,6 +49,7 @@ describe('session management service', () => {
     expect(appSessions.listForDid).toHaveBeenCalledWith(DID, 'current-sid');
     expect(appSessions.revokeForDid).toHaveBeenCalledWith(DID, OTHER);
     expect(revokeGrant).not.toHaveBeenCalled();
+    expect(cacheMocks.clearViewerCaches).not.toHaveBeenCalled();
   });
 
   it('rejects the current action id before deleting anything', async () => {
@@ -88,6 +96,7 @@ describe('session management service', () => {
     expect(revokeGrant).toHaveBeenCalledOnce();
     expect(revokeGrant).toHaveBeenCalledWith(DID);
     expect(events).toEqual([`lock:${DID}`, 'destroy-all', 'revoke-grant']);
+    expect(cacheMocks.clearViewerCaches).toHaveBeenCalledWith(DID);
   });
 
   it('propagates local destruction failure without attempting remote revocation', async () => {

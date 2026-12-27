@@ -587,6 +587,7 @@ function createPolicyService(options: {
     friendLocalState: local,
     legacyFriends: new LegacyFriendsStore({ db: legacyDb }),
     now: () => now.value,
+    readCacheTtlMs: 0,
     publicProfiles: { lookupMany: async () => new Map() } as never,
     ...(options.mutualVerifier ? { mutualVerifier: options.mutualVerifier } : {}),
   });
