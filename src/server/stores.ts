@@ -4,6 +4,8 @@
 import type { NodeSavedSession, NodeSavedState } from '@atproto/oauth-client-node';
 import type { DatabaseSync } from 'node:sqlite';
 import { getDatabase } from './db';
+import { loadSessionCipherConfig } from './config';
+import { SessionCipher } from './session-cipher';
 
 export interface Store<T> {
   get(key: string): Promise<T | undefined>;
@@ -39,6 +41,7 @@ export const OAUTH_STATE_TTL_MS = 60 * 60 * 1000;
 
 export interface SqliteStoreOptions {
   db?: DatabaseSync;
+  cipher?: SessionCipher;
   now?: () => number;
   ttlMs?: number;
 }
@@ -99,20 +102,59 @@ export class SqliteStateStore implements Store<NodeSavedState> {
 
 export class SqliteSessionStore implements Store<NodeSavedSession> {
   #db: DatabaseSync | undefined;
+  #cipher: SessionCipher | undefined;
 
-  constructor(options: Pick<SqliteStoreOptions, 'db'> = {}) {
+  constructor(options: Pick<SqliteStoreOptions, 'db' | 'cipher'> = {}) {
     this.#db = options.db;
+    this.#cipher = options.cipher;
   }
 
   #database(): DatabaseSync {
     return this.#db ?? getDatabase();
   }
 
+  #sessionCipher(): SessionCipher {
+    if (!this.#cipher) {
+      // Keep the global store lazy: non-auth routes do not create a dev key
+      // file or require production cipher configuration.
+      const config = loadSessionCipherConfig();
+      if (!config) throw new Error('OAuth session encryption is not configured.');
+      this.#cipher = new SessionCipher(config);
+    }
+    return this.#cipher;
+  }
+
   async get(key: string): Promise<NodeSavedSession | undefined> {
-    const row = this.#database()
+    const db = this.#database();
+    const row = db
       .prepare('SELECT value FROM oauth_session WHERE sub = ?')
       .get(key) as { value: string } | undefined;
-    return row ? (JSON.parse(row.value) as NodeSavedSession) : undefined;
+    if (!row) return undefined;
+    // Configuration errors must fail startup/use rather than being mistaken
+    // for row corruption and deleting otherwise decryptable sessions.
+    const cipher = this.#sessionCipher();
+    try {
+      const decrypted = cipher.decrypt(key, row.value);
+      const value = JSON.parse(decrypted.plaintext) as NodeSavedSession;
+      if (!cipher.isCurrentKey(decrypted.keyId)) {
+        // Rotation is seamless: a readable previous-key row is best-effort
+        // rewritten with the current key after decryption. A failed write
+        // must not discard an otherwise valid session read.
+        try {
+          db.prepare('UPDATE oauth_session SET value = ? WHERE sub = ?')
+            .run(cipher.encrypt(key, JSON.stringify(value)), key);
+        } catch {
+          // Keep returning the decrypted session; a later read/write retries.
+        }
+      }
+      return value;
+    } catch {
+      // Invalid plaintext, tampering, or a removed key invalidates the OAuth
+      // session. Returning undefined makes the client's normal restore path
+      // sign the browser out instead of surfacing a secret-bearing 500.
+      db.prepare('DELETE FROM oauth_session WHERE sub = ?').run(key);
+      return undefined;
+    }
   }
 
   async set(key: string, value: NodeSavedSession): Promise<void> {
@@ -121,7 +163,7 @@ export class SqliteSessionStore implements Store<NodeSavedSession> {
         `INSERT INTO oauth_session (sub, value) VALUES (?, ?)
          ON CONFLICT(sub) DO UPDATE SET value = excluded.value`,
       )
-      .run(key, JSON.stringify(value));
+      .run(key, this.#sessionCipher().encrypt(key, JSON.stringify(value)));
   }
 
   async del(key: string): Promise<void> {
@@ -134,7 +176,7 @@ export function createSqliteStateStore(options: SqliteStoreOptions = {}): Sqlite
 }
 
 export function createSqliteSessionStore(
-  options: Pick<SqliteStoreOptions, 'db'> = {},
+  options: Pick<SqliteStoreOptions, 'db' | 'cipher'> = {},
 ): SqliteSessionStore {
   return new SqliteSessionStore(options);
 }

@@ -403,3 +403,28 @@ members' repos (`src/server/public-profiles.ts`, issue #76).
 - Development substitutes a local PDS fixture and mkcert certificates inside a
   private network namespace (`docs/development.md`); `CHATMO_DATA=fake` renders
   fixtures with no PDS.
+
+
+## Web OAuth session persistence
+
+`SqliteSessionStore` serializes each delegated `NodeSavedSession` and encrypts
+it before SQLite storage. The envelope is
+`enc:v1:<keyId>:<ivBase64url>:<tagBase64url>:<ciphertextBase64url>`: a fresh
+12-byte IV and 16-byte AES-256-GCM authentication tag are produced on every
+write, and `oauth_session:<sub>` is authenticated associated data. That binds a
+ciphertext to its DID row, so copying it to another `sub` fails authentication.
+
+The current external `CHATMO_SESSION_KEY` is used for writes. Reads may also use
+`CHATMO_SESSION_PREVIOUS_KEYS` during rotation; when an old key decrypts a row,
+the store best-effort rewrites it with the current key. Unknown versions,
+malformed envelopes, plaintext, unknown key ids and authentication failures are
+not accepted: the row is deleted and OAuth restore sees a missing session, so
+the user signs in again. This clean-slate policy means pre-encryption rows do
+not migrate through automatic plaintext parsing.
+
+Production config fails closed without the external 32-byte key. Local
+development generates and persists one in `.dev-keys/session-key.json` (mode
+0600), excluded from version control. The boundary protects stolen SQLite files
+and backups only when their matching key remains unavailable; a compromised
+live process, service account or host root can read that key and decrypt in
+memory.

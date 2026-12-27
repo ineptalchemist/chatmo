@@ -247,6 +247,23 @@ the same validation on first config use. Errors name the variable and never
 print the key value, and production never reads or writes `.dev-keys/` (only
 development uses the generated dev key file).
 
+Web OAuth session rows are additionally encrypted at rest with AES-256-GCM in
+`src/server/session-cipher.ts`. `CHATMO_SESSION_KEY` is the only production
+write key and must be `&lt;keyId&gt;:&lt;base64-or-base64url-32-byte-key&gt;`;
+`keyId` is 1-32 ASCII letters, digits, `_` or `-`. `pnpm start` validates this
+before listening, just like `CHATMO_ORIGIN` and `CHATMO_CLIENT_KEY`. The
+comma-separated `CHATMO_SESSION_PREVIOUS_KEYS` accepts the same key pairs for
+rotation. Each row uses a fresh 12-byte IV and a 16-byte authentication tag;
+`oauth_session:&lt;sub&gt;` is authenticated associated data, so swapping a row
+between accounts fails authentication. Plaintext legacy rows, unknown-key
+rows and tampered rows are deleted and treated as signed out; users sign in
+again. Never log a key, IV, ciphertext or decrypted session JSON.
+
+This protects copied/stolen database files and backups only while the external
+key remains separate. It does not protect against a compromised live web
+process or host root: that party can read the environment key and decrypt rows
+in memory. The SQLite directory/mode-0600 and host-disk controls still matter.
+
 Per-IP invite-create rate buckets read a literal `CF-Connecting-IP` header
 before falling back to the adapter's socket address (`rendezvousClientIp`,
 `src/server/rendezvous-xrpc.ts`). Production runs behind a Cloudflare named

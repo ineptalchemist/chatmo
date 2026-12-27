@@ -1,7 +1,7 @@
 // scripts/start.mjs preflights this in production for `pnpm start` before the
 // server listens, then starts the Astro standalone server and attaches the
 // public-asset cache policy. Failing here never prints key material or writes
-// a dev key.
+// a dev key; production session-cipher key configuration is also validated.
 import { attachPublicAssetCacheHeaders } from '../src/server/static-assets.ts';
 
 try {

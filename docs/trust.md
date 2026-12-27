@@ -88,7 +88,7 @@ There is no separate chatmo password. Your identity is your AT Protocol DID.
 
 | Table | Contents | Protection |
 |---|---|---|
-| `oauth_session` | Web BFF only (no native sessions under D33): the delegated OAuth session as JSON, including access/refresh tokens | No application-level encryption; readable by the server user/root |
+| `oauth_session` | Web BFF only (no native sessions under D33): delegated OAuth state containing access/refresh tokens | AES-256-GCM envelope using a random per-write IV and row-sub AAD; the external versioned key is not in SQLite. Readable by a compromised live process/root with access to the key |
 | `app_session` | Web BFF only: SHA-256 hashes of browser `sid` cookies plus DID and created, last-used and 30-day absolute-expiry times; session management also derives a separate non-credential action id in memory/HTML | Opaque hashes only at rest; no raw `sid`, IP, user agent, device name or labels; action ids cannot authenticate |
 | `oauth_state` | Short-lived OAuth request state (expires after 60 minutes, usually minutes) | No application-level encryption |
 | `friend_local_state` | Ephemeral per-viewer web-local evidence for D34 cleanup: whether an edge was previously verified, first-denial time + sync count, accepted-pending-half expiry, and a legacy-migration marker; not authoritative friendship state; cleared on own-half removal and pruned with rows | Plain rows | 
@@ -127,10 +127,7 @@ memory while in use, and release builds log no callback URLs, auth codes or
 tokens (#93, `docs/native.md`).
 
 **Operational reality at alpha (2026-12-23):** one chatmo VPS controlled by the
-operator, with root SSH access; backups currently stay on the same VPS and are
-not encrypted at the application layer (see #75). A web server compromise
-exposes stored web OAuth sessions until the affected users revoke their grants;
-native credentials are not on the server (D33).
+operator, with root SSH access; backups currently stay on the same VPS (see #75); OAuth session rows inside them are application-layer encrypted under #87, while the other local tables remain plain. A live web server/root compromise can read the configured session key and decrypt active web OAuth sessions; a database-only or backup thief without that key cannot read the envelopes until a key compromise or user re-sign-in. This is still a server credential exposure if the running host is compromised, and affected users should revoke their grants; native credentials are not on the server (D33).
 
 ## What the OAuth grant covers
 

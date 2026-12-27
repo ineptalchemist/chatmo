@@ -2,7 +2,12 @@
 // Tests: config.unit.test.ts.
 import { readFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { createPrivateKey, type JsonWebKey } from 'node:crypto';
+import { createPrivateKey, randomBytes, type JsonWebKey } from 'node:crypto';
+import {
+  parsePreviousSessionKeys,
+  parseSessionKey,
+  type SessionCipherConfig,
+} from './session-cipher';
 
 // The confidential client's single signing key id and algorithm. Preflight
 // validates any JWK `kid`/`alg` fields against these so a stale or mismatched
@@ -93,6 +98,7 @@ export interface AppConfig {
   isDevelopment: boolean;
   spaceScopes: string[];
   scope: string;
+  sessionCipher?: SessionCipherConfig;
 }
 
 // Development is explicit: `astro dev` (`import.meta.env.DEV`, replaced at
@@ -205,6 +211,8 @@ export function loadConfig(
     : validateProductionOrigin(env.CHATMO_ORIGIN);
 
   if (env.CHATMO_CLIENT_KEY) parseClientJwk(env.CHATMO_CLIENT_KEY, 'CHATMO_CLIENT_KEY');
+  const sessionCipher = loadSessionCipherConfig(env, undefined, development);
+
   if (!development && !env.CHATMO_CLIENT_KEY) {
     throw new Error(
       'CHATMO_CLIENT_KEY is required in production: set it to the confidential client private JWK JSON (value not shown).',
@@ -219,7 +227,62 @@ export function loadConfig(
     isDevelopment: development,
     spaceScopes: SPACE_SCOPES,
     scope: SCOPE,
+    ...(sessionCipher ? { sessionCipher } : {}),
   };
+}
+
+export const DEFAULT_DEV_SESSION_KEY_PATH = new URL(
+  '../../.dev-keys/session-key.json',
+  import.meta.url,
+).pathname;
+
+// Production always requires an external current key. Development may persist
+// an automatically generated key under .dev-keys so local sessions survive a
+// restart. The JSON file exists only to carry a versioned key id + base64url
+// material and has the same restrictive treatment as the client signing JWK.
+export function loadSessionCipherConfig(
+  env: NodeJS.ProcessEnv = process.env,
+  devKeyPath: string = DEFAULT_DEV_SESSION_KEY_PATH,
+  development: boolean = isDevelopmentMode(env),
+): SessionCipherConfig | undefined {
+  let current;
+  if (env.CHATMO_SESSION_KEY) {
+    current = parseSessionKey(env.CHATMO_SESSION_KEY, 'CHATMO_SESSION_KEY');
+  } else if (!development) {
+    throw new Error(
+      'CHATMO_SESSION_KEY is required in production: set <keyId>:<base64-or-base64url-32-byte-key> (value not shown).',
+    );
+  } else if (existsSync(devKeyPath)) {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(readFileSync(devKeyPath, 'utf8'));
+    } catch {
+      throw new Error(`the development session key file (${devKeyPath}) is invalid (value not shown).`);
+    }
+    const entry = parsed as { key?: unknown };
+    if (!entry || typeof entry !== 'object' || typeof entry.key !== 'string') {
+      throw new Error(`the development session key file (${devKeyPath}) is invalid (value not shown).`);
+    }
+    current = parseSessionKey(entry.key, `the development session key file (${devKeyPath})`);
+  } else {
+    current = { id: 'dev1', key: randomBytes(32) };
+    mkdirSync(dirname(devKeyPath), { recursive: true, mode: 0o700 });
+    writeFileSync(
+      devKeyPath,
+      JSON.stringify({ key: `${current.id}:${current.key.toString('base64url')}` }),
+      { mode: 0o600 },
+    );
+  }
+
+  const previous = parsePreviousSessionKeys(
+    env.CHATMO_SESSION_PREVIOUS_KEYS,
+    'CHATMO_SESSION_PREVIOUS_KEYS',
+  );
+  const ids = [current.id, ...previous.map((key) => key.id)];
+  if (new Set(ids).size !== ids.length) {
+    throw new Error('OAuth session encryption key ids must be unique.');
+  }
+  return { current, previous };
 }
 
 // The confidential client's signing key: a JWK from the environment in

@@ -243,12 +243,17 @@ describe('session scope re-consent check (D18)', () => {
 
 describe('production configuration (#65)', () => {
   const origin = 'https://chatmo.example';
+  const sessionKey = `test1:${Buffer.alloc(32, 7).toString('base64url')}`;
 
   it('accepts an https portless origin and a valid ES256 client key', () => {
     const jwk = validEs256Jwk();
     for (const rawOrigin of [origin, `${origin}/`]) {
       const config = loadConfig(
-        { CHATMO_ORIGIN: rawOrigin, CHATMO_CLIENT_KEY: JSON.stringify(jwk) },
+        {
+          CHATMO_ORIGIN: rawOrigin,
+          CHATMO_CLIENT_KEY: JSON.stringify(jwk),
+          CHATMO_SESSION_KEY: sessionKey,
+        },
         false,
       );
       expect(config.origin).toBe(origin);
@@ -259,7 +264,10 @@ describe('production configuration (#65)', () => {
   });
 
   it('rejects missing or invalid production origins', () => {
-    const env = { CHATMO_CLIENT_KEY: JSON.stringify(validEs256Jwk()) };
+    const env = {
+      CHATMO_CLIENT_KEY: JSON.stringify(validEs256Jwk()),
+      CHATMO_SESSION_KEY: sessionKey,
+    };
     for (const rawOrigin of [
       undefined,
       '',
@@ -279,7 +287,10 @@ describe('production configuration (#65)', () => {
   });
 
   it('requires a valid CHATMO_CLIENT_KEY in production without printing key material', () => {
-    expect(() => loadConfig({ CHATMO_ORIGIN: origin }, false)).toThrow(/CHATMO_CLIENT_KEY/);
+    expect(() => loadConfig({
+      CHATMO_ORIGIN: origin,
+      CHATMO_SESSION_KEY: sessionKey,
+    }, false)).toThrow(/CHATMO_CLIENT_KEY/);
 
     const jwk = validEs256Jwk();
     const sentinel = 'SENTINEL_KEY_MATERIAL_DO_NOT_PRINT';
@@ -295,7 +306,11 @@ describe('production configuration (#65)', () => {
     for (const value of invalidValues) {
       let message = '';
       try {
-        loadConfig({ CHATMO_ORIGIN: origin, CHATMO_CLIENT_KEY: value }, false);
+        loadConfig({
+          CHATMO_ORIGIN: origin,
+          CHATMO_CLIENT_KEY: value,
+          CHATMO_SESSION_KEY: sessionKey,
+        }, false);
       } catch (error) {
         message = error instanceof Error ? error.message : String(error);
       }
@@ -305,11 +320,33 @@ describe('production configuration (#65)', () => {
     }
   });
 
+  it('fails closed on missing or invalid production session keys without leaking them', () => {
+    const env = {
+      CHATMO_ORIGIN: origin,
+      CHATMO_CLIENT_KEY: JSON.stringify(validEs256Jwk()),
+    };
+    expect(() => loadConfig(env, false)).toThrow(/CHATMO_SESSION_KEY.*required/);
+    const sentinel = 'SENTINEL_SESSION_KEY_MATERIAL';
+    for (const value of [
+      sentinel,
+      `bad:${Buffer.alloc(31).toString('base64url')}`,
+      'bad id:' + Buffer.alloc(32).toString('base64url'),
+    ]) {
+      let message = '';
+      try { loadConfig({ ...env, CHATMO_SESSION_KEY: value }, false); }
+      catch (error) { message = String(error instanceof Error ? error.message : error); }
+      expect(message).toMatch(/CHATMO_SESSION_KEY/);
+      expect(message).not.toContain(sentinel);
+      expect(message).not.toContain(value.slice(value.indexOf(':') + 1));
+    }
+  });
+
   it('rejects a client key with a mismatched kid or alg before startup', () => {
     const jwk = validEs256Jwk();
     expect(loadConfig({
       CHATMO_ORIGIN: origin,
       CHATMO_CLIENT_KEY: JSON.stringify({ ...jwk, kid: CLIENT_KEY_ID, alg: CLIENT_KEY_ALG }),
+      CHATMO_SESSION_KEY: sessionKey,
     }, false).origin).toBe(origin);
     for (const bad of [
       { ...jwk, kid: 'yapchat-client-key-1' },
@@ -321,7 +358,11 @@ describe('production configuration (#65)', () => {
     ]) {
       let message = '';
       try {
-        loadConfig({ CHATMO_ORIGIN: origin, CHATMO_CLIENT_KEY: JSON.stringify(bad) }, false);
+        loadConfig({
+          CHATMO_ORIGIN: origin,
+          CHATMO_CLIENT_KEY: JSON.stringify(bad),
+          CHATMO_SESSION_KEY: sessionKey,
+        }, false);
       } catch (error) {
         message = error instanceof Error ? error.message : String(error);
       }

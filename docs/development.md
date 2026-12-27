@@ -524,3 +524,42 @@ A development signing key generated before the chatmo rename carries the old
 key id and is rejected when loaded (with a `kid` message, at preflight time
 under `pnpm start`). Delete `.dev-keys/client-key.json`; the next start
 generates a new one.
+
+
+## OAuth session encryption key
+
+Production requires `CHATMO_SESSION_KEY` as exactly
+`<keyId>:<base64-or-base64url-32-byte-key>`. `keyId` must be 1-32 characters
+from `[A-Za-z0-9_-]`; the decoded key must be exactly 32 bytes. Generate a new
+key on an operator machine without putting the value in shell history or a
+repo file. One operator-side one-liner for `/etc/chatmo/chatmo.env` is:
+
+```sh
+umask 077; printf 'CHATMO_SESSION_KEY=k1:%s\n' "$(node -e 'process.stdout.write(require("node:crypto").randomBytes(32).toString("base64url"))')" > /etc/chatmo/chatmo.env
+```
+
+Write/protect that environment file for the service user with the deployment's
+normal secret-management path; do not paste the generated line into commits,
+logs or issue/PR text. Development with no configured key instead creates
+`.dev-keys/session-key.json` at mode 0600 and reuses it on later starts.
+
+To rotate without signing everyone out, generate `k2`, deploy with
+`CHATMO_SESSION_KEY=k2:<new-key>` and set
+`CHATMO_SESSION_PREVIOUS_KEYS=k1:<old-key>`. Restart, then allow normal session
+reads to re-encrypt old rows under `k2`. Keep the previous entry for the
+lifetime of all sessions that could still be stored under `k1`; remove it only
+after those rows have been rewritten or are expected to require sign-in.
+Back up and restore `CHATMO_SESSION_KEY` history separately from SQLite: a
+backup containing only `chatmo.sqlite` cannot be read without the matching
+external key. Restore the key(s) first and verify service startup, then restore
+the database; while rotating, the active plus previous keys must cover every
+envelope key id in the restored DB. A missing key is deliberately fail-closed
+at startup. Rows from the pre-encryption clean slate (plaintext JSON), rows
+with no configured key id, and tampered rows are unreadable and are deleted on
+read, so affected users sign in again.
+
+The threat boundary is narrow: encryption protects a stolen DB/backup from
+someone who does not also obtain the configured key. It cannot protect against
+compromise of the live web process, service account or root host, because they
+can read the key and plaintext in memory. Store the key outside database
+backups and limit/read-audit access to the service environment.

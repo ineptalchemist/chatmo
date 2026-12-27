@@ -10,7 +10,8 @@ import {
   saveDevClientJwk,
   type AppConfig,
 } from './config';
-import { sessionStore, stateStore, type Store } from './stores';
+import { createSqliteSessionStore, sessionStore, stateStore, type Store } from './stores';
+import { SessionCipher } from './session-cipher';
 import type { NodeSavedSession, NodeSavedState } from '@atproto/oauth-client-node';
 
 export interface OAuthClientDeps {
@@ -69,7 +70,9 @@ export async function createOAuthClient(deps: OAuthClientDeps = {}): Promise<Nod
     },
     keyset: deps.keyset ?? await keyset(config),
     stateStore: deps.stateStore ?? stateStore,
-    sessionStore: deps.sessionStore ?? sessionStore,
+    sessionStore: deps.sessionStore ?? (config.sessionCipher
+      ? createSqliteSessionStore({ cipher: new SessionCipher(config.sessionCipher) })
+      : sessionStore),
     requestLock: requestLocalLock,
     ...(deps.fetch ? { fetch: deps.fetch } : {}),
     ...(didResolver ? { didResolver } : {}),

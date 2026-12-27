@@ -5,6 +5,8 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import type { NodeSavedSession, NodeSavedState } from '@atproto/oauth-client-node';
 import { closeDatabase, databaseFile, getDatabase, openDatabase } from './db';
+import { randomBytes } from 'node:crypto';
+import { SessionCipher } from './session-cipher';
 import {
   SESSION_TTL_MS,
   createAppSessionStore,
@@ -23,6 +25,11 @@ const stateValue = {
   appState: { returnTo: '/' },
   dpopJwk: { kty: 'EC' },
 } as unknown as NodeSavedState;
+
+const sessionCipher = () => new SessionCipher({
+  current: { id: 'test1', key: randomBytes(32) },
+  previous: [],
+});
 
 const sessionValue = {
   dpopJwk: { kty: 'EC' },
@@ -291,7 +298,8 @@ describe('app sessions', () => {
 describe('SQLite OAuth stores', () => {
   it('round-trips state and session values and persists across reopen', async () => {
     const state = new SqliteStateStore();
-    const sessions = new SqliteSessionStore();
+    const cipher = sessionCipher();
+    const sessions = new SqliteSessionStore({ cipher });
 
     await state.set('state-key', stateValue);
     await sessions.set(DID, sessionValue);
@@ -300,7 +308,7 @@ describe('SQLite OAuth stores', () => {
     closeDatabase();
 
     const reopenedState = new SqliteStateStore();
-    const reopenedSessions = new SqliteSessionStore();
+    const reopenedSessions = new SqliteSessionStore({ cipher });
     expect(await reopenedState.get('state-key')).toEqual(stateValue);
     expect(await reopenedSessions.get(DID)).toEqual(sessionValue);
 
@@ -308,6 +316,57 @@ describe('SQLite OAuth stores', () => {
     await reopenedSessions.del(DID);
     expect(await reopenedState.get('state-key')).toBeUndefined();
     expect(await reopenedSessions.get(DID)).toBeUndefined();
+  });
+
+  it('stores OAuth sessions only as authenticated envelopes', async () => {
+    const cipher = sessionCipher();
+    const sessions = new SqliteSessionStore({ cipher });
+    const secret = { ...sessionValue, tokenSet: { access_token: 'access-secret', refresh_token: 'refresh-secret' } } as unknown as NodeSavedSession;
+    await sessions.set(DID, secret);
+    const row = getDatabase().prepare('SELECT value FROM oauth_session WHERE sub = ?').get(DID) as { value: string };
+    expect(row.value).toMatch(/^enc:v1:test1:/);
+    expect(row.value).not.toContain('access_token');
+    expect(row.value).not.toContain('refresh_token');
+    expect(row.value).not.toContain('access-secret');
+    expect(await sessions.get(DID)).toEqual(secret);
+  });
+
+  it('deletes plaintext and tampered OAuth session rows instead of accepting them', async () => {
+    const cipher = sessionCipher();
+    const sessions = new SqliteSessionStore({ cipher });
+    getDatabase().prepare('INSERT INTO oauth_session (sub, value) VALUES (?, ?)').run(DID, JSON.stringify(sessionValue));
+    expect(await sessions.get(DID)).toBeUndefined();
+    expect(getDatabase().prepare('SELECT 1 FROM oauth_session WHERE sub = ?').get(DID)).toBeUndefined();
+
+    const envelope = cipher.encrypt(DID, JSON.stringify(sessionValue));
+    getDatabase().prepare('INSERT INTO oauth_session (sub, value) VALUES (?, ?)').run(DID, envelope.replace(/.$/, (x) => x === 'A' ? 'B' : 'A'));
+    expect(await sessions.get(DID)).toBeUndefined();
+  });
+
+  it('deletes an OAuth session whose envelope key id is unavailable', async () => {
+    const unavailable = new SessionCipher({
+      current: { id: 'missing1', key: randomBytes(32) }, previous: [],
+    });
+    getDatabase().prepare('INSERT INTO oauth_session (sub, value) VALUES (?, ?)').run(
+      DID, unavailable.encrypt(DID, JSON.stringify(sessionValue)),
+    );
+    const sessions = new SqliteSessionStore({ cipher: sessionCipher() });
+    expect(await sessions.get(DID)).toBeUndefined();
+    expect(getDatabase().prepare('SELECT 1 FROM oauth_session WHERE sub = ?').get(DID)).toBeUndefined();
+  });
+
+  it('re-encrypts a previous-key row with the current key on read', async () => {
+    const old = { id: 'old1', key: randomBytes(32) };
+    const current = { id: 'new1', key: randomBytes(32) };
+    const oldCipher = new SessionCipher({ current: old, previous: [] });
+    const envelope = oldCipher.encrypt(DID, JSON.stringify(sessionValue));
+    getDatabase().prepare('INSERT INTO oauth_session (sub, value) VALUES (?, ?)').run(DID, envelope);
+    const sessions = new SqliteSessionStore({
+      cipher: new SessionCipher({ current, previous: [old] }),
+    });
+    expect(await sessions.get(DID)).toEqual(sessionValue);
+    const row = getDatabase().prepare('SELECT value FROM oauth_session WHERE sub = ?').get(DID) as { value: string };
+    expect(row.value).toMatch(/^enc:v1:new1:/);
   });
 
   it('prunes expired OAuth state on insert and rejects expired reads', async () => {
