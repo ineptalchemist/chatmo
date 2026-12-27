@@ -28,7 +28,31 @@ security issue publicly.
 | `dependabot.yml` | - | weekly grouped PRs for npm (root and `/native`) and GitHub Actions |
 
 Code scanning comes from `codeql.yml` on push, pull requests and a weekly
-schedule. Branch protection on `main` requires all ten check contexts on an
+schedule. `.github/scripts/ci-routes.mjs` is the shared policy for `ci.yml`,
+`security.yml`, `codeql.yml` and `deploy.yml`: for push and pull request events
+it compares the base and head commits, then emits the ten route booleans; schedule
+and manual/workflow-dispatch events run everything conservatively. Missing refs,
+shallow/unavailable git history, malformed input and an unrecognized path fail
+open to full coverage. The policy is pure and tested by
+`.github/scripts/ci-routes.test.mjs`.
+
+The workflows never use workflow-level `paths` filters. Every required job still
+completes with its existing check-run name; when its route is false, its expensive
+steps are skipped and an explicit fast-success step reports a green no-op instead
+of making the check disappear. Gitleaks is deliberately universal for pushes and
+pull requests and keeps its full-history scheduled run. CodeQL similarly keeps
+`analyze (javascript-typescript)` present, but skips init, autobuild and analyze
+together on irrelevant paths. Scheduled and manual CodeQL/security runs are full
+coverage.
+
+`deploy.yml` uses the same router. Documentation, native-only and CI-only pushes
+finish green without SSH or service restart; production-affecting pushes wait for
+all ten exact-commit required checks, including `native`, to report `success`
+before using the existing SSH/health-check path. A manual dispatch keeps the
+current behaviour: deploy the dispatched `main` commit without waiting for push
+checks.
+
+Branch protection on `main` requires all ten check contexts on an
 up-to-date branch: the six `ci.yml` jobs (`check`, `test`, `native`, `e2e`,
 `screenshots`, `docs`), the three `security.yml` jobs (`secret scanning
 (gitleaks)`, `dependency audit (pnpm)`, `workflow lint (actionlint)`) and

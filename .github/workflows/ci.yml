@@ -1,6 +1,6 @@
 name: CI
 
-# The app's checks: format-agnostic typecheck of the Astro app.
+# The app's checks: every required job completes green, with irrelevant routes fast no-ops.
 on:
   push:
     branches: [main]
@@ -15,85 +15,141 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  check:
+  routes:
     runs-on: ubuntu-latest
+    outputs:
+      check: ${{ steps.classify.outputs.check }}
+      test: ${{ steps.classify.outputs.test }}
+      native: ${{ steps.classify.outputs.native }}
+      e2e: ${{ steps.classify.outputs.e2e }}
+      screenshots: ${{ steps.classify.outputs.screenshots }}
+      docs: ${{ steps.classify.outputs.docs }}
     steps:
-      - uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2
-        with:
-          egress-policy: audit
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
+      - id: classify
+        name: Classify changed paths
+        env:
+          CI_EVENT_NAME: ${{ github.event_name }}
+          CI_BASE_REF: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+          CI_HEAD_REF: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+        run: node .github/scripts/ci-routes.mjs
+
+  check:
+    needs: routes
+    runs-on: ubuntu-latest
+    steps:
+      - name: Skipped - no relevant changed paths
+        if: needs.routes.outputs.check != 'true'
+        run: echo no-op
+      - uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2
+        if: needs.routes.outputs.check == 'true'
+        with: { egress-policy: audit }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: needs.routes.outputs.check == 'true'
+        with: { persist-credentials: false }
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        if: needs.routes.outputs.check == 'true'
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm check
-      - run: pnpm design:check
+        if: needs.routes.outputs.check == 'true'
+        with: { node-version: 24, cache: pnpm }
+      - if: needs.routes.outputs.check == 'true'
+        run: pnpm install --frozen-lockfile
+      - if: needs.routes.outputs.check == 'true'
+        run: pnpm check
+      - if: needs.routes.outputs.check == 'true'
+        run: pnpm design:check
+      - name: CI routing tests
+        if: needs.routes.outputs.check == 'true'
+        run: node --test .github/scripts/ci-routes.test.mjs
 
   test:
+    needs: routes
     runs-on: ubuntu-latest
     steps:
+      - name: Skipped - no relevant changed paths
+        if: needs.routes.outputs.test != 'true'
+        run: echo no-op
       - uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2
-        with:
-          egress-policy: audit
+        if: needs.routes.outputs.test == 'true'
+        with: { egress-policy: audit }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
+        if: needs.routes.outputs.test == 'true'
+        with: { persist-credentials: false }
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        if: needs.routes.outputs.test == 'true'
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm test:unit
-      - run: pnpm test:protocol
-      - run: pnpm test:node
+        if: needs.routes.outputs.test == 'true'
+        with: { node-version: 24, cache: pnpm }
+      - if: needs.routes.outputs.test == 'true'
+        run: pnpm install --frozen-lockfile
+      - if: needs.routes.outputs.test == 'true'
+        run: pnpm test:unit
+      - if: needs.routes.outputs.test == 'true'
+        run: pnpm test:protocol
+      - if: needs.routes.outputs.test == 'true'
+        run: pnpm test:node
 
   native:
+    needs: routes
     runs-on: ubuntu-latest
     steps:
+      - name: Skipped - no relevant changed paths
+        if: needs.routes.outputs.native != 'true'
+        run: echo no-op
       - uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2
-        with:
-          egress-policy: audit
+        if: needs.routes.outputs.native == 'true'
+        with: { egress-policy: audit }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
+        if: needs.routes.outputs.native == 'true'
+        with: { persist-credentials: false }
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        if: needs.routes.outputs.native == 'true'
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: needs.routes.outputs.native == 'true'
         with:
           node-version: 24
           cache: pnpm
           cache-dependency-path: |
             pnpm-lock.yaml
             native/pnpm-lock.yaml
-      # The native build imports the generated lexicons under src/lexicons,
-      # which import @atproto/lex; root node_modules supplies it.
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm --dir native install --frozen-lockfile
-      - run: pnpm --dir native test
-      - run: pnpm --dir native build
+      # Root node_modules supplies @atproto/lex to generated lexicons used by native.
+      - if: needs.routes.outputs.native == 'true'
+        run: pnpm install --frozen-lockfile
+      - if: needs.routes.outputs.native == 'true'
+        run: pnpm --dir native install --frozen-lockfile
+      - if: needs.routes.outputs.native == 'true'
+        run: pnpm --dir native test
+      - if: needs.routes.outputs.native == 'true'
+        run: pnpm --dir native build
 
   e2e:
+    needs: routes
     runs-on: ubuntu-latest
     steps:
+      - name: Skipped - no relevant changed paths
+        if: needs.routes.outputs.e2e != 'true'
+        run: echo no-op
       - uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2
-        with:
-          egress-policy: audit
+        if: needs.routes.outputs.e2e == 'true'
+        with: { egress-policy: audit }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
+        if: needs.routes.outputs.e2e == 'true'
+        with: { persist-credentials: false }
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        if: needs.routes.outputs.e2e == 'true'
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
+        if: needs.routes.outputs.e2e == 'true'
+        with: { node-version: 24, cache: pnpm }
+      - if: needs.routes.outputs.e2e == 'true'
+        run: pnpm install --frozen-lockfile
       - name: Install Playwright Chromium
+        if: needs.routes.outputs.e2e == 'true'
         run: pnpm exec playwright install --with-deps chromium
       - name: Create local dev certificate (mkcert)
+        if: needs.routes.outputs.e2e == 'true'
         env:
           CAROOT: ${{ runner.temp }}/mkcert
           CHATMO_DEV_CERT_DIR: ${{ runner.temp }}/chatmo-dev-cert
@@ -112,6 +168,7 @@ jobs:
             -key-file "$CHATMO_DEV_CERT_DIR/dev-key.pem" \
             chatmo.localtest.me localhost 127.0.0.1 ::1
       - name: Enable unprivileged user namespaces
+        if: needs.routes.outputs.e2e == 'true'
         run: |
           if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
             sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
@@ -121,27 +178,21 @@ jobs:
           fi
           unshare -rmn -- true
       - name: Run Playwright e2e
+        if: needs.routes.outputs.e2e == 'true'
         env:
           CHATMO_DEV_CERT_DIR: ${{ runner.temp }}/chatmo-dev-cert
           CHATMO_DEV_CA: ${{ runner.temp }}/mkcert/rootCA.pem
           NODE_EXTRA_CA_CERTS: ${{ runner.temp }}/mkcert/rootCA.pem
         run: |
-          env TMPDIR=/tmp pnpm e2e \
-            e2e/01-auth.spec.ts \
-            e2e/02-http.spec.ts \
-            e2e/03-shell.spec.ts \
-            e2e/04-profile.spec.ts \
-            e2e/05-stories-flow.spec.ts \
-            e2e/06-stories-dock.spec.ts \
-            e2e/07-stories-expanded-mobile.spec.ts \
-            e2e/08-stories-expanded-desktop.spec.ts \
-            e2e/09-stories-rail.spec.ts \
-            e2e/10-stories-carousel.spec.ts \
-            e2e/11-friends-handshake.spec.ts \
-            e2e/12-messages.spec.ts \
-            e2e/16-builder.spec.ts
+          specs=(e2e/[0-9][0-9]-*.spec.ts)
+          if [ ! -e "${specs[0]}" ]; then
+            echo "No numbered functional e2e specs found" >&2
+            exit 1
+          fi
+          printf 'Running numbered functional specs:\n%s\n' "${specs[@]}"
+          env TMPDIR=/tmp pnpm e2e "${specs[@]}"
       - name: Upload Playwright traces and report on failure
-        if: failure()
+        if: failure() && needs.routes.outputs.e2e == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: playwright-test-results
@@ -151,37 +202,49 @@ jobs:
           if-no-files-found: ignore
 
   docs:
+    needs: routes
     runs-on: ubuntu-latest
     steps:
+      - name: Skipped - no relevant changed paths
+        if: needs.routes.outputs.docs != 'true'
+        run: echo no-op
       - uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
-        with:
-          egress-policy: audit
+        if: needs.routes.outputs.docs == 'true'
+        with: { egress-policy: audit }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
+        if: needs.routes.outputs.docs == 'true'
+        with: { persist-credentials: false }
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-      - run: node scripts/check-doc-links.mjs
+        if: needs.routes.outputs.docs == 'true'
+        with: { node-version: 24 }
+      - if: needs.routes.outputs.docs == 'true'
+        run: node scripts/check-doc-links.mjs
 
   screenshots:
+    needs: routes
     runs-on: ubuntu-latest
     steps:
+      - name: Skipped - no relevant changed paths
+        if: needs.routes.outputs.screenshots != 'true'
+        run: echo no-op
       - uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2
-        with:
-          egress-policy: audit
+        if: needs.routes.outputs.screenshots == 'true'
+        with: { egress-policy: audit }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
+        if: needs.routes.outputs.screenshots == 'true'
+        with: { persist-credentials: false }
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        if: needs.routes.outputs.screenshots == 'true'
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
+        if: needs.routes.outputs.screenshots == 'true'
+        with: { node-version: 24, cache: pnpm }
+      - if: needs.routes.outputs.screenshots == 'true'
+        run: pnpm install --frozen-lockfile
       - name: Install Playwright Chromium
+        if: needs.routes.outputs.screenshots == 'true'
         run: pnpm exec playwright install --with-deps chromium
       - name: Create local dev certificate (mkcert)
+        if: needs.routes.outputs.screenshots == 'true'
         env:
           CAROOT: ${{ runner.temp }}/mkcert
           CHATMO_DEV_CERT_DIR: ${{ runner.temp }}/chatmo-dev-cert
@@ -200,6 +263,7 @@ jobs:
             -key-file "$CHATMO_DEV_CERT_DIR/dev-key.pem" \
             chatmo.localtest.me localhost 127.0.0.1 ::1
       - name: Enable unprivileged user namespaces
+        if: needs.routes.outputs.screenshots == 'true'
         run: |
           if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
             sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
@@ -209,13 +273,14 @@ jobs:
           fi
           unshare -rmn -- true
       - name: Run Playwright screenshot specs
+        if: needs.routes.outputs.screenshots == 'true'
         env:
           CHATMO_DEV_CERT_DIR: ${{ runner.temp }}/chatmo-dev-cert
           CHATMO_DEV_CA: ${{ runner.temp }}/mkcert/rootCA.pem
           NODE_EXTRA_CA_CERTS: ${{ runner.temp }}/mkcert/rootCA.pem
         run: env TMPDIR=/tmp pnpm e2e e2e/stories.spec.ts e2e/messages.spec.ts e2e/profile.spec.ts e2e/home.spec.ts e2e/landing.spec.ts e2e/errors.spec.ts
       - name: Upload Playwright screenshot results on failure
-        if: failure()
+        if: failure() && needs.routes.outputs.screenshots == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: playwright-screenshot-results

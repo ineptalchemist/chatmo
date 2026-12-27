@@ -62,7 +62,13 @@ Rules:
   changed); report the commands run and their real results.
 - Never weaken, skip, or delete a test to make it pass.
 - New suites and test files must run in CI (`.github/workflows/ci.yml`); a test
-  that only exists locally rots.
+  that only exists locally rots. The functional e2e step discovers every tracked
+  `e2e/[0-9][0-9]-*.spec.ts` automatically, while the six named screenshot specs
+  remain in the screenshot job. New numbered specs must not require a workflow edit.
+- The ten required branch-protection check names must always run to a terminal
+  state; never route them away with workflow-level `paths` filters. Unknown paths
+  or unavailable change history fail open to full coverage. Irrelevant categories
+  finish with an explicit green no-op, never a missing check.
 - Regenerate `src/lexicons/` with `pnpm lex:build`; never hand-edit generated
   files.
 

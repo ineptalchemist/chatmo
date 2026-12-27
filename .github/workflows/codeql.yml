@@ -16,7 +16,25 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  routes:
+    runs-on: ubuntu-latest
+    outputs:
+      codeql: ${{ steps.classify.outputs.codeql }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - id: classify
+        name: Classify changed paths
+        env:
+          CI_EVENT_NAME: ${{ github.event_name }}
+          CI_BASE_REF: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+          CI_HEAD_REF: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+        run: node .github/scripts/ci-routes.mjs
+
   analyze:
+    needs: routes
     runs-on: ubuntu-latest
     permissions:
       security-events: write
@@ -26,15 +44,21 @@ jobs:
       matrix:
         language: [javascript-typescript]
     steps:
+      - name: Skipped - no relevant changed paths
+        if: needs.routes.outputs.codeql != 'true'
+        run: echo no-op
       - uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
-        with:
-          egress-policy: audit
+        if: needs.routes.outputs.codeql == 'true'
+        with: { egress-policy: audit }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
+        if: needs.routes.outputs.codeql == 'true'
+        with: { persist-credentials: false }
       - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        if: needs.routes.outputs.codeql == 'true'
         with:
           languages: ${{ matrix.language }}
           queries: security-and-quality
       - uses: github/codeql-action/autobuild@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        if: needs.routes.outputs.codeql == 'true'
       - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        if: needs.routes.outputs.codeql == 'true'

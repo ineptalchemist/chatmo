@@ -16,6 +16,24 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  routes:
+    runs-on: ubuntu-latest
+    outputs:
+      dependencies: ${{ steps.classify.outputs.dependencies }}
+      actions: ${{ steps.classify.outputs.actions }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - id: classify
+        name: Classify changed paths
+        env:
+          CI_EVENT_NAME: ${{ github.event_name }}
+          CI_BASE_REF: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+          CI_HEAD_REF: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+        run: node .github/scripts/ci-routes.mjs
+
   secrets:
     name: secret scanning (gitleaks)
     runs-on: ubuntu-latest
@@ -36,33 +54,43 @@ jobs:
           ./gitleaks detect --source . --redact --exit-code 1
 
   dependencies:
+    needs: routes
     name: dependency audit (pnpm)
     runs-on: ubuntu-latest
     steps:
+      - name: Skipped - no relevant changed paths
+        if: needs.routes.outputs.dependencies != 'true'
+        run: echo no-op
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
+        if: needs.routes.outputs.dependencies == 'true'
+        with: { persist-credentials: false }
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        if: needs.routes.outputs.dependencies == 'true'
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
+        if: needs.routes.outputs.dependencies == 'true'
+        with: { node-version: 24 }
       # Documented advisories are ignored via auditConfig.ignoreGhsas in
-      # pnpm-workspace.yaml (zod <4.6.6 high via @atproto/*, waiting on
-      # upstream; esbuild <0.28.1 low, Windows dev server only) and
-      # native/pnpm-workspace.yaml (the same zod advisory for @atproto/*).
-      # Review by: 2027-03-17 (docs/security.md)
-      - run: pnpm audit --prod
+      # pnpm-workspace.yaml and native/pnpm-workspace.yaml. Review by 2027-03-17.
+      - name: Audit root package
+        if: needs.routes.outputs.dependencies == 'true'
+        run: pnpm audit --prod
         continue-on-error: false
       - name: Audit native package
+        if: needs.routes.outputs.dependencies == 'true'
         run: |
           pnpm --dir native install --frozen-lockfile
           pnpm --dir native audit --prod
 
   actions:
+    needs: routes
     name: workflow lint (actionlint)
     runs-on: ubuntu-latest
     steps:
+      - name: Skipped - no relevant changed paths
+        if: needs.routes.outputs.actions != 'true'
+        run: echo no-op
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
+        if: needs.routes.outputs.actions == 'true'
+        with: { persist-credentials: false }
       - uses: raven-actions/actionlint@b2c081142d48083ced1b35912160cab58b91b816 # v2
+        if: needs.routes.outputs.actions == 'true'

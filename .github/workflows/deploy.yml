@@ -1,8 +1,6 @@
 name: Deploy
 
-# Deploys main to the production VPS once all required checks are green.
-# Host, user and SSH key live in repository secrets; nothing is built on the
-# runner - the server checks out and builds the exact tested commit.
+# Routes production changes only; the SSH deploy still targets the exact tested commit.
 on:
   push:
     branches: [main]
@@ -17,15 +15,38 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  routes:
+    runs-on: ubuntu-latest
+    outputs:
+      deploy: ${{ steps.classify.outputs.deploy }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - id: classify
+        name: Classify changed paths
+        env:
+          CI_EVENT_NAME: ${{ github.event_name }}
+          CI_BASE_REF: ${{ github.event.before }}
+          CI_HEAD_REF: ${{ github.sha }}
+        run: node .github/scripts/ci-routes.mjs
+
   deploy:
+    needs: routes
     environment: production
     runs-on: ubuntu-latest
     steps:
+      - name: Skipped - no production changed paths
+        if: needs.routes.outputs.deploy != 'true'
+        run: echo no-op
       - uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
+        if: needs.routes.outputs.deploy == 'true'
         with:
           egress-policy: audit
       - id: target
         name: Wait for required checks on main
+        if: needs.routes.outputs.deploy == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
@@ -36,7 +57,7 @@ jobs:
           target="$SHA"
           if [ "$EVENT_NAME" = "push" ]; then
             required=(
-              "check" "test" "e2e" "screenshots" "docs"
+              "check" "test" "native" "e2e" "screenshots" "docs"
               "secret scanning (gitleaks)"
               "dependency audit (pnpm)"
               "workflow lint (actionlint)"
@@ -71,6 +92,7 @@ jobs:
           fi
           echo "target=$target" >> "$GITHUB_OUTPUT"
       - name: Deploy over SSH
+        if: needs.routes.outputs.deploy == 'true'
         env:
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
           DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
