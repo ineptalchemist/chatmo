@@ -1,11 +1,11 @@
 # 2026-12-26 - Web responsiveness plan (measure, remove waits, then choose architecture)
 
-Status: **in progress — Slices 0 (#154), 1 (#156, `647cc155`), and 2a (#157,
-`235b9712`) shipped on `main`; Slice 2b (#158) in progress; Slices 3–6 updated
-with post-2a telemetry and Hydrogen-informed architecture notes.** Evidence
-issue: [#154](https://github.com/ineptalchemist/chatmo/issues/154). This plan is
-the worker handoff and decision gate for all follow-on work. No UI/framework
-decision is being made here.
+Status: **closed — Slices 0–5 shipped on `main` (Slice 0 #154; Slice 1 #156;
+Slice 2a #157; Slice 2b #158; Slice 3 #159; Slice 4 #160; Slice 5 #161).
+Slice 6 was settled on 2026-12-27 on Option 1: keep Astro SSR/BFF with
+framework-free progressive JSON mutations.** The measurement gate is `main`
+`c7ddde48` / report commit `b176909263e6` (see the post-Slice-5 numbers below).
+Evidence issue: [#154](https://github.com/ineptalchemist/chatmo/issues/154).
 
 ## Intent
 
@@ -408,35 +408,65 @@ the cache while retaining Slices 1-2.
 
 ### Slice 5 — canonical mutation response and optimistic UI
 
+**Shipped:** #161 on `main` at `c7ddde48` (2026-12-27). D44 generalized
+`submissionId` explicit rkeys for message/comment mutations, kept no-JS redirects,
+and reconciled enhanced JSON mutations to canonical server state.
+
 **Goal:** acknowledge actions immediately and avoid full POST→redirect→reread when
 the canonical result can be updated directly.
 
-First consider stable fragment/JSON responses for selected POSTs: the server
-remains authoritative, the no-JS redirect still works, and enhanced clients can
-update a smaller region.
+**Implementation:** D44 uses `submissionId` as the explicit PDS rkey for DM sends,
+story comments and DM delete replay. The server remains authoritative: enhanced
+same-origin POSTs receive canonical JSON, while no-JS forms keep `302` redirects.
+Vanilla-TypeScript mutation helpers optimistically append/send/delete and reconcile
+or roll back once against the canonical result.
 
-Optimistic DM send and comment submission are **blocked behind an idempotency
-decision**. Both `sendDirectMessage` (`src/server/space.ts:2086-2098`) and
-`createStoryComment` currently use auto-generated PDS TID rkeys (unlike D32
-`createOwnStory`, which uses `submissionId`). A DOM-only temporary id cannot
-guarantee exactly-once replay. Adding deterministic rkeys/idempotency unlocks
-both:
+The implementation is intentionally separate from profile saves and other
+profile-copy fan-out; those remain protocol/pipeline work rather than UI-state
+assumptions.
 
-- partial-HTML/JSON fragment updates via a ~50 LOC progressive form enhancer
-  (keeping `302` redirects for no-JS and removing `data-astro-reload` from
-  `CommentBar`);
-- safe optimistic append with canonical reconciliation.
-
-Start with the proven action pattern, then consider delete, comments and friend
-or profile actions separately. Profile save may be dominated by sequential
-profile-copy fan-out (`src/server/space.ts:2384-2419`), so it is not assumed to be
-a UI-state problem.
-
-**Acceptance:** visible pending/optimistic state reconciles or rolls back once;
-duplicate click, timeout, offline and validation-error cases have explicit
-tests. No-JS and redirect behavior remains intact.
+**Acceptance:** replay/conflict/idempotent-delete and fixed JSON status coverage
+live in unit/protocol suites; optimistic send/delete/comment behavior plus
+rollback, timeout, offline, no-JS and comment-loaded fallback live in E2E.
 
 ### Slice 6 — architecture decision after telemetry
+
+**Settled decision (2026-12-27): Option 1 — stay on Astro SSR/BFF with
+framework-free progressive JSON mutations.** This is not a new framework or
+service migration. Keep the existing request-model fixes, bounded reads,
+viewer-partitioned short-lived caches, no-JS redirects and progressive
+vanilla-TypeScript mutation reconciliation.
+
+### Post-Slice-5 measurement gate
+
+Verified at `main` `c7ddde48` / report commit `b176909263e6`, Chromium
+159.0.8154.107, `serverBuild: "dev"`, with warm browser + warm BFF unless noted.
+The fake fixture is 6 mutuals/1 thread; local is seeded Alice (2 mutuals/1
+thread) and Dave (0 mutuals). Local PDS state is in-memory PDS evidence; fake
+mode is not PDS evidence.
+
+| Mode | Route | p50 | Document p50 |
+|---|---|---:|---:|
+| Fake (n=5) | `/stories` | 201.25 ms | 19.1 ms |
+| Fake (n=5) | `/messages` | 197.60 ms | 14.2 ms |
+| Fake (n=5) | `/messages/:did` | 178.40 ms | 14.6 ms |
+| Fake (n=5) | `/profile` | 174.09 ms | 12.6 ms |
+| Local Alice (n=3) | `/stories` | 204.87 ms | 36.9 ms |
+| Local Alice (n=3) | `/messages` | 369.12 ms | 189 ms |
+| Local Alice (n=3) | `/messages/:did` | 324.01 ms | 86.4 ms |
+| Local Alice (n=3) | `/profile` | 237.60 ms | 41.6 ms |
+
+The isolated local mutation was 110.68 ms for
+`POST -> redirect -> reread` on Alice → Bob; fake was 110.04 ms. The fake and
+local reports remain single-process/dev observations, not production benchmarks.
+
+**Rationale:** the post-Slices-1–5 state removes the dominant request-model
+and mutation-round-trip costs enough to keep the least-commitment architecture.
+The remaining warm-navigation costs are mostly route/document and browser
+lifecycle work, while cold local state is still PDS/space dominated. No evidence
+justifies a framework migration or a sync/index service. Option 2 remains
+available as an implementation means only if a later measured partial-update
+need appears.
 
 Verified architectural conclusions from the post-2a and Hydrogen review:
 
@@ -516,11 +546,11 @@ exact-head CI + Deploy + Security + CodeQL, then teardown.
 1. **#154** — Slice 0 read map + baseline harness *(shipped)*.
 2. **#156 (`647cc155`)** — Slice 1 request-local dedupe *(shipped)*.
 3. **#157 (`235b9712`)** — Slice 2a bounded parallelism *(shipped)*.
-4. **#158** — Slice 2b visible pending *(in progress)*.
-5. **D34 reconciliation/GET-side-effect decision** — Slice 3 before reusable cache.
-6. **Short-lived read cache** — Slice 4 after invalidation policy.
-7. **Canonical mutation response + idempotent optimistic UI** — Slice 5.
-8. **Architecture decision** — Slice 6 only if targets remain missed.
+4. **#158** — Slice 2b visible pending *(shipped)*.
+5. **#159** — D34 reconciliation/GET-side-effect policy *(shipped)*.
+6. **#160** — Short-lived read cache and invalidation policy *(shipped)*.
+7. **#161** — Canonical mutation response + idempotent optimistic UI *(shipped)*.
+8. **Slice 6** — Settle architecture after post-Slice-5 telemetry *(closed: Option 1)*.
 
 ## Out of scope
 

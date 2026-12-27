@@ -5,7 +5,8 @@ Working notes from design sessions, newest first.
 - [`2026-12-26-web-responsiveness.md`](2026-12-26-web-responsiveness.md) -
   worker-reference plan for #154 and follow-on optimization: browser/server
   timing harness, request deduplication, bounded parallelism, reconciliation
-  policy, visible pending/optimistic UI, and the later framework decision.
+  policy, visible pending/optimistic UI, and the closed Slice 6 Option 1
+  architecture decision.
 - [`2026-12-26-compose-message.md`](2026-12-26-compose-message.md) -
   D43 compose-message from the `/messages` tab: inbox centre compose pencil
   (foam → iris), recipient popover (threads first, then mutuals by name),
