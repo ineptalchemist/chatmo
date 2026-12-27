@@ -321,6 +321,50 @@ label {
   outline-offset: var(--focus-offset);
 }
 
+/* D41/Slice 2b: visible pending feedback has no box-model footprint. */
+[data-nav-pending="true"][aria-disabled="true"] {
+  opacity: 0.65;
+  cursor: progress;
+  transition: opacity var(--motion-hover) var(--motion-ease-out);
+}
+
+.profile-button[data-nav-pending="true"] .profile-button__avatar {
+  border-color: var(--color-iris);
+}
+
+#main[aria-busy="true"]::before {
+  content: '';
+  position: fixed;
+  inset-block-start: var(--app-offset-top, 0px);
+  inset-inline: 0;
+  height: 2px;
+  z-index: 200;
+  pointer-events: none;
+  background: linear-gradient(90deg, var(--color-rose), var(--color-iris), var(--color-foam));
+  background-size: 200% 100%;
+  animation:
+    nav-pending-fade var(--motion-hover) var(--motion-ease-out) 100ms both,
+    nav-pending-shimmer 1.4s ease-in-out 100ms infinite;
+}
+
+@keyframes nav-pending-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 0.85;
+  }
+}
+
+@keyframes nav-pending-shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -100% 0;
+  }
+}
+
 /* D41 S4 (#150): after a client navigation whose activated control was not
    in a persisted node, the nav-polish runtime moves focus to the new
    #main (tabindex="-1", focus({ preventScroll: true })). The landing must
@@ -403,6 +447,13 @@ label {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  #main[aria-busy="true"]::before {
+    animation: none;
+    opacity: 0.85;
+    background: var(--color-iris);
+    background-size: 100% 100%;
+  }
+
   html {
     scroll-behavior: auto;
   }

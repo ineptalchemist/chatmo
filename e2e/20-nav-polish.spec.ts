@@ -31,7 +31,7 @@ async function delayResponse(page: Page, urlPattern: string, ms: number): Promis
   });
 }
 
-test('buffered navigation marks #main aria-busy and clears it after the swap', async ({
+test('buffered navigation is visible within one paint without shifting, then supersedes cleanly', async ({
   page,
 }) => {
   test.setTimeout(180_000);
@@ -42,26 +42,77 @@ test('buffered navigation marks #main aria-busy and clears it after the swap', a
   await expect(page.locator('#main')).not.toHaveAttribute('aria-busy');
   await setWindowMarker(page);
 
+  let messagesRequests = 0;
+  page.on('request', (request) => {
+    if (new URL(request.url()).pathname === '/messages' && request.resourceType() === 'fetch') {
+      messagesRequests += 1;
+    }
+  });
   await delayResponse(page, '**/messages', 800);
-  const dock = page.getByRole('navigation', { name: 'Main menu' });
-  await dock.getByRole('link', { name: 'messages' }).click();
-  await expect(page.locator('#main')).toHaveAttribute('aria-busy', 'true');
-  await expect(page).toHaveURL(`${ORIGIN}/messages`);
-  await expect(page.locator('[data-messages-stage]')).toBeVisible();
-  await expect(page.locator('#main')).not.toHaveAttribute('aria-busy');
-  expect(await windowMarker(page)).toBe('kept');
-  await page.unroute('**/messages');
-
-  // Supersede path: a newer navigation aborts the pending one, and the swap
-  // that finally lands clears the pending state again.
   await delayResponse(page, '**/profile', 800);
-  await page.locator('.app-topbar .profile-button').click();
+
+  const dock = page.getByRole('navigation', { name: 'Main menu' });
+  const messagesTab = dock.getByRole('link', { name: 'messages' });
+  const profileButton = page.locator('.app-topbar .profile-button');
+  const messagesBox = await messagesTab.boundingBox();
+  const mainBox = await page.locator('#main').boundingBox();
+  expect(messagesBox).not.toBeNull();
+  expect(mainBox).not.toBeNull();
+
+  await messagesTab.click();
+  const pendingPaint = await page.evaluate(async () => {
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    const main = document.getElementById('main');
+    const control = document.querySelector<HTMLAnchorElement>(
+      '.dock a[href="/messages"]',
+    );
+    const rect = (element: Element | null) => {
+      if (!(element instanceof Element)) return null;
+      const box = element.getBoundingClientRect();
+      return { x: box.x, y: box.y, width: box.width, height: box.height };
+    };
+    return {
+      busy: main?.getAttribute('aria-busy'),
+      pending: control?.getAttribute('data-nav-pending'),
+      ariaDisabled: control?.getAttribute('aria-disabled'),
+      controlBox: rect(control),
+      mainBox: rect(main),
+      focused: document.activeElement === control,
+    };
+  });
+  expect(pendingPaint).toMatchObject({
+    busy: 'true',
+    pending: 'true',
+    ariaDisabled: 'true',
+    focused: true,
+    controlBox: messagesBox,
+    mainBox,
+  });
+
+  // `aria-disabled` makes Playwright consider this control disabled, so
+  // force one real pointer activation to prove the capture guard suppresses
+  // the router rather than relying on Playwright's actionability check.
+  await messagesTab.click({ force: true });
+  await page.waitForTimeout(100);
+  expect(messagesRequests).toBe(1);
+  await expect(messagesTab).toHaveAttribute('data-nav-pending', 'true');
+
+  // A different persisted control supersedes and aborts the prior fetch: the
+  // first control loses pending state before the new one gains it.
+  await profileButton.click();
+  await expect(messagesTab).not.toHaveAttribute('data-nav-pending');
+  await expect(messagesTab).not.toHaveAttribute('aria-disabled');
+  await expect(profileButton).toHaveAttribute('data-nav-pending', 'true');
+  await expect(profileButton).toHaveAttribute('aria-disabled', 'true');
   await expect(page.locator('#main')).toHaveAttribute('aria-busy', 'true');
-  await page.locator('.app-topbar .wordmark').click();
-  await expect(page).toHaveURL(`${ORIGIN}/stories`);
-  await expect(page.locator('[data-stories-stage]')).toBeVisible();
+  await expect(page).toHaveURL(`${ORIGIN}/profile`);
+  await expect(page.getByRole('heading', { name: 'Alice', level: 1 })).toBeVisible();
+  await expect(profileButton).not.toHaveAttribute('data-nav-pending');
+  await expect(profileButton).not.toHaveAttribute('aria-disabled');
   await expect(page.locator('#main')).not.toHaveAttribute('aria-busy');
   expect(await windowMarker(page)).toBe('kept');
+
+  await page.unroute('**/messages');
   await page.unroute('**/profile');
 });
 
@@ -174,18 +225,79 @@ test.describe('reduced motion', () => {
     await expect(page.locator('[data-stories-stage]')).toBeVisible();
     await setWindowMarker(page);
 
+    await delayResponse(page, '**/messages', 800);
     const dock = page.getByRole('navigation', { name: 'Main menu' });
-    await dock.getByRole('link', { name: 'messages' }).click();
+    const messagesTab = dock.getByRole('link', { name: 'messages' });
+    await messagesTab.click();
+    const pending = await page.evaluate(async () => {
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      const main = document.getElementById('main');
+      const control = document.querySelector<HTMLElement>('.dock a[href="/messages"]');
+      return {
+        animation: getComputedStyle(main as Element, '::before').animationName,
+        busy: main?.getAttribute('aria-busy'),
+        pending: control?.getAttribute('data-nav-pending'),
+        ariaDisabled: control?.getAttribute('aria-disabled'),
+        active: document.activeElement === control,
+      };
+    });
+    expect(pending).toEqual({
+      animation: 'none',
+      busy: 'true',
+      pending: 'true',
+      ariaDisabled: 'true',
+      active: true,
+    });
     await expect(page).toHaveURL(`${ORIGIN}/messages`);
     await expect(page.locator('[data-messages-stage]')).toBeVisible();
     expect(await windowMarker(page)).toBe('kept');
     await expect(page.locator('#main')).not.toHaveAttribute('aria-busy');
+    await expect(messagesTab).not.toHaveAttribute('data-nav-pending');
+    await expect(messagesTab).not.toHaveAttribute('aria-disabled');
 
+    await page.unroute('**/messages');
     await dock.getByRole('link', { name: 'stories' }).click();
     await expect(page).toHaveURL(`${ORIGIN}/stories`);
     await expect(page.locator('[data-stories-stage]')).toBeVisible();
     expect(await windowMarker(page)).toBe('kept');
   });
+});
+
+test('an aborted router fetch clears visible pending state instead of sticking', async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await signIn(page, 'alice');
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/stories');
+  await expect(page.locator('[data-stories-stage]')).toBeVisible();
+
+  const messagesTab = page
+    .getByRole('navigation', { name: 'Main menu' })
+    .getByRole('link', { name: 'messages' });
+  let failedFetches = 0;
+  await page.route('**/messages', async (route) => {
+    if (route.request().resourceType() === 'fetch') {
+      failedFetches += 1;
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      await route.abort('failed');
+      return;
+    }
+    // Astro falls back from its failed internal fetch to a native document
+    // navigation, which should arrive with all router-only state absent.
+    await route.continue();
+  });
+
+  await messagesTab.click({ noWaitAfter: true });
+  await expect(messagesTab).toHaveAttribute('data-nav-pending', 'true');
+  await expect(page.locator('#main')).toHaveAttribute('aria-busy', 'true');
+  await expect.poll(() => failedFetches).toBeGreaterThan(0);
+  await expect(page).toHaveURL(`${ORIGIN}/messages`);
+  await expect(page.locator('[data-messages-stage]')).toBeVisible();
+  await expect(page.locator('#main')).not.toHaveAttribute('aria-busy');
+  await expect(page.locator('[data-nav-pending="true"]')).toHaveCount(0);
+  await expect(page.locator('[aria-disabled="true"][data-nav-pending]')).toHaveCount(0);
+  await page.unroute('**/messages');
 });
 
 test('no-JS navigation stays native and the served markup stays router-free', async ({

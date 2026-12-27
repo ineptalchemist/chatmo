@@ -216,11 +216,12 @@ chatmo/
 │   ├── layouts/scroll-memory.ts / swap-polish.ts  D41 progressive
 │   │                    enhancement entries bundled from Base's body
 │   │                    script: inner-scroll offset memory (S0) and the S4
-│   │                    pending aria-busy state + swap focus landing
-│   │                    (#150)
+│   │                    pending aria-busy / control pending state + swap
+│   │                    focus landing (#150, amended by #158)
 │   ├── styles/          tokens.css (generated from design/tokens.json by
 │   │                    scripts/build-tokens.mjs, D19), global.css
-│   │                    (viewport/safe-area vars, html/body lock, .app-shell),
+│   │                    (viewport/safe-area vars, html/body lock, .app-shell,
+│   │                    #158 pending hairline),
 │   │                    profile.css (shared `/profile` group-heading and
 │   │                    rows-card primitives used by the section components)
 │   ├── middleware.ts    gates /dev/* to dev builds (plain-text 404 in production);
@@ -536,12 +537,19 @@ active-tab sync + the `/messages` inbox composer for its chooser), S3
 `/stories`, the `/messages` inbox and `/profile`, per-page metrics modifiers
 and profile-button `aria-current` synced from `location.pathname` on
 `astro:page-load`; expanded-story/thread bars stay native without a persist
-key) and S4 (pending/focus/announcer polish, #150) are implemented. S4 adds
-the aria-only pending state (Base's bundled `swap-polish.ts` sets
-`aria-busy="true"` on the outgoing `<main id="main">` on
-`astro:before-preparation` and clears it on `astro:after-swap` and
-`astro:page-load`, so a buffered or superseded navigation never leaves the
-old screen falsely busy; the swapped-in `#main` is a fresh node), the swap
+key) and S4 (pending/focus/announcer polish, #150, amended by Slice 2b #158) are
+implemented. Base's bundled `swap-polish.ts` sets `#main[aria-busy="true"]`
+plus `data-nav-pending="true"` and `aria-disabled="true"` on the activated
+control (`sourceElement`) on `astro:before-preparation`, with a capture-phase
+duplicate-activation guard and multi-path abort/failure cleanup (`signal`
+abort, `loader` wrap, `defaultPrevented` microtask, `after-swap`, `page-load`)
+so a buffered, superseded, aborted or failed navigation never leaves the old
+screen or control falsely busy (the swapped-in `#main` is a fresh node).
+`src/styles/global.css` renders a zero-CLS `#main[aria-busy="true"]::before`
+2px top hairline (100ms delay, static `--color-iris` under
+`prefers-reduced-motion: reduce`) and
+`[data-nav-pending="true"][aria-disabled="true"]` opacity/cursor feedback without
+shifting layout or changing idle pixels. S4 also adds the swap
 focus landing (`#main` carries `tabindex="-1"` in Base and no focus ring;
 after `astro:after-swap`, focus moves there with `preventScroll` only when
 nothing survived the swap — controls in the persisted dock/top bar keep

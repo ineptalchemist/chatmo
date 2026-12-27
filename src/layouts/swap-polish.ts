@@ -1,7 +1,7 @@
 // Pending/focus polish for the D41 persistent shell (S4, #150): progressive
 // enhancement for ClientRouter's client-side navigations, imported by Base's
-// bundled body script beside scroll-memory. Both jobs are aria/focus
-// semantics only — no visual change.
+// bundled body script beside scroll-memory. The runtime adds accessible pending
+// semantics plus a pixel-neutral visible pending indicator.
 //
 // - Pending state: the router keeps the old screen visible while it fetches
 //   and buffers the next HTML (`res.text()`), so a slow navigation is
@@ -9,10 +9,8 @@
 //   `aria-busy="true"` on `<main id="main">` and `astro:page-load` clears it;
 //   a defensive `astro:after-swap` clear covers the swap fallback path. A
 //   superseding navigation (the router aborts the previous one and fires
-//   before-preparation again) just re-sets it on the still-mounted `#main`,
-//   and a failed/prevented fetch falls back to a full browser navigation,
-//   which replaces the document — and the attribute — entirely, so the
-//   pending state never sticks.
+//   before-preparation again) first clears the old control, then marks the new
+//   one. A token keeps stale abort/loader callbacks from clearing newer state.
 // - Focus landing: Astro's swap leaves focus on `body` when the activated
 //   control was not in a persisted node (the dock/top bar), so keyboard and
 //   screen-reader users would land nowhere after the swap. After each swap,
@@ -36,6 +34,17 @@ export interface SwapPolishRuntime {
   globalsBound: boolean;
 }
 
+export interface PendingControl {
+  el: HTMLElement;
+  addedAriaDisabled: boolean;
+}
+
+type BeforePreparationEvent = Event & {
+  sourceElement?: Element | null;
+  loader?: (() => void | Promise<void>) | null;
+  signal?: AbortSignal;
+};
+
 type SwapPolishWindow = Window & {
   __chatmoSwapPolishRuntime?: SwapPolishRuntime;
 };
@@ -53,6 +62,26 @@ export function needsFocusLanding(
   return !active || active === body || active === root;
 }
 
+/** Mark an activated control pending without changing native button state. */
+export function markPendingControl(el: HTMLElement): PendingControl {
+  const addedAriaDisabled = !el.hasAttribute('aria-disabled');
+  el.setAttribute('data-nav-pending', 'true');
+  if (addedAriaDisabled) el.setAttribute('aria-disabled', 'true');
+  return { el, addedAriaDisabled };
+}
+
+/** Clear only attributes owned by the pending runtime, even after DOM removal. */
+export function clearPendingControl(pending: PendingControl | null): void {
+  if (!pending) return;
+  pending.el.removeAttribute('data-nav-pending');
+  if (pending.addedAriaDisabled) pending.el.removeAttribute('aria-disabled');
+}
+
+/** A click or submit from inside a pending control must not initiate work again. */
+export function shouldBlockPendingInteraction(event: Event): boolean {
+  return event.target instanceof Element && event.target.closest('[data-nav-pending="true"]') !== null;
+}
+
 export function startSwapPolish(doc: Document = document): void {
   const win = doc.defaultView;
   if (!win) return;
@@ -66,13 +95,59 @@ export function startSwapPolish(doc: Document = document): void {
     return doc.querySelector<HTMLElement>(MAIN_SELECTOR);
   }
 
-  doc.addEventListener('astro:before-preparation', () => {
-    main()?.setAttribute('aria-busy', 'true');
-  });
+  let navToken = 0;
+  let pendingControl: PendingControl | null = null;
+
+  function clearControl(): void {
+    clearPendingControl(pendingControl);
+    pendingControl = null;
+  }
+
+  function clearIfToken(token: number): void {
+    if (token !== navToken) return;
+    clearPending();
+  }
 
   function clearPending(): void {
     main()?.removeAttribute('aria-busy');
+    clearControl();
   }
+
+  doc.addEventListener('astro:before-preparation', (event: Event) => {
+    const token = ++navToken;
+    clearControl();
+    main()?.setAttribute('aria-busy', 'true');
+
+    const e = event as BeforePreparationEvent;
+    if (e.sourceElement instanceof HTMLElement) {
+      pendingControl = markPendingControl(e.sourceElement);
+    }
+
+    e.signal?.addEventListener('abort', () => clearIfToken(token), { once: true });
+
+    if (e.loader) {
+      const orig = e.loader;
+      e.loader = async () => {
+        try {
+          await orig();
+        } finally {
+          if (e.defaultPrevented || e.signal?.aborted) clearIfToken(token);
+        }
+      };
+    }
+
+    queueMicrotask(() => {
+      if (e.defaultPrevented || e.signal?.aborted) clearIfToken(token);
+    });
+  });
+
+  const blockPendingInteraction = (event: Event): void => {
+    if (!shouldBlockPendingInteraction(event)) return;
+    event.preventDefault();
+    event.stopPropagation();
+  };
+  doc.addEventListener('click', blockPendingInteraction, true);
+  doc.addEventListener('submit', blockPendingInteraction, true);
 
   // The swapped-in #main is a fresh node without the attribute; clearing
   // again on after-swap and page-load guarantees a pending state can never

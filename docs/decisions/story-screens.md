@@ -581,3 +581,14 @@ node, so their contents stay fresh; the persisted centre re-syncs
 and `astro:page-load`, and the `dock-centre-icon` name morphs the icon inside
 the cradle. The D41 S2 static-closed `StoryComposer` root on `/messages` is
 retired. The rest of D41 stands.
+
+Amended by Slice 2b (#158): satisfies the mid-navigation pending-state revisit
+trigger. `swap-polish.ts` sets `#main[aria-busy="true"]` plus
+`data-nav-pending="true"` and `aria-disabled="true"` on the activated control
+(`sourceElement`), with a capture-phase duplicate-activation guard and multi-path
+abort/failure cleanup (`signal` abort, `loader` wrap, `defaultPrevented`
+microtask, `after-swap`, `page-load`). `src/styles/global.css` renders a
+zero-CLS `#main[aria-busy="true"]::before` 2px top hairline (100ms delay, static
+`--color-iris` under `prefers-reduced-motion: reduce`) and
+`[data-nav-pending="true"][aria-disabled="true"]` opacity/cursor feedback without
+shifting layout or changing idle pixels.
