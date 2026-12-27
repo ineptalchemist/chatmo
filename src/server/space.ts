@@ -150,8 +150,50 @@ import {
   type TimelineEntry,
 } from './space-view';
 import { perfCounter, perfSpan } from './perf-trace';
+import { invalidateRequest, memoizeRequest } from './request-context';
 
 export type { Did } from './space-view';
+
+const DEFAULT_OAUTH_SCOPE: object = Object.freeze({});
+
+export interface VerifiedOAuthSessionOutcome {
+  status: 'ok' | 'expected-error' | 'scope-miss';
+  restored: { session: unknown; lexClient: Client } | null;
+}
+
+export async function restoreVerifiedOAuthSession(
+  did: string,
+  getClient: () => Promise<Pick<NodeOAuthClient, 'restore'>> = oauthClient,
+  oauthScope: object = DEFAULT_OAUTH_SCOPE,
+): Promise<VerifiedOAuthSessionOutcome> {
+  return memoizeRequest(oauthScope, did, 'oauth:restore', () =>
+    perfSpan('session.oauth.restore', async () => {
+      perfCounter('session.oauth.restore');
+      const client = await getClient();
+      let session: Awaited<ReturnType<typeof client.restore>>;
+      try {
+        session = await client.restore(did as Did);
+      } catch (error) {
+        if (isExpectedSessionError(error)) return { status: 'expected-error', restored: null };
+        throw error;
+      }
+      if (!(await sessionHasCurrentScope(session))) {
+        return { status: 'scope-miss', restored: null };
+      }
+      return { status: 'ok', restored: { session, lexClient: new Client(session as never) } };
+    }),
+  );
+}
+
+export function invalidateVerifiedOAuthSession(
+  did: string,
+  oauthScope: object = DEFAULT_OAUTH_SCOPE,
+): void {
+  invalidateRequest(
+    ({ scope, viewer, key }) =>
+      scope === oauthScope && viewer === did && key === 'oauth:restore',
+  );
+}
 
 // D39 direct-message addressing. The pair key is the same under either
 // author's authority so both sides compute both outbox URIs without an index.
@@ -367,6 +409,8 @@ function blobErrorTag(error: unknown): string {
 export function createSpaceService(
   deps: SpaceServiceDeps = {},
 ): SpaceView & DirectMessageSpaceView {
+  const serviceScope = {};
+  const oauthScope = deps.getOAuthClient ? serviceScope : DEFAULT_OAUTH_SCOPE;
   const getOAuthClient = deps.getOAuthClient ?? oauthClient;
   let rendezvousStore = deps.rendezvousStore;
   const getRendezvous = (): RendezvousStore => (rendezvousStore ??= getRendezvousStore());
@@ -417,15 +461,9 @@ export function createSpaceService(
   );
 
   async function openCommunitySpace(did: string) {
-    const client = await getOAuthClient();
-    const session = await client.restore(did as Did).catch((error: unknown) => {
-      // A revoked/expired grant between resolveViewer and this call reads as
-      // signed out (no space) instead of surfacing as a 500.
-      if (isExpectedSessionError(error)) return null;
-      throw error;
-    });
-    if (!session) return null;
-    const lexClient = new Client(session);
+    const restored = await restoreSessionFor(did);
+    if (!restored) return null;
+    const { lexClient } = restored;
     const target = deps.openLegacyCommunitySpace
       ? deps.openLegacyCommunitySpace(lexClient, did)
       : selectOwnCommunitySpace(
@@ -1330,19 +1368,7 @@ export function createSpaceService(
   async function restoreSessionFor(
     did: string,
   ): Promise<{ session: unknown; lexClient: Client } | null> {
-    return perfSpan('session.oauth.restore', async () => {
-      perfCounter('session.oauth.restore');
-      const client = await getOAuthClient();
-      let session: Awaited<ReturnType<typeof client.restore>>;
-      try {
-        session = await client.restore(did as Did);
-      } catch (error) {
-        if (isExpectedSessionError(error)) return null;
-        throw error;
-      }
-      if (!(await sessionHasCurrentScope(session))) return null;
-      return { session, lexClient: new Client(session as never) };
-    });
+    return (await restoreVerifiedOAuthSession(did, getOAuthClient, oauthScope)).restored;
   }
 
   function credentialProviderFor(agent: Client['agent']): SpaceCredentialProvider {
@@ -1408,12 +1434,45 @@ export function createSpaceService(
     );
   }
 
+  function invalidateOwnHalfRequestState(ownerDid: string, otherDid?: string): void {
+    const ownerSpacePrefix = `roster:${personalSpaceUriFor(ownerDid)}:`;
+    const ownHalfKey = `own-half:${personalSpaceUriFor(ownerDid)}`;
+    invalidateRequest(({ scope, viewer, key }) => {
+      if (scope !== serviceScope) return false;
+      if (viewer === ownerDid && key === ownHalfKey) return true;
+      if (key.startsWith(ownerSpacePrefix)) return true;
+      if (otherDid === undefined) {
+        return (viewer === ownerDid && key.startsWith('mutual:')) || key === `mutual:${ownerDid}`;
+      }
+      return (
+        (viewer === ownerDid && key === `mutual:${otherDid}`) ||
+        (viewer === otherDid && key === `mutual:${ownerDid}`)
+      );
+    });
+  }
+
+
   function invalidateMutualCache(a: string, b: string): void {
     mutualVerificationCache.delete(`${a}\0${b}`);
     mutualVerificationCache.delete(`${b}\0${a}`);
+    invalidateOwnHalfRequestState(a, b);
+    invalidateOwnHalfRequestState(b, a);
   }
 
   async function readAuthorityRoster(
+    space: SpaceClient<typeof communitySpace>,
+    authorityDid: string,
+    viewerDid: string,
+  ): Promise<MemberRecordView[]> {
+    return memoizeRequest(
+      serviceScope,
+      viewerDid,
+      `roster:${space.ref.toString()}:${authorityDid}`,
+      () => readAuthorityRosterUncached(space, authorityDid),
+    );
+  }
+
+  async function readAuthorityRosterUncached(
     space: SpaceClient<typeof communitySpace>,
     authorityDid: string,
   ): Promise<MemberRecordView[]> {
@@ -1434,13 +1493,26 @@ export function createSpaceService(
     restored: { lexClient: Client },
     viewerDid: string,
     opened?: { uri: string; space: SpaceClient<typeof communitySpace> },
+    options?: { bypassMemo?: boolean },
+  ): Promise<OwnHalfEvidence> {
+    const uri = opened?.uri ?? personalSpaceUriFor(viewerDid);
+    if (options?.bypassMemo) return readOwnHalfUncached(restored, viewerDid, opened);
+    return memoizeRequest(serviceScope, viewerDid, `own-half:${uri}`, () =>
+      readOwnHalfUncached(restored, viewerDid, opened),
+    );
+  }
+
+  async function readOwnHalfUncached(
+    restored: { lexClient: Client },
+    viewerDid: string,
+    opened?: { uri: string; space: SpaceClient<typeof communitySpace> },
   ): Promise<OwnHalfEvidence> {
     perfCounter('own_half.read');
     let roster: MemberRecordView[] | null = null;
     let members: string[] | null = null;
     try {
       const space = opened?.space ?? spaceFromLexClient(restored.lexClient, viewerDid);
-      roster = await readAuthorityRoster(space, viewerDid);
+      roster = await readAuthorityRoster(space, viewerDid, viewerDid);
     } catch {
       roster = null;
     }
@@ -1466,11 +1538,12 @@ export function createSpaceService(
   async function readOtherHalf(
     restored: { lexClient: Client },
     otherDid: string,
+    viewerDid: string,
     space?: SpaceClient<typeof communitySpace>,
   ): Promise<OtherHalfEvidence> {
     try {
       const otherSpace = space ?? spaceFromLexClient(restored.lexClient, otherDid);
-      const roster = await readAuthorityRoster(otherSpace, otherDid);
+      const roster = await readAuthorityRoster(otherSpace, otherDid, viewerDid);
       return { readable: true, roster };
     } catch {
       return { readable: false, roster: null };
@@ -1492,17 +1565,25 @@ export function createSpaceService(
         other: { readable: true, roster: [] },
       });
     }
+    const evaluated = await memoizeRequest(serviceScope, viewerDid, `mutual:${otherDid}`, () =>
+      verifyMutualUncached(viewerDid, otherDid, restoredInput),
+    );
+    if (evaluated.mutual && !deps.mutualVerifier) {
+      getFriendState().recordVerified(viewerDid, otherDid, clock());
+    }
+    return evaluated;
+  }
+
+  async function verifyMutualUncached(
+    viewerDid: string,
+    otherDid: string,
+    restoredInput?: { lexClient: Client } | null,
+  ): Promise<MutualEvaluation> {
     const key = `${viewerDid}\0${otherDid}`;
-    const rememberVerified = (result: MutualEvaluation): MutualEvaluation => {
-      if (result.mutual && !deps.mutualVerifier) {
-        getFriendState().recordVerified(viewerDid, otherDid, clock());
-      }
-      return result;
-    };
     const cached = mutualVerificationCache.get(key);
     if (cached) {
       perfCounter('mutual.verify.hit');
-      return rememberVerified(cached);
+      return cached;
     }
     perfCounter('mutual.verify.miss');
     const restored =
@@ -1519,11 +1600,11 @@ export function createSpaceService(
       });
     } else {
       const own = await readOwnHalf(restored, viewerDid);
-      const other = await readOtherHalf(restored, otherDid);
+      const other = await readOtherHalf(restored, otherDid, viewerDid);
       result = evaluateMutual({ viewerDid, otherDid, own, other });
     }
     mutualVerificationCache.set(key, result, result.mutual ? 30_000 : 5_000);
-    return rememberVerified(result);
+    return result;
   }
 
   // Find the caller's own personal space (filtering by authority, paginating
@@ -1553,6 +1634,7 @@ export function createSpaceService(
       { policy: memberspace.policy.$build({}) },
       { didResolver: getDidResolver(), credentialProvider: credentialProviderFor(lexClient.agent) },
     );
+    invalidateOwnHalfRequestState(did);
     return { uri: created.uri, space: created as SpaceClient<typeof communitySpace> };
   }
 
@@ -1697,7 +1779,7 @@ export function createSpaceService(
     for (const mutualDid of mutualDids) {
       try {
         const space = spaceFromLexClient(restored.lexClient, mutualDid);
-        const roster = await readAuthorityRoster(space, mutualDid);
+        const roster = await readAuthorityRoster(space, mutualDid, did);
         const evaluation = evaluateMutual({
           viewerDid: did,
           otherDid: mutualDid,
@@ -1838,7 +1920,7 @@ export function createSpaceService(
     const ownExpired: ExpirableStoryEntry[] = [];
     let ownerRoster: MemberRecordView[] = [];
     try {
-      ownerRoster = await readAuthorityRoster(space, owner);
+      ownerRoster = await readAuthorityRoster(space, owner, did);
     } catch (error) {
       if (!isMembershipNotReadyError(error)) {
         errors.push({ repo: owner, message: toErrorMessage(error) });
@@ -2358,6 +2440,7 @@ export function createSpaceService(
         await opened.space.create(record);
       }
     }
+    invalidateOwnHalfRequestState(ownerDid, friendDid);
     await addFriendToDirectSpace(ownerDid, lexClient, friendDid);
   }
 
@@ -2398,6 +2481,7 @@ export function createSpaceService(
     } catch (error) {
       if (!isSpaceMissingError(error)) throw error;
     }
+    invalidateOwnHalfRequestState(ownerDid, friendDid);
     await removeFriendFromDirectSpace(ownerDid, lexClient, friendDid);
   }
 
@@ -2485,8 +2569,9 @@ export function createSpaceService(
     restored: { lexClient: Client },
     viewerDid: string,
     otherDid: string,
+    options?: { bypassMemo?: boolean },
   ): Promise<boolean> {
-    const own = await readOwnHalf(restored, viewerDid);
+    const own = await readOwnHalf(restored, viewerDid, undefined, options);
     return Boolean(
       own.roster &&
         own.members &&
@@ -2707,6 +2792,14 @@ export function createSpaceService(
   async function reconcileOwnFriendChanges(
     did: string,
   ): Promise<Awaited<ReturnType<typeof restoreSessionFor>>> {
+    return memoizeRequest(serviceScope, did, 'reconcile', () =>
+      reconcileOwnFriendChangesUncached(did),
+    );
+  }
+
+  async function reconcileOwnFriendChangesUncached(
+    did: string,
+  ): Promise<Awaited<ReturnType<typeof restoreSessionFor>>> {
     return perfSpan('friend.reconciliation', async () => {
       perfCounter('friend.reconciliation');
       const nowMs = clock();
@@ -2730,6 +2823,7 @@ export function createSpaceService(
   async function readOtherHalfDetailed(
     restored: { lexClient: Client },
     otherDid: string,
+    viewerDid: string,
   ): Promise<{
     readable: boolean;
     roster: MemberRecordView[] | null;
@@ -2737,7 +2831,7 @@ export function createSpaceService(
   }> {
     try {
       const otherSpace = spaceFromLexClient(restored.lexClient, otherDid);
-      const roster = await readAuthorityRoster(otherSpace, otherDid);
+      const roster = await readAuthorityRoster(otherSpace, otherDid, viewerDid);
       return { readable: true, roster, denialKind: 'definitive-denial' };
     } catch (error) {
       const classification = classifySpaceAccessError(error);
@@ -2774,7 +2868,7 @@ export function createSpaceService(
       obs.pendingHalfExpiresAt !== null && nowMs >= obs.pendingHalfExpiresAt;
     if (!hasGraceEvidence && !hasPendingEvidence) return;
     if (!hasGraceEvidence && hasAcceptedInviteWith(did, otherDid)) return;
-    const other = await readOtherHalfDetailed(restored, otherDid);
+    const other = await readOtherHalfDetailed(restored, otherDid, did);
     if (other.readable && rosterHasSubject(other.roster, did)) return;
     const denialKind: SpaceAccessErrorKind = other.readable
       ? 'definitive-denial'
@@ -2995,7 +3089,7 @@ export function createSpaceService(
       : nowMs + getRendezvous().ttlMs;
     try {
       try {
-        hadHalf = await ownHalfHas(restored, did, view.inviterDid);
+        hadHalf = await ownHalfHas(restored, did, view.inviterDid, { bypassMemo: true });
       } catch {
         hadHalf = false;
       }
@@ -3043,7 +3137,7 @@ export function createSpaceService(
         }
       }
       invalidateMutualCache(did, view.inviterDid);
-      throw friendActionError(error);
+        throw friendActionError(error);
     }
     invalidateMutualCache(did, view.inviterDid);
     try {
@@ -3106,10 +3200,10 @@ export function createSpaceService(
     try {
       if (row.status === 'declined') {
         getRendezvous().ackInvite({ id: row.id, did });
-        return;
+            return;
       }
       getRendezvous().cancelInvite({ id: row.id, did });
-    } catch (error) {
+      } catch (error) {
       throw friendActionError(error);
     }
   }
@@ -3118,7 +3212,7 @@ export function createSpaceService(
     if (did === friendDid) throw new Error('not a mutual');
     const restored = await restoreSessionFor(did);
     if (!restored) throw new Error('sign-in session unavailable');
-    const hasOwn = await ownHalfHas(restored, did, friendDid).catch(() => false);
+    const hasOwn = await ownHalfHas(restored, did, friendDid, { bypassMemo: true }).catch(() => false);
     if (!hasOwn) throw new Error('not a mutual');
     await removeMemberFromOwnSpace(did, restored.lexClient, friendDid);
     invalidateMutualCache(did, friendDid);

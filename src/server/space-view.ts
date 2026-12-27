@@ -3,11 +3,12 @@
 // development `CHATMO_DATA=fake` swaps in an in-memory fixture implementation;
 // production builds compile that branch away.
 // Tests: space-view.upload.unit.test.ts, stories.unit.test.ts, space-methods.unit.test.ts, direct-messages.unit.test.ts, fake-home.unit.test.ts.
-import { isExpectedSessionError } from '@atproto/oauth-client-node';
-import { createSpaceService } from './space';
+import {
+  createSpaceService,
+  invalidateVerifiedOAuthSession,
+  restoreVerifiedOAuthSession,
+} from './space';
 import { encodeStoryPayload, type HomePayload, type HomePayloadInput } from './payload';
-import { oauthClient } from './oauth';
-import { sessionHasCurrentScope } from './config';
 import { MAX_AVATAR_BYTES, MAX_MEDIA_BLOB_BYTES } from './media-limits';
 import { ACCEPTED_MEDIA_MIME_TYPES, detectImageMimeType } from './image-type';
 import { destroyAppSession, resolveAppSession } from './session';
@@ -550,23 +551,19 @@ export async function resolveViewer(cookieSid: string | undefined): Promise<View
       perfCounter('session.miss');
       return null;
     }
-    try {
-      const client = await oauthClient();
-      perfCounter('session.oauth.restore');
-      const session = await client.restore(did as Did);
-      if (!(await sessionHasCurrentScope(session))) {
-        await sessionStore.del(did);
-        await destroyAppSession(cookieSid);
-        perfCounter('session.scope.miss');
-        return null;
-      }
-    } catch (err) {
-      if (isExpectedSessionError(err)) {
-        await destroyAppSession(cookieSid);
-        perfCounter('session.miss');
-        return null;
-      }
-      throw err;
+    const outcome = await restoreVerifiedOAuthSession(did);
+    if (outcome.status === 'scope-miss') {
+      await sessionStore.del(did);
+      await destroyAppSession(cookieSid);
+      invalidateVerifiedOAuthSession(did);
+      perfCounter('session.scope.miss');
+      return null;
+    }
+    if (outcome.status === 'expected-error') {
+      await destroyAppSession(cookieSid);
+      invalidateVerifiedOAuthSession(did);
+      perfCounter('session.miss');
+      return null;
     }
     perfCounter('session.hit');
     return { did, view: await getSpaceView() };
