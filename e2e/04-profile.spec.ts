@@ -506,4 +506,12 @@ test('shareable capability invite links create, copy, accept and reject reuse', 
   await recipient.goto(link);
   await expect(recipient.locator('#status')).toHaveText('This invite is no longer available.');
   await recipientContext.close();
+
+  // Restore seeded state (dave has no mutuals for downstream e2e specs).
+  await page.goto('/profile');
+  const carolRow = page.locator('.person-row--mutual').filter({
+    has: page.locator(`.person__handle[title="${members.carol.did}"]`),
+  });
+  await carolRow.getByRole('button', { name: 'Remove' }).click();
+  await expect(carolRow).toHaveCount(0);
 });
