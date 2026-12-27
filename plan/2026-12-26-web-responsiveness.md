@@ -1,9 +1,11 @@
 # 2026-12-26 - Web responsiveness plan (measure, remove waits, then choose architecture)
 
-Status: **drafted; Hydrogen + Neon reviewed; execution not started**. Evidence issue:
-[#154](https://github.com/ineptalchemist/chatmo/issues/154) (Todo / P1-next /
-M). This plan is the worker handoff and decision gate for all follow-on work.
-No UI/framework decision is being made here.
+Status: **in progress — Slices 0 (#154), 1 (#156, `647cc155`), and 2a (#157,
+`235b9712`) shipped on `main`; Slice 2b (#158) in progress; Slices 3–6 updated
+with post-2a telemetry and Hydrogen-informed architecture notes.** Evidence
+issue: [#154](https://github.com/ineptalchemist/chatmo/issues/154). This plan is
+the worker handoff and decision gate for all follow-on work. No UI/framework
+decision is being made here.
 
 ## Intent
 
@@ -49,6 +51,23 @@ falsify this hypothesis.
   (`src/server/space.ts:255-259`, `1334-1373`).
 - The inbox memoizes profile lookups across rows and recipients
   (`src/pages/messages/index.astro:76-127`).
+
+### Post-Slice 2a telemetry and bottleneck breakdown
+
+After Slices 1 (`647cc155`) and 2a (`235b9712`), request-local dedupe and
+bounded concurrency are in place, leaving two main latency contributors:
+
+- **Server/PDS wait (~250–836 ms local):** synchronous GET side effects
+  (`reconcileOwnFriendChanges`, `repairOwnDirectMembership`,
+  `deleteExpiredStories`, `syncOwnProfileCopy`), zero cross-request
+  viewer-partitioned read cache, and full `POST -> 302 -> reread` round-trips
+  (`~882 ms` local DM send).
+- **ClientRouter buffering and swap floor:** `ClientRouter` buffers the full
+  HTML response with `res.text()`, hiding D37 streaming shells on soft
+  navigation, and `stories.astro` eagerly loads comments across all slides.
+  Warm `browser-router` swaps show a `~110–170 ms` floor measured in
+  `astro dev`, so `serverBuild: "standalone"` (`scripts/start.mjs`) needs
+  measurement before judging the swap floor.
 
 ### Reported probe data, not a before/after benchmark
 
@@ -336,8 +355,18 @@ Classify each existing side effect with an owner, deadline and recovery trigger:
 | profile copy into friend space | friend read/profile actions | best effort | explicit profile save + bounded retry | profile precedence/copy tests |
 | direct-space member repair | thread GET | read gating for thread | current read or explicit sync | membership/revocation tests |
 
-Making GETs prefetch-safe is a separate architecture/behavior decision, not an
-implicit result of a performance slice.
+Alongside classifying and bounding those GET side effects, Slice 3 explicitly
+covers:
+
+- bounding `fanOutOwnProfileCopy` with `mapBounded(..., SPACE_READ_CONCURRENCY)`;
+- switching `stories.astro` from eager all-slide comment loading to
+  lazy/active-slide-first comment loading.
+
+**Prefetch nuance:** `ClientRouter` uses `fetch()`, and `Cache-Control:
+no-store` blocks standard HTTP cache reuse for prefetched HTML. Speculative
+prefetch therefore requires either a short-lived in-memory client document
+cache or Speculation Rules, and remains unsafe until both Slice 3 (GET
+side-effect policy) and Slice 4 (viewer-partitioned invalidation) are done.
 
 **Acceptance:** routine GET effects are explicit, security gating is never
 delayed, and idempotent recovery survives crash/retry with documented deadlines.
@@ -355,10 +384,18 @@ Before implementing, add an invalidation/freshness table for:
 - grace cleanup and revocation;
 - process restart and TTL expiry.
 
-Cache keys include viewer, target/data kind and required epoch; TTL alone is not
-cross-user invalidation. Every cache is bounded. Document whether stale-while-
-revalidate is allowed for each fact (for example, public profile vs mutual
-gate vs direct-message content).
+High-ROI targets for this slice:
+
+- `(viewerDid, epoch)` → `readOwnHalf`;
+- own profile (`space.listAll` self profile);
+- `listOwnDirectSpaceUris`;
+- short-TTL/SWR peer stories and threads.
+
+Invalidate viewer-partitioned entries synchronously on local mutations while
+keeping `verifyMutual` fail-closed. Cache keys include viewer, target/data
+kind and required epoch; TTL alone is not cross-user invalidation. Every cache
+is bounded. Document whether stale-while-revalidate is allowed for each fact
+(for example, public profile vs mutual gate vs direct-message content).
 
 **Acceptance:** repeat-navigation improvement is demonstrated with mutation,
 counterpart-change and stale-cache fault cases. A correctness failure retracts
@@ -373,11 +410,17 @@ First consider stable fragment/JSON responses for selected POSTs: the server
 remains authoritative, the no-JS redirect still works, and enhanced clients can
 update a smaller region.
 
-Optimistic DM send is **blocked behind an idempotency decision**. `sendDirectMessage`
-currently creates an auto-keyed record and accepts no client submission id
-(`src/server/space.ts:2086-2098`). A DOM-only temporary id cannot guarantee
-exactly-once replay. First either add deterministic rkey/submission replay like
-D32 or explicitly adopt an at-most-once/reconcile-on-uncertainty contract.
+Optimistic DM send and comment submission are **blocked behind an idempotency
+decision**. Both `sendDirectMessage` (`src/server/space.ts:2086-2098`) and
+`createStoryComment` currently use auto-generated PDS TID rkeys (unlike D32
+`createOwnStory`, which uses `submissionId`). A DOM-only temporary id cannot
+guarantee exactly-once replay. Adding deterministic rkeys/idempotency unlocks
+both:
+
+- partial-HTML/JSON fragment updates via a ~50 LOC progressive form enhancer
+  (keeping `302` redirects for no-JS and removing `data-astro-reload` from
+  `CommentBar`);
+- safe optimistic append with canonical reconciliation.
 
 Start with the proven action pattern, then consider delete, comments and friend
 or profile actions separately. Profile save may be dominated by sequential
@@ -390,22 +433,38 @@ tests. No-JS and redirect behavior remains intact.
 
 ### Slice 6 — architecture decision after telemetry
 
+Verified architectural conclusions from the post-2a and Hydrogen review:
+
+- **Reject Astro Server Islands (`server:defer`):** incompatible with View
+  Transitions (`withastro/astro#12406`), fires extra round-trips re-entering
+  `resolveViewer`, and adds prop-serialization overhead.
+- **Defer Preact/Solid islands and D33 browser-held public OAuth:** chatmo's
+  interactive surfaces (`StoryExpandedCarousel` vanilla TS, `StoryDock`, forms)
+  are already lightweight without hydration overhead, and D33 only removes 1
+  BFF hop while leaving N mutual PDS fan-outs plus CORS/XSS/DPoP complexity.
+- **Standalone build measurement gate:** measure `serverBuild: "standalone"`
+  (`scripts/start.mjs`) after Slices 3–5 before judging `ClientRouter`'s swap
+  floor or considering native MPA `@view-transition` + `<link rel="expect">` +
+  `Speculation-Rules`.
+
 Options, in least-commitment order:
 
 1. **Stay Astro/BFF with request-model fixes:** the default path.
 2. **Framework-free partial response/fragment updates:** small authoritative
    POST responses, preserving ClientRouter navigation.
-3. **Client-side read cache only:** a privacy/retention decision if persisted;
-   separate from server cache and from any framework.
-4. **Selective Preact/Solid/React islands:** only for surfaces where long-lived
-   local state/optimistic reconciliation is measured as the constraint.
-5. **Server islands:** only after shell-vs-body telemetry justifies extra
-   requests and island session/key handling; this revisits D37/D41.
+3. **Client-side read cache only:** an exclusivity/retention decision if
+   persisted; separate from server cache and from any framework.
+4. **Native MPA `@view-transition` + `<link rel="expect">` + `Speculation-Rules`:**
+   evaluate only if standalone `ClientRouter` swap-floor telemetry after
+   Slices 3–5 justifies replacing `ClientRouter`.
+5. **Selective Preact/Solid/React islands (deferred):** only if surfaces
+   later show long-lived local state/optimistic reconciliation bottlenecks
+   that vanilla TS cannot absorb.
 6. **Turbo/htmx-style partial HTML:** choose it only as an implementation means
    for the measured partial-update need; do not add it merely as a library.
-7. **Browser-held public OAuth/direct PDS client:** a D33-scale trust/session/CORS
-   migration, not a simple performance optimization; it still performs the same
-   fan-out and does not preserve current SSR/BFF semantics automatically.
+7. **Browser-held public OAuth/direct PDS client (deferred):** a D33-scale
+   trust/session/CORS/DPoP migration that only removes 1 BFF hop while leaving
+   N mutual PDS fan-outs.
 8. **Sync/index service:** high-leverage/high-blast-radius; D39 names inbox
    fan-out as a revisit trigger, but it challenges authority/retention decisions.
 9. **Full SPA/framework migration:** last resort if route-state needs persist
@@ -449,10 +508,10 @@ exact-head CI + Deploy + Security + CodeQL, then teardown.
 
 ## Suggested issue sequence
 
-1. **#154** — Slice 0 read map + baseline harness.
-2. **Request-local dedupe** — Slice 1, only after #154 names the route/path.
-3. **Bounded parallelism** — Slice 2a if serial fan-out is the measured lead.
-4. **Visible pending** — Slice 2b; small independent UX slice after baseline.
+1. **#154** — Slice 0 read map + baseline harness *(shipped)*.
+2. **#156 (`647cc155`)** — Slice 1 request-local dedupe *(shipped)*.
+3. **#157 (`235b9712`)** — Slice 2a bounded parallelism *(shipped)*.
+4. **#158** — Slice 2b visible pending *(in progress)*.
 5. **D34 reconciliation/GET-side-effect decision** — Slice 3 before reusable cache.
 6. **Short-lived read cache** — Slice 4 after invalidation policy.
 7. **Canonical mutation response + idempotent optimistic UI** — Slice 5.
