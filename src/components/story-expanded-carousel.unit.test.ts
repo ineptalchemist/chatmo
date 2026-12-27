@@ -251,9 +251,9 @@ describe('StoryExpandedCarousel module split contract (D37)', () => {
 
   it('initializes per root on astro:page-load and tears down document/window listeners once', async () => {
     const module = await read('src/components/story-expanded-carousel.ts');
-    expect(module).toContain("document.addEventListener('astro:page-load'");
+    expect(module).toContain("doc.addEventListener('astro:page-load'");
     expect(module).toContain('__chatmoCarouselRuntime');
-    expect(module).toContain('runtime.bound');
+    expect(module).toContain("registerPageRuntime('story-carousel'");
     expect(module).toContain('if (!root.isConnected)');
     expect(module).toContain('AbortController');
     expect(module).toContain('signal: AbortSignal');

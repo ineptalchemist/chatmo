@@ -258,6 +258,8 @@ const threadViewPromise: Promise<MessagesThreadView> = (async () => {
 </Base>
 
 <script>
+  import { registerPageRuntime } from '../../layouts/page-runtime';
+
   // D43: `/messages/<did>?compose=1` opens the thread at the newest message
   // with the composer focused (the full-load/no-JS render also carries
   // `autofocus` on #message-text). One window-guarded runtime: `landCompose`
@@ -268,17 +270,6 @@ const threadViewPromise: Promise<MessagesThreadView> = (async () => {
   // overrides the compose landing. The marker is consumed once with
   // history.replaceState (drop only `compose`, keep pathname/hash, no history
   // entry); a non-mutual/error stage ignores the marker and keeps the URL.
-  interface ThreadRuntime {
-    globalsBound: boolean;
-  }
-
-  const runtimeWindow = window as typeof window & {
-    __chatmoThreadRuntime?: ThreadRuntime;
-  };
-  const threadRuntime = (runtimeWindow.__chatmoThreadRuntime ??= {
-    globalsBound: false,
-  });
-
   function landCompose(finalize: boolean): void {
     const stage = document.querySelector<HTMLElement>('[data-thread-stage]');
     if (!stage) return;
@@ -316,11 +307,10 @@ const threadViewPromise: Promise<MessagesThreadView> = (async () => {
     }
   }
 
-  if (!threadRuntime.globalsBound) {
-    threadRuntime.globalsBound = true;
-    document.addEventListener('astro:after-swap', () => landCompose(false));
-    document.addEventListener('astro:page-load', () => landCompose(true));
-  }
+  registerPageRuntime('thread-compose', (doc) => {
+    doc.addEventListener('astro:after-swap', () => landCompose(false));
+    doc.addEventListener('astro:page-load', () => landCompose(true));
+  });
   landCompose(false);
 </script>
 

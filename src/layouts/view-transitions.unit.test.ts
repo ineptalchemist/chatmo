@@ -56,10 +56,10 @@ describe('D37 native cross-document view transitions and font preload (#107)', (
     expect(dock).toContain('data-dock-popover="compose"');
     // Persisted content is not refreshed: the dock runtime re-syncs tabs and
     // the centre mode from location.pathname, and closes open popovers.
-    expect(dock).toContain('__chatmoDockRuntime');
-    expect(dock).toContain("document.addEventListener('astro:after-swap', syncDock)");
-    expect(dock).toContain("document.addEventListener('astro:page-load', syncDock)");
-    expect(dock).toContain("document.addEventListener('astro:before-swap', closeDockPopovers)");
+    expect(dock).toContain("registerPageRuntime('dock'");
+    expect(dock).toContain("doc.addEventListener('astro:after-swap', syncDock)");
+    expect(dock).toContain("doc.addEventListener('astro:page-load', syncDock)");
+    expect(dock).toContain("doc.addEventListener('astro:before-swap', closeDockPopovers)");
 
     // Both dock pages render the shared component with the live defaults.
     expect(await read('src/pages/stories.astro')).toContain('<StoryDock active="stories" />');
@@ -69,8 +69,8 @@ describe('D37 native cross-document view transitions and font preload (#107)', (
   it('persists the shared top bar across /stories, the /messages inbox and /profile (D41 S3)', async () => {
     const topbar = await read('src/components/AppTopBar.astro');
     expect(topbar).toContain('transition:persist="topbar"');
-    expect(topbar).toContain('__chatmoTopbarRuntime');
-    expect(topbar).toContain("document.addEventListener('astro:page-load', syncTopbars)");
+    expect(topbar).toContain("registerPageRuntime('topbar'");
+    expect(topbar).toContain("doc.addEventListener('astro:page-load', syncTopbars)");
     expect(topbar).toContain("if (path.startsWith('/dev/')) return;");
     expect(topbar).toContain("button.setAttribute('aria-current', 'page')");
     expect(topbar).toContain("button.removeAttribute('aria-current')");

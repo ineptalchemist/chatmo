@@ -24,15 +24,13 @@
 // module script never re-runs), and every handler is idempotent. No
 // JavaScript: server markup is unchanged and `#main` never becomes busy.
 
+import { registerPageRuntime } from './page-runtime';
+
 /** The swap/focus/pending target: Base's content container. */
 export const MAIN_SELECTOR = '#main';
 
-/** Window key for the once-guard, matching the dock/topbar runtime pattern. */
-export const SWAP_POLISH_GLOBAL = '__chatmoSwapPolishRuntime';
-
-export interface SwapPolishRuntime {
-  globalsBound: boolean;
-}
+/** Stable key for shared page-runtime registration. */
+export const SWAP_POLISH_GLOBAL = 'swap-polish';
 
 export interface PendingControl {
   el: HTMLElement;
@@ -43,10 +41,6 @@ type BeforePreparationEvent = Event & {
   sourceElement?: Element | null;
   loader?: (() => void | Promise<void>) | null;
   signal?: AbortSignal;
-};
-
-type SwapPolishWindow = Window & {
-  __chatmoSwapPolishRuntime?: SwapPolishRuntime;
 };
 
 /**
@@ -85,15 +79,11 @@ export function shouldBlockPendingInteraction(event: Event): boolean {
 export function startSwapPolish(doc: Document = document): void {
   const win = doc.defaultView;
   if (!win) return;
-  const runtime = ((win as SwapPolishWindow)[SWAP_POLISH_GLOBAL] ??= {
-    globalsBound: false,
-  });
-  if (runtime.globalsBound) return;
-  runtime.globalsBound = true;
+  if (!registerPageRuntime(SWAP_POLISH_GLOBAL, () => bindSwapPolish(doc), doc)) return;
+}
 
-  function main(): HTMLElement | null {
-    return doc.querySelector<HTMLElement>(MAIN_SELECTOR);
-  }
+function bindSwapPolish(doc: Document): void {
+  const main = (): HTMLElement | null => doc.querySelector<HTMLElement>(MAIN_SELECTOR);
 
   let navToken = 0;
   let pendingControl: PendingControl | null = null;

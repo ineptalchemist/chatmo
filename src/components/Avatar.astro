@@ -1,0 +1,34 @@
+---
+// Shared avatar image/initials renderer. Keeps the caller's exact classes and
+// dimensions while centralizing the image-vs-initials DOM contract.
+// Props: hasAvatar, src, initial, tint, class, imageClass, size.
+// Tests: avatar/component render consumers via existing visual and unit suites.
+interface Props {
+  hasAvatar: boolean;
+  src: string;
+  initial: string;
+  tint: string;
+  tintClass?: string;
+  class: string | string[];
+  imageClass?: string | string[];
+  size: number;
+}
+
+const { hasAvatar, src, initial, tint, class: baseClass, imageClass, tintClass, size } = Astro.props;
+const baseClasses = Array.isArray(baseClass) ? baseClass : [baseClass];
+const imageClasses = Array.isArray(imageClass) ? imageClass : imageClass ? [imageClass] : [];
+---
+
+{hasAvatar ? (
+  <img
+    class:list={[...baseClasses, ...imageClasses]}
+    src={src}
+    alt=""
+    width={size}
+    height={size}
+  />
+) : (
+  <span class:list={[...baseClasses, tintClass ?? `${baseClasses[0]}--${tint}`]} aria-hidden="true">
+    {initial}
+  </span>
+)}

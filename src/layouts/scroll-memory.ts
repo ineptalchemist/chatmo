@@ -32,6 +32,8 @@
 // flushes the outgoing page's offsets on `astro:before-swap` and restores the
 // incoming page's offsets on `astro:page-load` (keyed by the new URL).
 
+import { registerPageRuntime } from './page-runtime';
+
 export const STORAGE_PREFIX = 'chatmo-scroll:';
 
 // D43: a scroller marked with `data-scroll-skip` (the `/messages/<did>?compose=1`
@@ -116,10 +118,11 @@ type Pending = Map<HTMLElement, { offsets: ScrollOffsets; horizontal: boolean }>
 
 export function startScrollMemory(doc: Document = document): void {
   const win = doc.defaultView;
-  const root = doc.documentElement;
-  // Idempotent: one memory per document even if the script ever re-runs.
-  if (!win || root.hasAttribute('data-scroll-memory')) return;
-  root.setAttribute('data-scroll-memory', '');
+  if (!win) return;
+  if (!registerPageRuntime('scroll-memory', () => bindScrollMemory(doc, win), doc)) return;
+}
+
+function bindScrollMemory(doc: Document, win: Window): void {
 
   // sessionStorage can throw in private mode or on quota errors: degrade to a no-op.
   const storage = {

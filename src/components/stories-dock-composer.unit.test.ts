@@ -151,15 +151,16 @@ describe('D40 main-menu dock: tab bar, camera chooser and composer popup contrac
     expect(composer).toContain('aria-busy');
     expect(composer).toContain('button.disabled = true');
     expect(composer).toContain("button.setAttribute('aria-disabled', 'true')");
-    expect(composer).toContain("window.addEventListener('pageshow'");
+    expect(composer).toContain("doc.defaultView?.addEventListener('pageshow'");
     expect(composer).toContain("if (!event.persisted) return");
     expect(composer).toContain('data-astro-reload');
-    expect(composer).toContain("document.addEventListener('astro:page-load'");
+    expect(composer).toContain("doc.addEventListener('astro:page-load'");
     expect(composer).toContain('root.dataset.composerReady = \'true\'');
     expect(composer).toContain('data-composer-trigger');
     expect(composer).toContain('composerRootFor');
-    expect(composer).toContain('composerRuntime.globalsBound');
-    expect(composer).toContain('__chatmoComposerRuntime');
+    expect(composer).toContain("registerPageRuntime('composer'");
+    const pageRuntime = await read('src/layouts/page-runtime.ts');
+    expect(pageRuntime).toContain('__chatmoPageRuntimes');
     // No per-trigger or per-input binding loop survives from the one-shot init.
     expect(composer).not.toContain('composerRoots');
     expect(composer).not.toContain('for (const trigger of triggers)');
@@ -234,15 +235,15 @@ describe('D40 main-menu dock: tab bar, camera chooser and composer popup contrac
     // One window-guarded runtime (single global listeners, idempotent init on
     // initial load + astro:after-swap + astro:page-load, popovers closed on
     // astro:before-swap).
-    expect(dock).toContain('__chatmoDockRuntime');
-    expect(dock).toContain('dockRuntime.globalsBound');
-    expect(dock.match(/document\.addEventListener\('astro:page-load'/g)?.length).toBe(1);
-    expect(dock.match(/document\.addEventListener\('astro:after-swap'/g)?.length).toBe(1);
+    expect(dock).toContain("registerPageRuntime('dock'");
+    expect(dock).toContain('registerPageRuntime');
+    expect(dock.match(/doc\.addEventListener\('astro:page-load'/g)?.length).toBe(1);
+    expect(dock.match(/doc\.addEventListener\('astro:after-swap'/g)?.length).toBe(1);
     expect(dock).toContain(
-      "document.addEventListener('astro:before-swap', closeDockPopovers)",
+      "doc.addEventListener('astro:before-swap', closeDockPopovers)",
     );
-    expect(dock).toContain("document.addEventListener('astro:after-swap', syncDock)");
-    expect(dock).toContain("document.addEventListener('astro:page-load', syncDock)");
+    expect(dock).toContain("doc.addEventListener('astro:after-swap', syncDock)");
+    expect(dock).toContain("doc.addEventListener('astro:page-load', syncDock)");
     expect(dock).toContain('[data-dock-popover][popover]');
 
     // Active-tab + centre-mode sync from location.pathname: aria-current, the
@@ -332,9 +333,9 @@ describe('D40 main-menu dock: tab bar, camera chooser and composer popup contrac
     expect(pageSource).toContain("Astro.url.searchParams.get('compose') === '1'");
     expect(pageSource).toContain('data-compose-focus=');
     expect(pageSource).toContain('composeFocus={composeRequested');
-    expect(pageSource).toContain('__chatmoThreadRuntime');
-    expect(pageSource).toContain("document.addEventListener('astro:after-swap'");
-    expect(pageSource).toContain("document.addEventListener('astro:page-load'");
+    expect(pageSource).toContain("registerPageRuntime('thread-compose'");
+    expect(pageSource).toContain("doc.addEventListener('astro:after-swap'");
+    expect(pageSource).toContain("doc.addEventListener('astro:page-load'");
     expect(pageSource).toContain("stage.dataset.threadStage === 'error'");
     expect(pageSource).toContain('scroller.scrollTop = scroller.scrollHeight;');
     expect(pageSource).toContain("document.getElementById('message-text')");

@@ -1,4 +1,5 @@
 ---
+import Avatar from './Avatar.astro';
 // Friends lists column: Invitations for you, Pending invites, Mutuals and the
 // empty-circle card. Rows carry the handle/meta/avatar fallback resolved by
 // the profile view model; every action is a native POST /profile form, and
@@ -38,22 +39,16 @@ const {
     <ul class="rows-card">
       {incoming.map((invite) => (
         <li class="person-row person-row--invite">
-          {invite.hasAvatar ? (
-            <img
-              class="avatar avatar--lg avatar--img"
-              src={avatarUrl(invite.did)}
-              alt=""
-              width="40"
-              height="40"
-            />
-          ) : (
-            <span
-              class:list={['avatar', 'avatar--lg', `avatar--${invite.tint}`]}
-              aria-hidden="true"
-            >
-              {invite.initial}
-            </span>
-          )}
+          <Avatar
+            hasAvatar={invite.hasAvatar}
+            src={avatarUrl(invite.did)}
+            initial={invite.initial}
+            tint={invite.tint}
+            class={['avatar', 'avatar--lg']}
+            imageClass="avatar--img"
+            tintClass={`avatar--${invite.tint}`}
+            size={40}
+          />
           <div class="person">
             <p class="person__name">{invite.name}</p>
             <p class="person__meta">
@@ -97,22 +92,16 @@ const {
     <ul class="rows-card">
       {outgoing.map((invite) => (
         <li class="person-row person-row--pending">
-          {invite.hasAvatar ? (
-            <img
-              class="avatar avatar--sm avatar--img"
-              src={avatarUrl(invite.did)}
-              alt=""
-              width="32"
-              height="32"
-            />
-          ) : (
-            <span
-              class:list={['avatar', 'avatar--sm', `avatar--${invite.tint}`]}
-              aria-hidden="true"
-            >
-              {invite.initial}
-            </span>
-          )}
+          <Avatar
+            hasAvatar={invite.hasAvatar}
+            src={avatarUrl(invite.did)}
+            initial={invite.initial}
+            tint={invite.tint}
+            class={['avatar', 'avatar--sm']}
+            imageClass="avatar--img"
+            tintClass={`avatar--${invite.tint}`}
+            size={32}
+          />
           <div class="person person--inline">
             <p class="person__name">{invite.name}</p>
             <p class="person__handle">
@@ -166,22 +155,16 @@ const {
             href={`/home/${friend.did}`}
             aria-label={`Open ${friend.name}'s home`}
           >
-            {friend.hasAvatar ? (
-              <img
-                class="avatar avatar--lg avatar--img"
-                src={avatarUrl(friend.did)}
-                alt=""
-                width="40"
-                height="40"
-              />
-            ) : (
-              <span
-                class:list={['avatar', 'avatar--lg', `avatar--${friend.tint}`]}
-                aria-hidden="true"
-              >
-                {friend.initial}
-              </span>
-            )}
+            <Avatar
+              hasAvatar={friend.hasAvatar}
+              src={avatarUrl(friend.did)}
+              initial={friend.initial}
+              tint={friend.tint}
+              class={['avatar', 'avatar--lg']}
+              imageClass="avatar--img"
+              tintClass={`avatar--${friend.tint}`}
+              size={40}
+            />
             <div class="person">
               <p class="person__name">{friend.name}</p>
               <p class="person__meta">
@@ -308,7 +291,7 @@ const {
     border-radius: var(--radius-control);
   }
 
-  .avatar {
+  :global(.avatar) {
     display: grid;
     place-items: center;
     flex: none;
@@ -319,36 +302,36 @@ const {
     line-height: 1;
   }
 
-  .avatar--lg {
+  :global(.avatar--lg) {
     width: var(--size-friend-avatar);
     height: var(--size-friend-avatar);
     font-size: 15px;
   }
 
-  .avatar--sm {
+  :global(.avatar--sm) {
     width: var(--size-friend-avatar-small);
     height: var(--size-friend-avatar-small);
     font-size: 12px;
   }
 
-  .avatar--img {
+  :global(.avatar--img) {
     display: block;
     object-fit: cover;
   }
 
-  .avatar--gold {
+  :global(.avatar--gold) {
     background: var(--palette-dark-gold);
   }
 
-  .avatar--foam {
+  :global(.avatar--foam) {
     background: var(--palette-dark-foam);
   }
 
-  .avatar--rose {
+  :global(.avatar--rose) {
     background: var(--palette-dark-rose);
   }
 
-  .avatar--iris {
+  :global(.avatar--iris) {
     background: var(--palette-dark-iris);
   }
 
@@ -659,13 +642,13 @@ const {
       left: 20px;
     }
 
-    .avatar--lg {
+    :global(.avatar--lg) {
       width: var(--size-nameplate-avatar);
       height: var(--size-nameplate-avatar);
       font-size: 17px;
     }
 
-    .avatar--sm {
+    :global(.avatar--sm) {
       width: var(--size-avatar);
       height: var(--size-avatar);
       font-size: 14px;

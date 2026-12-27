@@ -1,4 +1,5 @@
 ---
+import Avatar from './Avatar.astro';
 // D35 read-only identity header (avatar, name, @handle, short DID; no
 // editor). Sits at the top of the left column above the friends intro.
 // Props: identity (ProfileIdentityView). Tests: profile-hub/tokens units; e2e/04-profile, 11-friends-handshake.
@@ -13,22 +14,15 @@ const { identity } = Astro.props;
 ---
 
 <section class="identity" aria-label="Your profile">
-  {identity.hasAvatar ? (
-    <img
-      class="identity__avatar identity__avatar--img"
-      src={avatarUrl(identity.did)}
-      alt=""
-      width="64"
-      height="64"
-    />
-  ) : (
-    <span
-      class:list={['identity__avatar', `identity__avatar--${identity.tint}`]}
-      aria-hidden="true"
-    >
-      {identity.initials}
-    </span>
-  )}
+  <Avatar
+    hasAvatar={identity.hasAvatar}
+    src={avatarUrl(identity.did)}
+    initial={identity.initials}
+    tint={identity.tint}
+    class="identity__avatar"
+    imageClass="identity__avatar--img"
+    size={64}
+  />
   <div class="identity__text">
     <h1 class="identity__name" id="profile-name">{identity.name}</h1>
     {identity.handle && <p class="identity__handle">{identity.handle}</p>}
@@ -49,7 +43,7 @@ const { identity } = Astro.props;
       var(--elevation-friends-row);
   }
 
-  .identity__avatar {
+  :global(.identity__avatar) {
     display: grid;
     place-items: center;
     flex: none;
@@ -63,24 +57,24 @@ const { identity } = Astro.props;
     line-height: 1;
   }
 
-  .identity__avatar--img {
+  :global(.identity__avatar--img) {
     display: block;
     object-fit: cover;
   }
 
-  .identity__avatar--gold {
+  :global(.identity__avatar--gold) {
     background: var(--palette-dark-gold);
   }
 
-  .identity__avatar--foam {
+  :global(.identity__avatar--foam) {
     background: var(--palette-dark-foam);
   }
 
-  .identity__avatar--rose {
+  :global(.identity__avatar--rose) {
     background: var(--palette-dark-rose);
   }
 
-  .identity__avatar--iris {
+  :global(.identity__avatar--iris) {
     background: var(--palette-dark-iris);
   }
 

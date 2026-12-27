@@ -188,6 +188,8 @@ const resolvedRecipients = streamedRecipients === null ? (recipients as ComposeR
 </div>
 
 <script>
+  import { registerPageRuntime } from '../layouts/page-runtime';
+
   // D43: with `transition:persist="dock"` on the `<nav class="dock">` pill,
   // only the nav (two tab links + the centre button) survives ClientRouter
   // swaps; the `.story-dock` wrapper and the page-owned `[data-dock-popover]`
@@ -206,17 +208,6 @@ const resolvedRecipients = streamedRecipients === null ? (recipients as ComposeR
     centre: DockCentreMode;
     label: string;
   }
-
-  interface DockRuntime {
-    globalsBound: boolean;
-  }
-
-  const runtimeWindow = window as typeof window & {
-    __chatmoDockRuntime?: DockRuntime;
-  };
-  const dockRuntime = (runtimeWindow.__chatmoDockRuntime ??= {
-    globalsBound: false,
-  });
 
   function dockModeFor(path: string): DockMode | null {
     if (path === '/stories' || path.startsWith('/stories/')) {
@@ -268,14 +259,13 @@ const resolvedRecipients = streamedRecipients === null ? (recipients as ComposeR
     if (icon) icon.dataset.centreMode = mode.centre;
   }
 
-  if (!dockRuntime.globalsBound) {
-    dockRuntime.globalsBound = true;
+  registerPageRuntime('dock', (doc) => {
     // Close an open dock popover before the body swap so it never rides across
     // pages; sync again after the swap (incoming snapshot) and on page-load.
-    document.addEventListener('astro:before-swap', closeDockPopovers);
-    document.addEventListener('astro:after-swap', syncDock);
-    document.addEventListener('astro:page-load', syncDock);
-  }
+    doc.addEventListener('astro:before-swap', closeDockPopovers);
+    doc.addEventListener('astro:after-swap', syncDock);
+    doc.addEventListener('astro:page-load', syncDock);
+  });
   syncDock();
 </script>
 

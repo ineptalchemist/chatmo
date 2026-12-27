@@ -4,17 +4,14 @@
 // D41 lifecycle: one window page-load listener and one AbortController per root.
 // Tests: messages-view unit; e2e/12-messages and messages screenshots.
 import { newSubmissionId } from '../../shared/story-submission';
+import { registerPageRuntime } from '../layouts/page-runtime';
+import { submitMutation } from './mutation-client';
 
 export const MESSAGE_GROUP_WINDOW_MS = 10 * 60 * 1000;
 export const MESSAGE_MUTATION_TIMEOUT_MS = 12_000;
 const THREAD_SELECTOR = '[data-messages-thread]';
 const SEND_FAILED_COPY = "Couldn't send your message. Try again.";
 const DELETE_FAILED_COPY = "Couldn't delete that message. Try again.";
-const JSON_HEADERS = {
-  accept: 'application/json',
-  'x-chatmo-mutation': '1',
-};
-
 interface MessageItem {
   repo: string;
   rkey: string;
@@ -43,7 +40,6 @@ interface Presentation {
 }
 
 interface MessagesMutationRuntime {
-  bound: boolean;
   roots: Map<HTMLElement, AbortController>;
 }
 
@@ -97,7 +93,6 @@ function runtime(): MessagesMutationRuntime {
     __chatmoMessagesMutationRuntime?: MessagesMutationRuntime;
   };
   return (runtimeWindow.__chatmoMessagesMutationRuntime ??= {
-    bound: false,
     roots: new Map<HTMLElement, AbortController>(),
   });
 }
@@ -549,37 +544,6 @@ function unlockSend(form: HTMLFormElement, button: HTMLButtonElement | null): vo
   }
 }
 
-function mutationAbortController(signal: AbortSignal): { controller: AbortController; cleanup: () => void } {
-  const controller = new AbortController();
-  const abort = () => controller.abort();
-  signal.addEventListener('abort', abort, { once: true });
-  if (signal.aborted) abort();
-  const timer = window.setTimeout(abort, MESSAGE_MUTATION_TIMEOUT_MS);
-  return {
-    controller,
-    cleanup: () => {
-      window.clearTimeout(timer);
-      signal.removeEventListener('abort', abort);
-    },
-  };
-}
-
-async function mutationJson(
-  response: Response,
-): Promise<{ payload: unknown; message: string | null }> {
-  let payload: unknown = null;
-  try {
-    payload = await response.json();
-  } catch {
-    /* Fixed fallback copy below is used for HTML/network gateways. */
-  }
-  const message =
-    payload && typeof payload === 'object' && typeof (payload as { message?: unknown }).message === 'string'
-      ? (payload as { message: string }).message
-      : null;
-  return { payload, message };
-}
-
 async function sendMessage(
   thread: HTMLElement,
   form: HTMLFormElement,
@@ -603,37 +567,31 @@ async function sendMessage(
   const formData = new FormData(form);
   formData.set('text', text);
   formData.set('submissionId', submissionId);
-  const { controller, cleanup: cleanupRequest } = mutationAbortController(rootSignal);
   try {
-    const response = await fetch(form.action, {
-      method: 'POST',
+    await submitMutation({
+      action: form.action,
       body: formData,
-      credentials: 'same-origin',
-      headers: JSON_HEADERS,
-      signal: controller.signal,
+      signal: rootSignal,
+      timeoutMs: MESSAGE_MUTATION_TIMEOUT_MS,
+      fallbackError: SEND_FAILED_COPY,
+      validate: isSendResult,
+      success(payload) {
+        reconcilePending(thread, pending, payload, form.action);
+        if (input.value === draft) input.value = '';
+        const hidden = formInput(form, 'submissionId');
+        if (hidden) hidden.value = payload.nextSubmissionId;
+        form.dataset.submissionId = payload.nextSubmissionId;
+      },
+      rollback(error) {
+        pending.remove();
+        syncEmptyState(thread);
+        input.focus({ preventScroll: true });
+        showAlert(thread, error.message);
+      },
+      finally() { unlockSend(form, button); },
     });
-    const { payload, message } = await mutationJson(response);
-    if ((response.status !== 200 && response.status !== 201) || !isSendResult(payload)) {
-      throw new Error(message ?? SEND_FAILED_COPY);
-    }
-    reconcilePending(thread, pending, payload, form.action);
-    if (input.value === draft) input.value = '';
-    const hidden = formInput(form, 'submissionId');
-    if (hidden) hidden.value = payload.nextSubmissionId;
-    form.dataset.submissionId = payload.nextSubmissionId;
-  } catch (error) {
-    pending.remove();
-    syncEmptyState(thread);
-    // The draft was never cleared while pending, so preserve any edits typed
-    // during the request rather than replacing them with stale captured text.
-    input.focus({ preventScroll: true });
-    showAlert(
-      thread,
-      error instanceof Error && error.name !== 'AbortError' ? error.message : SEND_FAILED_COPY,
-    );
-  } finally {
-    cleanupRequest();
-    unlockSend(form, button);
+  } catch {
+    // rollback above owns the fixed user-facing failure path
   }
 }
 
@@ -659,35 +617,33 @@ async function deleteMessage(
   const body = new FormData();
   body.set('intent', 'delete');
   body.set('rkey', rkey);
-  const { controller, cleanup: cleanupRequest } = mutationAbortController(rootSignal);
   try {
-    const response = await fetch(form.action, {
-      method: 'POST',
+    await submitMutation({
+      action: form.action,
       body,
-      credentials: 'same-origin',
-      headers: JSON_HEADERS,
-      signal: controller.signal,
+      signal: rootSignal,
+      timeoutMs: MESSAGE_MUTATION_TIMEOUT_MS,
+      fallbackError: DELETE_FAILED_COPY,
+      validate: isDeleteResult,
+      validStatuses: [200],
+      success() {
+        const list = thread.querySelector<HTMLElement>('.message-list');
+        if (list) reapplyGrouping(list, row);
+      },
+      rollback(error) {
+        const insertionPoint = nextSibling?.parentNode === parent
+          ? nextSibling
+          : parent.children[originalIndex] ?? null;
+        parent.insertBefore(row, insertionPoint);
+        button.disabled = false;
+        button.removeAttribute('aria-busy');
+        syncEmptyState(thread);
+        if (parent instanceof HTMLElement) reapplyGrouping(parent, row);
+        showAlert(thread, error.message);
+      },
     });
-    const { payload, message } = await mutationJson(response);
-    if (response.status !== 200 || !isDeleteResult(payload)) {
-      throw new Error(message ?? DELETE_FAILED_COPY);
-    }
-    const list = thread.querySelector<HTMLElement>('.message-list');
-    if (list) reapplyGrouping(list, row);
-  } catch (error) {
-    const insertionPoint =
-      nextSibling?.parentNode === parent ? nextSibling : parent.children[originalIndex] ?? null;
-    parent.insertBefore(row, insertionPoint);
-    button.disabled = false;
-    button.removeAttribute('aria-busy');
-    syncEmptyState(thread);
-    if (parent instanceof HTMLElement) reapplyGrouping(parent, row);
-    showAlert(
-      thread,
-      error instanceof Error && error.name !== 'AbortError' ? error.message : DELETE_FAILED_COPY,
-    );
-  } finally {
-    cleanupRequest();
+  } catch {
+    // rollback above owns the fixed user-facing failure path
   }
 }
 
@@ -719,9 +675,7 @@ function setupMessagesThread(thread: HTMLElement, signal: AbortSignal): boolean 
 
 function bindLifecycle(): void {
   const state = runtime();
-  if (state.bound) return;
-  state.bound = true;
-  document.addEventListener('astro:page-load', () => {
+  registerPageRuntime('messages-mutation', (doc) => doc.addEventListener('astro:page-load', () => {
     for (const [root, controller] of state.roots) {
       if (!root.isConnected) {
         controller.abort();
@@ -729,7 +683,7 @@ function bindLifecycle(): void {
       }
     }
     initMessagesMutations();
-  });
+  }));
 }
 
 export function initMessagesMutations(root: ParentNode = document): void {

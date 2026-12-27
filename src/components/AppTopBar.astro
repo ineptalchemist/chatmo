@@ -66,6 +66,8 @@ const {
 </header>
 
 <script>
+  import { registerPageRuntime } from '../layouts/page-runtime';
+
   // D41 S3: with `transition:persist="topbar"` the shared header node
   // survives ClientRouter swaps across /stories, the /messages inbox and
   // /profile, so persisted content is not refreshed: per-page metrics classes
@@ -73,17 +75,6 @@ const {
   // location.pathname. Listeners register once per window (swap-skipped
   // scripts are not re-run); dev previews (/dev/*) keep their server markup.
   type TopbarVariant = 'stories' | 'messages' | 'profile';
-  interface TopbarRuntime {
-    globalsBound: boolean;
-  }
-
-  const runtimeWindow = window as typeof window & {
-    __chatmoTopbarRuntime?: TopbarRuntime;
-  };
-  const topbarRuntime = (runtimeWindow.__chatmoTopbarRuntime ??= {
-    globalsBound: false,
-  });
-
   function topbarVariantFor(path: string): TopbarVariant | null {
     if (path === '/stories' || path.startsWith('/stories/')) return 'stories';
     if (path === '/messages' || path.startsWith('/messages/')) return 'messages';
@@ -111,10 +102,9 @@ const {
     }
   }
 
-  if (!topbarRuntime.globalsBound) {
-    topbarRuntime.globalsBound = true;
-    document.addEventListener('astro:page-load', syncTopbars);
-  }
+  registerPageRuntime('topbar', (doc) => {
+    doc.addEventListener('astro:page-load', syncTopbars);
+  });
   syncTopbars();
 </script>
 

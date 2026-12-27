@@ -98,6 +98,8 @@ const {
 </div>
 
 <script>
+  import { registerPageRuntime } from '../layouts/page-runtime';
+
   const FINE_POINTER = '(hover: hover) and (pointer: fine)';
   const finePointer = window.matchMedia(FINE_POINTER);
 
@@ -114,7 +116,6 @@ const {
   }
 
   interface ComposerRuntime {
-    globalsBound: boolean;
     states: WeakMap<HTMLElement, ComposerState>;
   }
 
@@ -123,10 +124,9 @@ const {
   // listeners are registered once per window, resolving the current root at
   // event time (prepares the persisted D40 dock's triggers/inputs).
   const runtimeWindow = window as typeof window & {
-    __chatmoComposerRuntime?: ComposerRuntime;
+    __chatmoComposerState?: ComposerRuntime;
   };
-  const composerRuntime = (runtimeWindow.__chatmoComposerRuntime ??= {
-    globalsBound: false,
+  const composerRuntime = (runtimeWindow.__chatmoComposerState ??= {
     states: new WeakMap<HTMLElement, ComposerState>(),
   });
 
@@ -280,10 +280,8 @@ const {
   }
 
   function bindComposerGlobals(): void {
-    if (composerRuntime.globalsBound) return;
-    composerRuntime.globalsBound = true;
-
-    document.addEventListener('change', (event) => {
+    registerPageRuntime('composer', (doc) => {
+      doc.addEventListener('change', (event) => {
       const input = event.target;
       if (!(input instanceof HTMLInputElement) || !input.matches('[data-composer-input]')) {
         return;
@@ -315,7 +313,7 @@ const {
       state.panel?.focus({ preventScroll: true });
     });
 
-    document.addEventListener('click', (event) => {
+      doc.addEventListener('click', (event) => {
       const target = event.target instanceof Element ? event.target : null;
       const trigger = target?.closest<HTMLElement>('[data-composer-trigger]');
       if (!trigger) return;
@@ -342,7 +340,7 @@ const {
       (state.popupPicker ?? trigger.querySelector<HTMLInputElement>('input[type="file"]'))?.click();
     });
 
-    document.addEventListener('keydown', (event) => {
+      doc.addEventListener('keydown', (event) => {
       if (event.key !== 'Escape') return;
       const openRoots = document.querySelectorAll<HTMLElement>(
         '.story-composer[data-open="true"]',
@@ -352,7 +350,7 @@ const {
       for (const root of openRoots) composerRuntime.states.get(root)?.close();
     });
 
-    window.addEventListener('pageshow', (event) => {
+      doc.defaultView?.addEventListener('pageshow', (event) => {
       if (!event.persisted) return;
       for (const form of document.querySelectorAll<HTMLFormElement>('.composer-form')) {
         delete form.dataset.submitting;
@@ -365,9 +363,10 @@ const {
       }
     });
 
-    document.addEventListener('astro:page-load', () => {
-      closeOpenChoosers();
-      initStoryComposers();
+      doc.addEventListener('astro:page-load', () => {
+        closeOpenChoosers();
+        initStoryComposers();
+      });
     });
   }
 

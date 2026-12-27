@@ -1,4 +1,5 @@
 ---
+import Avatar from './Avatar.astro';
 // Story card for the rail and expanded slide: image, author handle, compact time-left label, own-story badge.
 // D42: an optional authorHref makes the author label a link to the mutual's `/home/<did>` when the card itself is not a link (expanded slide); rail cards stay one story anchor.
 // Props: story (StoryItem), variant, own, now, href, authorHref, imageSrc, imageAlt, id. Helpers in story-cards.ts; covered by story-cards/stories-rail/tokens/mobile-polish/home units and e2e/05, 09.
@@ -99,17 +100,16 @@ const AuthorTag = authorLink ? 'a' : 'div';
     href={authorLink}
     aria-label={authorLink ? `Open ${authorLabel(story)}'s home` : undefined}
   >
-    {story.author?.avatar ? (
-      <img
-        class:list={['avatar', `avatar--${tone}`, 'avatar--img']}
-        src={avatarUrl(story.repo)}
-        alt=""
-        width="36"
-        height="36"
-      />
-    ) : (
-      <span class:list={['avatar', `avatar--${tone}`]} aria-hidden="true">{initial}</span>
-    )}
+    <Avatar
+      hasAvatar={Boolean(story.author?.avatar)}
+      src={avatarUrl(story.repo)}
+      initial={initial}
+      tint={tone}
+      class="avatar"
+      imageClass="avatar--img"
+      tintClass={`avatar--${tone}`}
+      size={36}
+    />
     <div class="author-text">
       <span class="author-name">{authorName}</span>
       {authorHandle && <span class="author-handle">{authorHandle}</span>}
@@ -269,7 +269,7 @@ const AuthorTag = authorLink ? 'a' : 'div';
     border-radius: var(--radius-control);
   }
 
-  .avatar {
+  :global(.avatar) {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -284,19 +284,19 @@ const AuthorTag = authorLink ? 'a' : 'div';
     line-height: 1;
   }
 
-  .avatar--rose {
+  :global(.avatar--rose) {
     background: var(--color-rose);
   }
 
-  .avatar--iris {
+  :global(.avatar--iris) {
     background: var(--color-iris);
   }
 
-  .avatar--foam {
+  :global(.avatar--foam) {
     background: var(--color-foam);
   }
 
-  .avatar--img {
+  :global(.avatar--img) {
     display: block;
     overflow: hidden;
     object-fit: cover;
@@ -523,7 +523,7 @@ const AuthorTag = authorLink ? 'a' : 'div';
       padding: 0;
     }
 
-    .story-card--expanded .avatar {
+    .story-card--expanded :global(.avatar) {
       width: var(--size-nameplate-avatar);
       height: var(--size-nameplate-avatar);
       font-size: var(--typography-size-author);

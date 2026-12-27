@@ -1,4 +1,5 @@
 ---
+import Avatar from './Avatar.astro';
 // D43 recipient popover content: verified-mutual recipient rows (existing
 // threads first, then remaining mutuals by name) or the no-mutuals card with
 // `invite friends`. Renders only the pure ComposeRecipientsView; rows are one
@@ -25,22 +26,16 @@ const { view } = Astro.props;
     {view.recipients.map((row) => (
       <li class="recipient-item">
         <a class="recipient-row" href={row.href}>
-          {row.hasAvatar ? (
-            <img
-              class="recipient-avatar recipient-avatar--img"
-              src={avatarUrl(row.peerDid)}
-              alt=""
-              width="40"
-              height="40"
-            />
-          ) : (
-            <span
-              class:list={['recipient-avatar', `recipient-avatar--${row.tint}`]}
-              aria-hidden="true"
-            >
-              {row.initial}
-            </span>
-          )}
+          <Avatar
+            hasAvatar={row.hasAvatar}
+            src={avatarUrl(row.peerDid)}
+            initial={row.initial}
+            tint={row.tint}
+            class="recipient-avatar"
+            imageClass="recipient-avatar--img"
+            tintClass={`recipient-avatar--${row.tint}`}
+            size={40}
+          />
           <span class="recipient-main">
             <span class="recipient-name">{row.name}</span>
             <span class="recipient-meta" title={row.peerDid}>{row.meta}</span>
@@ -99,7 +94,7 @@ const { view } = Astro.props;
     }
   }
 
-  .recipient-avatar {
+  :global(.recipient-avatar) {
     display: grid;
     place-items: center;
     flex: none;
@@ -113,24 +108,24 @@ const { view } = Astro.props;
     line-height: 1;
   }
 
-  .recipient-avatar--img {
+  :global(.recipient-avatar--img) {
     display: block;
     object-fit: cover;
   }
 
-  .recipient-avatar--gold {
+  :global(.recipient-avatar--gold) {
     background: var(--palette-dark-gold);
   }
 
-  .recipient-avatar--foam {
+  :global(.recipient-avatar--foam) {
     background: var(--palette-dark-foam);
   }
 
-  .recipient-avatar--rose {
+  :global(.recipient-avatar--rose) {
     background: var(--palette-dark-rose);
   }
 
-  .recipient-avatar--iris {
+  :global(.recipient-avatar--iris) {
     background: var(--palette-dark-iris);
   }
 

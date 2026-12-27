@@ -40,6 +40,8 @@ import {
 } from '../server/story-chat';
 import type { StoryCommentItem } from '../server/space-view';
 import { newSubmissionId } from '../../shared/story-submission';
+import { registerPageRuntime } from '../layouts/page-runtime';
+import { submitMutation } from './mutation-client';
 
 export const MOTION_REDUCE_QUERY = '(prefers-reduced-motion: reduce)';
 export const CAROUSEL_SELECTOR = '.expanded-carousel';
@@ -49,7 +51,6 @@ const COMMENT_MUTATION_TIMEOUT_MS = 12_000;
 const COMMENT_MUTATION_ERROR = "Couldn't add your comment. Try again.";
 
 interface CarouselRuntime {
-  bound: boolean;
   roots: Map<HTMLElement, AbortController>;
 }
 
@@ -62,16 +63,13 @@ function carouselRuntime(): CarouselRuntime {
     __chatmoCarouselRuntime?: CarouselRuntime;
   };
   return (runtimeWindow.__chatmoCarouselRuntime ??= {
-    bound: false,
     roots: new Map<HTMLElement, AbortController>(),
   });
 }
 
 function bindCarouselLifecycle(): void {
   const runtime = carouselRuntime();
-  if (runtime.bound) return;
-  runtime.bound = true;
-  document.addEventListener('astro:page-load', () => {
+  registerPageRuntime('story-carousel', (doc) => doc.addEventListener('astro:page-load', () => {
     for (const [root, controller] of runtime.roots) {
       if (!root.isConnected) {
         controller.abort();
@@ -79,7 +77,7 @@ function bindCarouselLifecycle(): void {
       }
     }
     initStoryExpandedCarousels();
-  });
+  }));
 }
 
 // D18 mobile expanded story: photo detent ↔ comments sheet (72% / 28% peek).
@@ -266,6 +264,22 @@ function isStoryComment(value: unknown): value is StoryCommentItem {
     typeof comment.createdAt === 'string' &&
     typeof comment.expiresAt === 'string'
   );
+}
+
+interface CommentMutationResult {
+  kind: 'story-comment';
+  replayed: boolean;
+  item: StoryCommentItem;
+  nextSubmissionId: string;
+}
+
+function isCommentMutationResult(value: unknown): value is CommentMutationResult {
+  if (!value || typeof value !== 'object') return false;
+  const result = value as Partial<CommentMutationResult>;
+  return result.kind === 'story-comment' &&
+    typeof result.replayed === 'boolean' &&
+    isStoryComment(result.item) &&
+    typeof result.nextSubmissionId === 'string';
 }
 
 function appendTextElement<K extends keyof HTMLElementTagNameMap>(
@@ -978,67 +992,44 @@ function setupExpandedCarousel(
     const formData = new FormData(form);
     formData.set('text', text);
     formData.set('submissionId', submissionId);
-    const controller = new AbortController();
-    const abortMutation = () => controller.abort();
-    signal.addEventListener('abort', abortMutation, { once: true });
-    const timeout = window.setTimeout(() => controller.abort(), COMMENT_MUTATION_TIMEOUT_MS);
-
     try {
-      const requestMutation = globalThis.fetch.bind(globalThis);
-      const response = await requestMutation(form.action, {
-        method: 'POST',
+      await submitMutation({
+        action: form.action,
         body: formData,
-        credentials: 'same-origin',
-        headers: {
-          accept: 'application/json',
-          'x-chatmo-mutation': '1',
+        signal,
+        timeoutMs: COMMENT_MUTATION_TIMEOUT_MS,
+        fallbackError: COMMENT_MUTATION_ERROR,
+        validate: isCommentMutationResult,
+        success(result) {
+          const canonical: StoryCommentItem = {
+            ...result.item,
+            author: result.item.author ??
+              canonicalBefore.find((comment) => comment.repo === result.item.repo)?.author,
+          };
+          const reconciled = canonicalBefore.filter(
+            (comment) => !(comment.repo === canonical.repo && comment.rkey === canonical.rkey),
+          );
+          renderLoadedComments(slide, [...reconciled, canonical]);
+          if (input.value === draft) input.value = '';
+          submissionInput.value = result.nextSubmissionId;
+          clearCommentMutationAlert(sheet);
+          scrollCommentsToBottom(slide);
         },
-        signal: controller.signal,
+        rollback() {
+          renderLoadedComments(slide, canonicalBefore);
+          submissionInput.value = submissionId;
+          renderCommentMutationError(sheet);
+          scrollCommentsToBottom(slide);
+          input.focus({ preventScroll: true });
+        },
+        finally() {
+          delete form.dataset.submitting;
+          form.removeAttribute('aria-busy');
+          if (send) send.disabled = wasSendDisabled;
+        },
       });
-      if (response.status !== 200 && response.status !== 201) {
-        throw new Error('comment mutation failed');
-      }
-      const payload: unknown = await response.json();
-      if (
-        !payload ||
-        typeof payload !== 'object' ||
-        (payload as { kind?: unknown }).kind !== 'story-comment' ||
-        typeof (payload as { replayed?: unknown }).replayed !== 'boolean' ||
-        !isStoryComment((payload as { item?: unknown }).item) ||
-        typeof (payload as { nextSubmissionId?: unknown }).nextSubmissionId !== 'string'
-      ) {
-        throw new Error('invalid comment mutation response');
-      }
-      const result = payload as {
-        item: StoryCommentItem;
-        nextSubmissionId: string;
-      };
-      const canonical: StoryCommentItem = {
-        ...result.item,
-        author:
-          result.item.author ??
-          canonicalBefore.find((comment) => comment.repo === result.item.repo)?.author,
-      };
-      const reconciled = canonicalBefore.filter(
-        (comment) => !(comment.repo === canonical.repo && comment.rkey === canonical.rkey),
-      );
-      renderLoadedComments(slide, [...reconciled, canonical]);
-      if (input.value === draft) input.value = '';
-      submissionInput.value = result.nextSubmissionId;
-      clearCommentMutationAlert(sheet);
-      scrollCommentsToBottom(slide);
     } catch {
-      renderLoadedComments(slide, canonicalBefore);
-      submissionInput.value = submissionId;
-      renderCommentMutationError(sheet);
-      scrollCommentsToBottom(slide);
-      input.focus({ preventScroll: true });
-    } finally {
-      window.clearTimeout(timeout);
-      signal.removeEventListener('abort', abortMutation);
-      delete form.dataset.submitting;
-      form.removeAttribute('aria-busy');
-      if (send) send.disabled = wasSendDisabled;
+      // rollback above owns the fixed user-facing failure path
     }
   }
 

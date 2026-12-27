@@ -138,7 +138,7 @@ describe('swap-polish focus-landing decision (#150, S4)', () => {
 describe('swap-polish module shape (#150, S4)', () => {
   it("targets Base's content container and guards once per window", () => {
     expect(MAIN_SELECTOR).toBe('#main');
-    expect(SWAP_POLISH_GLOBAL).toBe('__chatmoSwapPolishRuntime');
+    expect(SWAP_POLISH_GLOBAL).toBe('swap-polish');
   });
 
   it('exposes only the pure decision plus the start entry', async () => {
@@ -327,9 +327,8 @@ describe('Base wiring for the swap-polish runtime (#150, S4)', () => {
     expect(module).toContain("doc.addEventListener('astro:page-load'");
     expect(module).toContain("setAttribute('aria-busy', 'true')");
     expect(module).toContain("removeAttribute('aria-busy')");
-    expect(module).toContain('__chatmoSwapPolishRuntime');
-    expect(module).toContain('globalsBound');
-    expect(module).toContain('if (runtime.globalsBound) return;');
+    expect(module).toContain("registerPageRuntime(SWAP_POLISH_GLOBAL");
+    expect(module).toContain('if (!registerPageRuntime');
     expect(module).toContain('target.focus({ preventScroll: true })');
     expect(module).toContain('needsFocusLanding(doc.activeElement, doc.body, doc.documentElement)');
     expect(module).toMatch(/hasAttribute\('tabindex'\)/);

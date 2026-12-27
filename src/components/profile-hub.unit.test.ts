@@ -9,12 +9,15 @@ const read = (relative: string) => readFile(path.join(ROOT, relative), 'utf8');
 describe('D35 profile hub and top-bar profile button (#101)', () => {
   it('ProfileButton links to /profile with avatar or initials fallback and the three-sparkle frame', async () => {
     const button = await read('src/components/ProfileButton.astro');
+    const avatar = await read('src/components/Avatar.astro');
 
     expect(button).toContain("href=\"/profile\"");
     expect(button).toContain('aria-label="Your profile"');
     expect(button).toContain('aria-current={current ? \'page\' : undefined}');
     expect(button).toContain('src={avatarUrl(viewer.did)}');
-    expect(button).toContain('alt=""');
+    expect(button).toContain('<Avatar');
+    expect(avatar).toContain('alt=""');
+    expect(avatar).toContain('aria-hidden="true"');
     expect(button).toContain('profileInitial(profile, viewer.did)');
     expect(button).toContain('avatarTint(viewer.did)');
     expect(button).toContain('<SparkleGroup variant="empty" tone="rose" framed');
