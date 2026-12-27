@@ -15,6 +15,7 @@ import { loadConfig } from './server/config';
 import { assetLinksResponse } from './server/assetlinks';
 import { NATIVE_CLIENT_ID_PATH, nativeClientMetadataResponse } from './server/native-metadata';
 import { withPerfRequest } from './server/perf-trace';
+import { runWithRequestContext } from './server/request-context';
 
 const PERF_TRACE_ENABLED = import.meta.env.DEV && Boolean(process.env.CHATMO_PERF_TRACE);
 function payloadTooLarge(): Response {
@@ -70,6 +71,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
     return withSecurityHeaders(await next());
   };
 
-  return PERF_TRACE_ENABLED ? withPerfRequest(context.request, run) : run();
+  const runInRequest = () => runWithRequestContext(run, context.locals);
+  return PERF_TRACE_ENABLED ? withPerfRequest(context.request, runInRequest) : runInRequest();
 });
 
