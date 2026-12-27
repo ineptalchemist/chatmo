@@ -163,34 +163,31 @@ const viewPromise: Promise<StoriesView> = (async () => {
   if (!feedError && feed) {
     const selection = selectStories(feed, now, { viewerDid: did, storyTarget });
     if (selection.selected) {
-      // Every slide loads its own comments server-side (including the viewer's
-      // own story and own comments); one failing story only surfaces its own
-      // Alert.
-      const entries = await Promise.all(
-        selection.slides.map(async (item) => {
-          const story = item.story;
-          let storyComments: StoryCommentItem[] = [];
-          let commentErrors: ListError[] = [];
-          if (story.uri && story.cid) {
-            try {
-              const result = await view.listStoryComments(did, {
-                uri: story.uri,
-                cid: story.cid,
-              });
-              storyComments = result.items;
-              commentErrors = result.errors;
-              if (result.errors.length > 0) {
-                console.error('chatmo: story comments reported errors:', result.errors);
-              }
-            } catch (e) {
-              logServerError('could not load story comments', e);
-              commentErrors = [{ message: ERROR_COPY.commentsLoadFailed }];
-            }
+      // Keep the SSR latency to the active slide only. Other expanded slides
+      // retain their no-JS form/photo fallback and load comments after focus
+      // when JavaScript is available.
+      const story = selection.selected.story;
+      let storyComments: StoryCommentItem[] = [];
+      let commentErrors: ListError[] = [];
+      if (story.uri && story.cid) {
+        try {
+          const result = await view.listStoryComments(did, {
+            uri: story.uri,
+            cid: story.cid,
+          });
+          storyComments = result.items;
+          commentErrors = result.errors;
+          if (result.errors.length > 0) {
+            console.error('chatmo: story comments reported errors:', result.errors);
           }
-          return [storyKey(story), { comments: storyComments, errors: commentErrors }] as const;
-        }),
-      );
-      comments = new Map(entries);
+        } catch (e) {
+          logServerError('could not load story comments', e);
+          commentErrors = [{ message: ERROR_COPY.commentsLoadFailed }];
+        }
+      }
+      comments = new Map([
+        [storyKey(story), { comments: storyComments, errors: commentErrors }],
+      ]);
     } else if (storyTarget === null && selection.cards.length === 0) {
       // Both empty bodies (mutuals exist but nobody is active vs no mutuals at
       // all) come from the same empty story feed. Only ask the friends state

@@ -124,6 +124,9 @@ const nextSlide = nextIndex === null ? undefined : slides[nextIndex];
             data-slide-index={index}
             data-slide-label={label}
             data-story-key={`${slide.story.repo}/${slide.story.rkey}`}
+            data-story-uri={slide.story.uri ?? ''}
+            data-story-cid={slide.story.cid ?? ''}
+            data-comments-loaded={selected ? 'true' : 'false'}
             data-selected={selected ? 'true' : 'false'}
             data-active={selected ? 'true' : 'false'}
           >
@@ -217,6 +220,10 @@ const nextSlide = nextIndex === null ? undefined : slides[nextIndex];
 </script>
 
 <style>
+  .expanded-slide :global(.stories-comments .alert) {
+    margin: var(--space-3) var(--space-4) 0;
+  }
+
   .expanded-carousel {
     position: relative;
     width: 100%;

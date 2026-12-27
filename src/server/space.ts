@@ -454,6 +454,9 @@ export function createSpaceService(
   let avatarCacheEpoch = 0;
   const mutualVerificationCache = new BoundedTtlCache<MutualEvaluation>(512, () => Date.now());
   const profileCopySynced = new BoundedTtlCache<boolean>(512, () => Date.now());
+  const repairOwnHalfCooldown = new BoundedTtlCache<boolean>(512, () => clock());
+  const ownHalfCleanupProbeCooldown = new BoundedTtlCache<boolean>(512, () => clock());
+  const directMembershipVerified = new BoundedTtlCache<boolean>(512, () => clock());
   // D39 inbox peer-outbox probe results (positive and negative), keyed by
   // viewer + peer. Failures (other than SpaceNotFound) are never cached.
   const directProbeCache = new BoundedTtlCache<DirectMessageItem[]>(
@@ -847,6 +850,7 @@ export function createSpaceService(
         entries: cleanup.entries,
         viewerDid: did,
         now,
+        concurrency: SPACE_READ_CONCURRENCY,
         deleteRecord: ({ rkey }) => space.delete(story.$type, { rkey }),
         warn: (message) => console.warn(message),
       });
@@ -1475,6 +1479,18 @@ export function createSpaceService(
     invalidateOwnHalfRequestState(b, a);
   }
 
+  function invalidateFriendReadCaches(a: string, b?: string): void {
+    repairOwnHalfCooldown.delete(a);
+    if (b === undefined) return;
+    repairOwnHalfCooldown.delete(b);
+    ownHalfCleanupProbeCooldown.delete(`${a}\0${b}`);
+    ownHalfCleanupProbeCooldown.delete(`${b}\0${a}`);
+    directMembershipVerified.delete(`${a}\0${b}`);
+    directMembershipVerified.delete(`${b}\0${a}`);
+    directProbeCache.delete(`${a}\0${b}`);
+    directProbeCache.delete(`${b}\0${a}`);
+  }
+
   async function readAuthorityRoster(
     space: SpaceClient<typeof communitySpace>,
     authorityDid: string,
@@ -1772,6 +1788,7 @@ export function createSpaceService(
           entries: cleanup,
           viewerDid: did,
           now,
+          concurrency: SPACE_READ_CONCURRENCY,
           deleteRecord: ({ rkey }) => ownSpace.delete(story.$type, { rkey }),
           warn: (message) => console.warn(message),
         });
@@ -2014,6 +2031,7 @@ export function createSpaceService(
         entries: ownExpired,
         viewerDid: did,
         now: nowIso,
+        concurrency: SPACE_READ_CONCURRENCY,
         deleteRecord: ({ rkey }) => space.delete(storyComment.$type, { rkey }),
         warn: (message) => console.warn(message),
       });
@@ -2131,6 +2149,7 @@ export function createSpaceService(
   ): Promise<void> {
     try {
       await putDirectMemberReadOnly(ownerDid, lexClient, friendDid);
+      directMembershipVerified.set(`${ownerDid}\0${friendDid}`, true, 5 * 60 * 1000);
     } catch (error) {
       if (isSpaceMissingError(error)) return;
       console.warn('chatmo: could not add friend to direct-message space:', error);
@@ -2142,6 +2161,7 @@ export function createSpaceService(
     lexClient: Client,
     friendDid: string,
   ): Promise<void> {
+    directMembershipVerified.delete(`${ownerDid}\0${friendDid}`);
     try {
       await removeDirectMember(ownerDid, lexClient, friendDid);
     } catch (error) {
@@ -2157,8 +2177,36 @@ export function createSpaceService(
     lexClient: Client,
     peerDid: string,
   ): Promise<void> {
+    const key = `${did}\0${peerDid}`;
+    if (directMembershipVerified.get(key)) return;
     try {
-      await putDirectMemberReadOnly(did, lexClient, peerDid);
+      const manager = await SpaceManager.open(
+        lexClient.agent,
+        directSpaceUriFor(did, peerDid) as SpaceRefString,
+        { policies: [MemberspacePolicyManager] },
+      );
+      if (!(manager instanceof MemberspacePolicyManager)) {
+        throw new Error('space memberspace policy is not supported');
+      }
+      let present = false;
+      const getMembers = (manager as unknown as {
+        getMembers?: () => Promise<Iterable<{ did: string }>> | Iterable<{ did: string }>;
+      }).getMembers;
+      if (getMembers) {
+        const members = await getMembers.call(manager);
+        present = Array.from(members).some((member) => member.did === peerDid);
+      } else {
+        for await (const member of manager.members()) {
+          if (member.did === peerDid) {
+            present = true;
+            break;
+          }
+        }
+      }
+      if (!present) {
+        await manager.putMembers([{ did: peerDid as never, read: true, write: false }]);
+      }
+      directMembershipVerified.set(key, true, 5 * 60 * 1000);
     } catch (error) {
       if (isSpaceMissingError(error)) return;
       console.warn('chatmo: could not repair direct-message membership:', error);
@@ -2258,6 +2306,8 @@ export function createSpaceService(
     if (!(await verifyMutual(did, peerDid, restored)).mutual) throw new Error('not a mutual');
     const { space } = await ensureOwnDirectSpace(did, restored.lexClient, peerDid);
     await putDirectMemberReadOnly(did, restored.lexClient, peerDid);
+    directMembershipVerified.set(`${did}\0${peerDid}`, true, 5 * 60 * 1000);
+    directProbeCache.delete(`${peerDid}\0${did}`);
     return space.create(
       message.build({
         createdAt: new Date().toISOString() as never,
@@ -2551,30 +2601,34 @@ export function createSpaceService(
   ): Promise<void> {
     try {
       const ownHalf = await readOwnHalf(restored, did);
-      for (const friendDid of candidateMutualDids(ownHalf, did)) {
-        const key = `${did}\0${friendDid}`;
-        let mutual = false;
-        try {
-          mutual = (await verifyMutual(did, friendDid, restored)).mutual;
-        } catch (error) {
-          console.warn('chatmo: could not verify friend for profile copy:', error);
-          continue;
-        }
-        if (!mutual) continue;
-        profileCopySynced.delete(key);
-        try {
-          const copied = await ensureProfileInSpace(
-            restored.lexClient,
-            did,
-            spaceFromLexClient(restored.lexClient, friendDid),
-          );
-          if (copied) profileCopySynced.set(key, true, 24 * 60 * 60 * 1000);
-          else profileCopySynced.delete(key);
-        } catch (error) {
+      await mapBounded(
+        candidateMutualDids(ownHalf, did),
+        SPACE_READ_CONCURRENCY,
+        async (friendDid) => {
+          const key = `${did}\0${friendDid}`;
+          let mutual = false;
+          try {
+            mutual = (await verifyMutual(did, friendDid, restored)).mutual;
+          } catch (error) {
+            console.warn('chatmo: could not verify friend for profile copy:', error);
+            return;
+          }
+          if (!mutual) return;
           profileCopySynced.delete(key);
-          console.warn('chatmo: could not copy own profile into friend space:', error);
-        }
-      }
+          try {
+            const copied = await ensureProfileInSpace(
+              restored.lexClient,
+              did,
+              spaceFromLexClient(restored.lexClient, friendDid),
+            );
+            if (copied) profileCopySynced.set(key, true, 24 * 60 * 60 * 1000);
+            else profileCopySynced.delete(key);
+          } catch (error) {
+            profileCopySynced.delete(key);
+            console.warn('chatmo: could not copy own profile into friend space:', error);
+          }
+        },
+      );
     } catch (error) {
       console.warn('chatmo: could not fan out own profile copy:', error);
     }
@@ -2596,6 +2650,7 @@ export function createSpaceService(
       profileCopySynced.delete(`${ownerDid}\0${friendDid}`);
     }
     invalidateMutualCache(ownerDid, friendDid);
+    invalidateFriendReadCaches(ownerDid, friendDid);
   }
 
   async function ownHalfHas(
@@ -2824,14 +2879,17 @@ export function createSpaceService(
   // outgoing own-half writes. Never touches another member's session.
   async function reconcileOwnFriendChanges(
     did: string,
+    options: { forceRepair?: boolean } = {},
   ): Promise<Awaited<ReturnType<typeof restoreSessionFor>>> {
-    return memoizeRequest(serviceScope, did, 'reconcile', () =>
-      reconcileOwnFriendChangesUncached(did),
+    const key = options.forceRepair ? 'reconcile:force' : 'reconcile';
+    return memoizeRequest(serviceScope, did, key, () =>
+      reconcileOwnFriendChangesUncached(did, options),
     );
   }
 
   async function reconcileOwnFriendChangesUncached(
     did: string,
+    options: { forceRepair?: boolean } = {},
   ): Promise<Awaited<ReturnType<typeof restoreSessionFor>>> {
     return perfSpan('friend.reconciliation', async () => {
       perfCounter('friend.reconciliation');
@@ -2842,9 +2900,14 @@ export function createSpaceService(
       });
       importLegacyPendingInvites(did, nowMs);
       if (restored) {
-        await repairOwnHalf(did, restored).catch((error: unknown) => {
-          console.warn('chatmo: could not repair friend half:', error);
-        });
+        if (options.forceRepair || !repairOwnHalfCooldown.get(did)) {
+          try {
+            await repairOwnHalf(did, restored);
+            repairOwnHalfCooldown.set(did, true, 5 * 60 * 1000);
+          } catch (error) {
+            console.warn('chatmo: could not repair friend half:', error);
+          }
+        }
         await drainLegacyPendingMembership(did, restored);
         await migrateLegacyAcceptedFriends(did, restored, nowMs);
         await processAcceptedOutgoingInvites(did, restored);
@@ -2901,6 +2964,9 @@ export function createSpaceService(
       obs.pendingHalfExpiresAt !== null && nowMs >= obs.pendingHalfExpiresAt;
     if (!hasGraceEvidence && !hasPendingEvidence) return;
     if (!hasGraceEvidence && hasAcceptedInviteWith(did, otherDid)) return;
+    const probeKey = `${did}\0${otherDid}`;
+    if (ownHalfCleanupProbeCooldown.get(probeKey)) return;
+    ownHalfCleanupProbeCooldown.set(probeKey, true, 60_000);
     const other = await readOtherHalfDetailed(restored, otherDid, did);
     if (other.readable && rosterHasSubject(other.roster, did)) return;
     const denialKind: SpaceAccessErrorKind = other.readable
@@ -2930,6 +2996,7 @@ export function createSpaceService(
       getFriendState().clearAfterOwnHalfRemoved(did, otherDid);
       profileCopySynced.delete(`${did}\0${otherDid}`);
       invalidateMutualCache(did, otherDid);
+      invalidateFriendReadCaches(did, otherDid);
     } catch (error) {
       console.warn('chatmo: could not clean up stale own membership half:', error);
     }
@@ -2955,8 +3022,7 @@ export function createSpaceService(
     const nowMs = clock();
     let restored: Awaited<ReturnType<typeof restoreSessionFor>> = null;
     try {
-      restored = await reconcileOwnFriendChanges(did);
-    } catch (error) {
+      restored = await reconcileOwnFriendChanges(did, { forceRepair: true });    } catch (error) {
       console.warn('chatmo: could not reconcile friend changes:', error);
     }
     const incomingAll = listAllInvites(did, 'incoming');
@@ -2977,7 +3043,6 @@ export function createSpaceService(
           }
           if (mutual) {
             getLegacyFriends().deleteAcceptedBetween(did, otherDid);
-            await syncOwnProfileCopy(did, restored, otherDid);
           } else {
             await maybeCleanupOwnHalf(did, otherDid, restored, nowMs).catch((error: unknown) => {
               console.warn('chatmo: could not evaluate unfriend cleanup:', error);
@@ -3083,6 +3148,7 @@ export function createSpaceService(
     }
     try {
       getRendezvous().createInvite({ inviterDid: did, inviteeDid: target });
+      invalidateFriendReadCaches(did, target);
     } catch (error) {
       throw friendActionError(error);
     }
@@ -3180,9 +3246,11 @@ export function createSpaceService(
         }
       }
       invalidateMutualCache(did, view.inviterDid);
-        throw friendActionError(error);
+      invalidateFriendReadCaches(did, view.inviterDid);
+      throw friendActionError(error);
     }
     invalidateMutualCache(did, view.inviterDid);
+    invalidateFriendReadCaches(did, view.inviterDid);
     try {
       const mutualNow = (await verifyMutual(did, view.inviterDid, restored)).mutual;
       if (!mutualNow) {
@@ -3217,6 +3285,7 @@ export function createSpaceService(
     }
     try {
       getRendezvous().declineInvite({ id, did });
+      invalidateFriendReadCaches(did, inviterDid);
     } catch (error) {
       throw friendActionError(error);
     }
@@ -3259,6 +3328,7 @@ export function createSpaceService(
     if (!hasOwn) throw new Error('not a mutual');
     await removeMemberFromOwnSpace(did, restored.lexClient, friendDid);
     invalidateMutualCache(did, friendDid);
+    invalidateFriendReadCaches(did, friendDid);
     profileCopySynced.delete(`${did}\0${friendDid}`);
     getLegacyFriends().deleteAcceptedBetween(did, friendDid);
     getFriendState().clearAfterOwnHalfRemoved(did, friendDid);

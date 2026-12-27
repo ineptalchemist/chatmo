@@ -1,8 +1,12 @@
+import { DatabaseSync } from 'node:sqlite';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { SpaceClient } from '@atproto/lex-space';
+import { MemberspacePolicyManager, SpaceClient, SpaceManager } from '@atproto/lex-space';
 import { fakeSpaceView } from './fake-space';
+import { FriendLocalStateStore } from './friend-local-state';
+import { LegacyFriendsStore } from './legacy-friends';
 import { NOT_ALLOWLISTED_ERROR } from './members';
-import { createSpaceService } from './space';
+import { RendezvousStore } from './rendezvous';
+import { createSpaceService, directSpaceUriFor } from './space';
 import { encodeStoryCommentPayload } from './payload';
 import { buildReplyRef, storyRecordUri, type StrongRef } from './space-view';
 
@@ -38,8 +42,11 @@ function fakeAgentSession(did: string) {
   };
 }
 
+const policyTestDbs: DatabaseSync[] = [];
+
 afterEach(() => {
   vi.restoreAllMocks();
+  while (policyTestDbs.length > 0) policyTestDbs.pop()?.close();
 });
 
 const target: StrongRef = {
@@ -418,5 +425,326 @@ describe('bounded personal-space reads', () => {
 
     expect(mutualVerifier).toHaveBeenCalledWith(viewer, owner, expect.any(Object));
     expect(open).not.toHaveBeenCalled();
+  });
+});
+
+
+interface PolicySpaceState {
+  rosters: Map<string, Set<string>>;
+  members: Map<string, Set<string>>;
+  profiles: Map<string, { displayName: string; bio?: string }>;
+}
+
+function createPolicyService(options: {
+  owner?: string;
+  now?: { value: number };
+  friends?: readonly string[];
+  mutualVerifier?: NonNullable<Parameters<typeof createSpaceService>[0]>['mutualVerifier'];
+  onProfileCopy?: (targetDid: string, record: unknown) => Promise<void>;
+} = {}) {
+  const owner = options.owner ?? alice;
+  const now = options.now ?? { value: Date.UTC(2026, 11, 27) };
+  const state: PolicySpaceState = {
+    rosters: new Map([[owner, new Set(options.friends ?? [])]]),
+    members: new Map([[owner, new Set(options.friends ?? [])]]),
+    profiles: new Map([[`${owner}\0${owner}`, { displayName: 'Alice' }]]),
+  };
+  const counts = {
+    memberScans: new Map<string, number>(),
+    rosterScans: new Map<string, number>(),
+    directGets: new Map<string, number>(),
+    directPuts: new Map<string, number>(),
+  };
+  const allDids = [owner, ...(options.friends ?? [])];
+  for (const did of allDids) {
+    state.rosters.set(did, state.rosters.get(did) ?? new Set());
+    state.members.set(did, state.members.get(did) ?? new Set());
+  }
+  const ownerOf = (ref: unknown) => /^at:space\/([^/]+)\//.exec(String(ref))?.[1] ?? '';
+  const increment = (map: Map<string, number>, key: string) =>
+    map.set(key, (map.get(key) ?? 0) + 1);
+
+  vi.spyOn(SpaceClient, 'openSpace').mockImplementation((_schema, ref, clientOptions) => {
+    const spaceOwner = ownerOf(ref);
+    const actorDid = (clientOptions.agent as { did: string }).did;
+    const direct = String(ref).includes('/space.chatmo.direct/');
+    return {
+      ref: {
+        toString: () => String(ref),
+        spaceDid: spaceOwner,
+      },
+      async authorize() {},
+      async list(collection: string) {
+        expect(direct).toBe(true);
+        expect(collection).toBe('space.chatmo.message');
+        return { records: [] };
+      },
+      async *listAll(collection: string, params: { repo?: string } = {}) {
+        const repo = params.repo ?? actorDid;
+        if (collection === 'space.chatmo.member') {
+          increment(counts.rosterScans, `${spaceOwner}\0${repo}`);
+          for (const subject of state.rosters.get(spaceOwner) ?? []) {
+            yield {
+              valid: true,
+              rkey: subject,
+              value: {
+                $type: 'space.chatmo.member',
+                subject,
+                role: 'friend',
+                addedAt: '2026-12-01T00:00:00.000Z',
+              },
+            };
+          }
+          return;
+        }
+        if (collection === 'space.chatmo.profile') {
+          const profile = state.profiles.get(`${spaceOwner}\0${repo}`);
+          if (!profile) return;
+          yield {
+            valid: true,
+            rkey: 'self',
+            value: {
+              $type: 'space.chatmo.profile',
+              updatedAt: '2026-12-01T00:00:00.000Z',
+              payload: JSON.stringify({ v: 1, ...profile }),
+            },
+          };
+        }
+      },
+      async put(record: unknown, params: { rkey: string }) {
+        const value = record as { $type?: string; subject?: string; payload?: string };
+        if (value.$type === 'space.chatmo.member' && value.subject) {
+          state.rosters.get(spaceOwner)?.add(value.subject);
+        } else if (value.$type === 'space.chatmo.profile') {
+          if (spaceOwner !== actorDid) await options.onProfileCopy?.(spaceOwner, record);
+          const decoded = JSON.parse(value.payload ?? '{}') as {
+            displayName: string;
+            bio?: string;
+          };
+          state.profiles.set(`${spaceOwner}\0${actorDid}`, decoded);
+        }
+        return { uri: `${String(ref)}/${actorDid}/${value.$type ?? 'record'}/${params.rkey}` };
+      },
+      async delete(collection: string, params: { rkey: string }) {
+        if (collection === 'space.chatmo.member') {
+          state.rosters.get(spaceOwner)?.delete(params.rkey);
+        }
+      },
+    } as never;
+  });
+
+  vi.spyOn(SpaceManager, 'open').mockImplementation(async (_agent, ref) => {
+    const key = String(ref);
+    const spaceOwner = ownerOf(ref);
+    const direct = key.includes('/space.chatmo.direct/');
+    const manager = Object.create(MemberspacePolicyManager.prototype);
+    manager.members = async function* () {
+      increment(counts.memberScans, key);
+      for (const did of state.members.get(direct ? key : spaceOwner) ?? []) {
+        yield { did, read: true, write: !direct };
+      }
+    };
+    if (direct) {
+      manager.getMembers = async () => {
+        increment(counts.directGets, key);
+        return [...(state.members.get(key) ?? [])].map((did) => ({ did }));
+      };
+    }
+    manager.putMembers = async (members: { did: string }[]) => {
+      if (direct) increment(counts.directPuts, key);
+      const target = state.members.get(direct ? key : spaceOwner) ?? new Set<string>();
+      for (const entry of members) target.add(entry.did);
+      state.members.set(direct ? key : spaceOwner, target);
+    };
+    manager.removeMembers = async (dids: string[]) => {
+      const target = state.members.get(direct ? key : spaceOwner);
+      for (const did of dids) target?.delete(did);
+    };
+    return manager;
+  });
+
+  const rendezvousDb = new DatabaseSync(':memory:');
+  const localDb = new DatabaseSync(':memory:');
+  const legacyDb = new DatabaseSync(':memory:');
+  policyTestDbs.push(rendezvousDb, localDb, legacyDb);
+  const local = new FriendLocalStateStore({ db: localDb });
+  const service = createSpaceService({
+    getOAuthClient: async () => ({
+      restore: async (did: string) => ({
+        did,
+        fetchHandler: async () =>
+          new Response(
+            JSON.stringify({
+              spaces: [
+                { space: `at:space/${did}/space.chatmo.community/self` },
+              ],
+            }),
+            { headers: { 'content-type': 'application/json' } },
+          ),
+      }),
+    }) as never,
+    rendezvousStore: new RendezvousStore({ db: rendezvousDb, now: () => now.value }),
+    friendLocalState: local,
+    legacyFriends: new LegacyFriendsStore({ db: legacyDb }),
+    now: () => now.value,
+    publicProfiles: { lookupMany: async () => new Map() } as never,
+    ...(options.mutualVerifier ? { mutualVerifier: options.mutualVerifier } : {}),
+  });
+  return { service, state, local, now, counts };
+}
+
+function countValues(map: Map<string, number>, predicate: (key: string) => boolean = () => true) {
+  return [...map].filter(([key]) => predicate(key)).reduce((sum, [, count]) => sum + count, 0);
+}
+
+describe('GET-side-effect policy (Slice 3)', () => {
+  it('cools down repairOwnHalf on reads, force-repairs friends, and invalidates on friend writes', async () => {
+    const { service, state, counts } = createPolicyService({ owner: alice });
+    const scans = () => countValues(counts.memberScans, (key) =>
+      key.endsWith('/space.chatmo.community/self'),
+    );
+
+    await service.getStoryFeed(alice);
+    expect(scans()).toBe(2); // repair + feed own-half read
+    await service.getStoryFeed(alice);
+    expect(scans()).toBe(3); // no redundant repair
+    await service.listDirectThreads(alice);
+    expect(scans()).toBe(4);
+    await service.getFriendsState(alice);
+    expect(scans()).toBe(6); // forceRepair bypasses the cooldown
+
+    await service.inviteFriend(alice, bob);
+    const afterInvite = scans();
+    await service.getStoryFeed(alice);
+    expect(scans() - afterInvite).toBe(2);
+
+    await service.getStoryFeed(bob);
+    await service.acceptInvite(bob, alice);
+    const afterAccept = scans();
+    await service.getStoryFeed(bob);
+    expect(scans() - afterAccept).toBe(2);
+
+    state.rosters.set(bob, new Set([alice]));
+    state.members.set(bob, new Set([alice]));
+    await service.unfriend(bob, alice);
+    const afterUnfriend = scans();
+    await service.getStoryFeed(bob);
+    expect(scans() - afterUnfriend).toBe(2);
+  });
+
+  it('rate-limits cleanup grace probes for 60 seconds and still performs the 24h second-sync cleanup', async () => {
+    const now = { value: Date.UTC(2026, 11, 27) };
+    const { service, state, local, counts } = createPolicyService({
+      owner: alice,
+      friends: [bob],
+      now,
+    });
+    state.rosters.set(bob, new Set());
+    state.members.set(bob, new Set([alice]));
+    local.recordVerified(alice, bob, now.value);
+    const peerProbes = () => counts.rosterScans.get(`${bob}\0${bob}`) ?? 0;
+
+    await service.getStoryFeed(alice);
+    expect(peerProbes()).toBe(2); // verification + grace probe
+    expect(state.members.get(alice)).toEqual(new Set([bob]));
+
+    now.value += 59_000;
+    await service.getStoryFeed(alice);
+    expect(peerProbes()).toBe(3); // verification only; cleanup probe is cooled down
+    expect(state.members.get(alice)).toEqual(new Set([bob]));
+
+    now.value += 24 * 60 * 60 * 1000 + 2_000;
+    await service.getStoryFeed(alice);
+    expect(peerProbes()).toBe(5); // verification + the decisive second sync
+    expect(state.members.get(alice)).toEqual(new Set());
+    expect(state.rosters.get(alice)).toEqual(new Set());
+    expect(local.get(alice, bob)).toBeNull();
+  });
+
+  it('caches verified direct membership, checks misses, and invalidates on unfriend', async () => {
+    const { service, state, counts } = createPolicyService({
+      owner: alice,
+      friends: [bob],
+      mutualVerifier: async () => ({
+        self: false,
+        mutual: true,
+        hidden: false,
+        ownHalf: true,
+        otherHalf: true,
+        reason: 'verified',
+      }),
+    });
+    const directUri = directSpaceUriFor(alice, bob);
+    state.members.set(directUri, new Set([bob]));
+
+    // Prime the peer membership before the first read. The first list checks it;
+    // the second list is a zero-cost cache hit.
+    await service.listDirectThread(alice, bob);
+    const populatedUri = directUri;
+    expect(counts.directGets.get(populatedUri)).toBe(1);
+    expect(counts.directPuts.get(populatedUri) ?? 0).toBe(0);
+    await service.listDirectThread(alice, bob);
+    expect(counts.directGets.get(populatedUri)).toBe(1);
+    expect(counts.directPuts.get(populatedUri) ?? 0).toBe(0);
+
+    // unfriend removes and invalidates the cache. The injected mutual verifier
+    // deliberately keeps this test focused on membership-cache invalidation;
+    // the next read must probe the miss and restore membership without a retry.
+    await service.unfriend(alice, bob);
+    expect(state.members.get(directUri)).toEqual(new Set());
+    await service.listDirectThread(alice, bob);
+    expect(counts.directGets.get(populatedUri)).toBe(2);
+    expect(counts.directPuts.get(populatedUri)).toBe(1);
+    await service.listDirectThread(alice, bob);
+    expect(counts.directGets.get(populatedUri)).toBe(2);
+  });
+
+  it('bounds profile fan-out concurrency at four and isolates copy failures', async () => {
+    const friends = Array.from({ length: 7 }, (_, index) =>
+      `did:plc:fanoutfriend${index}111111111111`,
+    );
+    const gates = friends.map(() => deferred<void>());
+    const started: string[] = [];
+    let inFlight = 0;
+    let maxInFlight = 0;
+    const failed = friends[2]!;
+    const { service } = createPolicyService({
+      owner: alice,
+      friends,
+      mutualVerifier: async () => ({
+        self: false,
+        mutual: true,
+        hidden: false,
+        ownHalf: true,
+        otherHalf: true,
+        reason: 'verified',
+      }),
+      onProfileCopy: async (targetDid) => {
+        const index = friends.indexOf(targetDid);
+        expect(index).toBeGreaterThanOrEqual(0);
+        started.push(targetDid);
+        inFlight += 1;
+        maxInFlight = Math.max(maxInFlight, inFlight);
+        try {
+          await gates[index]!.promise;
+          if (targetDid === failed) throw new Error('copy unavailable');
+        } finally {
+          inFlight -= 1;
+        }
+      },
+    });
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    const saved = service.putProfile(alice, 'Alice Edited', 'edited bio');
+    await waitUntil(() => started.length === 4);
+    expect(maxInFlight).toBe(4);
+    for (const target of started.slice()) gates[friends.indexOf(target)]!.resolve();
+    await waitUntil(() => started.length === friends.length);
+    for (const target of started.slice(4)) gates[friends.indexOf(target)]!.resolve();
+
+    await expect(saved).resolves.toMatchObject({ uri: expect.stringContaining('space.chatmo.profile') });
+    expect(maxInFlight).toBe(4);
+    expect(inFlight).toBe(0);
+    expect(new Set(started)).toEqual(new Set(friends));
   });
 });

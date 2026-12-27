@@ -157,6 +157,46 @@ describe('deleteExpiredStories', () => {
     expect(warn.mock.calls[0]?.[0]).toContain('permission denied');
   });
 
+
+  it('bounds concurrent deletes while isolating failures and preserving result order', async () => {
+    let active = 0;
+    let maxActive = 0;
+    const releases = new Map<string, () => void>();
+    const deleteRecord = vi.fn(async ({ rkey }: { rkey: string }) => {
+      active += 1;
+      maxActive = Math.max(maxActive, active);
+      await new Promise<void>((resolve) => releases.set(rkey, resolve));
+      active -= 1;
+      if (rkey === 'fails') throw new Error('permission denied');
+    });
+    const entries = ['one', 'two', 'fails', 'four', 'five'].map((rkey) =>
+      entry(rkey, '2026-12-18T10:00:00.000Z'),
+    );
+    const pending = deleteExpiredStories({
+      entries,
+      viewerDid: viewer,
+      now,
+      deleteRecord,
+      warn: vi.fn(),
+      concurrency: 2,
+    });
+    await vi.waitFor(() => expect(deleteRecord).toHaveBeenCalledTimes(2));
+    releases.get('two')?.();
+    releases.get('one')?.();
+    await vi.waitFor(() => expect(deleteRecord).toHaveBeenCalledTimes(4));
+    releases.get('four')?.();
+    releases.get('fails')?.();
+    await vi.waitFor(() => expect(deleteRecord).toHaveBeenCalledTimes(5));
+    releases.get('five')?.();
+
+    await expect(pending).resolves.toEqual({
+      deleted: 4,
+      failed: 1,
+      errors: [{ repo: viewer, rkey: 'fails', message: 'permission denied' }],
+    });
+    expect(maxActive).toBe(2);
+  });
+
   it('accepts a synchronous delete callback and defaults now to the clock', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date(now));

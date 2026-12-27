@@ -1,8 +1,9 @@
 // StoryExpandedCarousel client script (D18/D27): browser-native expanded story
 // carousel scroll focus, clamped arrows, hash sync, click-to-expand
 // near-fullscreen, and the mobile chat-sheet detent/gestures/inert/focus.
-// Bundled through the component's `<script>` import (no framework, no network,
-// no secrets) and exported as pure decision helpers for Vitest coverage.
+// Bundled through the component's `<script>` import (no framework or secrets;
+// authenticated same-origin comment reads only when an unloaded slide becomes active)
+// and exported as pure decision helpers for Vitest coverage.
 // D41: init is idempotent per root on astro:page-load with one lifecycle
 // listener per window; each root's AbortController tears down its
 // root/document/window listeners when the swapped-out root disconnects.
@@ -14,7 +15,8 @@
 //   set once wired)
 // - track: `.expanded-track` (scrollable, `tabindex="0"`) with slides
 //   `.expanded-slide[id][data-slide-index][data-slide-label]
-//   [data-story-key][data-selected][data-active]`; ids are
+//   [data-story-key][data-story-uri][data-story-cid][data-comments-loaded]
+//   [data-selected][data-active]`; ids are
 //   `<prefix>story-slide-<slug>` and form the arrow/hash anchors
 // - carousel arrows: `a.expanded-arrow--prev` / `a.expanded-arrow--next`
 //   (href `#<slide id>`, `hidden` + `aria-disabled="true"` at the ends)
@@ -28,6 +30,15 @@
 //   themselves with `[data-frame="desktop"]` / `[data-frame="mobile"]`
 // - hash targets can be a slide id or the slide's chat/photo anchor ids; a
 //   `.stories-comments` target opens the sheet (comment-post landing)
+
+import {
+  STORY_CHAT_COPY,
+  storyChatCount,
+  storyChatHandleAriaLabel,
+  storyChatHandleLabel,
+  storyChatRows,
+} from '../server/story-chat';
+import type { StoryCommentItem } from '../server/space-view';
 
 export const MOTION_REDUCE_QUERY = '(prefers-reduced-motion: reduce)';
 export const CAROUSEL_SELECTOR = '.expanded-carousel';
@@ -238,6 +249,147 @@ export function arrowStatesAt(
         }
       : { hidden: true, href: null, label: 'Next story', ariaDisabled: true },
   };
+}
+
+
+function isStoryComment(value: unknown): value is StoryCommentItem {
+  if (!value || typeof value !== 'object') return false;
+  const comment = value as Partial<StoryCommentItem>;
+  return (
+    typeof comment.repo === 'string' &&
+    typeof comment.rkey === 'string' &&
+    typeof comment.storyUri === 'string' &&
+    typeof comment.text === 'string' &&
+    typeof comment.createdAt === 'string' &&
+    typeof comment.expiresAt === 'string'
+  );
+}
+
+function appendTextElement<K extends keyof HTMLElementTagNameMap>(
+  parent: Node,
+  tag: K,
+  className: string,
+  text: string,
+): HTMLElementTagNameMap[K] {
+  const element = document.createElement(tag);
+  element.className = className;
+  element.textContent = text;
+  parent.appendChild(element);
+  return element;
+}
+
+function renderLoadedComments(slide: HTMLElement, comments: StoryCommentItem[]): void {
+  const rows = storyChatRows(comments, Date.now());
+  const sheet = slide.querySelector<HTMLElement>('.stories-comments');
+  const scroll = sheet?.querySelector<HTMLElement>('.chat-scroll');
+  const count = sheet?.querySelector<HTMLElement>('.sheet-count');
+  if (!sheet || !scroll || !count) return;
+
+  scroll.replaceChildren();
+  count.textContent = storyChatCount(rows.length);
+  if (rows.length === 0) {
+    const empty = document.createElement('div');
+    empty.className = 'chat-empty';
+    const icon = document.createElement('span');
+    icon.className = 'chat-empty-icon';
+    icon.setAttribute('aria-hidden', 'true');
+    icon.innerHTML =
+      '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5.5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H11l-4.5 3v-3H5a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" /></svg>';
+    empty.appendChild(icon);
+    appendTextElement(empty, 'p', 'chat-empty-title', STORY_CHAT_COPY.emptyTitle);
+    appendTextElement(empty, 'p', 'chat-empty-body', STORY_CHAT_COPY.emptyBody);
+    scroll.appendChild(empty);
+  } else {
+    const list = document.createElement('ul');
+    list.className = 'comments-list';
+    list.setAttribute('role', 'log');
+    list.setAttribute('aria-relevant', 'additions');
+    for (const row of rows) {
+      const item = document.createElement('li');
+      item.className = `comment-row chat-message ${row.groupStart ? 'chat-message--group-start' : 'chat-message--cont'}`;
+      if (row.groupStart) {
+        const avatarLink = document.createElement('a');
+        avatarLink.className = 'comment-avatar-link';
+        avatarLink.href = `/home/${row.comment.repo}`;
+        avatarLink.setAttribute('aria-label', `Open ${row.name}'s home`);
+        if (row.comment.author?.avatar) {
+          const avatar = document.createElement('img');
+          avatar.className = `comment-avatar comment-avatar--img comment-avatar--${row.tone}`;
+          avatar.src = `/avatar/${row.comment.repo}`;
+          avatar.alt = '';
+          avatar.setAttribute('aria-hidden', 'true');
+          avatar.draggable = false;
+          avatarLink.appendChild(avatar);
+        } else {
+          const avatar = appendTextElement(
+            avatarLink,
+            'span',
+            `comment-avatar comment-avatar--${row.tone}`,
+            row.initial,
+          );
+          avatar.setAttribute('aria-hidden', 'true');
+        }
+        item.appendChild(avatarLink);
+      } else {
+        const spacer = document.createElement('span');
+        spacer.className = 'comment-avatar-spacer';
+        spacer.setAttribute('aria-hidden', 'true');
+        item.appendChild(spacer);
+      }
+
+      const bubble = document.createElement('div');
+      bubble.className = 'chat-bubble';
+      if (row.groupStart) {
+        const meta = document.createElement('div');
+        meta.className = 'comment-meta';
+        const identity = document.createElement('a');
+        identity.className = 'comment-identity comment-author-link';
+        identity.href = `/home/${row.comment.repo}`;
+        identity.setAttribute('aria-label', `Open ${row.name}'s home`);
+        appendTextElement(identity, 'span', 'comment-name', row.name);
+        if (row.handle) appendTextElement(identity, 'span', 'comment-handle', row.handle);
+        meta.appendChild(identity);
+        const time = appendTextElement(meta, 'time', 'comment-time', row.relativeTime);
+        time.dateTime = row.comment.createdAt;
+        bubble.appendChild(meta);
+      }
+      appendTextElement(bubble, 'p', 'comment-text', row.comment.text);
+      item.appendChild(bubble);
+      list.appendChild(item);
+    }
+    scroll.appendChild(list);
+  }
+
+  const scopeAttributes = sheet
+    .getAttributeNames()
+    .filter((name) => name.startsWith('data-astro-cid-'));
+  for (const element of scroll.querySelectorAll<HTMLElement>('*')) {
+    for (const name of scopeAttributes) element.setAttribute(name, sheet.getAttribute(name) ?? '');
+  }
+
+  const handle = slide.querySelector<HTMLAnchorElement>('.chat-handle');
+  if (handle) {
+    const handleCount = handle.querySelector<HTMLElement>('.chat-handle__count');
+    if (handleCount) handleCount.textContent = storyChatHandleLabel(rows.length);
+    handle.setAttribute('aria-label', storyChatHandleAriaLabel(rows.length));
+  }
+  slide.dataset.commentsLoaded = 'true';
+}
+
+function renderCommentsError(slide: HTMLElement): void {
+  const scroll = slide.querySelector<HTMLElement>('.stories-comments .chat-scroll');
+  if (!scroll) return;
+  scroll.replaceChildren();
+  const alert = document.createElement('p');
+  alert.className = 'alert';
+  alert.setAttribute('role', 'alert');
+  alert.textContent = STORY_CHAT_COPY.loadError;
+  scroll.appendChild(alert);
+  const sheet = slide.querySelector<HTMLElement>('.stories-comments');
+  for (const name of sheet?.getAttributeNames().filter((item) => item.startsWith('data-astro-cid-')) ?? []) {
+    alert.setAttribute(name, sheet?.getAttribute(name) ?? '');
+  }
+  slide.dataset.commentsLoaded = 'true';
 }
 
 function setupMobileStory(carousel: HTMLElement, slide: HTMLElement, signal: AbortSignal) {
@@ -606,6 +758,57 @@ function setupExpandedCarousel(
   let scrollFrame = 0;
   let programmaticTarget: number | null = null;
   let programmaticTimer = 0;
+  const commentRequests = new Map<HTMLElement, AbortController>();
+
+  function abortCommentLoads(except?: HTMLElement): void {
+    for (const [slide, controller] of commentRequests) {
+      if (slide === except) continue;
+      controller.abort();
+      commentRequests.delete(slide);
+    }
+  }
+
+  async function loadSlideComments(slide: HTMLElement): Promise<void> {
+    if (slide.dataset.commentsLoaded === 'true' || commentRequests.has(slide)) return;
+    const uri = slide.dataset.storyUri ?? '';
+    const cid = slide.dataset.storyCid ?? '';
+    if (!uri || !cid) {
+      slide.dataset.commentsLoaded = 'true';
+      return;
+    }
+    const controller = new AbortController();
+    commentRequests.set(slide, controller);
+    signal.addEventListener('abort', () => controller.abort(), { once: true });
+    const url = new URL('/api/stories/comments', window.location.origin);
+    url.searchParams.set('uri', uri);
+    url.searchParams.set('cid', cid);
+    try {
+      const requestComments = globalThis.fetch.bind(globalThis);
+      const response = await requestComments(url, {
+        method: 'GET',
+        credentials: 'same-origin',
+        headers: { accept: 'application/json' },
+        signal: controller.signal,
+      });
+      if (!response.ok) throw new Error('comments request failed');
+      const payload: unknown = await response.json();
+      if (
+        !payload ||
+        typeof payload !== 'object' ||
+        !Array.isArray((payload as { comments?: unknown }).comments) ||
+        !(payload as { comments: unknown[] }).comments.every(isStoryComment)
+      ) {
+        throw new Error('invalid comments response');
+      }
+      renderLoadedComments(slide, (payload as { comments: StoryCommentItem[] }).comments);
+    } catch (error) {
+      if (!(error instanceof DOMException && error.name === 'AbortError')) {
+        renderCommentsError(slide);
+      }
+    } finally {
+      if (commentRequests.get(slide) === controller) commentRequests.delete(slide);
+    }
+  }
 
   function isDesktop() {
     const frameEl = carousel.closest('[data-frame]');
@@ -685,6 +888,9 @@ function setupExpandedCarousel(
       return;
     }
     activeIndex = bounded;
+    const nextSlide = slides[bounded];
+    abortCommentLoads(nextSlide);
+    if (nextSlide) void loadSlideComments(nextSlide);
     slides.forEach((slide, i) => {
       const active = i === bounded;
       slide.classList.toggle('expanded-slide--active', active);
@@ -812,6 +1018,9 @@ function setupExpandedCarousel(
   function onCarouselClick(event: MouseEvent): void {
     const target = event.target;
     if (!(target instanceof Element)) return;
+    if (target.closest('.photo-close')) {
+      abortCommentLoads();
+    }
     if (target.closest('.expanded-collapse')) {
       event.preventDefault();
       setFullscreen(false);

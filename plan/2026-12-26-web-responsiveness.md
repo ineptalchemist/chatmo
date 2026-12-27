@@ -340,33 +340,27 @@ count stays bounded and proportional, and per-peer error/fallback semantics hold
 **Acceptance:** action-to-visual acknowledgement is near one paint in the test
 browser; failures and aborted/superseding navigations cannot leave a stuck state.
 
-### Slice 3 — reconciliation and GET-side-effect policy
+### Slice 3 — reconciliation and GET-side-effect policy (#159)
 
 **Goal:** decide which maintenance is urgent, and make routine reads predictable
-before adding reusable caches or prefetch.
+before adding reusable caches or prefetch. Policy is documented in
+`docs/friends.md#get-side-effect-policy-web-bff-159`.
 
-Classify each existing side effect with an owner, deadline and recovery trigger:
-
-| Action | Current trigger | Urgency | Allowed recovery | Test oracle |
+| Action | Trigger | Policy & bounds | Invalidation / concurrency | Test oracle |
 |---|---|---|---|---|
-| friend/roster/own-half repair | stories/friends/thread reads | security-state dependent | explicit write/sync request, bounded recovery on read, or durable job | D34 fixture and live contract |
-| accepted-outgoing invite processing | reconciliation read | urgent after explicit acceptance | authenticated transition or bounded retry | accept/ack race tests |
-| expired story cleanup | story GET | idempotent/best effort | read cleanup or scheduled cleanup, documented | expiry/property tests |
-| profile copy into friend space | friend read/profile actions | best effort | explicit profile save + bounded retry | profile precedence/copy tests |
-| direct-space member repair | thread GET | read gating for thread | current read or explicit sync | membership/revocation tests |
+| `reconcileOwnFriendChanges` (local checks + `repairOwnHalf`) | `/stories`, `/messages`, `/profile`, `getFriendsState` | Local SQLite checks run synchronously on `/stories`, `/messages`, `/profile` (0 PDS calls when empty). `repairOwnHalf` is gated by a per-viewer `clock()`-based 5-minute cooldown on `/stories` and `/messages`, and runs unconditionally on `getFriendsState`. | Cooldown invalidated on local friend writes. | D34 fixture, accept/ack race, and live contract |
+| `maybeCleanupOwnHalf` (D34 grace probes) | `/stories`, `getFriendsState` | Fail-closed `verifyMutual` on every read; `readOtherHalfDetailed` during the 24h D34 grace window gated by a per-pair `clock()`-based 60s probe cooldown. | Keyed by `(viewerDid, peerDid)`; errors never advance cleanup. | D34 grace/cleanup tests |
+| `repairOwnDirectMembership` | `/messages/[did]` thread GET | Bounded `(did, peerDid)` verified-membership cache; on miss, check `manager.getMembers()` and write `putMembers` only if `peerDid` is missing. | Invalidated on `unfriend`, `removeFriendFromDirectSpace`, `sendDirectMessage`. | membership/revocation tests |
+| `deleteExpiredStories` | story feed / profile GET | Awaited only when `cleanup.length > 0`. | Deletes bound-parallelized (`SPACE_READ_CONCURRENCY`). | expiry/property tests |
+| `syncOwnProfileCopy` & `fanOutOwnProfileCopy` | profile / friend actions | `syncOwnProfileCopy` removed from `getFriendsState` critical path (driven from `putProfile` + `applyOwnHalf` / `acceptInvite`, or non-blocking best-effort). | `fanOutOwnProfileCopy` bounded with `mapBounded(..., SPACE_READ_CONCURRENCY)`. | profile precedence/copy tests |
+| `stories.astro` expanded-carousel comments | `/stories` GET & slide navigation | Selected-slide-only SSR + authenticated `GET /api/stories/comments` on slide navigation. | Enforces mutual-rule & roster checks per request. | story comment & mutual-gate tests |
 
-Alongside classifying and bounding those GET side effects, Slice 3 explicitly
-covers:
-
-- bounding `fanOutOwnProfileCopy` with `mapBounded(..., SPACE_READ_CONCURRENCY)`;
-- switching `stories.astro` from eager all-slide comment loading to
-  lazy/active-slide-first comment loading.
-
-**Prefetch nuance:** `ClientRouter` uses `fetch()`, and `Cache-Control:
-no-store` blocks standard HTTP cache reuse for prefetched HTML. Speculative
-prefetch therefore requires either a short-lived in-memory client document
-cache or Speculation Rules, and remains unsafe until both Slice 3 (GET
-side-effect policy) and Slice 4 (viewer-partitioned invalidation) are done.
+**Prefetch nuance:** `astro.config.mjs` stays `prefetch: false` until Slice 4.
+`ClientRouter` uses `fetch()`, and `Cache-Control: no-store` blocks standard HTTP
+cache reuse for prefetched HTML. Speculative prefetch therefore requires either
+a short-lived in-memory client document cache or Speculation Rules, and remains
+unsafe until both Slice 3 (GET side-effect policy) and Slice 4
+(viewer-partitioned invalidation) are done.
 
 **Acceptance:** routine GET effects are explicit, security gating is never
 delayed, and idempotent recovery survives crash/retry with documented deadlines.

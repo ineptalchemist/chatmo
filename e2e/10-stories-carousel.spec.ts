@@ -66,16 +66,19 @@ test('expanded carousel opens on the selected story and clamps next/prev at the 
     'href',
     `#${secondId ?? ''}`,
   );
-  const firstComments = await firstSlide.locator('.stories-comments').innerText();
-  const secondComments = await secondSlide.locator('.stories-comments').innerText();
-  expect(secondComments).not.toBe(firstComments);
+  await expect(firstSlide).toHaveAttribute('data-comments-loaded', 'true');
+  await expect(secondSlide).toHaveAttribute('data-comments-loaded', 'false');
+  const initialSecondComments = await secondSlide.locator('.stories-comments').innerText();
+  expect(initialSecondComments).toContain('no messages yet');
 
-  // Next jumps to the adjacent slide anchor: centered, distinct story and
-  // comments; pointing back moves to the first slide again.
+  // Next jumps to the adjacent slide anchor and lazy-loads that slide's
+  // comments (do not assume secondSlide is a seeded story when earlier tests
+  // posted newer stories).
   await carousel.locator('a.expanded-arrow--next').click();
   await expect(page).toHaveURL(new RegExp(`#${secondId ?? ''}$`));
   await expectSlideCentered(page, secondSlide);
   await expect(secondSlide).toHaveAttribute('data-active', 'true');
+  await expect(secondSlide).toHaveAttribute('data-comments-loaded', 'true');
   await expect(secondSlide.locator('.stories-comments')).toBeVisible();
   await expect(carousel.locator('a.expanded-arrow--prev')).toBeVisible();
   await expect(carousel.locator('a.expanded-arrow--prev')).toHaveAttribute(
@@ -86,6 +89,22 @@ test('expanded carousel opens on the selected story and clamps next/prev at the 
   await expect(page).toHaveURL(new RegExp(`#${firstId ?? ''}$`));
   await expect(firstSlide).toHaveAttribute('data-active', 'true');
   await expectSlideCentered(page, firstSlide);
+
+  // Open Carol's seeded story (immediately before Bob's oldest seeded story)
+  // and click next to verify lazy-loading deterministically replaces the
+  // preserved no-JS empty fallback with seeded comments.
+  await page.goto(`/stories?story=${encodeURIComponent(`${members.carol.did}/3n4tzyhj4c222`)}`);
+  await expect(page).toHaveURL(/\/stories\?story=.*&carousel=1#story-slide-/);
+  const bobSlide = page.locator(`.expanded-slide[data-story-key="${members.bob.did}/3n4tvsdxz2222"]`);
+  await expect(bobSlide).toHaveAttribute('data-comments-loaded', 'false');
+  expect(await bobSlide.locator('.stories-comments').innerText()).toContain('no messages yet');
+  await carousel.locator('a.expanded-arrow--next').click();
+  await expectSlideCentered(page, bobSlide);
+  await expect(bobSlide).toHaveAttribute('data-active', 'true');
+  await expect(bobSlide).toHaveAttribute('data-comments-loaded', 'true');
+  await expect(bobSlide.locator('.stories-comments')).toBeVisible();
+  await expect(bobSlide.locator('.stories-comments')).not.toContainText('no messages yet');
+  await expect(bobSlide.locator('.stories-comments')).toContainText('That fog looks magical!');
 });
 
 test('desktop expanded carousel is a continuous scroll-focus track with near-fullscreen expand', async ({

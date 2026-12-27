@@ -186,6 +186,22 @@ mutual(viewer, other):
   the same reads used to load stories/comments where possible.
 - Negative/error results are cached only very briefly.
 
+### GET-side-effect policy (web BFF, #159)
+
+Routine web BFF `GET` routes must not trigger unbounded PDS/space writes or
+repeat full repair scans on every navigation. Each GET-triggered maintenance
+path has an explicit trigger, freshness/cooldown rule, and invalidation boundary:
+
+| Path | Triggered by | Policy | Invalidation / concurrency |
+|---|---|---|---|
+| `reconcileOwnFriendChanges` | `/stories`, `/messages`, `/profile`, `getFriendsState` | Local SQLite checks (`pending_membership`, accepted invites, legacy drain) run synchronously on `/stories`, `/messages`, `/profile` (0 PDS calls when empty). `repairOwnHalf` is gated by a per-viewer `clock()`-based 5-minute cooldown on `/stories` and `/messages`, and runs unconditionally on `getFriendsState`. | Cooldown invalidated synchronously on local friend writes (accept, unfriend, invite ack, legacy drain). |
+| `maybeCleanupOwnHalf` | `/stories`, `getFriendsState` | `verifyMutual` stays fail-closed on every read (non-mutual content is never rendered). `readOtherHalfDetailed` during the 24h D34 grace window is gated by a per-pair `clock()`-based 60s probe cooldown. | Keyed by `(viewerDid, peerDid)`; transient errors do not advance destructive cleanup. |
+| `repairOwnDirectMembership` | `/messages/[did]` thread `GET` | Bounded `(did, peerDid)` verified-membership cache. On cache miss, check `manager.getMembers()` and write `putMembers` only if `peerDid` is missing. | Invalidated synchronously on `unfriend`, `removeFriendFromDirectSpace`, and `sendDirectMessage`. |
+| `deleteExpiredStories` | Story feed / profile `GET` | Awaited only when `cleanup.length > 0` (no-op when nothing is expired). | Deletes bound-parallelized at `SPACE_READ_CONCURRENCY`. |
+| `syncOwnProfileCopy` & `fanOutOwnProfileCopy` | Profile / friend actions | `syncOwnProfileCopy` is removed from the `getFriendsState` critical path; driven from `putProfile` + `applyOwnHalf` / `acceptInvite` (or non-blocking best-effort). | `fanOutOwnProfileCopy` bounded with `mapBounded(..., SPACE_READ_CONCURRENCY)`. |
+| `stories.astro` expanded-carousel comments | `/stories` `GET` & slide navigation | SSR renders comments only for the selected slide; navigating slides fetches comments on demand via authenticated `GET /api/stories/comments`. | Enforces the same mutual-rule and roster gates per request. |
+| `astro.config.mjs` prefetch | Client navigation | Stays `prefetch: false` until Slice 4 (viewer-partitioned invalidation for `private, no-store` personalized HTML). | Re-evaluated only after Slice 3 and Slice 4 land. |
+
 ## Pending invites and the thin rendezvous
 
 Pending invites cannot live in a space record: all space members (mutuals)

@@ -4,6 +4,8 @@
 // forbids deleting another repo's records. Pure and dependency-injected so
 // unit tests can exercise the selection and failure rules directly.
 
+import { mapBounded } from './list';
+
 export interface ExpirableStoryEntry {
   repo: string;
   rkey: string;
@@ -32,6 +34,7 @@ export interface DeleteExpiredStoriesOptions {
     expiresAt: string;
   }) => void | Promise<void>;
   warn?: (message: string) => void;
+  concurrency?: number;
 }
 
 // A story is expired when its expiresAt parses to a finite timestamp at or
@@ -65,23 +68,36 @@ export async function deleteExpiredStories({
   now = Date.now(),
   deleteRecord,
   warn = (message) => console.warn(message),
+  concurrency = 4,
 }: DeleteExpiredStoriesOptions): Promise<StoryCleanupResult> {
-  const errors: StoryCleanupError[] = [];
-  let deleted = 0;
-  for (const entry of entries) {
-    if (entry.repo !== viewerDid) continue;
-    if (!isExpiredStory(entry.expiresAt, now)) continue;
+  const eligible = Array.from(entries).filter(
+    (entry) => entry.repo === viewerDid && isExpiredStory(entry.expiresAt, now),
+  );
+  const outcomes = await mapBounded(eligible, concurrency, async (entry) => {
     try {
       await deleteRecord({
         repo: entry.repo,
         rkey: entry.rkey,
         expiresAt: entry.expiresAt as string,
       });
-      deleted += 1;
+      return { deleted: true as const };
     } catch (error) {
-      const message = errorMessage(error);
-      errors.push({ repo: entry.repo, rkey: entry.rkey, message });
-      warn(`failed to delete expired story ${entry.repo}/${entry.rkey}: ${message}`);
+      return {
+        deleted: false as const,
+        error: { repo: entry.repo, rkey: entry.rkey, message: errorMessage(error) },
+      };
+    }
+  });
+  const errors: StoryCleanupError[] = [];
+  let deleted = 0;
+  for (const outcome of outcomes) {
+    if (outcome.deleted) {
+      deleted += 1;
+    } else {
+      errors.push(outcome.error);
+      warn(
+        `failed to delete expired story ${outcome.error.repo}/${outcome.error.rkey}: ${outcome.error.message}`,
+      );
     }
   }
   return { deleted, failed: errors.length, errors };
