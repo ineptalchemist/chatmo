@@ -535,7 +535,7 @@ key on an operator machine without putting the value in shell history or a
 repo file. One operator-side one-liner for `/etc/chatmo/chatmo.env` is:
 
 ```sh
-umask 077; printf 'CHATMO_SESSION_KEY=k1:%s\n' "$(node -e 'process.stdout.write(require("node:crypto").randomBytes(32).toString("base64url"))')" > /etc/chatmo/chatmo.env
+umask 077; printf 'CHATMO_SESSION_KEY=k1:%s\n' "$(node -e 'process.stdout.write(require("node:crypto").randomBytes(32).toString("base64url"))')" >> /etc/chatmo/chatmo.env
 ```
 
 Write/protect that environment file for the service user with the deployment's
