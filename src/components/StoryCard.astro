@@ -269,7 +269,7 @@ const AuthorTag = authorLink ? 'a' : 'div';
     border-radius: var(--radius-control);
   }
 
-  :global(.avatar) {
+  .story-card :global(.avatar) {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -284,19 +284,19 @@ const AuthorTag = authorLink ? 'a' : 'div';
     line-height: 1;
   }
 
-  :global(.avatar--rose) {
+  .story-card :global(.avatar--rose) {
     background: var(--color-rose);
   }
 
-  :global(.avatar--iris) {
+  .story-card :global(.avatar--iris) {
     background: var(--color-iris);
   }
 
-  :global(.avatar--foam) {
+  .story-card :global(.avatar--foam) {
     background: var(--color-foam);
   }
 
-  :global(.avatar--img) {
+  .story-card :global(.avatar--img) {
     display: block;
     overflow: hidden;
     object-fit: cover;
