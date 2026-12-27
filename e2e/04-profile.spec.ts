@@ -230,10 +230,31 @@ test('friends, login and error screens keep geometry, inner scroll and safe-area
     .filter({ has: page.locator(`.person__handle[title="${members.carol.did}"]`) });
   await expect(carolRow.locator('.person__handle')).toHaveText('@carol.test');
   await expect(carolRow.locator('img.avatar')).toHaveAttribute('src', `/avatar/${members.carol.did}`);
+  await page.evaluate(() => {
+    (window as typeof window & { __profileMutationMarker?: string }).__profileMutationMarker = 'kept';
+  });
+  let releaseProfileMutation!: () => void;
+  const heldProfileMutation = new Promise<void>((resolve) => { releaseProfileMutation = resolve; });
+  await page.route('**/profile', async (route) => {
+    if (route.request().method() === 'POST') {
+      await heldProfileMutation;
+      await route.continue();
+    } else {
+      await route.continue();
+    }
+  });
   await inviteRow.getByRole('button', { name: 'decline' }).click();
+  await expect(inviteRow).toBeHidden();
+  await expect(page.locator('[data-profile-submitting="true"]')).toHaveCount(1);
+  releaseProfileMutation();
+  await expect(inviteRow).toHaveCount(0);
   await expect(page).toHaveURL(`${ORIGIN}/profile`);
+  await expect.poll(() => page.evaluate(() =>
+    (window as typeof window & { __profileMutationMarker?: string }).__profileMutationMarker,
+  )).toBe('kept');
   await expect(page.getByRole('heading', { name: 'Invitations for you', level: 2 })).toHaveCount(0);
   await expect(page.locator('.person-row--mutual')).toHaveCount(2);
+  await page.locator('.page').evaluate((el) => { el.scrollTop = 0; });
   let layoutBox = await page.locator('.friends-layout').boundingBox();
   expect(layoutBox).not.toBeNull();
   if (layoutBox) {
@@ -406,3 +427,39 @@ test('friend action validation errors use fixed copy', async ({ page }) => {
   await expect(page).toHaveURL(`${ORIGIN}/profile`);
   await expect(page.getByRole('alert')).toHaveText('enter a valid handle or DID.');
 });
+
+
+test('profile friend actions keep the native no-JS 302 fallback', async ({ browser }) => {
+  const setup = await browser.newContext();
+  const setupPage = await setup.newPage();
+  await signIn(setupPage, 'carol');
+  await setupPage.goto('/profile');
+  await setupPage.locator('#invite-handle').fill('dave.test');
+  await setupPage.getByRole('button', { name: 'Send invite' }).click();
+  await expect(setupPage.getByRole('heading', { name: 'Pending invites', level: 2 })).toBeVisible();
+  const state = await setup.storageState();
+  await setup.close();
+
+  const context = await browser.newContext({ javaScriptEnabled: false, storageState: state });
+  const page = await context.newPage();
+  await page.goto('/profile');
+  const form = page.locator('.invite-form');
+  await expect(form).toHaveAttribute('method', /post/i);
+  await expect(form).toHaveAttribute('action', '/profile');
+  const pending = page.locator('.person-row--pending');
+  await expect(pending).toBeVisible();
+  const cancel = pending.getByRole('button', { name: 'cancel' });
+  await expect(cancel).toBeVisible();
+  const [response] = await Promise.all([
+    page.waitForResponse((candidate) =>
+      candidate.url().endsWith('/profile') && candidate.request().method() === 'POST',
+    ),
+    page.waitForURL(`${ORIGIN}/profile`),
+    cancel.click(),
+  ]);
+  expect(response.status()).toBe(302);
+  expect(response.headers().location ?? '').toMatch(/\/profile$/);
+  await expect(pending).toHaveCount(0);
+  await context.close();
+});
+

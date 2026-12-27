@@ -31,21 +31,56 @@ import {
   parseProfilePostForm,
 } from '../server/views/profile-view';
 import { buildHomeView } from '../server/views/home-view';
+import {
+  isEnhancedMutationRequest,
+  isSameOrigin,
+  mutationErrorStatus,
+  mutationJson,
+} from '../server/mutation-http';
 
-const session = await resolveViewer(Astro.cookies.get('sid')?.value);
-if (!session) return Astro.redirect('/');
+const enhancedMutation = Astro.request.method === 'POST' && isEnhancedMutationRequest(Astro.request);
+if (enhancedMutation && !isSameOrigin(Astro.request)) {
+  return mutationJson(403, { error: 'Forbidden', message: 'same-origin request required' });
+}
+let session: Awaited<ReturnType<typeof resolveViewer>>;
+if (enhancedMutation) {
+  try {
+    session = await resolveViewer(Astro.cookies.get('sid')?.value);
+  } catch {
+    return mutationJson(503, { error: 'ServiceUnavailable', message: 'session lookup failed' });
+  }
+  if (!session) {
+    return mutationJson(401, { error: 'Unauthorized', message: 'sign in required' });
+  }
+} else {
+  session = await resolveViewer(Astro.cookies.get('sid')?.value);
+  if (!session) return Astro.redirect('/');
+}
 const { did, view } = session;
 let error: string | null = null;
 
 if (Astro.request.method === 'POST') {
-  const form = await readFormDataWithLimit(Astro.request);
+  let form: FormData | null;
+  try {
+    form = await readFormDataWithLimit(Astro.request);
+  } catch (cause) {
+    if (enhancedMutation) {
+      return mutationJson(400, { error: 'InvalidRequest', message: 'invalid request' });
+    }
+    throw cause;
+  }
   if (!form) {
-    return new Response('payload too large', {
-      status: 413,
-      headers: { 'content-type': 'text/plain; charset=utf-8' },
-    });
+    return enhancedMutation
+      ? mutationJson(413, { error: 'PayloadTooLarge', message: 'request body too large' })
+      : new Response('payload too large', {
+          status: 413,
+          headers: { 'content-type': 'text/plain; charset=utf-8' },
+        });
   }
   const parsed = parseProfilePostForm(form);
+  if (enhancedMutation && !parsed.ok) {
+    return mutationJson(400, { error: 'InvalidRequest', message: 'invalid request' });
+  }
   try {
     if (!parsed.ok) throw new Error('Unknown action.');
     if (parsed.intent === 'invite') await view.inviteFriend(did, parsed.handle);
@@ -60,10 +95,23 @@ if (Astro.request.method === 'POST') {
     else if (parsed.intent === 'cancel')
       await view.cancelInvite(did, parsed.did, parsed.inviteId || undefined);
     else if (parsed.intent === 'unfriend') await view.unfriend(did, parsed.did);
+    if (enhancedMutation) {
+      return mutationJson(200, {
+        kind: 'profile-friend-action',
+        intent: parsed.intent,
+        ...(parsed.intent === 'invite' ? {} : { did: parsed.did }),
+      });
+    }
     return Astro.redirect('/profile');
-  } catch (e) {
-    logServerError('could not apply a friends action', e);
-    error = friendsActionErrorMessage(e);
+  } catch (cause) {
+    logServerError('could not apply a friends action', cause);
+    if (enhancedMutation) {
+      return mutationJson(mutationErrorStatus(cause), {
+        error: 'MutationFailed',
+        message: friendsActionErrorMessage(cause),
+      });
+    }
+    error = friendsActionErrorMessage(cause);
   }
 }
 
@@ -118,7 +166,7 @@ const profileView = buildProfileView({
       </div>
     )}
 
-    <div class="friends-layout">
+    <div class="friends-layout" data-profile-friend-actions>
       <div class="intro-col">
         <ProfileIdentity identity={profileView.identity} />
         <ProfileFriendsIntro mutualLabel={profileView.mutualLabel} />
@@ -142,6 +190,7 @@ const profileView = buildProfileView({
   </div>
   </div>
 </Base>
+
 
 <style>
   .page {

@@ -38,7 +38,7 @@ const {
     </div>
     <ul class="rows-card">
       {incoming.map((invite) => (
-        <li class="person-row person-row--invite">
+        <li class="person-row person-row--invite" data-profile-row data-profile-kind="incoming">
           <Avatar
             hasAvatar={invite.hasAvatar}
             src={avatarUrl(invite.did)}
@@ -60,7 +60,7 @@ const {
             </p>
           </div>
           <div class="row-actions">
-            <form method="post" action="/profile">
+            <form method="post" action="/profile" data-profile-mutation>
               <input type="hidden" name="intent" value="accept" />
               <input type="hidden" name="did" value={invite.did} />
               {invite.id && <input type="hidden" name="id" value={invite.id} />}
@@ -68,7 +68,7 @@ const {
                 {invite.acceptLabel}
               </button>
             </form>
-            <form method="post" action="/profile">
+            <form method="post" action="/profile" data-profile-mutation>
               <input type="hidden" name="intent" value="decline" />
               <input type="hidden" name="did" value={invite.did} />
               {invite.id && <input type="hidden" name="id" value={invite.id} />}
@@ -91,7 +91,7 @@ const {
     </div>
     <ul class="rows-card">
       {outgoing.map((invite) => (
-        <li class="person-row person-row--pending">
+        <li class="person-row person-row--pending" data-profile-row data-profile-kind="outgoing">
           <Avatar
             hasAvatar={invite.hasAvatar}
             src={avatarUrl(invite.did)}
@@ -115,7 +115,7 @@ const {
           </div>
           <div class="row-actions">
             {invite.canCancel && (
-              <form method="post" action="/profile">
+              <form method="post" action="/profile" data-profile-mutation>
                 <input type="hidden" name="intent" value="cancel" />
                 <input type="hidden" name="did" value={invite.did} />
                 {invite.id && <input type="hidden" name="id" value={invite.id} />}
@@ -125,7 +125,7 @@ const {
               </form>
             )}
             {invite.canDismiss && (
-              <form method="post" action="/profile">
+              <form method="post" action="/profile" data-profile-mutation>
                 <input type="hidden" name="intent" value="cancel" />
                 <input type="hidden" name="did" value={invite.did} />
                 {invite.id && <input type="hidden" name="id" value={invite.id} />}
@@ -149,7 +149,7 @@ const {
     </div>
     <ul class="rows-card rows-card--mutuals">
       {mutuals.map((friend) => (
-        <li class="person-row person-row--mutual">
+        <li class="person-row person-row--mutual" data-profile-row data-profile-kind="mutual">
           <a
             class="person-link"
             href={`/home/${friend.did}`}
@@ -182,7 +182,7 @@ const {
             >
               Message
             </a>
-            <form method="post" action="/profile">
+            <form method="post" action="/profile" data-profile-mutation>
               <input type="hidden" name="intent" value="unfriend" />
               <input type="hidden" name="did" value={friend.did} />
               <button class="text-button text-button--remove" type="submit">
@@ -207,6 +207,13 @@ const {
     <a class="empty-cta" href="#invite-handle">invite a friend</a>
   </section>
 )}
+
+
+<script>
+  import { initProfileMutations } from './profile-mutation';
+
+  initProfileMutations();
+</script>
 
 <style>
   /* Circle groups */

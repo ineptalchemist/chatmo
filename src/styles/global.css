@@ -332,36 +332,14 @@ label {
   border-color: var(--color-iris);
 }
 
-#main[aria-busy="true"]::before {
-  content: '';
-  position: fixed;
-  inset-block-start: var(--app-offset-top, 0px);
-  inset-inline: 0;
-  height: 2px;
-  z-index: 200;
-  pointer-events: none;
-  background: linear-gradient(90deg, var(--color-rose), var(--color-iris), var(--color-foam));
-  background-size: 200% 100%;
-  animation:
-    nav-pending-fade var(--motion-hover) var(--motion-ease-out) 100ms both,
-    nav-pending-shimmer 1.4s ease-in-out 100ms infinite;
-}
+@media (prefers-reduced-motion: no-preference) {
+  #main {
+    transition: opacity 120ms var(--motion-ease-out);
+  }
 
-@keyframes nav-pending-fade {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 0.85;
-  }
-}
-
-@keyframes nav-pending-shimmer {
-  from {
-    background-position: 100% 0;
-  }
-  to {
-    background-position: -100% 0;
+  #main[aria-busy="true"] {
+    opacity: 0.72;
+    transition-delay: 90ms;
   }
 }
 
@@ -447,11 +425,8 @@ label {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  #main[aria-busy="true"]::before {
-    animation: none;
-    opacity: 0.85;
-    background: var(--color-iris);
-    background-size: 100% 100%;
+  #main[aria-busy="true"] {
+    opacity: 1;
   }
 
   html {

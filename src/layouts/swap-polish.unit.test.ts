@@ -334,16 +334,16 @@ describe('Base wiring for the swap-polish runtime (#150, S4)', () => {
     expect(module).toMatch(/hasAttribute\('tabindex'\)/);
   });
 
-  it('styles pending controls and the fixed hairline without a box-model footprint', async () => {
+  it('styles pending controls and the delayed opacity cue without a box-model footprint', async () => {
     const css = await read('src/styles/global.css');
     expect(css).toMatch(
       /\[data-nav-pending="true"\]\[aria-disabled="true"\]\s*\{[^}]*opacity:\s*0\.65;[^}]*cursor:\s*progress;/s,
     );
     expect(css).toMatch(
-      /#main\[aria-busy="true"\]::before\s*\{[^}]*content:\s*['"]['"];[^}]*position:\s*fixed;[^}]*height:\s*2px;[^}]*pointer-events:\s*none;/s,
+      /@media\s*\(prefers-reduced-motion:\s*no-preference\)[\s\S]*#main\[aria-busy="true"\][\s\S]*opacity:\s*0\.72;[\s\S]*transition-delay:\s*90ms;/,
     );
     expect(css).toMatch(
-      /@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{[^}]*#main\[aria-busy="true"\]::before\s*\{[^}]*animation:\s*none;[^}]*opacity:\s*0\.85;[^}]*background:\s*var\(--color-iris\);/s,
+      /@media\s*\(prefers-reduced-motion:\s*reduce\)[\s\S]*#main\[aria-busy="true"\][\s\S]*opacity:\s*1;/,
     );
   });
 

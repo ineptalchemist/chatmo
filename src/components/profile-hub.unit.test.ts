@@ -139,7 +139,8 @@ describe('D35 profile hub and top-bar profile button (#101)', () => {
     expect(lists).toContain('Invitations for you');
     expect(lists).toContain('Pending invites');
     expect(lists).toContain('Mutuals');
-    expect(profileFiles).not.toContain('<script');
+    expect(profileFiles.match(/<script/g)?.length ?? 0).toBe(1);
+    expect(lists).toContain("import { initProfileMutations } from './profile-mutation';");
     // No profile editor: only the invite-handle text input exists.
     expect(profileFiles.match(/type="text"/g)?.length).toBe(1);
   });

@@ -884,7 +884,8 @@ describe('friends page AA guards (docs/design/profile.md section 10)', () => {
     expect(page).toContain('Settings');
     expect(page).toContain('identity__name');
     expect(page).toContain('identity__did');
-    expect(page).not.toContain('<script');
+    expect(page.match(/<script/g)?.length ?? 0).toBe(1);
+    expect(page).toContain("import { initProfileMutations } from './profile-mutation';");
     expect(page).not.toMatch(/fonts\.googleapis|fonts\.gstatic/i);
     expect(page).not.toMatch(/https?:\/\//i);
     expect(page).not.toMatch(/\b(private|confidential)\b/i);
