@@ -3,21 +3,12 @@
 import { validateCidString } from '@atproto/lex';
 import type { APIRoute } from 'astro';
 import { resolveViewer } from '../../../server/space-view';
+import { isSameOrigin, mutationJson } from '../../../server/mutation-http';
 
 const DID_PATTERN = /^did:[a-z0-9]+:[A-Za-z0-9._:%-]+$/;
 const STORY_URI_MAX = 2048;
 const CID_MAX = 256;
-const JSON_HEADERS = {
-  'content-type': 'application/json; charset=utf-8',
-  'cache-control': 'private, no-store',
-};
-
-function json(status: number, body: Record<string, unknown>, extra: Record<string, string> = {}) {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { ...JSON_HEADERS, ...extra },
-  });
-}
+const json = mutationJson;
 
 function validStoryUri(value: string | null): value is string {
   if (!value || value.length > STORY_URI_MAX || /[\u0000-\u001f\u007f]/.test(value)) return false;
@@ -40,18 +31,6 @@ function validOptionalCid(value: string | null): value is string | null {
   if (value === null || value === '') return true;
   if (value.length > CID_MAX) return false;
   return validateCidString(value);
-}
-
-function isSameOrigin(request: Request): boolean {
-  const fetchSite = request.headers.get('sec-fetch-site');
-  if (fetchSite && fetchSite !== 'same-origin' && fetchSite !== 'none') return false;
-  const origin = request.headers.get('origin');
-  if (!origin) return true;
-  try {
-    return new URL(origin).origin === new URL(request.url).origin;
-  } catch {
-    return false;
-  }
 }
 
 export const GET: APIRoute = async ({ request, cookies }) => {

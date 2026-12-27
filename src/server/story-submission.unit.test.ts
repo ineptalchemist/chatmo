@@ -1,10 +1,27 @@
 import { describe, expect, it } from 'vitest';
 import { fakeSpaceView, fakeViewerDid } from './fake-space';
-import { isStorySubmissionId, newStorySubmissionId } from './story-submission';
+import {
+  isStorySubmissionId,
+  isSubmissionId,
+  newStorySubmissionId,
+  newSubmissionId,
+} from './story-submission';
 
 const PNG_HEADER = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 
-describe('story submission ids (D32)', () => {
+describe('story submission ids (D32/D44)', () => {
+  it('exports generic submission helpers alongside the D32 story aliases', () => {
+    const genericId = newSubmissionId(1_735_000_000_000, 17);
+    const storyId = newStorySubmissionId(1_735_000_000_000, 17);
+    expect(genericId).toHaveLength(13);
+    expect(storyId).toHaveLength(13);
+    expect(isSubmissionId(genericId)).toBe(true);
+    expect(isSubmissionId(storyId)).toBe(true);
+    expect(isStorySubmissionId(genericId)).toBe(true);
+    expect(isStorySubmissionId(storyId)).toBe(true);
+    expect(isSubmissionId('not-a-tid')).toBe(false);
+  });
+
   it('generates unique 13-character TID-shaped ids', () => {
     const ids = Array.from({ length: 64 }, () => newStorySubmissionId());
     for (const id of ids) {

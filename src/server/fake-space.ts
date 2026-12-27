@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import {
   buildReplyRef,
   HomeUploadError,
+  MutationConflictError,
   isHomeKeepPhoto,
   storyRecordUri,
   validateAvatarUpload,
@@ -61,7 +62,7 @@ import { mergeTimeline, toListResult, withAuthor } from './list';
 import { assertAllowlisted } from './members';
 import { filterActiveStories } from './feed';
 import { deleteExpiredStories } from './story-cleanup';
-import { isStorySubmissionId } from './story-submission';
+import { isStorySubmissionId, isSubmissionId } from './story-submission';
 
 interface SpaceFixture {
   viewerDid: string;
@@ -831,7 +832,7 @@ export const fakeSpaceView: SpaceView = {
     return { items, errors: [] };
   },
 
-  async createStoryComment(did, storyRef, text) {
+  async createStoryComment(did, storyRef, text, submissionId) {
     const payload = encodeStoryCommentPayload({ text });
     const cleaned = decodeStoryCommentPayload(payload);
     const story = fakeFindStory(storyRef.uri);
@@ -841,13 +842,35 @@ export const fakeSpaceView: SpaceView = {
     }
     if (storyRef.cid !== story.cid) throw new Error('story reference mismatch');
     if (!(Date.parse(story.expiresAt) > Date.now())) throw new Error('story has expired');
-    const rkey = `fakecomment${++commentSeq}`;
+    const submissionKey = isSubmissionId(submissionId) ? submissionId : undefined;
+    if (submissionKey) {
+      const existing = storyCommentItems.find((item) => item.repo === did && item.rkey === submissionKey);
+      if (existing) {
+        if (existing.storyUri !== storyRef.uri) throw new MutationConflictError();
+        const existingStory = fakeFindStory(existing.storyUri);
+        if (existingStory?.cid !== storyRef.cid) throw new MutationConflictError();
+        const uri = `at:space/${existing.ownerDid}/space.chatmo.community/self/${did}/space.chatmo.storyComment/${existing.rkey}`;
+        return {
+          repo: existing.repo,
+          rkey: existing.rkey,
+          storyUri: existing.storyUri,
+          text: existing.text,
+          createdAt: existing.createdAt,
+          expiresAt: existing.expiresAt,
+          uri,
+          cid: existing.cid as string,
+          replayed: true,
+          validationStatus: 'valid',
+        };
+      }
+    }
+    const rkey = submissionKey ?? `fakecomment${++commentSeq}`;
     const out = {
       uri: `at:space/${story.repo}/space.chatmo.community/self/${did}/space.chatmo.storyComment/${rkey}`,
       cid: fakeCidFor(`${did}/${rkey}/${Date.now()}`),
       validationStatus: 'valid',
     };
-    storyCommentItems.push({
+    const item = {
       ownerDid: story.repo,
       repo: did,
       rkey,
@@ -856,8 +879,20 @@ export const fakeSpaceView: SpaceView = {
       createdAt: nextTimestamp(),
       expiresAt: story.expiresAt,
       cid: out.cid,
-    });
-    return out;
+    };
+    storyCommentItems.push(item);
+    return {
+      repo: item.repo,
+      rkey: item.rkey,
+      storyUri: item.storyUri,
+      text: item.text,
+      createdAt: item.createdAt,
+      expiresAt: item.expiresAt,
+      uri: out.uri,
+      cid: out.cid,
+      replayed: false,
+      validationStatus: 'valid',
+    };
   },
 
   async getStoryFeed(did) {
@@ -999,12 +1034,19 @@ export const fakeSpaceView: SpaceView = {
     removeDirectPeer(did, friendDid);
   },
 
-  async sendDirectMessage(did, peerDid, text) {
+  async sendDirectMessage(did, peerDid, text, submissionId) {
     const payload = encodeMessagePayload({ text });
     const cleaned = decodeMessagePayload(payload);
     if (!fakeIsMutual(did, peerDid)) throw new Error('not a mutual');
     const outbox = writeDirectOutbox(did, did, peerDid);
-    const rkey = `fakemessage${++directMessageSeq}`;
+    const submissionKey = isSubmissionId(submissionId) ? submissionId : undefined;
+    if (submissionKey) {
+      const existing = outbox.messages.find((item) => item.rkey === submissionKey);
+      if (existing) {
+        return { ...cloneDirectMessage(existing), cid: existing.cid as string, replayed: true, validationStatus: 'valid' };
+      }
+    }
+    const rkey = submissionKey ?? `fakemessage${++directMessageSeq}`;
     const uri = directMessageUriFor(did, peerDid, rkey);
     const item: DirectMessageItem = {
       repo: did,
@@ -1015,7 +1057,7 @@ export const fakeSpaceView: SpaceView = {
       cid: fakeCidFor(uri),
     };
     outbox.messages.push(item);
-    return { uri, cid: item.cid as string, validationStatus: 'valid' };
+    return { ...cloneDirectMessage(item), cid: item.cid as string, replayed: false, validationStatus: 'valid' };
   },
 
   async listDirectThread(did, peerDid) {

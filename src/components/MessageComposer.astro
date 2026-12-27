@@ -1,20 +1,37 @@
 ---
 // D39 direct-message composer: native POST form (hidden intent=send) with a
 // glass bar, labelled input, maxlength from the D39 payload bound and the
-// gradient send button; preserves the draft value after a failed POST.
-// Props: action, value?, inputId?. Tests: messages-view unit; e2e/12-messages, messages.spec.ts screenshots.
+// gradient send button; preserves the draft value after a failed POST. D44
+// adds the idempotent submission id and hooks for optimistic enhancement.
+// Props: action, value?, inputId?, submissionId?. Tests: messages-view unit; e2e/12-messages, messages.spec.ts screenshots.
+import { newSubmissionId } from '../../shared/story-submission';
 interface Props {
   action: string;
   value?: string;
   inputId?: string;
   autofocus?: boolean;
+  submissionId?: string;
 }
 
-const { action, value = '', inputId = 'message-text', autofocus = false } = Astro.props;
+const {
+  action,
+  value = '',
+  inputId = 'message-text',
+  autofocus = false,
+  submissionId = newSubmissionId(),
+} = Astro.props;
 ---
 
-<form class="message-composer" method="post" action={action} aria-label="Send a message">
+<form
+  class="message-composer"
+  method="post"
+  action={action}
+  aria-label="Send a message"
+  data-message-composer
+  data-submission-id={submissionId}
+>
   <input type="hidden" name="intent" value="send" />
+  <input type="hidden" name="submissionId" value={submissionId} />
   <label class="visually-hidden" for={inputId}>Write a message</label>
   <input
     class="message-composer__input"

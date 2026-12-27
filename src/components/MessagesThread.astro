@@ -1,7 +1,8 @@
 ---
 // D39 1:1 thread view: back link, peer header, story-chat-style message log
 // (role=log, grouped bubbles, own-message delete forms), empty/error cards and
-// the composer footer. Renders only the pure MessagesThreadView.
+// the composer footer. Renders only the pure MessagesThreadView. D44 binds
+// progressive optimistic send/delete behavior from messages-mutation.ts.
 // Props: view. Tests: messages-view unit; e2e/12-messages, messages.spec.ts screenshots.
 import Alert from './Alert.astro';
 import MessageComposer from './MessageComposer.astro';
@@ -22,9 +23,22 @@ interface Props {
 const { view, composeFocus = false } = Astro.props;
 const peerDid = view.kind === 'error' ? view.peerDid : view.peer.did;
 const action = messageThreadHref(peerDid);
+const viewer = view.viewer;
 ---
 
-<section class="messages-thread" aria-labelledby="thread-page-heading">
+<section
+  class="messages-thread"
+  aria-labelledby="thread-page-heading"
+  data-messages-thread
+  data-viewer-did={viewer.did}
+  data-viewer-name={viewer.name}
+  data-viewer-handle={viewer.handle}
+  data-viewer-initial={viewer.initial}
+  data-viewer-tone={viewer.tone}
+  data-viewer-has-avatar={viewer.hasAvatar ? 'true' : 'false'}
+  data-peer-did={peerDid}
+  data-action={action}
+>
   {view.kind === 'error' ? (
     <h1 class="visually-hidden" id="thread-page-heading">direct messages</h1>
   ) : null}
@@ -132,6 +146,30 @@ const action = messageThreadHref(peerDid);
         </div>
       </div>
 
+      <template data-message-row-scope>
+        <MessageRow
+          row={{
+            repo: viewer.did,
+            rkey: '',
+            uri: '',
+            text: '',
+            createdAt: '',
+            relativeTime: 'now',
+            absoluteTime: '',
+            own: true,
+            name: viewer.name,
+            handle: viewer.handle,
+            initial: viewer.initial,
+            tone: viewer.tone,
+            hasAvatar: viewer.hasAvatar,
+            groupStart: true,
+            continuation: false,
+            canDelete: false,
+          }}
+          action={action}
+        />
+      </template>
+
       <div class="thread-composer">
         <div class="thread-inner">
           <MessageComposer action={action} value={view.draftText} autofocus={composeFocus} />
@@ -140,6 +178,12 @@ const action = messageThreadHref(peerDid);
     </>
   )}
 </section>
+
+<script>
+  import { initMessagesMutations } from './messages-mutation';
+
+  initMessagesMutations();
+</script>
 
 <style>
   .messages-thread {
@@ -334,6 +378,11 @@ const action = messageThreadHref(peerDid);
     margin: 0;
     padding: 0;
     list-style: none;
+  }
+
+  .thread-empty[hidden],
+  .message-list[hidden] {
+    display: none;
   }
 
   .thread-empty {

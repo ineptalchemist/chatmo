@@ -8,13 +8,17 @@ const mockState = vi.hoisted(() => ({
     did: string;
     view: unknown;
   },
+  resolveViewerError: undefined as unknown,
 }));
 
 vi.mock('../server/space-view', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../server/space-view')>();
   return {
     ...actual,
-    resolveViewer: async () => mockState.viewer,
+    resolveViewer: async () => {
+      if (mockState.resolveViewerError) throw mockState.resolveViewerError;
+      return mockState.viewer;
+    },
   };
 });
 
@@ -51,13 +55,58 @@ function makeView(feedPromise: Promise<unknown>, profilePromise?: Promise<unknow
     ),
     getFriendsState: vi.fn(async () => ({ friends: [], incoming: [], outgoing: [] })),
     listStoryComments: vi.fn(async () => ({ items: [], errors: [] })),
+    createStoryComment: vi.fn(),
   };
+}
+
+
+const SUBMISSION_ID = '3k2z6x5w4v3t2';
+const MUTATION_HEADERS = {
+  accept: 'application/json',
+  'x-chatmo-mutation': '1',
+  'sec-fetch-site': 'same-origin',
+  cookie: 'sid=test-session',
+};
+
+function commentBody(story = activeStory(MUTUAL_DID, 'mutation-story')): URLSearchParams {
+  return new URLSearchParams({
+    intent: 'comment',
+    storyUri: story.uri,
+    storyCid: story.cid,
+    text: 'great light',
+    submissionId: SUBMISSION_ID,
+  });
+}
+
+function storiesRequest(
+  body: BodyInit,
+  options: { enhanced?: boolean; headers?: Record<string, string> } = {},
+): Request {
+  return new Request('https://chatmo.localtest.me/stories', {
+    method: 'POST',
+    headers: options.enhanced
+      ? { ...MUTATION_HEADERS, ...options.headers }
+      : { cookie: 'sid=test-session', ...options.headers },
+    body,
+  });
+}
+
+async function renderStories(request: Request): Promise<Response> {
+  const container = await AstroContainer.create();
+  return container.renderToResponse(StoriesPage, { request });
+}
+
+function expectJsonResponse(response: Response, status: number): void {
+  expect(response.status).toBe(status);
+  expect(response.headers.get('content-type')).toContain('application/json');
+  expect(response.headers.get('cache-control')).toBe('private, no-store');
 }
 
 beforeEach(() => {
   process.env.CHATMO_ORIGIN = 'https://chatmo.localtest.me';
   process.env.CHATMO_DEV_PLC_URL = 'https://plc.chatmo.test';
   mockState.viewer = { did: VIEWER_DID, view: undefined };
+  mockState.resolveViewerError = undefined;
 });
 
 describe('D37 /stories streaming shell', () => {
@@ -256,5 +305,177 @@ describe('Slice 3 selected-slide comment loading', () => {
       uri: story.uri,
       cid: story.cid,
     });
+  });
+});
+
+
+describe('D44 /stories enhanced comment POST boundary', () => {
+  it.each([
+    [false, 201],
+    [true, 200],
+  ])('returns %s replay as JSON status %s', async (replayed, status) => {
+    const story = activeStory(MUTUAL_DID, 'mutation-story');
+    const created = {
+      repo: VIEWER_DID,
+      rkey: SUBMISSION_ID,
+      storyUri: story.uri,
+      text: 'great light',
+      createdAt: '2026-12-27T10:00:00.000Z',
+      expiresAt: story.expiresAt,
+      uri: `at:space/${VIEWER_DID}/space.chatmo.storyComment/${SUBMISSION_ID}`,
+      cid: 'bafkreicomment',
+      replayed,
+      validationStatus: 'valid',
+    };
+    const fakeView = makeView(Promise.resolve({ own: [], mutuals: [], errors: [] }));
+    fakeView.createStoryComment = vi.fn(async () => created);
+    mockState.viewer = { did: VIEWER_DID, view: fakeView };
+
+    const response = await renderStories(storiesRequest(commentBody(story), { enhanced: true }));
+
+    expectJsonResponse(response, status);
+    const body = await response.json();
+    expect(body).toMatchObject({
+      kind: 'story-comment',
+      replayed,
+      item: {
+        repo: VIEWER_DID,
+        rkey: SUBMISSION_ID,
+        storyUri: story.uri,
+        text: 'great light',
+        createdAt: created.createdAt,
+        expiresAt: story.expiresAt,
+        uri: created.uri,
+        cid: 'bafkreicomment',
+        author: { displayName: 'You', handle: 'you.bsky.social' },
+      },
+    });
+    expect(fakeView.getMemberProfile).toHaveBeenCalledWith(VIEWER_DID);
+    expect(body.item).not.toHaveProperty('replayed');
+    expect(body.item).not.toHaveProperty('validationStatus');
+    expect(body.nextSubmissionId).toMatch(/^[234567a-z]{13}$/);
+    expect(fakeView.createStoryComment).toHaveBeenCalledWith(
+      VIEWER_DID,
+      { uri: story.uri, cid: story.cid },
+      'great light',
+      SUBMISSION_ID,
+    );
+  });
+
+  it.each([
+    [400, 'invalid comment form', undefined],
+    [401, 'missing session', undefined],
+    [403, 'cross-origin request', { 'sec-fetch-site': 'cross-site', origin: 'https://evil.example' }],
+  ])('returns fixed JSON status %s for %s', async (status, scenario, headers) => {
+    const fakeView = makeView(Promise.resolve({ own: [], mutuals: [], errors: [] }));
+    mockState.viewer = { did: VIEWER_DID, view: fakeView };
+    if (scenario === 'missing session') mockState.viewer = null;
+    const body = scenario === 'invalid comment form'
+      ? new URLSearchParams({ intent: 'comment', text: 'missing references', submissionId: SUBMISSION_ID })
+      : commentBody();
+
+    const response = await renderStories(storiesRequest(body, { enhanced: true, headers }));
+
+    expectJsonResponse(response, status);
+    const expected: Record<number, readonly [string, string]> = {
+      400: ['InvalidRequest', 'invalid request'],
+      401: ['Unauthorized', 'sign in required'],
+      403: ['Forbidden', 'same-origin request required'],
+    };
+    expect(await response.json()).toEqual({
+      error: expected[status]![0],
+      message: expected[status]![1],
+    });
+    expect(fakeView.createStoryComment).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [404, new Error('story not found'), 'NotFound', 'resource not found'],
+    [409, new Error('story reference mismatch'), 'Conflict', 'submission id already used'],
+    [410, new Error('story has expired'), 'Gone', 'resource has expired'],
+    [413, { name: 'PayloadTooLargeError' }, 'PayloadTooLarge', 'request body too large'],
+  ])('maps comment service failure to %s JSON', async (status, error, code, message) => {
+    const fakeView = makeView(Promise.resolve({ own: [], mutuals: [], errors: [] }));
+    fakeView.createStoryComment = vi.fn(async () => {
+      throw error;
+    });
+    mockState.viewer = { did: VIEWER_DID, view: fakeView };
+
+    const response = await renderStories(storiesRequest(commentBody(), { enhanced: true }));
+
+    expectJsonResponse(response, status);
+    expect(await response.json()).toEqual({ error: code, message });
+  });
+
+  it('returns 503 when enhanced session lookup fails', async () => {
+    mockState.resolveViewerError = new Error('session backend unavailable');
+
+    const response = await renderStories(storiesRequest(commentBody(), { enhanced: true }));
+
+    expectJsonResponse(response, 503);
+    expect(await response.json()).toEqual({
+      error: 'ServiceUnavailable',
+      message: 'session lookup failed',
+    });
+  });
+
+  it('rejects malformed enhanced form encoding with 400', async () => {
+    const fakeView = makeView(Promise.resolve({ own: [], mutuals: [], errors: [] }));
+    mockState.viewer = { did: VIEWER_DID, view: fakeView };
+
+    const response = await renderStories(
+      storiesRequest('{not-form-data', {
+        enhanced: true,
+        headers: { 'content-type': 'application/json' },
+      }),
+    );
+
+    expectJsonResponse(response, 400);
+    expect(await response.json()).toEqual({ error: 'InvalidRequest', message: 'invalid request' });
+    expect(fakeView.createStoryComment).not.toHaveBeenCalled();
+  });
+
+  it('enforces SMALL_BODY_LIMIT for enhanced comments with 413', async () => {
+    const fakeView = makeView(Promise.resolve({ own: [], mutuals: [], errors: [] }));
+    mockState.viewer = { did: VIEWER_DID, view: fakeView };
+    const oversized = new URLSearchParams({
+      intent: 'comment',
+      storyUri: activeStory(MUTUAL_DID, 'large').uri,
+      storyCid: 'bafkreicid',
+      text: 'x'.repeat(64 * 1024),
+      submissionId: SUBMISSION_ID,
+    });
+
+    const response = await renderStories(storiesRequest(oversized, { enhanced: true }));
+
+    expectJsonResponse(response, 413);
+    expect(await response.json()).toEqual({
+      error: 'PayloadTooLarge',
+      message: 'request body too large',
+    });
+    expect(fakeView.createStoryComment).not.toHaveBeenCalled();
+  });
+
+  it('keeps ordinary native/no-JS comment POST as a 302 redirect', async () => {
+    const story = activeStory(MUTUAL_DID, 'native-comment');
+    const fakeView = makeView(Promise.resolve({ own: [], mutuals: [], errors: [] }));
+    fakeView.createStoryComment = vi.fn(async () => ({
+      ...story,
+      repo: VIEWER_DID,
+      rkey: SUBMISSION_ID,
+      storyUri: story.uri,
+      text: 'great light',
+      uri: `at:space/${VIEWER_DID}/space.chatmo.storyComment/${SUBMISSION_ID}`,
+      replayed: false,
+    }));
+    mockState.viewer = { did: VIEWER_DID, view: fakeView };
+
+    const response = await renderStories(storiesRequest(commentBody(story)));
+
+    expect(response.status).toBe(302);
+    expect(response.headers.get('location')).toBe(
+      `/stories?story=${encodeURIComponent(`${MUTUAL_DID}/native-comment`)}&carousel=1#story-chat-did-plc-mutualuser-native-comment`,
+    );
+    expect(fakeView.createStoryComment).toHaveBeenCalledTimes(1);
   });
 });

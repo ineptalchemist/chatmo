@@ -23,6 +23,9 @@ interface Props {
   chatAnchorId?: string;
   /** Per-slide D18 collapse target (`<prefix>story-photo-<slug>`). */
   photoAnchorId?: string;
+  /** Stable mutation hooks for optimistic comment reconciliation. */
+  storyUri?: string;
+  storyCid?: string;
 }
 
 const {
@@ -34,6 +37,8 @@ const {
   now,
   chatAnchorId,
   photoAnchorId,
+  storyUri = '',
+  storyCid = '',
 } = Astro.props;
 
 const isEmpty = empty || comments.length === 0;
@@ -46,6 +51,8 @@ const collapseHref = photoAnchorId ? `#${photoAnchorId}` : '#';
   class:list={['stories-comments', { 'stories-comments--overlay': overlay }]}
   id={chatAnchorId}
   aria-labelledby={headingId}
+  data-story-uri={storyUri}
+  data-story-cid={storyCid}
 >
   <header class="sheet-head" data-sheet-drag>
     <span class="sheet-grip" aria-hidden="true"></span>
@@ -112,6 +119,17 @@ const collapseHref = photoAnchorId ? `#${photoAnchorId}` : '#';
               'chat-message',
               row.groupStart ? 'chat-message--group-start' : 'chat-message--cont',
             ]}
+            data-comment-repo={row.comment.repo}
+            data-comment-rkey={row.comment.rkey}
+            data-comment-story-uri={row.comment.storyUri}
+            data-comment-created-at={row.comment.createdAt}
+            data-comment-expires-at={row.comment.expiresAt}
+            data-comment-cid={row.comment.cid}
+            data-comment-author-name={row.comment.author?.displayName}
+            data-comment-author-handle={row.comment.author?.handle}
+            data-comment-avatar-cid={row.comment.author?.avatar?.cid}
+            data-comment-avatar-mime={row.comment.author?.avatar?.mimeType}
+            data-comment-avatar-size={row.comment.author?.avatar?.size}
           >
             {row.groupStart ? (
               <a

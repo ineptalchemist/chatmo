@@ -119,6 +119,13 @@ export interface StoryCommentItem {
   author?: PublicProfile;
 }
 
+export interface StoryCommentWriteOutput extends StoryCommentItem {
+  uri: string;
+  cid: string;
+  replayed: boolean;
+  validationStatus?: string;
+}
+
 // D39: one direct message as read from an author's outbox space. `uri` is the
 // computed canonical record URI; the thread merges both outboxes by
 // `(createdAt, uri)`.
@@ -129,6 +136,12 @@ export interface DirectMessageItem {
   createdAt: string;
   uri: string;
   cid?: string;
+}
+
+export interface DirectMessageWriteOutput extends DirectMessageItem {
+  cid: string;
+  replayed: boolean;
+  validationStatus?: string;
 }
 
 // D39: one inbox row. `messages` are the first page of each outbox merged in
@@ -143,7 +156,12 @@ export interface DirectThreadItem {
 // D39 service methods shared by the real service (see
 // DirectMessageSpaceView) and the fake view.
 export interface DirectMessageSpaceView {
-  sendDirectMessage(did: string, peerDid: string, text: string): Promise<SpaceWriteOutput>;
+  sendDirectMessage(
+    did: string,
+    peerDid: string,
+    text: string,
+    submissionId?: string,
+  ): Promise<DirectMessageWriteOutput>;
   listDirectThread(did: string, peerDid: string): Promise<ListResult<DirectMessageItem>>;
   listDirectThreads(did: string): Promise<ListResult<DirectThreadItem>>;
   deleteDirectMessage(did: string, peerDid: string, rkey: string): Promise<void>;
@@ -258,6 +276,13 @@ export interface SpaceMember {
   role?: string;
 }
 
+export class MutationConflictError extends Error {
+  constructor(message: string = 'submission id already belongs to another target') {
+    super(message);
+    this.name = 'MutationConflictError';
+  }
+}
+
 export interface SpaceWriteOutput {
   uri: string;
   cid: string;
@@ -320,7 +345,12 @@ export interface SpaceView {
     submissionId?: string,
   ): Promise<SpaceWriteOutput>;
   listStoryComments(did: string, story: StrongRef): Promise<ListResult<StoryCommentItem>>;
-  createStoryComment(did: string, story: StrongRef, text: string): Promise<SpaceWriteOutput>;
+  createStoryComment(
+    did: string,
+    story: StrongRef,
+    text: string,
+    submissionId?: string,
+  ): Promise<StoryCommentWriteOutput>;
   getFriendsState(did: string): Promise<FriendsState>;
   inviteFriend(did: string, handleOrDid: string): Promise<InviteResult>;
   acceptInvite(did: string, inviterDid: string, options?: AcceptInviteOptions): Promise<void>;
@@ -328,7 +358,12 @@ export interface SpaceView {
   cancelInvite(did: string, inviteeDid: string, inviteId?: string): Promise<void>;
   unfriend(did: string, friendDid: string): Promise<void>;
   // D39 direct messages.
-  sendDirectMessage(did: string, peerDid: string, text: string): Promise<SpaceWriteOutput>;
+  sendDirectMessage(
+    did: string,
+    peerDid: string,
+    text: string,
+    submissionId?: string,
+  ): Promise<DirectMessageWriteOutput>;
   listDirectThread(did: string, peerDid: string): Promise<ListResult<DirectMessageItem>>;
   listDirectThreads(did: string): Promise<ListResult<DirectThreadItem>>;
   deleteDirectMessage(did: string, peerDid: string, rkey: string): Promise<void>;

@@ -31,6 +31,7 @@ import {
 } from '../story-cards';
 import { encodeMessagePayload, PAYLOAD_LIMITS } from '../payload';
 import { ERROR_COPY } from '../user-errors';
+import { isSubmissionId } from '../story-submission';
 
 export const MESSAGES_NOT_MUTUAL_COPY = 'that person is no longer in your circle.';
 
@@ -301,9 +302,19 @@ export interface DirectMessageRowView {
   canDelete: boolean;
 }
 
+export interface MessagesThreadViewerView {
+  did: string;
+  name: string;
+  handle?: string;
+  initial: string;
+  tone: StoryAvatarTone;
+  hasAvatar: boolean;
+}
+
 export interface MessagesThreadBase {
   alerts: string[];
   draftText?: string;
+  viewer: MessagesThreadViewerView;
 }
 
 export type MessagesThreadView =
@@ -414,6 +425,17 @@ function threadRowViews(
 }
 
 export function buildMessagesThreadView(input: BuildMessagesThreadViewInput): MessagesThreadView {
+  const viewerProfile = input.viewerProfile ?? undefined;
+  const viewerName = profileName(viewerProfile, input.viewerDid, shortDidTail);
+  const viewerHandle = profileSecondaryHandle(viewerProfile);
+  const viewer: MessagesThreadViewerView = {
+    did: input.viewerDid,
+    name: viewerName,
+    ...(viewerHandle ? { handle: viewerHandle } : {}),
+    initial: storyInitial(viewerName),
+    tone: avatarToneFor(input.viewerDid),
+    hasAvatar: Boolean(viewerProfile?.avatar),
+  };
   const draftText = typeof input.draftText === 'string' ? input.draftText : undefined;
   const draft = draftText !== undefined ? { draftText } : {};
 
@@ -422,6 +444,7 @@ export function buildMessagesThreadView(input: BuildMessagesThreadViewInput): Me
       kind: 'error',
       peerDid: input.peerDid,
       alerts: [MESSAGES_NOT_MUTUAL_COPY],
+      viewer,
       ...draft,
     };
   }
@@ -431,6 +454,7 @@ export function buildMessagesThreadView(input: BuildMessagesThreadViewInput): Me
       kind: 'error',
       peerDid: input.peerDid,
       alerts: [input.loadError ?? ERROR_COPY.messagesLoadFailed],
+      viewer,
       ...draft,
     };
   }
@@ -446,6 +470,7 @@ export function buildMessagesThreadView(input: BuildMessagesThreadViewInput): Me
       kind: 'error',
       peerDid: input.peerDid,
       alerts: [ERROR_COPY.messagesLoadFailed],
+      viewer,
       ...draft,
     };
   }
@@ -459,20 +484,20 @@ export function buildMessagesThreadView(input: BuildMessagesThreadViewInput): Me
   });
   const countLabel = storyChatCount(rows.length);
   if (rows.length === 0) {
-    return { kind: 'empty', peer, rows: [], countLabel, alerts, ...draft };
+    return { kind: 'empty', peer, rows: [], countLabel, alerts, viewer, ...draft };
   }
-  return { kind: 'thread', peer, rows, countLabel, alerts, ...draft };
+  return { kind: 'thread', peer, rows, countLabel, alerts, viewer, ...draft };
 }
 
 export const MESSAGES_TEXT_MAX_GRAPHEMES = PAYLOAD_LIMITS.message.text.maxGraphemes;
 export const MESSAGE_RKEY_PATTERN = /^[A-Za-z0-9._:~-]{1,256}$/;
 
 export type MessagesThreadPostForm =
-  | { ok: true; intent: 'send'; text: string }
-  | { ok: true; intent: 'delete'; rkey: string }
-  | { ok: false; intent: 'send'; error: string; text: string }
-  | { ok: false; intent: 'delete'; error: string }
-  | { ok: false; intent: 'unknown'; error: string };
+  | { ok: true; intent: 'send'; text: string; submissionId?: string }
+  | { ok: true; intent: 'delete'; rkey: string; submissionId?: string }
+  | { ok: false; intent: 'send'; error: string; text: string; submissionId?: string }
+  | { ok: false; intent: 'delete'; error: string; submissionId?: string }
+  | { ok: false; intent: 'unknown'; error: string; submissionId?: string };
 
 function field(form: FormData, name: string): string {
   const value = form.get(name);
@@ -482,12 +507,25 @@ function field(form: FormData, name: string): string {
 // Validate a thread POST once at the request boundary: `send` validates the
 // message payload limits (1..1000 graphemes, <= 4000 UTF-8 bytes) and keeps
 // the draft text for re-rendering; `delete` accepts a safe rkey only.
-export function parseMessagesThreadPostForm(form: FormData): MessagesThreadPostForm {
+export function parseMessagesThreadPostForm(
+  form: FormData,
+  options: { enhanced?: boolean } = {},
+): MessagesThreadPostForm {
   const rawIntent = field(form, 'intent');
+  const rawSubmissionId = form.get('submissionId');
+  const submissionId = isSubmissionId(rawSubmissionId) ? rawSubmissionId : undefined;
+  if (options.enhanced && rawIntent === 'send' && !submissionId) {
+    return {
+      ok: false,
+      intent: 'send',
+      error: ERROR_COPY.messageActionFailed,
+      text: field(form, 'text'),
+    };
+  }
   if (rawIntent === 'send') {
     const text = field(form, 'text');
     if (text.trim() === '') {
-      return { ok: false, intent: 'send', error: ERROR_COPY.messageEmpty, text };
+      return { ok: false, intent: 'send', error: ERROR_COPY.messageEmpty, text, submissionId };
     }
     try {
       encodeMessagePayload({ text });
@@ -496,16 +534,16 @@ export function parseMessagesThreadPostForm(form: FormData): MessagesThreadPostF
       const errorCopy = message.includes('at least 1')
         ? ERROR_COPY.messageEmpty
         : ERROR_COPY.messageTooLong;
-      return { ok: false, intent: 'send', error: errorCopy, text };
+      return { ok: false, intent: 'send', error: errorCopy, text, submissionId };
     }
-    return { ok: true, intent: 'send', text };
+    return { ok: true, intent: 'send', text, submissionId };
   }
   if (rawIntent === 'delete') {
     const rkey = field(form, 'rkey').trim();
     if (!MESSAGE_RKEY_PATTERN.test(rkey)) {
-      return { ok: false, intent: 'delete', error: ERROR_COPY.messageDeleteFailed };
+      return { ok: false, intent: 'delete', error: ERROR_COPY.messageDeleteFailed, submissionId };
     }
-    return { ok: true, intent: 'delete', rkey };
+    return { ok: true, intent: 'delete', rkey, submissionId };
   }
-  return { ok: false, intent: 'unknown', error: ERROR_COPY.messageActionFailed };
+  return { ok: false, intent: 'unknown', error: ERROR_COPY.messageActionFailed, submissionId };
 }

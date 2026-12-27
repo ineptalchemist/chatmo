@@ -264,6 +264,22 @@ function setupCacheService(options: CacheFixtureOptions = {}) {
             value: { expiresAt: item.expiresAt },
           };
         }
+        if (collection === directCollection) {
+          const peer = DIDS.find((candidate) => directSpaceUriFor(owner, candidate) === uri);
+          const item = peer
+            ? (messages.get(`${params.repo}\0${peer}`) ?? []).find((entry) => entry.rkey === params.rkey)
+            : undefined;
+          if (!item) throw Object.assign(new Error('missing'), { error: 'RecordNotFound' });
+          return {
+            uri: `${uri}/${params.repo}/${directCollection}/${params.rkey}`,
+            cid: item.cid,
+            value: {
+              $type: directCollection,
+              createdAt: item.createdAt,
+              payload: encodeMessagePayload({ text: item.text }),
+            },
+          };
+        }
         throw Object.assign(new Error('missing'), { error: 'RecordNotFound' });
       },
     } as never;
@@ -558,17 +574,69 @@ describe('space process read caches', () => {
     expect((await service.getStoryFeed(BOB)).mutuals.some((story) => story.text === 'new story')).toBe(true);
   });
 
-  it('invalidates direct thread and inbox caches after sendDirectMessage and deleteDirectMessage', async () => {
+  it('invalidates both-direction thread and inbox caches after DM create and replay', async () => {
     const { service } = setupCacheService();
+    await Promise.all([
+      service.listDirectThread(ALICE, BOB),
+      service.listDirectThread(BOB, ALICE),
+      service.listDirectThreads(ALICE),
+      service.listDirectThreads(BOB),
+    ]);
+
+    const submissionId = '3kcachecreat2';
+    const created = await service.sendDirectMessage(ALICE, BOB, 'canonical create', submissionId);
+    expect(created).toMatchObject({ rkey: submissionId, text: 'canonical create', replayed: false });
+    for (const [viewer, peer] of [[ALICE, BOB], [BOB, ALICE]] as const) {
+      expect((await service.listDirectThread(viewer, peer)).items).toContainEqual(
+        expect.objectContaining({ rkey: submissionId, text: 'canonical create' }),
+      );
+      expect((await service.listDirectThreads(viewer)).items.find((item) => item.peerDid === peer)?.messages).toContainEqual(
+        expect.objectContaining({ rkey: submissionId, text: 'canonical create' }),
+      );
+    }
+
     await service.listDirectThread(ALICE, BOB);
+    await service.listDirectThread(BOB, ALICE);
+    const replay = await service.sendDirectMessage(ALICE, BOB, 'retry must not replace it', submissionId);
+    expect(replay).toMatchObject({
+      uri: created.uri,
+      cid: created.cid,
+      createdAt: created.createdAt,
+      text: 'canonical create',
+      replayed: true,
+    });
+    for (const [viewer, peer] of [[ALICE, BOB], [BOB, ALICE]] as const) {
+      expect((await service.listDirectThread(viewer, peer)).items.filter((item) => item.rkey === submissionId)).toHaveLength(1);
+      expect((await service.listDirectThreads(viewer)).items.find((item) => item.peerDid === peer)?.messages.filter((item) => item.rkey === submissionId)).toHaveLength(1);
+    }
+  });
+
+  it('invalidates both-direction caches and stays a no-op when deleting a peer or absent DM rkey', async () => {
+    const { service } = setupCacheService();
+    const own = await service.sendDirectMessage(ALICE, BOB, 'alice owns this');
+    const peer = await service.sendDirectMessage(BOB, ALICE, 'bob owns this');
+    await service.listDirectThread(ALICE, BOB);
+    await service.listDirectThread(BOB, ALICE);
     await service.listDirectThreads(ALICE);
-    const sent = await service.sendDirectMessage(ALICE, BOB, 'cache invalidation message');
-    const rkey = sent.uri.split('/').pop() as string;
-    expect((await service.listDirectThread(ALICE, BOB)).items.some((item) => item.text === 'cache invalidation message')).toBe(true);
-    expect((await service.listDirectThreads(ALICE)).items.find((item) => item.peerDid === BOB)?.messages.some((message) => message.text === 'cache invalidation message')).toBe(true);
-    await service.deleteDirectMessage(ALICE, BOB, rkey);
-    expect((await service.listDirectThread(ALICE, BOB)).items.some((item) => item.text === 'cache invalidation message')).toBe(false);
-    expect((await service.listDirectThreads(ALICE)).items.find((item) => item.peerDid === BOB)?.messages.some((message) => message.text === 'cache invalidation message')).toBe(false);
+    await service.listDirectThreads(BOB);
+
+    await service.deleteDirectMessage(ALICE, BOB, peer.rkey);
+    for (const [viewer, peerDid] of [[ALICE, BOB], [BOB, ALICE]] as const) {
+      expect((await service.listDirectThread(viewer, peerDid)).items.map((item) => item.rkey)).toEqual(
+        expect.arrayContaining([own.rkey, peer.rkey]),
+      );
+    }
+    await service.deleteDirectMessage(ALICE, BOB, '3kcachecreat3');
+    await service.deleteDirectMessage(BOB, ALICE, own.rkey);
+
+    await service.deleteDirectMessage(ALICE, BOB, own.rkey);
+    for (const [viewer, peerDid] of [[ALICE, BOB], [BOB, ALICE]] as const) {
+      const thread = await service.listDirectThread(viewer, peerDid);
+      expect(thread.items.some((item) => item.rkey === own.rkey)).toBe(false);
+      expect(thread.items.some((item) => item.rkey === peer.rkey)).toBe(true);
+      const inbox = await service.listDirectThreads(viewer);
+      expect(inbox.items.find((item) => item.peerDid === peerDid)?.messages.some((item) => item.rkey === own.rkey)).toBe(false);
+    }
   });
 
   it('invalidates cached reads immediately when maybeCleanupOwnHalf removes a stale half', async () => {

@@ -4,7 +4,7 @@
 // back/forward work, data-astro-reload forms stay full-document navigations,
 // and a no-JS context keeps native navigation.
 import { test, expect, type Page } from '@playwright/test';
-import { ORIGIN, PNG_BYTES, expectStoryComposerOpen, signIn } from './helpers';
+import { ORIGIN, expectStoryComposerOpen, signIn } from './helpers';
 
 type MarkerWindow = Window & { __chatmoRouterMarker?: string };
 
@@ -102,8 +102,9 @@ test('data-astro-reload forms keep full-document navigation', async ({ page }) =
   await expect(page.locator('#story-composer-form')).toHaveAttribute('data-astro-reload', '');
   await page.locator('a.story-card').first().click();
   await expect(page).toHaveURL(/\/stories\?story=.*&carousel=1#story-slide-/);
-  await expect(page.locator('.comment-bar').first()).toHaveAttribute('data-astro-reload', '');
-  expect(await page.locator('.comment-bar').first().getAttribute('data-astro-reload')).toBe('');
+  const selectedSlide = page.locator('.expanded-slide--selected');
+  await expect(selectedSlide).toHaveAttribute('data-comments-loaded', 'true');
+  await expect(selectedSlide.locator('.comment-bar')).not.toHaveAttribute('data-astro-reload');
 
   // Sign out is a full document load: window marker is gone and the login
   // page renders the signed-out notice.
@@ -117,6 +118,38 @@ test('data-astro-reload forms keep full-document navigation', async ({ page }) =
   await expect(page.getByRole('status')).toHaveText("you've been signed out.");
   expect(await windowMarker(page)).toBeUndefined();
   await expect(page.locator('form[action="/login"]')).toHaveAttribute('data-astro-reload', '');
+});
+
+test('unloaded CommentBar fallback uses a full-document 302 POST', async ({ page }) => {
+  test.setTimeout(120_000);
+  await signIn(page, 'alice');
+  await page.goto('/stories');
+  await page.locator('a.story-card').first().click();
+  await expect(page).toHaveURL(/\/stories\?story=.*&carousel=1#story-slide-/);
+  const lazySlide = page.locator('.expanded-slide--selected');
+  await lazySlide.evaluate((slide) => {
+    (slide as HTMLElement).dataset.commentsLoaded = 'false';
+  });
+  await expect(lazySlide).toHaveAttribute('data-comments-loaded', 'false');
+  await setWindowMarker(page, 'full-reload');
+  const text = `router lazy comment ${Date.now()}`;
+  const nativePost = page.waitForResponse(
+    (response) =>
+      response.url().startsWith(`${ORIGIN}/stories?story=`) &&
+      response.request().method() === 'POST',
+  );
+  const fallbackAttribute = await lazySlide.evaluate((slide, draft) => {
+    const form = slide.querySelector<HTMLFormElement>('.comment-bar');
+    const input = form?.querySelector<HTMLInputElement>('.comment-input');
+    if (!form || !input) throw new Error('lazy CommentBar missing');
+    input.value = draft;
+    form.requestSubmit();
+    return form.getAttribute('data-astro-reload');
+  }, text);
+  expect(fallbackAttribute).toBe('');
+  expect((await nativePost).status()).toBe(302);
+  await expect(page.locator('.expanded-slide--selected')).toContainText(text);
+  expect(await windowMarker(page)).toBeUndefined();
 });
 
 test('no-JS navigation stays native', async ({ page, browser }) => {

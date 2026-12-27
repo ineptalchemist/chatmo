@@ -330,6 +330,7 @@ describe('messages thread view model union', () => {
     expect(view.kind).toBe('thread');
     if (view.kind !== 'thread') return;
     expect(view.countLabel).toBe('4 messages');
+    expect(view.viewer).toMatchObject({ did: VIEWER, name: 'Bob', handle: '@bob.test', initial: 'B', hasAvatar: false });
     expect(view.alerts).toEqual([]);
     expect(view.peer).toMatchObject({
       did: PEER,
@@ -404,6 +405,7 @@ describe('messages thread view model union', () => {
       expect(empty.rows).toEqual([]);
       expect(empty.countLabel).toBe('0 messages');
       expect(empty.peer.name).toBe('Alice');
+      expect(empty.viewer.did).toBe(VIEWER);
     }
 
     const partial = buildMessagesThreadView({
@@ -429,6 +431,7 @@ describe('messages thread view model union', () => {
       kind: 'error',
       peerDid: PEER,
       alerts: [ERROR_COPY.messagesLoadFailed],
+      viewer: expect.objectContaining({ did: VIEWER }),
     });
     expect('rows' in allFailed).toBe(false);
   });
@@ -470,6 +473,7 @@ describe('messages thread view model union', () => {
       peerDid: PEER,
       alerts: [ERROR_COPY.messagesLoadFailed],
       draftText: 'unsent text',
+      viewer: expect.objectContaining({ did: VIEWER }),
     });
 
     const action = buildMessagesThreadView({
@@ -488,6 +492,53 @@ describe('messages thread view model union', () => {
 });
 
 describe('messages thread POST form parser', () => {
+  it('extracts generic submission ids and requires them only for enhanced sends', () => {
+    const submissionId = '3jzfcijpj2z2a';
+    const form = new FormData();
+    form.set('intent', 'send');
+    form.set('text', 'hello');
+    form.set('submissionId', submissionId);
+
+    expect(parseMessagesThreadPostForm(form)).toEqual({
+      ok: true,
+      intent: 'send',
+      text: 'hello',
+      submissionId,
+    });
+    expect(parseMessagesThreadPostForm(form, { enhanced: true })).toEqual({
+      ok: true,
+      intent: 'send',
+      text: 'hello',
+      submissionId,
+    });
+
+    form.set('submissionId', 'bad-id');
+    expect(parseMessagesThreadPostForm(form)).toEqual({
+      ok: true,
+      intent: 'send',
+      text: 'hello',
+    });
+    expect(parseMessagesThreadPostForm(form, { enhanced: true })).toEqual({
+      ok: false,
+      intent: 'send',
+      error: ERROR_COPY.messageActionFailed,
+      text: 'hello',
+    });
+  });
+
+  it('preserves legacy delete behavior while extracting a valid submission id', () => {
+    const form = new FormData();
+    form.set('intent', 'delete');
+    form.set('rkey', 'fakemessage12');
+    form.set('submissionId', '3jzfcijpj2z2a');
+    expect(parseMessagesThreadPostForm(form, { enhanced: true })).toEqual({
+      ok: true,
+      intent: 'delete',
+      rkey: 'fakemessage12',
+      submissionId: '3jzfcijpj2z2a',
+    });
+  });
+
   it('accepts a normal send and keeps the draft text', () => {
     const form = new FormData();
     form.set('intent', 'send');

@@ -111,11 +111,20 @@ describe('D37 native cross-document view transitions and font preload (#107)', (
       ['src/components/ProfileSettings.astro', /<form[^>]*action="\/logout"[^>]*data-astro-reload/],
       ['src/components/ErrorScreen.astro', /<form[^>]*action="\/logout"[^>]*data-astro-reload/],
       ['src/components/StoryComposer.astro', /<form[\s\S]*?class="composer-form"[\s\S]*?data-astro-reload/],
-      ['src/components/CommentBar.astro', /<form[^>]*class="comment-bar"[^>]*data-astro-reload/],
     ];
     for (const [file, pattern] of guarded) {
       expect(await read(file), file).toMatch(pattern);
     }
+    // D44 comments progressively enhance only after their lazy list is loaded;
+    // unloaded slides add the reload guard at submit time before ClientRouter runs.
+    const commentBar = await read('src/components/CommentBar.astro');
+    expect(commentBar).not.toContain('data-astro-reload');
+    expect(commentBar).toContain('name="submissionId"');
+    const commentRuntime = await read('src/components/story-expanded-carousel.ts');
+    expect(commentRuntime).toContain("addEventListener('submit'");
+    expect(commentRuntime).toContain("form.setAttribute('data-astro-reload', '')");
+    expect(commentRuntime).toContain('capture: true');
+
     // Message/friend POST forms stay inline swaps (no data-astro-reload).
     for (const file of [
       'src/components/MessageComposer.astro',

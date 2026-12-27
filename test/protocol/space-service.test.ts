@@ -54,7 +54,8 @@ import {
   isDirectSpaceNotFoundError,
   pairDirectKey,
 } from '../../src/server/space';
-import { isStorySubmissionId, newStorySubmissionId } from '../../src/server/story-submission';
+import { isStorySubmissionId, newStorySubmissionId, newSubmissionId } from '../../src/server/story-submission';
+import { fakeSpaceView, fakeViewerDid } from '../../src/server/fake-space';
 import type { PublicProfileService } from '../../src/server/public-profiles';
 import type { SpaceView } from '../../src/server/space-view';
 
@@ -1916,6 +1917,107 @@ describe('real space service against the dev-env PDS', () => {
     ).toEqual(['first from alice', 'second from alice']);
   });
 
+  it('D44 DM submission ids replay the canonical original sequentially and across a concurrent race', async () => {
+    const { service, people } = await setupPersonal(['alice', 'bob']);
+    const { alice, bob } = people;
+    await makeMutuals(service, alice, bob);
+
+    const sequentialId = newSubmissionId();
+    const first = await service.sendDirectMessage(alice.did, bob.did, 'canonical sequential', sequentialId);
+    const replay = await service.sendDirectMessage(alice.did, bob.did, 'retry sequential', sequentialId);
+    expect(first.replayed).toBe(false);
+    expect(replay).toMatchObject({
+      uri: first.uri,
+      cid: first.cid,
+      rkey: sequentialId,
+      text: 'canonical sequential',
+      createdAt: first.createdAt,
+      replayed: true,
+    });
+
+    const concurrentId = newSubmissionId();
+    const concurrent = await Promise.all([
+      service.sendDirectMessage(alice.did, bob.did, 'race A', concurrentId),
+      service.sendDirectMessage(alice.did, bob.did, 'race B', concurrentId),
+    ]);
+    expect(concurrent[0]?.uri).toBe(concurrent[1]?.uri);
+    expect(concurrent[0]?.cid).toBe(concurrent[1]?.cid);
+    expect(concurrent[0]?.createdAt).toBe(concurrent[1]?.createdAt);
+    expect(concurrent[0]?.text).toBe(concurrent[1]?.text);
+    expect(['race A', 'race B']).toContain(concurrent[0]?.text);
+    expect(concurrent.map((item) => item.replayed)).toContain(true);
+
+    const raw = openDirectSpaceAs(alice, directSpaceUriFor(alice.did, bob.did) as SpaceRefString);
+    const stored = await raw.list(message.$type, { repo: alice.did });
+    expect(stored.records.filter((record) => record.rkey === sequentialId)).toHaveLength(1);
+    expect(stored.records.filter((record) => record.rkey === concurrentId)).toHaveLength(1);
+    expect((await service.listDirectThread(bob.did, alice.did)).items.filter((item) => [sequentialId, concurrentId].includes(item.rkey))).toHaveLength(2);
+
+    const fakePeer = (await fakeSpaceView.listDirectThreads(fakeViewerDid)).items[0]?.peerDid;
+    if (!fakePeer) throw new Error('fake DM fixture missing mutual thread');
+    const fakeId = newSubmissionId();
+    const fakeFirst = await fakeSpaceView.sendDirectMessage(fakeViewerDid, fakePeer, 'fake canonical', fakeId);
+    const fakeReplay = await fakeSpaceView.sendDirectMessage(fakeViewerDid, fakePeer, 'fake retry', fakeId);
+    expect(fakeReplay).toMatchObject({ uri: fakeFirst.uri, cid: fakeFirst.cid, text: 'fake canonical', replayed: true });
+  });
+
+  it('D44 story-comment submission ids replay and conflict across sequential/concurrent stories with fake parity', async () => {
+    const { service, people, spaceUris } = await setupPersonal(['alice', 'bob']);
+    const { alice, bob } = people;
+    await makeMutuals(service, alice, bob);
+    const firstStory = await service.createOwnStory(alice.did, PNG_BYTES, 'image/png', 'first target');
+    const secondStory = await service.createOwnStory(alice.did, PNG_BYTES_2, 'image/png', 'second target');
+    const firstRef = { uri: firstStory.uri, cid: firstStory.cid };
+    const secondRef = { uri: secondStory.uri, cid: secondStory.cid };
+
+    const sequentialId = newSubmissionId();
+    const first = await service.createStoryComment(bob.did, firstRef, 'canonical comment', sequentialId);
+    const replay = await service.createStoryComment(bob.did, firstRef, 'retry comment', sequentialId);
+    expect(replay).toMatchObject({
+      uri: first.uri,
+      cid: first.cid,
+      storyUri: firstRef.uri,
+      text: 'canonical comment',
+      createdAt: first.createdAt,
+      replayed: true,
+    });
+    await expect(service.createStoryComment(bob.did, secondRef, 'wrong target', sequentialId)).rejects.toThrow(
+      'submission id already belongs to another target',
+    );
+
+    const concurrentId = newSubmissionId();
+    const concurrent = await Promise.all([
+      service.createStoryComment(bob.did, firstRef, 'comment race A', concurrentId),
+      service.createStoryComment(bob.did, firstRef, 'comment race B', concurrentId),
+    ]);
+    expect(concurrent[0]?.uri).toBe(concurrent[1]?.uri);
+    expect(concurrent[0]?.cid).toBe(concurrent[1]?.cid);
+    expect(concurrent[0]?.createdAt).toBe(concurrent[1]?.createdAt);
+    expect(concurrent[0]?.text).toBe(concurrent[1]?.text);
+    expect(['comment race A', 'comment race B']).toContain(concurrent[0]?.text);
+    expect(concurrent.map((item) => item.replayed)).toContain(true);
+
+    const rawRecords: Array<{ rkey: string; value: unknown }> = [];
+    for await (const record of openRawSpace(alice, spaceUris.get(alice.did)!).listAll(storyComment.$type, { repo: bob.did })) {
+      if (record.valid) rawRecords.push(record as never);
+    }
+    expect(rawRecords.filter((record) => record.rkey === sequentialId)).toHaveLength(1);
+    expect(rawRecords.filter((record) => record.rkey === concurrentId)).toHaveLength(1);
+
+    const feed = await fakeSpaceView.getStoryFeed(fakeViewerDid);
+    const fakeStory = feed.own[0] ?? feed.mutuals[0];
+    if (!fakeStory?.uri || !fakeStory.cid) throw new Error('fake story fixture missing strong ref');
+    const fakeId = newSubmissionId();
+    const fakeFirst = await fakeSpaceView.createStoryComment(fakeViewerDid, { uri: fakeStory.uri, cid: fakeStory.cid }, 'fake canonical comment', fakeId);
+    const fakeReplay = await fakeSpaceView.createStoryComment(fakeViewerDid, { uri: fakeStory.uri, cid: fakeStory.cid }, 'fake retry comment', fakeId);
+    expect(fakeReplay).toMatchObject({ uri: fakeFirst.uri, cid: fakeFirst.cid, text: 'fake canonical comment', replayed: true });
+    const differentFake = [...feed.own, ...feed.mutuals].find((story) => story.uri !== fakeStory.uri);
+    if (!differentFake?.uri || !differentFake.cid) throw new Error('fake second story fixture missing');
+    await expect(fakeSpaceView.createStoryComment(fakeViewerDid, { uri: differentFake.uri, cid: differentFake.cid }, 'wrong fake target', fakeId)).rejects.toThrow(
+      'submission id already belongs to another target',
+    );
+  });
+
   it('D39 reads a peer outbox by computed URI and maps absent or denied outboxes to SpaceNotFound', async () => {
     const { service, people } = await setupPersonal(['alice', 'bob', 'carol']);
     const { alice, bob, carol } = people;
@@ -2013,6 +2115,25 @@ describe('real space service against the dev-env PDS', () => {
     expect(
       (await service.listDirectThread(bob.did, alice.did)).items.map((item) => item.uri),
     ).toContain(after.uri);
+  });
+
+  it('D44 DM deletes are idempotent when the record or own outbox is missing', async () => {
+    const { service, people } = await setupPersonal(['alice', 'bob']);
+    const { alice, bob } = people;
+    await makeMutuals(service, alice, bob);
+
+    const missingRkey = '3jzfcijpj2z2a';
+    await expect(service.deleteDirectMessage(alice.did, bob.did, missingRkey)).resolves.toBeUndefined();
+    await expect(service.deleteDirectMessage(alice.did, bob.did, missingRkey)).resolves.toBeUndefined();
+
+    const sent = await service.sendDirectMessage(alice.did, bob.did, 'delete once');
+    await service.deleteDirectMessage(alice.did, bob.did, sent.rkey);
+    await expect(service.deleteDirectMessage(alice.did, bob.did, sent.rkey)).resolves.toBeUndefined();
+    expect((await service.listDirectThread(alice.did, bob.did)).items).toEqual([]);
+
+    const fakePeer = (await fakeSpaceView.listDirectThreads(fakeViewerDid)).items[0]?.peerDid;
+    if (!fakePeer) throw new Error('fake DM fixture missing mutual thread');
+    await expect(fakeSpaceView.deleteDirectMessage(fakeViewerDid, fakePeer, 'missing-fake-record')).resolves.toBeUndefined();
   });
 
   it('D42 home reads are owner-or-mutual only, owner-repo-only, and null for missing or undecodable payloads', async () => {

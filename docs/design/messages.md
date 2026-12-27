@@ -149,6 +149,10 @@ only new token is `gradient.compose`.
   memory. Empty thread shows the chat-bubble icon with `no messages yet` /
   `start the chat — say something nice.` above the composer. A failed/non-mutual
   thread read renders an error card and never renders message text.
+  - **Slice 5 transient mutation states:** sends and deletes show pending/optimistic
+    treatment without changing geometry or baseline; `messages-mutation.ts` reuses
+    the retry `submissionId`, and rolls optimistic send/delete state back with the
+    existing fixed error alert copy on timeout, offline or rejected response.
 - **Entry point:** each `Mutuals` row on `/profile` gains a `Message` link
   (`aria-label="Message <name>"`) to `/messages/<did>` beside the quiet
   `remove` action. Under D43 the inbox centre compose button, its recipient

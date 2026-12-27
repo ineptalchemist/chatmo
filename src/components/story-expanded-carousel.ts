@@ -39,11 +39,14 @@ import {
   storyChatRows,
 } from '../server/story-chat';
 import type { StoryCommentItem } from '../server/space-view';
+import { newSubmissionId } from '../../shared/story-submission';
 
 export const MOTION_REDUCE_QUERY = '(prefers-reduced-motion: reduce)';
 export const CAROUSEL_SELECTOR = '.expanded-carousel';
 export const INTERACTIVE_SELECTOR =
   'a, button, input, textarea, select, label, form, [contenteditable="true"], .stories-comments, .comment-bar';
+const COMMENT_MUTATION_TIMEOUT_MS = 12_000;
+const COMMENT_MUTATION_ERROR = "Couldn't add your comment. Try again.";
 
 interface CarouselRuntime {
   bound: boolean;
@@ -278,6 +281,62 @@ function appendTextElement<K extends keyof HTMLElementTagNameMap>(
   return element;
 }
 
+function commentAuthorFromElement(element: HTMLElement): StoryCommentItem['author'] {
+  const displayName = element.dataset.commentAuthorName;
+  const handle = element.dataset.commentAuthorHandle;
+  const avatarCid = element.dataset.commentAvatarCid;
+  const avatarMime = element.dataset.commentAvatarMime;
+  const avatarSize = Number(element.dataset.commentAvatarSize);
+  const avatar =
+    avatarCid && avatarMime && Number.isFinite(avatarSize) && avatarSize >= 0
+      ? { cid: avatarCid, mimeType: avatarMime, size: avatarSize }
+      : undefined;
+  if (!displayName && !handle && !avatar) return undefined;
+  return { displayName, handle, avatar };
+}
+
+function commentsFromSlide(slide: HTMLElement): StoryCommentItem[] {
+  return Array.from(slide.querySelectorAll<HTMLElement>('[data-comment-rkey]'))
+    .filter((row) => !row.hasAttribute('data-pending-submission-id'))
+    .map((row) => ({
+      repo: row.dataset.commentRepo ?? '',
+      rkey: row.dataset.commentRkey ?? '',
+      storyUri: row.dataset.commentStoryUri ?? '',
+      text: row.querySelector<HTMLElement>('.comment-text')?.textContent ?? '',
+      createdAt: row.dataset.commentCreatedAt ?? '',
+      expiresAt: row.dataset.commentExpiresAt ?? '',
+      cid: row.dataset.commentCid,
+      author: commentAuthorFromElement(row),
+    }));
+}
+
+function setCommentData(itemElement: HTMLElement, comment: StoryCommentItem): void {
+  itemElement.dataset.commentRepo = comment.repo;
+  itemElement.dataset.commentRkey = comment.rkey;
+  itemElement.dataset.commentStoryUri = comment.storyUri;
+  itemElement.dataset.commentCreatedAt = comment.createdAt;
+  itemElement.dataset.commentExpiresAt = comment.expiresAt;
+  if (comment.cid) itemElement.dataset.commentCid = comment.cid;
+  if (comment.author?.displayName) {
+    itemElement.dataset.commentAuthorName = comment.author.displayName;
+  }
+  if (comment.author?.handle) itemElement.dataset.commentAuthorHandle = comment.author.handle;
+  if (comment.author?.avatar) {
+    itemElement.dataset.commentAvatarCid = comment.author.avatar.cid;
+    itemElement.dataset.commentAvatarMime = comment.author.avatar.mimeType;
+    itemElement.dataset.commentAvatarSize = String(comment.author.avatar.size);
+  }
+}
+
+function scopeGeneratedComments(sheet: HTMLElement, scroll: HTMLElement): void {
+  const scopeAttributes = sheet
+    .getAttributeNames()
+    .filter((name) => name.startsWith('data-astro-cid-'));
+  for (const element of scroll.querySelectorAll<HTMLElement>('*')) {
+    for (const name of scopeAttributes) element.setAttribute(name, sheet.getAttribute(name) ?? '');
+  }
+}
+
 function renderLoadedComments(slide: HTMLElement, comments: StoryCommentItem[]): void {
   const rows = storyChatRows(comments, Date.now());
   const sheet = slide.querySelector<HTMLElement>('.stories-comments');
@@ -307,6 +366,7 @@ function renderLoadedComments(slide: HTMLElement, comments: StoryCommentItem[]):
     for (const row of rows) {
       const item = document.createElement('li');
       item.className = `comment-row chat-message ${row.groupStart ? 'chat-message--group-start' : 'chat-message--cont'}`;
+      setCommentData(item, row.comment);
       if (row.groupStart) {
         const avatarLink = document.createElement('a');
         avatarLink.className = 'comment-avatar-link';
@@ -360,13 +420,7 @@ function renderLoadedComments(slide: HTMLElement, comments: StoryCommentItem[]):
     scroll.appendChild(list);
   }
 
-  const scopeAttributes = sheet
-    .getAttributeNames()
-    .filter((name) => name.startsWith('data-astro-cid-'));
-  for (const element of scroll.querySelectorAll<HTMLElement>('*')) {
-    for (const name of scopeAttributes) element.setAttribute(name, sheet.getAttribute(name) ?? '');
-  }
-
+  scopeGeneratedComments(sheet, scroll);
   const handle = slide.querySelector<HTMLAnchorElement>('.chat-handle');
   if (handle) {
     const handleCount = handle.querySelector<HTMLElement>('.chat-handle__count');
@@ -389,7 +443,7 @@ function renderCommentsError(slide: HTMLElement): void {
   for (const name of sheet?.getAttributeNames().filter((item) => item.startsWith('data-astro-cid-')) ?? []) {
     alert.setAttribute(name, sheet?.getAttribute(name) ?? '');
   }
-  slide.dataset.commentsLoaded = 'true';
+  slide.dataset.commentsLoaded = 'error';
 }
 
 function setupMobileStory(carousel: HTMLElement, slide: HTMLElement, signal: AbortSignal) {
@@ -817,6 +871,177 @@ function setupExpandedCarousel(
     return resolveDesktopLayout(kind, window.matchMedia('(min-width: 1024px)').matches);
   }
 
+  function clearCommentMutationAlert(sheet: HTMLElement): void {
+    sheet.querySelector<HTMLElement>('[data-comment-mutation-error]')?.remove();
+  }
+
+  function renderCommentMutationError(sheet: HTMLElement): void {
+    clearCommentMutationAlert(sheet);
+    const alert = document.createElement('p');
+    alert.className = 'alert';
+    alert.setAttribute('role', 'alert');
+    alert.dataset.commentMutationError = 'true';
+    alert.textContent = COMMENT_MUTATION_ERROR;
+    const scroll = sheet.querySelector<HTMLElement>('.chat-scroll');
+    if (scroll) sheet.insertBefore(alert, scroll);
+    else sheet.appendChild(alert);
+    const scopeAttributes = sheet
+      .getAttributeNames()
+      .filter((name) => name.startsWith('data-astro-cid-'));
+    for (const name of scopeAttributes) alert.setAttribute(name, sheet.getAttribute(name) ?? '');
+  }
+
+  function syncMobileCommentsOpen(slide: HTMLElement): void {
+    if (isDesktop()) return;
+    const inner = slide.querySelector<HTMLElement>('.expanded-inner');
+    const sheet = slide.querySelector<HTMLElement>('.stories-comments');
+    const handle = slide.querySelector<HTMLAnchorElement>('.chat-handle');
+    if (!inner) return;
+    inner.dataset.detent = 'comments';
+    inner.removeAttribute('data-dragging');
+    if (sheet) sheet.inert = false;
+    if (handle) {
+      handle.setAttribute('aria-expanded', 'true');
+      handle.setAttribute('aria-hidden', 'true');
+      handle.setAttribute('tabindex', '-1');
+    }
+  }
+
+  function scrollCommentsToBottom(slide: HTMLElement): void {
+    const scroll = slide.querySelector<HTMLElement>('.chat-scroll');
+    if (!scroll) return;
+    window.requestAnimationFrame(() => {
+      scroll.scrollTop = scroll.scrollHeight;
+    });
+  }
+
+  async function onCommentSubmit(event: SubmitEvent): Promise<void> {
+    const form = event.target;
+    if (!(form instanceof HTMLFormElement) || !form.matches('.comment-bar')) return;
+    const slide = form.closest<HTMLElement>('.expanded-slide');
+    if (!slide || !carousel.contains(slide)) return;
+
+    if (slide.dataset.commentsLoaded !== 'true') {
+      // Keep Astro's normal form path for a lazy slide. This guard is dynamic:
+      // setting it during the capture phase lets ClientRouter's later bubble
+      // listener choose a full-document POST instead of racing a late GET.
+      form.setAttribute('data-astro-reload', '');
+      return;
+    }
+
+    event.preventDefault();
+    event.stopPropagation();
+    if (form.dataset.submitting === 'true') return;
+
+    const input = form.querySelector<HTMLInputElement>('.comment-input');
+    const send = form.querySelector<HTMLButtonElement>('.comment-send');
+    const submissionInput = form.querySelector<HTMLInputElement>('input[name="submissionId"]');
+    const sheet = slide.querySelector<HTMLElement>('.stories-comments');
+    if (!input || !submissionInput || !sheet) return;
+    const draft = input.value;
+    const text = draft.trim();
+    if (!text) {
+      input.focus({ preventScroll: true });
+      input.reportValidity();
+      return;
+    }
+
+    const submissionId = submissionInput.value || newSubmissionId();
+    submissionInput.value = submissionId;
+    const wasSendDisabled = send?.disabled ?? false;
+    form.dataset.submitting = 'true';
+    form.setAttribute('aria-busy', 'true');
+    if (send) send.disabled = true;
+    clearCommentMutationAlert(sheet);
+    syncMobileCommentsOpen(slide);
+
+    const canonicalBefore = commentsFromSlide(slide);
+    const now = new Date().toISOString();
+    const optimistic: StoryCommentItem = {
+      repo: `pending:${submissionId}`,
+      rkey: submissionId,
+      storyUri: slide.dataset.storyUri ?? '',
+      text,
+      createdAt: now,
+      expiresAt:
+        slide.querySelector<HTMLElement>('.expanded-inner')?.dataset.storyExpiresAt ?? now,
+      author: { displayName: 'You' },
+    };
+    renderLoadedComments(slide, [...canonicalBefore, optimistic]);
+    slide.querySelectorAll<HTMLElement>('[data-comment-rkey]').forEach((row) => {
+      if (row.dataset.commentRkey !== submissionId) return;
+      row.dataset.pendingSubmissionId = submissionId;
+      row.setAttribute('aria-busy', 'true');
+    });
+    scrollCommentsToBottom(slide);
+
+    const formData = new FormData(form);
+    formData.set('text', text);
+    formData.set('submissionId', submissionId);
+    const controller = new AbortController();
+    const abortMutation = () => controller.abort();
+    signal.addEventListener('abort', abortMutation, { once: true });
+    const timeout = window.setTimeout(() => controller.abort(), COMMENT_MUTATION_TIMEOUT_MS);
+
+    try {
+      const requestMutation = globalThis.fetch.bind(globalThis);
+      const response = await requestMutation(form.action, {
+        method: 'POST',
+        body: formData,
+        credentials: 'same-origin',
+        headers: {
+          accept: 'application/json',
+          'x-chatmo-mutation': '1',
+        },
+        signal: controller.signal,
+      });
+      if (response.status !== 200 && response.status !== 201) {
+        throw new Error('comment mutation failed');
+      }
+      const payload: unknown = await response.json();
+      if (
+        !payload ||
+        typeof payload !== 'object' ||
+        (payload as { kind?: unknown }).kind !== 'story-comment' ||
+        typeof (payload as { replayed?: unknown }).replayed !== 'boolean' ||
+        !isStoryComment((payload as { item?: unknown }).item) ||
+        typeof (payload as { nextSubmissionId?: unknown }).nextSubmissionId !== 'string'
+      ) {
+        throw new Error('invalid comment mutation response');
+      }
+      const result = payload as {
+        item: StoryCommentItem;
+        nextSubmissionId: string;
+      };
+      const canonical: StoryCommentItem = {
+        ...result.item,
+        author:
+          result.item.author ??
+          canonicalBefore.find((comment) => comment.repo === result.item.repo)?.author,
+      };
+      const reconciled = canonicalBefore.filter(
+        (comment) => !(comment.repo === canonical.repo && comment.rkey === canonical.rkey),
+      );
+      renderLoadedComments(slide, [...reconciled, canonical]);
+      if (input.value === draft) input.value = '';
+      submissionInput.value = result.nextSubmissionId;
+      clearCommentMutationAlert(sheet);
+      scrollCommentsToBottom(slide);
+    } catch {
+      renderLoadedComments(slide, canonicalBefore);
+      submissionInput.value = submissionId;
+      renderCommentMutationError(sheet);
+      scrollCommentsToBottom(slide);
+      input.focus({ preventScroll: true });
+    } finally {
+      window.clearTimeout(timeout);
+      signal.removeEventListener('abort', abortMutation);
+      delete form.dataset.submitting;
+      form.removeAttribute('aria-busy');
+      if (send) send.disabled = wasSendDisabled;
+    }
+  }
+
   function centerOffset(slide: HTMLElement): number {
     const trackRect = track.getBoundingClientRect();
     const slideRect = slide.getBoundingClientRect();
@@ -1129,6 +1354,7 @@ function setupExpandedCarousel(
     if (carousel.clientWidth <= 1023) setupMobileStory(carousel, slide, signal);
   });
 
+  carousel.addEventListener('submit', onCommentSubmit, { capture: true, signal });
   track.addEventListener('scroll', onScroll, { passive: true, signal });
   track.addEventListener('scrollend', onScrollEnd, { signal });
   track.addEventListener('click', onTrackClick, { capture: true, signal });

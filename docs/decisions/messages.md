@@ -47,6 +47,9 @@ space".
 
 - Gate: verified mutuals only, on send, thread read and inbox listing.
 - Send: ensure own outbox (`createSpace`, tolerate `SpaceAlreadyExists`),
+  - Slice 5: `sendDirectMessage` uses `submissionId` as the explicit `rkey` for
+  first-writer-wins replay and progressive JSON response behavior; deletes are
+  idempotent and both send replay/new-write invalidate the direct-thread pair.
   `putMembers` the peer read-only (idempotent; repair on send), then typed
   `space.create` of the message. Partial failures retry idempotently.
 - Read and inbox: `listDirectThread` merges the two outboxes;

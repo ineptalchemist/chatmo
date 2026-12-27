@@ -125,6 +125,10 @@ block; overflow: hidden; isolation: isolate`) carries `data-detent="photo|commen
   times use `<time>`. Empty rooms show the chat-bubble icon, `no messages yet`
   and `start the chat — say something nice.` (same for own stories); load
   errors keep the Alert with `Some messages could not be loaded.`.
+  - **Slice 5 comment transient states:** no geometry, token or baseline changes.
+    Enhanced CommentBar submissions may be optimistic and show fixed error alert
+    behavior on timeout/offline/rejection; native reload remains the fallback until
+    comments are loaded and for no-JS.
 - **States/gestures (one inline progressive script in
   `StoryExpandedCarousel`, initialized idempotently on `astro:page-load` under
   D41 with a per-root guard and single document/window listeners):** pointer/touch axis lock at 8px; horizontal

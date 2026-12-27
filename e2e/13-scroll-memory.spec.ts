@@ -44,26 +44,36 @@ test('thread scroll survives reload and back/forward; fresh tabs start clean', a
   await page.goto(threadPath);
   // Carol has Bob as a mutual but no messages yet: the empty thread state.
   await expect(page.locator('[data-thread-stage="empty"]')).toBeVisible();
+  const before = await page.evaluate((k) => sessionStorage.getItem(k), key);
+  expect(before === null || before === '{}').toBe(true);
 
   // Build a scrollable thread log.
   for (let i = 0; i < 6; i += 1) {
     await page.locator('#message-text').fill(`${i + 1}: ${THREAD_PROBE}`);
     await page.getByRole('button', { name: 'Send message' }).click();
     await expect(
-      page.locator('.message-text').filter({ hasText: `${i + 1}: scroll memory probe` }),
+      page
+        .locator('.message-row:not(.message-row--pending) .message-text')
+        .filter({ hasText: `${i + 1}: scroll memory probe` }),
     ).toBeVisible();
   }
-
-  // Fresh visit (no entry yet): storage holds at most an empty entry — the
-  // send-reload round trips saved `{}` while the log was still at the top.
-  const before = await page.evaluate((k) => sessionStorage.getItem(k), key);
-  expect(before === null || before === '{}').toBe(true);
 
   const saved = await scrollThreadToBottom(page);
   expect(saved).toBeGreaterThan(0);
   await expect
-    .poll(() => page.evaluate((k) => sessionStorage.getItem(k), key))
-    .toEqual(expect.stringContaining('.thread-scroll'));
+    .poll(() =>
+      page.evaluate((k) => {
+        const raw = sessionStorage.getItem(k);
+        if (!raw) return -1;
+        try {
+          const parsed = JSON.parse(raw) as Record<string, { top?: number }>;
+          return parsed['.thread-scroll']?.top ?? -1;
+        } catch {
+          return -1;
+        }
+      }, key),
+    )
+    .toBeGreaterThanOrEqual(saved - 2);
 
   // Reload restores the offset (thread content streams in; the restore
   // retries until the log is scrollable).

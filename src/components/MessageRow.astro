@@ -24,6 +24,11 @@ const deleteLabel = `Delete message: ${excerpt}`;
     row.groupStart ? 'message-row--group-start' : 'message-row--cont',
     { 'message-row--own': row.own },
   ]}
+  data-message-rkey={row.rkey}
+  data-message-repo={row.repo}
+  data-message-created-at={row.createdAt}
+  data-message-own={row.own ? 'true' : 'false'}
+  data-message-group-start={row.groupStart ? 'true' : 'false'}
 >
   {row.groupStart ? (
     row.hasAvatar ? (

@@ -219,6 +219,8 @@ cached content is served.
 | Home save / delete (`putHome`, `deleteHome`) | Synchronous invalidation of `ownHomeCache` + subject `peerHomeCache`. | No SWR. |
 | Story create / expired story delete | Synchronous invalidation of `storyFeedCache` + `feedEpoch` (`listStoryComments` stays uncached). | No SWR. |
 | DM send / delete | Synchronous invalidation of `directProbeCache`, `directThreadCache` (both directions), `directThreadsCache` (both directions), and `ownDirectSpaceUrisCache`. | No SWR. |
+| Slice 5 DM send replay | `sendDirectMessage` invalidates `invalidateDirectThreadPair` on both new writes and replayed winners; delete is a missing-record/absent-outbox tolerant no-op but always invalidates the same pair. | Replay returns the original record and no second write. |
+| Slice 5 story comment | `createStoryComment` has no read cache to invalidate; replay is first-writer-wins and comment-story key conflicts return 409. | Story comments remain uncached. |
 | Counterpart external change | Bounded `clock()` TTLs (5s–30s); `verifyMutual` always runs fail-closed before serving gated reads (`directThreadCache`, `peerHomeCache`). | No SWR on mutual gate, DMs, or feed. |
 | Grace cleanup (`maybeCleanupOwnHalf`) | Synchronous removal invalidation + `viewerEpoch` bump. | No SWR. |
 | Session revocation / auth lifecycle (`logout`, `signOutEverywhere`, `oauth/callback`, `resolveViewer` error/miss) | `clearViewerCaches(did)` clears `invalidateVerifiedOAuthSession(did)`, `spaceCredentialCache`, and viewer caches (`restoreVerifiedOAuthSession` stays request-local only). | No SWR; fail-closed on missing/revoked session. |

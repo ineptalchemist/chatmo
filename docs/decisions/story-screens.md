@@ -478,12 +478,20 @@ no-client-router presentation clause; the rest of D37 and D40 stands.
   slice S4 polish, not required for the first slices). Same-origin redirects
   are followed by the fetch; non-2xx HTML (404/500) swaps the styled error
   screen on client navigation.
+- **Slice 5 CommentBar guardrail.** `CommentBar` removes static
+  `data-astro-reload` in favor of progressive JSON submission through
+  `story-expanded-carousel.ts` when `data-comments-loaded="true"`; when comments
+  are not yet loaded, enhanced submit falls back to native reload.
 - **Guardrails (`data-astro-reload`).** Full-document navigation stays where a
   router swap would break the contract:
   - `/login` form (`LoginLanding`) - the POST 302s to the member's PDS/OAuth
     authorize URL (cross-origin), which the router's fetch cannot follow.
   - `/logout` forms - a full reload keeps the session transition and the
     `/?signedout=1` notice predictable (profile settings and 404 sign-out).
+  - Story `CommentBar` submits stay native unless comments are loaded; with
+    `data-comments-loaded="true"`, enhanced `story-expanded-carousel.ts` POSTs may
+    use the content-negotiated JSON mutation boundary. CommentBar removes static
+    `data-astro-reload`, with native reload fallback if comments are not loaded.
   - story composer and comment POST forms - they redirect to
     `/stories?...&carousel=1#story-slide-<slug>` / `#story-chat-<slug>`, and
     ClientRouter's redirect handling keeps only the original form/link hash

@@ -24,7 +24,18 @@ import {
   storyChatExpandedHref,
   storyExpandedHref,
 } from '../server/story-cards';
-import { isBodyTooLargeError } from '../server/request-limits';
+import {
+  isBodyTooLargeError,
+  readFormDataWithLimit,
+  SMALL_BODY_LIMIT,
+} from '../server/request-limits';
+import {
+  isEnhancedMutationRequest,
+  isSameOrigin,
+  mutationErrorJson,
+  mutationJson,
+} from '../server/mutation-http';
+import { newSubmissionId } from '../server/story-submission';
 import { ERROR_COPY, logServerError, storyUploadErrorMessage } from '../server/user-errors';
 import { newStorySubmissionId } from '../server/story-submission';
 import {
@@ -38,8 +49,24 @@ import {
   type StoriesView,
 } from '../server/views/stories-view';
 
-const session = await resolveViewer(Astro.cookies.get('sid')?.value);
-if (!session) return Astro.redirect('/');
+const enhancedMutation = Astro.request.method === 'POST' && isEnhancedMutationRequest(Astro.request);
+if (enhancedMutation && !isSameOrigin(Astro.request)) {
+  return mutationJson(403, { error: 'Forbidden', message: 'same-origin request required' });
+}
+let session: Awaited<ReturnType<typeof resolveViewer>>;
+if (enhancedMutation) {
+  try {
+    session = await resolveViewer(Astro.cookies.get('sid')?.value);
+  } catch {
+    return mutationJson(503, { error: 'ServiceUnavailable', message: 'session lookup failed' });
+  }
+  if (!session) {
+    return mutationJson(401, { error: 'Unauthorized', message: 'sign in required' });
+  }
+} else {
+  session = await resolveViewer(Astro.cookies.get('sid')?.value);
+  if (!session) return Astro.redirect('/');
+}
 const { did, view } = session;
 let commentError: string | null = null;
 let composeError: string | null = null;
@@ -50,22 +77,59 @@ function rkeyFromUri(uri: string): string {
 }
 
 if (Astro.request.method === 'POST') {
-  let form: FormData;
+  let form: FormData | null;
   try {
-    form = await Astro.request.formData();
+    form = enhancedMutation
+      ? await readFormDataWithLimit(Astro.request, SMALL_BODY_LIMIT)
+      : await Astro.request.formData();
   } catch (e) {
     // The adapter's bodySizeLimit (10 MiB image + multipart overhead) is
     // enforced while reading; answer a plain 413 rather than a 500 page.
     if (isBodyTooLargeError(e)) {
-      return new Response('payload too large', {
-        status: 413,
-        headers: { 'content-type': 'text/plain; charset=utf-8' },
-      });
+      return enhancedMutation
+        ? mutationJson(413, { error: 'PayloadTooLarge', message: 'request body too large' })
+        : new Response('payload too large', {
+            status: 413,
+            headers: { 'content-type': 'text/plain; charset=utf-8' },
+          });
+    }
+    if (enhancedMutation) {
+      return mutationJson(400, { error: 'InvalidRequest', message: 'invalid request' });
     }
     throw e;
   }
-  const parsed = await parseStoriesPostForm(form);
+  if (!form) {
+    return mutationJson(413, { error: 'PayloadTooLarge', message: 'request body too large' });
+  }
+  const parsed = enhancedMutation
+    ? await parseStoriesPostForm(form, { enhanced: true })
+    : await parseStoriesPostForm(form);
   if (parsed.submissionId) postedSubmissionId = parsed.submissionId;
+  if (enhancedMutation) {
+    if (parsed.intent !== 'comment' || !parsed.ok) {
+      return mutationJson(400, { error: 'InvalidRequest', message: 'invalid request' });
+    }
+    try {
+      const created = await view.createStoryComment(
+        did,
+        { uri: parsed.storyUri, cid: parsed.storyCid },
+        parsed.text,
+        parsed.submissionId,
+      );
+      const { replayed, validationStatus: _validationStatus, ...createdItem } = created;
+      const author = await view.getMemberProfile(did).catch(() => null);
+      const item = { ...createdItem, ...(author ? { author } : {}) };
+      return mutationJson(replayed ? 200 : 201, {
+        kind: 'story-comment',
+        replayed,
+        item,
+        nextSubmissionId: newSubmissionId(),
+      });
+    } catch (e) {
+      logServerError('could not add a comment', e);
+      return mutationErrorJson(e);
+    }
+  }
   if (parsed.intent === 'comment') {
     if (!parsed.ok) {
       commentError = parsed.error;
@@ -75,6 +139,7 @@ if (Astro.request.method === 'POST') {
           did,
           { uri: parsed.storyUri, cid: parsed.storyCid },
           parsed.text,
+          parsed.submissionId,
         );
         const parts = parsed.storyUri.split('/');
         const owner = parts[1] ?? '';

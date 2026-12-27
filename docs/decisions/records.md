@@ -445,3 +445,60 @@ deletion is tracked separately in #92.
 
 Revisit when: story deletion (#92) lands, or if a server no longer treats
 TID-shaped keys as stable record keys across retries.
+
+## D44 - Idempotent DM & story-comment mutations and content-negotiated JSON responses (2026-12-27)
+
+- **Context:** retries around slow PDS/space writes can repeat a message or
+  comment even though the original mutation already completed. Slice 5 extends
+  D32's submission-id model to both existing mutation surfaces without changing
+  ordinary form redirects or their routes.
+- **Submission keys:** generalize D32's 13-character TID helper in
+  `shared/story-submission.ts`. It exports `newSubmissionId` / `isSubmissionId`
+  alongside `newStorySubmissionId` / `isStorySubmissionId`; the shared helper is
+  used as an explicit record `rkey` for `sendDirectMessage` and
+  `createStoryComment`, while D32's story path stays unchanged.
+- **DM send and replay:** first-writer-wins is a pre-read of the exact
+  `(repo, collection, rkey)`, followed by `create(..., { rkey })`. If
+  `RecordAlreadyExists` wins a race, re-read and return that winner with
+  `replayed: true` and its original text, CID and `createdAt`, even if retry text
+  differs. `sendDirectMessage` calls `invalidateDirectThreadPair` on both new
+  writes and replays. Missing or malformed submission ids keep legacy behavior
+  and do not acquire replay protection.
+- **Story comments:** the same pre-read/create/race replay rule applies to
+  `createStoryComment`. A replay's existing key is also checked against the
+  target story: if it belongs to a different `story.uri` or `story.cid`, return
+  `409` conflict rather than attaching or exposing the wrong comment. Story
+  comments remain uncached, so there is no comment read-cache invalidation.
+- **Deletes and cache invalidation:** `deleteDirectMessage` is idempotent:
+  `RecordNotFound` and an absent own outbox (`SpaceNotFound`) are both treated
+  as deleted. It always calls `invalidateDirectThreadPair`, while
+  `sendDirectMessage` invalidates that pair for both new writes and replays.
+- **HTTP contract:** `/messages/<peer>` and `/stories` keep their existing form
+  POST URLs. A POST is content-negotiated as JSON only when both
+  `Accept: application/json` and `X-Chatmo-Mutation: 1` are present. Accept only
+  same-origin requests by checking `Sec-Fetch-Site` and `Origin`; JSON responses
+  use `private, no-store` (members-only, never confidential-vocabulary). Return
+  `201` for create, `200` for replay/delete, and fixed JSON errors at `400`,
+  `401`, `403`, `404`, `409`, `410`, `413`, `503`, and `500`. Ordinary and
+  no-JS form submissions retain `302` redirects. Enhanced comment POSTs enforce
+  `SMALL_BODY_LIMIT`.
+- **Progressive UI:** `MessagesThread` uses `messages-mutation.ts` and
+  `CommentBar` uses `story-expanded-carousel.ts` for progressive enhancement
+  and optimistic UI. CommentBar removes static `data-astro-reload`; enhanced
+  comment submission is used only when `data-comments-loaded="true"`, with a
+  native reload fallback while comments are not yet loaded. Send/delete retries
+  reuse the same `submissionId` after timeout or network error; rotate the ID
+  only after authoritative success. Pending and optimistic states roll back on
+  a fixed error response, while native/no-JS behavior remains available.
+- **Out of scope:** Slice 5 does not change `putProfile` /
+  `fanOutOwnProfileCopy` or story image posting; D32 remains in force for story
+  posting and image behavior.
+
+Because: message/comment retries must converge on the first record and return
+only authoritative state, while enhanced fetches need a stable JSON boundary
+without weakening no-JS forms or access boundaries.
+
+Revisit when: a mutation needs multi-record fan-out, edit semantics, or another
+cache becomes necessary; D32 story posting and the explicitly excluded profile
+fan-out/image behavior are unchanged.
+

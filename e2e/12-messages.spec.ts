@@ -12,6 +12,318 @@ const SEED_TEXTS = [
   'Perfect, thank you!',
 ];
 
+test.describe('D44 progressive direct-message mutations', () => {
+  test('optimistic send is immediate, scrolls to bottom and reconciles to the canonical row', async ({
+    page,
+  }) => {
+    const bobDid = fixtureMembers().bob.did;
+    await signIn(page, 'alice');
+    await page.goto(`/messages/${bobDid}`);
+    await expect(page.locator('[data-thread-stage="thread"]')).toBeVisible();
+    await page.evaluate(() => {
+      document.querySelector<HTMLElement>('.thread-scroll')!.scrollTop = 0;
+    });
+
+    const form = page.locator('[data-message-composer]');
+    const submissionInput = form.locator('input[name="submissionId"]');
+    const submissionId = await submissionInput.inputValue();
+    const text = `d44 pending dm ${Date.now()}`;
+    const endpoint = `${ORIGIN}/messages/${bobDid}`;
+    let requestCount = 0;
+    let release!: () => void;
+    const responseGate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route(endpoint, async (route) => {
+      if (route.request().method() !== 'POST') return route.continue();
+      requestCount += 1;
+      await responseGate;
+      return route.continue();
+    });
+
+    const responsePromise = page.waitForResponse(
+      (response) => response.url() === endpoint && response.request().method() === 'POST',
+    );
+    await form.locator('#message-text').fill(text);
+    await form.getByRole('button', { name: 'Send message' }).click();
+    const pending = page.locator(`[data-pending-submission-id="${submissionId}"]`);
+    await expect(pending).toBeVisible();
+    await expect(pending).toHaveAttribute('aria-busy', 'true');
+    await expect(pending.locator('.message-text')).toHaveText(text);
+    expect(requestCount).toBe(1);
+    expect(
+      await page.locator('.thread-scroll').evaluate((element) => ({
+        scrollTop: element.scrollTop,
+        scrollHeight: element.scrollHeight,
+        clientHeight: element.clientHeight,
+      })),
+    ).toEqual(expect.objectContaining({ scrollTop: expect.any(Number) }));
+    await expect
+      .poll(() =>
+        page.locator('.thread-scroll').evaluate((element) =>
+          element.scrollHeight - element.clientHeight - element.scrollTop,
+        ),
+      )
+      .toBeLessThanOrEqual(1);
+
+    release();
+    const response = await responsePromise;
+    expect(response.status()).toBe(201);
+    const payload = (await response.json()) as {
+      replayed: boolean;
+      item: { rkey: string; text: string };
+      nextSubmissionId: string;
+    };
+    expect(payload.replayed).toBe(false);
+    expect(payload.item.text).toBe(text);
+    const canonical = page.locator(`[data-message-rkey="${payload.item.rkey}"]`);
+    await expect(canonical).toBeVisible();
+    await expect(canonical).not.toHaveClass(/message-row--pending/);
+    await expect(canonical).not.toHaveAttribute('data-pending-submission-id');
+    await expect(page.locator('[data-message-rkey]').filter({ hasText: text })).toHaveCount(1);
+    await expect(form.locator('#message-text')).toHaveValue('');
+    await expect(submissionInput).toHaveValue(payload.nextSubmissionId);
+    expect(payload.nextSubmissionId).not.toBe(submissionId);
+    await page.unroute(endpoint);
+
+    // Keep the seeded thread shape stable for the destructive flow below.
+    await canonical.getByRole('button', { name: /^Delete message:/ }).click();
+    await expect(canonical).toHaveCount(0);
+  });
+
+  test('rapid double-submit sends exactly one POST', async ({ page }) => {
+    const bobDid = fixtureMembers().bob.did;
+    await signIn(page, 'alice');
+    await page.goto(`/messages/${bobDid}`);
+    const form = page.locator('[data-message-composer]');
+    const endpoint = `${ORIGIN}/messages/${bobDid}`;
+    const text = `d44 double submit ${Date.now()}`;
+    let requestCount = 0;
+    let release!: () => void;
+    const responseGate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route(endpoint, async (route) => {
+      if (route.request().method() !== 'POST') return route.continue();
+      requestCount += 1;
+      await responseGate;
+      return route.continue();
+    });
+    await form.locator('#message-text').fill(text);
+    const responsePromise = page.waitForResponse(
+      (response) => response.url() === endpoint && response.request().method() === 'POST',
+    );
+    await form.evaluate((element) => {
+      const target = element as HTMLFormElement;
+      target.requestSubmit();
+      target.requestSubmit();
+    });
+    await expect(page.locator('.message-row').filter({ hasText: text })).toHaveCount(1);
+    expect(requestCount).toBe(1);
+    release();
+    const response = await responsePromise;
+    expect(response.status()).toBe(201);
+    await expect(page.locator('.message-row').filter({ hasText: text })).not.toHaveClass(
+      /message-row--pending/,
+    );
+    await page.unroute(endpoint);
+    await page
+      .locator('.message-row')
+      .filter({ hasText: text })
+      .getByRole('button', { name: /^Delete message:/ })
+      .click();
+    await expect(page.locator('.message-row').filter({ hasText: text })).toHaveCount(0);
+  });
+
+  test('400 and 500 send errors roll back while preserving the draft and submission id', async ({
+    page,
+  }) => {
+    const bobDid = fixtureMembers().bob.did;
+    await signIn(page, 'alice');
+    await page.goto(`/messages/${bobDid}`);
+    const form = page.locator('[data-message-composer]');
+    const input = form.locator('#message-text');
+    const submissionInput = form.locator('input[name="submissionId"]');
+    const submissionId = await submissionInput.inputValue();
+    const endpoint = `${ORIGIN}/messages/${bobDid}`;
+
+    for (const failure of [
+      { status: 400, message: 'invalid request' },
+      { status: 500, message: 'request failed' },
+    ]) {
+      const draft = `d44 failed send ${failure.status} ${Date.now()}`;
+      await page.route(endpoint, (route) =>
+        route.fulfill({
+          status: failure.status,
+          contentType: 'application/json',
+          body: JSON.stringify({ error: 'MutationError', message: failure.message }),
+        }),
+      );
+      await input.fill(draft);
+      const beforeRows = await page.locator('.message-row').count();
+      await form.getByRole('button', { name: 'Send message' }).click();
+      await expect(input).toHaveValue(draft);
+      await expect(submissionInput).toHaveValue(submissionId);
+      await expect(page.locator('.message-row')).toHaveCount(beforeRows);
+      await expect(page.locator('.message-row').filter({ hasText: draft })).toHaveCount(0);
+      await expect(page.getByRole('alert')).toHaveText(failure.message);
+      await page.unroute(endpoint);
+    }
+  });
+
+  test('network loss after a committed send replays the original canonical message', async ({
+    page,
+  }) => {
+    const bobDid = fixtureMembers().bob.did;
+    await signIn(page, 'alice');
+    await page.goto(`/messages/${bobDid}`);
+    const form = page.locator('[data-message-composer]');
+    const input = form.locator('#message-text');
+    const submissionInput = form.locator('input[name="submissionId"]');
+    const endpoint = `${ORIGIN}/messages/${bobDid}`;
+    const submissionId = await submissionInput.inputValue();
+    const text = `d44 committed then offline ${Date.now()}`;
+    let committed = false;
+    await page.route(endpoint, async (route) => {
+      if (route.request().method() !== 'POST') return route.continue();
+      await route.fetch();
+      committed = true;
+      return route.abort('timedout');
+    });
+    await input.fill(text);
+    await form.getByRole('button', { name: 'Send message' }).click();
+    await expect(page.getByRole('alert')).toContainText(/Couldn't send your message|Failed to fetch/);
+    expect(committed).toBe(true);
+    await expect(input).toHaveValue(text);
+    await expect(submissionInput).toHaveValue(submissionId);
+    await expect(page.locator('.message-row').filter({ hasText: text })).toHaveCount(0);
+    await page.unroute(endpoint);
+
+    const replayResponsePromise = page.waitForResponse(
+      (response) => response.url() === endpoint && response.request().method() === 'POST',
+    );
+    await form.getByRole('button', { name: 'Send message' }).click();
+    const replayResponse = await replayResponsePromise;
+    expect(replayResponse.status()).toBe(200);
+    const replay = (await replayResponse.json()) as {
+      replayed: boolean;
+      item: { rkey: string; text: string };
+    };
+    expect(replay.replayed).toBe(true);
+    expect(replay.item.text).toBe(text);
+    await expect(page.locator('.message-row').filter({ hasText: text })).toHaveCount(1);
+    await expect(submissionInput).not.toHaveValue(submissionId);
+    await page
+      .locator('.message-row')
+      .filter({ hasText: text })
+      .getByRole('button', { name: /^Delete message:/ })
+      .click();
+    await expect(page.locator('.message-row').filter({ hasText: text })).toHaveCount(0);
+  });
+
+  test('optimistic delete restores its exact position on failure and remains idempotent', async ({
+    page,
+  }) => {
+    const bobDid = fixtureMembers().bob.did;
+    await signIn(page, 'alice');
+    await page.goto(`/messages/${bobDid}`);
+    const form = page.locator('[data-message-composer]');
+    const endpoint = `${ORIGIN}/messages/${bobDid}`;
+    const text = `d44 delete retry ${Date.now()}`;
+    await form.locator('#message-text').fill(text);
+    await form.getByRole('button', { name: 'Send message' }).click();
+    const target = page.locator('.message-row').filter({ hasText: text });
+    await expect(target).toBeVisible();
+    const rkey = await target.getAttribute('data-message-rkey');
+    expect(rkey).toBeTruthy();
+    const before = await page.locator('.message-row .message-text').allTextContents();
+    let deleteCount = 0;
+    let release!: () => void;
+    const responseGate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route(endpoint, async (route) => {
+      if (route.request().method() !== 'POST') return route.continue();
+      deleteCount += 1;
+      await responseGate;
+      return route.fulfill({
+        status: 500,
+        contentType: 'application/json',
+        body: JSON.stringify({ error: 'InternalError', message: 'request failed' }),
+      });
+    });
+    const deleteForm = target.locator('form.message-delete');
+    await deleteForm.evaluate((element) => {
+      const node = element as HTMLFormElement;
+      node.requestSubmit();
+      node.requestSubmit();
+    });
+    await expect(target).toHaveCount(0);
+    await expect.poll(() => deleteCount).toBe(1);
+    release();
+    await expect(page.getByRole('alert')).toHaveText('request failed');
+    await expect(page.locator('.message-row .message-text')).toHaveText(before);
+    await expect(target).toHaveAttribute('data-message-rkey', rkey ?? '');
+    await page.unroute(endpoint);
+
+    const deleted = page.waitForResponse(
+      (response) => response.url() === endpoint && response.request().method() === 'POST',
+    );
+    await target.getByRole('button', { name: /^Delete message:/ }).click();
+    const deleteResponse = await deleted;
+    expect(deleteResponse.status()).toBe(200);
+    await expect(target).toHaveCount(0);
+    const repeated = await page.request.post(endpoint, {
+      form: { intent: 'delete', rkey: rkey ?? '' },
+      headers: { accept: 'application/json', 'x-chatmo-mutation': '1' },
+    });
+    expect(repeated.status()).toBe(200);
+    expect(await repeated.json()).toMatchObject({ kind: 'message-delete', deleted: true });
+    await page.reload();
+    await expect(page.locator('.message-row').filter({ hasText: text })).toHaveCount(0);
+  });
+
+  test('no-JS send and delete stay native 302 form posts', async ({ page, browser }) => {
+    const bobDid = fixtureMembers().bob.did;
+    await signIn(page, 'alice');
+    const storageState = await page.context().storageState();
+    const context = await browser.newContext({
+      storageState,
+      javaScriptEnabled: false,
+      ignoreHTTPSErrors: true,
+      baseURL: ORIGIN,
+      viewport: { width: 390, height: 844 },
+    });
+    try {
+      const noJs = await context.newPage();
+      await noJs.goto(`/messages/${bobDid}`);
+      const text = `d44 no-js message ${Date.now()}`;
+      const sendResponse = noJs.waitForResponse(
+        (response) =>
+          response.url() === `${ORIGIN}/messages/${bobDid}` &&
+          response.request().method() === 'POST',
+      );
+      await noJs.locator('#message-text').fill(text);
+      await noJs.getByRole('button', { name: 'Send message' }).click();
+      expect((await sendResponse).status()).toBe(302);
+      await expect(noJs).toHaveURL(`${ORIGIN}/messages/${bobDid}`);
+      const row = noJs.locator('.message-row').filter({ hasText: text });
+      await expect(row).toBeVisible();
+      const deleteResponse = noJs.waitForResponse(
+        (response) =>
+          response.url() === `${ORIGIN}/messages/${bobDid}` &&
+          response.request().method() === 'POST',
+      );
+      await row.getByRole('button', { name: /^Delete message:/ }).click();
+      expect((await deleteResponse).status()).toBe(302);
+      await expect(noJs).toHaveURL(`${ORIGIN}/messages/${bobDid}`);
+      await expect(noJs.locator('.message-row').filter({ hasText: text })).toHaveCount(0);
+    } finally {
+      await context.close();
+    }
+  });
+});
+
 test('direct messages: safe send/reply/delete, non-mutual denial and unfriend hide', async ({
   page,
 }) => {

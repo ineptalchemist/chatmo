@@ -288,6 +288,38 @@ describe('stories POST form parse boundary', () => {
     });
   });
 
+  it('requires submission ids for enhanced comments but preserves legacy comments', async () => {
+    const form = new FormData();
+    form.set('intent', 'comment');
+    form.set('storyUri', 'at://did:plc:abc/space.chatmo.story/3n4tvsdxz2222');
+    form.set('storyCid', BLOB.cid);
+    form.set('text', 'nice');
+
+    expect(await parseStoriesPostForm(form)).toEqual({
+      ok: true,
+      intent: 'comment',
+      storyUri: 'at://did:plc:abc/space.chatmo.story/3n4tvsdxz2222',
+      storyCid: BLOB.cid,
+      text: 'nice',
+    });
+    expect(await parseStoriesPostForm(form, { enhanced: true })).toEqual({
+      ok: false,
+      intent: 'comment',
+      error: ERROR_COPY.commentFailed,
+    });
+
+    form.set('submissionId', 'bad-id');
+    expect(await parseStoriesPostForm(form)).toMatchObject({
+      ok: true,
+      intent: 'comment',
+    });
+    expect(await parseStoriesPostForm(form, { enhanced: true })).toEqual({
+      ok: false,
+      intent: 'comment',
+      error: ERROR_COPY.commentFailed,
+    });
+  });
+
   it('rejects incomplete comment fields and keeps a valid submission id', async () => {
     const form = new FormData();
     form.set('intent', 'comment');

@@ -1,11 +1,13 @@
 ---
-// Story-chat comment form: native POST with hidden intent/storyUri/storyCid and a message input.
-// Props: action, storyUri, storyCid, inputId. Rendered by StoryExpandedDesktop; covered by e2e/07, 08, 10 and mobile-polish.unit.test.ts.
+// Story-chat comment form: native POST plus D44 submission-id progressive enhancement.
+// Props: action, storyUri/storyCid, inputId and submissionId. Rendered by StoryExpandedDesktop; covered by carousel/mobile-polish units and e2e/07, 08, 10.
+import { newSubmissionId } from '../../shared/story-submission';
 interface Props {
   action: string;
   storyUri?: string;
   storyCid?: string;
   inputId?: string;
+  submissionId?: string;
 }
 
 const {
@@ -13,11 +15,13 @@ const {
   storyUri = '',
   storyCid = '',
   inputId = 'comment-text',
+  submissionId = newSubmissionId(),
 } = Astro.props;
 ---
 
-<form class="comment-bar" method="POST" action={action} data-astro-reload>
+<form class="comment-bar" method="POST" action={action}>
   <input type="hidden" name="intent" value="comment" />
+  <input type="hidden" name="submissionId" value={submissionId} />
   <input type="hidden" name="storyUri" value={storyUri} />
   <input type="hidden" name="storyCid" value={storyCid} />
   <label class="visually-hidden" for={inputId}>Write a message</label>

@@ -16,9 +16,16 @@ import { assetLinksResponse } from './server/assetlinks';
 import { NATIVE_CLIENT_ID_PATH, nativeClientMetadataResponse } from './server/native-metadata';
 import { withPerfRequest } from './server/perf-trace';
 import { runWithRequestContext } from './server/request-context';
+import { isEnhancedMutationRequest, mutationJson } from './server/mutation-http';
 
 const PERF_TRACE_ENABLED = import.meta.env.DEV && Boolean(process.env.CHATMO_PERF_TRACE);
-function payloadTooLarge(): Response {
+function payloadTooLarge(request: Request): Response {
+  if (isEnhancedMutationRequest(request)) {
+    return mutationJson(413, {
+      error: 'PayloadTooLarge',
+      message: 'request body too large',
+    });
+  }
   return new Response('payload too large', {
     status: 413,
     headers: { 'content-type': 'text/plain; charset=utf-8' },
@@ -60,11 +67,11 @@ export const onRequest = defineMiddleware(async (context, next) => {
       // The middleware enforces the cap for every body shape (declared length or
       // chunked/no Content-Length) and buffers the accepted body for the route.
       if (declaredBodyTooLarge(context.request, bodyLimit)) {
-        return withSecurityHeaders(payloadTooLarge());
+        return withSecurityHeaders(payloadTooLarge(context.request));
       }
       const original = context.request;
       const limited = await applyBodyLimit(original, bodyLimit);
-      if (!limited) return withSecurityHeaders(payloadTooLarge());
+      if (!limited) return withSecurityHeaders(payloadTooLarge(context.request));
       rememberLimitedRequest(original, limited);
     }
 

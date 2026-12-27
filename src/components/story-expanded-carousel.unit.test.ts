@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   AXIS_THRESHOLD,
   CAROUSEL_SELECTOR,
@@ -315,5 +315,127 @@ describe('StoryExpandedCarousel module split contract (D37)', () => {
     expect(module).not.toMatch(/navigator\.vibrate|\bvibrate\s*\(/);
     expect(module).not.toMatch(/window\.addEventListener\(\s*['"]touchmove['"]/);
     expect(module).toContain("chatScroll.addEventListener('touchmove'");
+  });
+});
+
+
+// D44 comment mutation uses the same real module event flow without adding a
+// DOM dependency to the repo. This fixture implements only the browser
+// surfaces exercised by the carousel's desktop desktop/mutation path.
+type CarouselEvent = { type: string; target: CarouselElement; currentTarget?: CarouselElement; defaultPrevented: boolean; preventDefault(): void; stopPropagation(): void; key?: string };
+type CarouselListener = (event: CarouselEvent) => void;
+class CarouselClassList {
+  constructor(private element: CarouselElement) {}
+  names() { return new Set(this.element.className.split(/\s+/).filter(Boolean)); }
+  add(...names: string[]) { const all = this.names(); names.forEach((name) => all.add(name)); this.element.className = [...all].join(' '); }
+  remove(...names: string[]) { const all = this.names(); names.forEach((name) => all.delete(name)); this.element.className = [...all].join(' '); }
+  contains(name: string) { return this.names().has(name); }
+  toggle(name: string, force = !this.contains(name)) { force ? this.add(name) : this.remove(name); return force; }
+}
+class CarouselElement {
+  children: CarouselElement[] = []; parentElement: CarouselElement | null = null; parentNode: CarouselElement | null = null;
+  className = ''; id = ''; value = ''; type = ''; method = 'post'; action = ''; disabled = false; hidden = false; inert = false;
+  private ownText = ''; get textContent(): string { return this.ownText + this.children.map((child) => child.textContent).join(''); } set textContent(value: string) { this.ownText = String(value); this.children = []; }
+  innerHTML = ''; title = ''; dateTime = ''; src = ''; alt = ''; draggable = false; scrollTop = 0; scrollHeight = 100; scrollLeft = 0; clientWidth = 1400; clientHeight = 900;
+  dataset: Record<string, string> = {}; readonly classList = new CarouselClassList(this); private attrs = new Map<string, string>(); private listeners = new Map<string, CarouselListener[]>();
+  constructor(readonly tagName = 'div', readonly ownerDocument: CarouselDocument = carouselDocument) {}
+  get firstElementChild() { return this.children[0] ?? null; } get isConnected() { return this.ownerDocument.contains(this); } get nextSibling(): CarouselElement | null { return this.parentElement ? this.parentElement.children[this.parentElement.children.indexOf(this) + 1] ?? null : null; }
+  setAttribute(name: string, value: string) { this.attrs.set(name, String(value)); if (name.startsWith('data-')) this.dataset[carouselCamel(name.slice(5))] = String(value); }
+  getAttribute(name: string) { if (name === 'class') return this.className || null; if (name === 'id') return this.id || null; return this.attrs.get(name) ?? (name.startsWith('data-') ? this.dataset[carouselCamel(name.slice(5))] ?? null : null); }
+  hasAttribute(name: string) { return this.getAttribute(name) !== null; } removeAttribute(name: string) { this.attrs.delete(name); if (name.startsWith('data-')) delete this.dataset[carouselCamel(name.slice(5))]; }
+  getAttributeNames() { return [...new Set([...this.attrs.keys(), ...Object.keys(this.dataset).map((key) => `data-${carouselKebab(key)}`)])]; }
+  appendChild(child: CarouselElement) { child.remove(); child.parentElement = this; child.parentNode = this; this.children.push(child); return child; }
+  append(...children: CarouselElement[]) { children.forEach((child) => this.appendChild(child)); } prepend(child: CarouselElement) { child.remove(); child.parentElement = this; child.parentNode = this; this.children.unshift(child); }
+  insertBefore(child: CarouselElement, before: CarouselElement | null) { child.remove(); const index = before ? this.children.indexOf(before) : -1; child.parentElement = this; child.parentNode = this; index < 0 ? this.children.push(child) : this.children.splice(index, 0, child); return child; }
+  removeChild(child: CarouselElement) { const index = this.children.indexOf(child); if (index >= 0) this.children.splice(index, 1); child.parentElement = null; child.parentNode = null; }
+  remove() { this.parentElement?.removeChild(this); } replaceChildren(...children: CarouselElement[]) { this.children = []; children.forEach((child) => this.appendChild(child)); }
+  replaceWith(child: CarouselElement) { this.parentElement?.insertBefore(child, this); this.remove(); }
+  cloneNode(deep = false) { const clone = this.ownerDocument.createElement(this.tagName); clone.className = this.className; clone.id = this.id; clone.dataset = { ...this.dataset }; this.attrs.forEach((v, k) => clone.attrs.set(k, v)); if (deep) this.children.forEach((child) => clone.appendChild(child.cloneNode(true))); else clone.textContent = this.ownText; return clone; }
+  matches(selector: string) { return carouselMatches(this, selector); } querySelectorAll<T extends CarouselElement = CarouselElement>(selector: string): T[] { const found: T[] = []; const visit = (node: CarouselElement) => node.children.forEach((child) => { if (carouselMatches(child, selector)) found.push(child as T); visit(child); }); visit(this); return found; }
+  querySelector<T extends CarouselElement = CarouselElement>(selector: string): T | null { return this.querySelectorAll<T>(selector)[0] ?? null; }
+  closest<T extends CarouselElement = CarouselElement>(selector: string): T | null { for (let node: CarouselElement | null = this; node; node = node.parentElement) if (node.matches(selector)) return node as T; return null; }
+  contains(node: CarouselElement): boolean { return node === this || this.children.some((child) => child.contains(node)); }
+  addEventListener(type: string, listener: CarouselListener, options?: { signal?: AbortSignal }) { if (options?.signal?.aborted) return; const list = this.listeners.get(type) ?? []; list.push(listener); this.listeners.set(type, list); options?.signal?.addEventListener('abort', () => this.removeEventListener(type, listener), { once: true }); }
+  removeEventListener(type: string, listener: CarouselListener) { this.listeners.set(type, (this.listeners.get(type) ?? []).filter((item) => item !== listener)); }
+  dispatchEvent(event: CarouselEvent) { event.currentTarget = this; for (const listener of [...(this.listeners.get(event.type) ?? [])]) listener(event); return !event.defaultPrevented; }
+  focus(_options?: unknown) { this.ownerDocument.activeElement = this; } reportValidity() { return true; }
+  getBoundingClientRect() { return { left: 0, width: 100, top: 0, height: 100, right: 100, bottom: 100, x: 0, y: 0, toJSON() {} }; }
+}
+class CarouselForm extends CarouselElement {}
+class CarouselDocument extends CarouselElement {
+  body = new CarouselElement('body', this); activeElement: CarouselElement | null = null; styleSheets: never[] = [];
+  constructor() { super('document'); this.ownerDocument = this; this.appendChild(this.body); }
+  override readonly ownerDocument: CarouselDocument;
+  createElement(tag: string) { return tag === 'form' ? new CarouselForm(tag, this) : new CarouselElement(tag, this); }
+  getElementById(id: string) { return this.querySelector(`#${id}`); }
+}
+let carouselDocument: CarouselDocument;
+function carouselCamel(name: string) { return name.replace(/-([a-z])/g, (_, letter) => letter.toUpperCase()); }
+function carouselKebab(name: string) { return name.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`); }
+function carouselMatches(node: CarouselElement, selector: string): boolean {
+  return selector.split(',').map((part) => part.trim()).some((group) => {
+    const parts = group.split(/\s+/); const simple = parts.pop()!;
+    const attrs = [...simple.matchAll(/\[([^=\]]+)(?:="([^"]*)")?\]/g)]; const bare = simple.replace(/\[[^\]]*\]/g, '').replace(/\.[\w-]+/g, '').replace(/#[\w-]+/g, '');
+    const tag = /^[a-z]+/i.exec(bare)?.[0]?.toLowerCase(); const classes = [...simple.matchAll(/\.([\w-]+)/g)].map((m) => m[1]);
+    if (tag && node.tagName !== tag) return false; if (classes.some((name) => !node.classList.contains(name))) return false;
+    if (attrs.some((m) => !node.hasAttribute(m[1]) || (m[2] !== undefined && node.getAttribute(m[1]) !== m[2]))) return false;
+    let ancestor = node.parentElement; while (parts.length) { const wanted = parts.pop()!; while (ancestor && !carouselMatches(ancestor, wanted)) ancestor = ancestor.parentElement; if (!ancestor) return false; ancestor = ancestor.parentElement; } return true;
+  });
+}
+class CarouselFormData { private values = new Map<string, string>(); constructor(form?: CarouselElement) { form?.querySelectorAll('[name]').forEach((node) => this.values.set(node.getAttribute('name')!, node.value)); } set(name: string, value: string) { this.values.set(name, String(value)); } get(name: string) { return this.values.get(name) ?? null; } }
+function carouselEl(tag: string, className = '', text = '') { const node = carouselDocument.createElement(tag); node.className = className; node.textContent = text; return node; }
+function carouselInput(name: string, value: string) { const node = carouselEl('input'); node.setAttribute('name', name); node.value = value; return node; }
+function carouselFireSubmit(form: CarouselElement) { let stopped = false; const event: CarouselEvent = { type: 'submit', target: form, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; }, stopPropagation() { stopped = true; } }; for (let node: CarouselElement | null = form; node && !stopped; node = node.parentElement) node.dispatchEvent(event); return event; }
+function carouselDeferred<T>() { let resolve!: (v: T) => void; let reject!: (e?: unknown) => void; const promise = new Promise<T>((res, rej) => { resolve = res; reject = rej; }); return { promise, resolve, reject }; }
+async function carouselFlush() { await Promise.resolve(); await Promise.resolve(); await new Promise((resolve) => setTimeout(resolve, 0)); }
+function carouselFixture(loaded = true) {
+  const frame = carouselEl('div'); frame.setAttribute('data-frame', 'desktop'); const root = carouselEl('section', 'expanded-carousel'); root.clientWidth = 1400; root.dataset.selectedIndex = '0';
+  const track = carouselEl('div', 'expanded-track'); const slide = carouselEl('article', 'expanded-slide'); slide.id = 'story-slide-one'; slide.dataset.slideIndex = '0'; slide.dataset.slideLabel = 'One'; slide.dataset.storyUri = 'at://story'; slide.dataset.storyCid = 'cid-story'; slide.dataset.commentsLoaded = String(loaded); slide.dataset.selected = 'true';
+  const inner = carouselEl('div', 'expanded-inner'); inner.dataset.detent = 'photo'; inner.dataset.storyExpiresAt = '2026-12-28T00:00:00Z';
+  const sheet = carouselEl('section', 'stories-comments'); sheet.id = 'story-chat-one'; const count = carouselEl('span', 'sheet-count', '0 messages'); sheet.append(count); const scroll = carouselEl('div', 'chat-scroll'); sheet.append(scroll); inner.append(sheet);
+  const form = carouselEl('form', 'comment-bar') as CarouselForm; form.action = '/stories'; form.append(carouselInput('intent', 'comment'), carouselInput('submissionId', 'comment-1'), carouselInput('storyUri', 'at://story'), carouselInput('storyCid', 'cid-story')); const input = carouselInput('text', ''); input.className = 'comment-input'; form.append(input); const send = carouselEl('button', 'comment-send'); send.type = 'submit'; send.setAttribute('type', 'submit'); form.append(send); inner.append(form);
+  slide.append(inner); track.append(slide); root.append(track); frame.append(root); carouselDocument.body.append(frame); return { frame, root, track, slide, inner, sheet, scroll, form, input, send, count };
+}
+let initStoryExpandedCarousels: typeof import('./story-expanded-carousel').initStoryExpandedCarousels;
+beforeEach(async () => {
+  carouselDocument = new CarouselDocument();
+  const windowMock = { addEventListener() {}, removeEventListener() {}, history: { replaceState() {} }, location: { pathname: '/stories', hash: '', origin: 'https://chatmo.test' }, matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }), requestAnimationFrame(callback: () => void) { callback(); return 1; }, cancelAnimationFrame() {}, setTimeout, clearTimeout };
+  Object.assign(globalThis, { document: carouselDocument, window: windowMock, Element: CarouselElement, HTMLElement: CarouselElement, Node: CarouselElement, HTMLFormElement: CarouselForm, FormData: CarouselFormData });
+  vi.stubGlobal('fetch', vi.fn()); vi.resetModules(); ({ initStoryExpandedCarousels } = await import('./story-expanded-carousel'));
+});
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
+
+describe('D44 story comment optimistic mutation', () => {
+  it('adds one pending comment, blocks a duplicate submit, and reconciles an authoritative replay', async () => {
+    const request = carouselDeferred<Response>(); vi.mocked(fetch).mockReturnValue(request.promise); const f = carouselFixture(); initStoryExpandedCarousels(carouselDocument as unknown as ParentNode); f.input.value = 'retry text'; carouselFireSubmit(f.form); carouselFireSubmit(f.form);
+    expect(fetch).toHaveBeenCalledTimes(1); const pending = f.slide.querySelector('[data-pending-submission-id]'); expect(pending?.getAttribute('aria-busy')).toBe('true'); expect(pending?.querySelector('.comment-text')?.textContent).toBe('retry text'); expect(f.send.disabled).toBe(true);
+    const body = vi.mocked(fetch).mock.calls[0][1]!.body as unknown as CarouselFormData; expect(body.get('submissionId')).toBe('comment-1');
+    request.resolve(new Response(JSON.stringify({ kind: 'story-comment', replayed: true, item: { repo: 'did:viewer', rkey: 'comment-1', storyUri: 'at://story', text: 'first writer', createdAt: '2026-12-27T09:00:00Z', expiresAt: '2026-12-28T00:00:00Z', author: { displayName: 'Alice' } }, nextSubmissionId: 'comment-2' }), { status: 200 })); await carouselFlush();
+    expect(f.slide.querySelector('[data-pending-submission-id]')).toBeNull(); expect(f.slide.querySelectorAll('[data-comment-rkey]')).toHaveLength(1); expect(f.slide.querySelector('.comment-text')?.textContent).toBe('first writer'); expect(f.input.value).toBe(''); expect((f.form.querySelector('[name="submissionId"]') as CarouselElement).value).toBe('comment-2'); expect(f.send.disabled).toBe(false);
+  });
+
+  it('rolls a rejected comment back without replacing edits typed in flight', async () => {
+    const request = carouselDeferred<Response>(); vi.mocked(fetch).mockReturnValue(request.promise); const f = carouselFixture(); initStoryExpandedCarousels(carouselDocument as unknown as ParentNode); f.input.value = 'keep this'; carouselFireSubmit(f.form); expect(f.slide.querySelector('[data-pending-submission-id]')).not.toBeNull(); f.input.value = 'keep this plus edit';
+    request.resolve(new Response(JSON.stringify({ message: 'nope' }), { status: 503 })); await carouselFlush();
+    expect(f.slide.querySelector('[data-pending-submission-id]')).toBeNull(); expect(f.slide.querySelectorAll('[data-comment-rkey]')).toHaveLength(0); expect(f.input.value).toBe('keep this plus edit'); expect((f.form.querySelector('[name="submissionId"]') as CarouselElement).value).toBe('comment-1'); expect(f.sheet.querySelector('[data-comment-mutation-error]')?.textContent).toContain("Couldn't add your comment"); expect(carouselDocument.activeElement).toBe(f.input);
+  });
+
+  it('clears a successful draft only when the user did not edit it in flight', async () => {
+    const request = carouselDeferred<Response>(); vi.mocked(fetch).mockReturnValue(request.promise); const f = carouselFixture(); initStoryExpandedCarousels(carouselDocument as unknown as ParentNode); f.input.value = 'captured'; carouselFireSubmit(f.form); f.input.value = 'new draft';
+    request.resolve(new Response(JSON.stringify({ kind: 'story-comment', replayed: false, item: { repo: 'did:viewer', rkey: 'comment-1', storyUri: 'at://story', text: 'captured', createdAt: '2026-12-27T09:00:00Z', expiresAt: '2026-12-28T00:00:00Z' }, nextSubmissionId: 'comment-2' }), { status: 201 })); await carouselFlush();
+    expect(f.input.value).toBe('new draft');
+  });
+
+  it('keeps a failed lazy comment load on the native POST path', async () => {
+    vi.mocked(fetch).mockResolvedValue(new Response('{}', { status: 503 }));
+    const f = carouselFixture(false); initStoryExpandedCarousels(carouselDocument as unknown as ParentNode); await carouselFlush();
+    expect(f.slide.dataset.commentsLoaded).toBe('error'); expect(f.scroll.textContent).toContain('Some messages could not be loaded.');
+    const event = carouselFireSubmit(f.form);
+    expect(event.defaultPrevented).toBe(false); expect(f.form.hasAttribute('data-astro-reload')).toBe(true); expect(vi.mocked(fetch).mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(0);
+  });
+
+  it('leaves unloaded comments on the native POST path and marks the form for full-document submission', () => {
+    const f = carouselFixture(false); initStoryExpandedCarousels(carouselDocument as unknown as ParentNode); f.input.value = 'native'; const event = carouselFireSubmit(f.form);
+    expect(event.defaultPrevented).toBe(false); expect(f.form.hasAttribute('data-astro-reload')).toBe(true); expect(vi.mocked(fetch).mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(0); expect(f.slide.querySelector('[data-pending-submission-id]')).toBeNull();
   });
 });

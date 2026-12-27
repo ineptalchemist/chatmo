@@ -17,14 +17,17 @@ function randomClockId(): number {
 const CLOCK_ID = randomClockId();
 let lastMicros = 0n;
 
-export function isStorySubmissionId(value: unknown): value is string {
+export function isSubmissionId(value: unknown): value is string {
   return typeof value === 'string' && STORY_SUBMISSION_ID_PATTERN.test(value);
 }
+
+// D32 compatibility export: stories and native callers may keep the old name.
+export const isStorySubmissionId = isSubmissionId;
 
 // TID layout: 1 zero bit, 53-bit microsecond timestamp, 10-bit clock id,
 // base32-sortable 13 chars. Microseconds are forced monotonic per process so
 // two composer renders never share a submission key.
-export function newStorySubmissionId(
+export function newSubmissionId(
   nowMs: number = Date.now(),
   clockId: number = CLOCK_ID,
 ): string {
@@ -39,3 +42,6 @@ export function newStorySubmissionId(
   }
   return id;
 }
+
+// D32 compatibility export: the generalized id is still used for story rkeys.
+export const newStorySubmissionId = newSubmissionId;

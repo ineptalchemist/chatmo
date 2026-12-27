@@ -71,7 +71,7 @@ import {
 } from './public-profiles';
 import { detectImageMimeType } from './image-type';
 import { MAX_AVATAR_BYTES } from './media-limits';
-import { isStorySubmissionId } from './story-submission';
+import { isStorySubmissionId, isSubmissionId } from './story-submission';
 import {
   candidateMutualDids,
   classifySpaceAccessError,
@@ -111,6 +111,7 @@ import { LegacyFriendsStore, getLegacyFriendsStore } from './legacy-friends';
 import {
   buildReplyRef,
   HomeUploadError,
+  MutationConflictError,
   isHomeKeepPhoto,
   storyRecordUri,
   validateAvatarUpload,
@@ -122,6 +123,7 @@ import {
   type Did,
   type AcceptInviteOptions,
   type DirectMessageItem,
+  type DirectMessageWriteOutput,
   type DirectMessageSpaceView,
   type DirectThreadItem,
   type FeedItem,
@@ -145,6 +147,7 @@ import {
   type SpaceView,
   type SpaceWriteOutput,
   type StoryCommentItem,
+  type StoryCommentWriteOutput,
   type StoryFeedResult,
   type StoryItem,
   type StrongRef,
@@ -2300,6 +2303,7 @@ export function createSpaceService(
     did: string,
     storyRef: StrongRef,
     text: string,
+    submissionId?: string,
   ): Promise<Awaited<ReturnType<SpaceView['createStoryComment']>>> {
     const payload = encodeStoryCommentPayload({ text });
     const { owner, rkey } = parseStoryRecordUri(storyRef.uri);
@@ -2312,21 +2316,80 @@ export function createSpaceService(
     let target;
     try {
       target = await space.get(story.$type, { repo: owner as Did, rkey });
-    } catch {
-      throw new Error('story not found');
+    } catch (error) {
+      if (isRecordNotFoundError(error) || isSpaceMissingError(error)) {
+        throw new Error('story not found');
+      }
+      throw error;
     }
     if (target.uri !== storyRef.uri) throw new Error('story reference mismatch');
     if (target.cid !== storyRef.cid) throw new Error('story reference mismatch');
     if (!(timeValue(target.value.expiresAt) > Date.now())) throw new Error('story has expired');
+    const submissionKey = isSubmissionId(submissionId) ? submissionId : undefined;
+    const canonicalExisting = (existing: {
+      uri: string;
+      cid: string;
+      value: {
+        story: { uri: string; cid: string };
+        payload: string;
+        createdAt: string;
+        expiresAt: string;
+      };
+    }): StoryCommentWriteOutput => {
+      if (existing.value.story.uri !== target.uri || existing.value.story.cid !== target.cid) {
+        throw new MutationConflictError();
+      }
+      return {
+        repo: did,
+        rkey: submissionKey as string,
+        storyUri: existing.value.story.uri,
+        text: decodeStoryCommentPayload(existing.value.payload).text,
+        createdAt: existing.value.createdAt,
+        expiresAt: existing.value.expiresAt,
+        uri: existing.uri,
+        cid: existing.cid,
+        replayed: true,
+      };
+    };
+    const existingStoryComment = async () =>
+      canonicalExisting(
+        await space.get(storyComment.$type, {
+          repo: did as Did,
+          rkey: submissionKey as never,
+        }),
+      );
+    if (submissionKey) {
+      try {
+        return await existingStoryComment();
+      } catch (error) {
+        if (!isRecordNotFoundError(error) && !isSpaceMissingError(error)) throw error;
+      }
+    }
     await ensureProfileInSpace(restored.lexClient, did, space);
-    return space.create(
-      storyComment.build({
-        story: { uri: target.uri, cid: target.cid } as never,
-        createdAt: new Date().toISOString() as never,
-        expiresAt: target.value.expiresAt as never,
-        payload,
-      }),
-    );
+    const record = storyComment.build({
+      story: { uri: target.uri, cid: target.cid } as never,
+      createdAt: new Date().toISOString() as never,
+      expiresAt: target.value.expiresAt as never,
+      payload,
+    });
+    try {
+      const result = submissionKey
+        ? await space.create(record, { rkey: submissionKey as never })
+        : await space.create(record);
+      return {
+        repo: did,
+        rkey: submissionKey ?? (result.uri.split('/').pop() ?? ''),
+        storyUri: target.uri,
+        text: decodeStoryCommentPayload(record.payload).text,
+        createdAt: record.createdAt,
+        expiresAt: record.expiresAt,
+        ...result,
+        replayed: false,
+      };
+    } catch (error) {
+      if (!submissionKey || !isRecordAlreadyExistsError(error)) throw error;
+      return existingStoryComment();
+    }
   }
 
   // ---------------------------------------------------------------------
@@ -2535,7 +2598,12 @@ export function createSpaceService(
     return items;
   }
 
-  async function sendDirectMessage(did: string, peerDid: string, text: string) {
+  async function sendDirectMessage(
+    did: string,
+    peerDid: string,
+    text: string,
+    submissionId?: string,
+  ): Promise<DirectMessageWriteOutput> {
     const payload = encodeMessagePayload({ text });
     const restored = await restoreSessionFor(did);
     if (!restored) throw new Error('sign-in session unavailable');
@@ -2543,15 +2611,55 @@ export function createSpaceService(
     const { space } = await ensureOwnDirectSpace(did, restored.lexClient, peerDid);
     await putDirectMemberReadOnly(did, restored.lexClient, peerDid);
     directMembershipVerified.set(`${did}\0${peerDid}`, true, 5 * 60 * 1000);
-    const result = await space.create(
-      message.build({
-        createdAt: new Date().toISOString() as never,
-        payload,
-      }),
-    );
-    invalidateDirectThreadPair(did, peerDid);
-    ownDirectSpaceUrisCache.delete(`${did}\0${epochOf(did)}`);
-    return result;
+    const submissionKey = isSubmissionId(submissionId) ? submissionId : undefined;
+    const invalidateWrite = () => {
+      invalidateDirectThreadPair(did, peerDid);
+      ownDirectSpaceUrisCache.delete(`${did}\0${epochOf(did)}`);
+    };
+    const canonicalExisting = async (): Promise<DirectMessageWriteOutput> => {
+      const existing = await space.get(message.$type, {
+        repo: did as Did,
+        rkey: submissionKey as never,
+      });
+      invalidateWrite();
+      return {
+        repo: did,
+        rkey: submissionKey as string,
+        text: decodeMessagePayload(existing.value.payload).text,
+        createdAt: existing.value.createdAt,
+        uri: existing.uri,
+        cid: existing.cid,
+        replayed: true,
+      };
+    };
+    if (submissionKey) {
+      try {
+        return await canonicalExisting();
+      } catch (error) {
+        if (!isRecordNotFoundError(error) && !isSpaceMissingError(error)) throw error;
+      }
+    }
+    const record = message.build({
+      createdAt: new Date().toISOString() as never,
+      payload,
+    });
+    try {
+      const result = submissionKey
+        ? await space.create(record, { rkey: submissionKey as never })
+        : await space.create(record);
+      invalidateWrite();
+      return {
+        repo: did,
+        rkey: submissionKey ?? (result.uri.split('/').pop() ?? ''),
+        text: decodeMessagePayload(record.payload).text,
+        createdAt: record.createdAt,
+        ...result,
+        replayed: false,
+      };
+    } catch (error) {
+      if (!submissionKey || !isRecordAlreadyExistsError(error)) throw error;
+      return canonicalExisting();
+    }
   }
 
   async function listDirectThread(
@@ -2758,8 +2866,13 @@ export function createSpaceService(
     const restored = await restoreSessionFor(did);
     if (!restored) throw new Error('sign-in session unavailable');
     const space = openDirectSpace(restored.lexClient, directSpaceUriFor(did, peerDid));
-    await space.delete(message.$type, { rkey: rkey as never });
-    invalidateDirectThreadPair(did, peerDid);
+    try {
+      await space.delete(message.$type, { rkey: rkey as never });
+    } catch (error) {
+      if (!isRecordNotFoundError(error) && !isSpaceMissingError(error)) throw error;
+    } finally {
+      invalidateDirectThreadPair(did, peerDid);
+    }
   }
 
   async function addMemberInOwnSpace(
@@ -3820,8 +3933,13 @@ export function listStoryComments(did: string, story: StrongRef) {
   return service().listStoryComments(did, story);
 }
 
-export function createStoryComment(did: string, story: StrongRef, text: string) {
-  return service().createStoryComment(did, story, text);
+export function createStoryComment(
+  did: string,
+  story: StrongRef,
+  text: string,
+  submissionId?: string,
+) {
+  return service().createStoryComment(did, story, text, submissionId);
 }
 
 export function getFriendsState(did: string) {
@@ -3848,8 +3966,13 @@ export function unfriend(did: string, friendDid: string) {
   return service().unfriend(did, friendDid);
 }
 
-export function sendDirectMessage(did: string, peerDid: string, text: string) {
-  return service().sendDirectMessage(did, peerDid, text);
+export function sendDirectMessage(
+  did: string,
+  peerDid: string,
+  text: string,
+  submissionId?: string,
+) {
+  return service().sendDirectMessage(did, peerDid, text, submissionId);
 }
 
 export function listDirectThread(did: string, peerDid: string) {

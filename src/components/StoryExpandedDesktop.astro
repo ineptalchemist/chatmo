@@ -78,6 +78,10 @@ const detent = initialDetent === 'comments' ? 'comments' : 'photo';
     data-photo-inset="8"
     data-comment-bar-h="64"
     data-chat-handle-h="44"
+    data-story-uri={storyUri}
+    data-story-cid={storyCid}
+    data-story-expires-at={story.expiresAt}
+    data-own-story={ownStory ? 'true' : 'false'}
   >
     <StoryCard
       story={story}
@@ -141,6 +145,8 @@ const detent = initialDetent === 'comments' ? 'comments' : 'photo';
       now={now}
       chatAnchorId={chatAnchorId}
       photoAnchorId={photoAnchorId}
+      storyUri={storyUri}
+      storyCid={storyCid}
     />
 
     <CommentBar

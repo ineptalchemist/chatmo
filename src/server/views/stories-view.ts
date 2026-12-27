@@ -235,6 +235,7 @@ function field(form: FormData, name: string): string {
 // limit, sniffs JPEG/PNG/WebP from bytes and reports fixed copy on failure.
 export async function parseStoriesPostForm(
   form: FormData,
+  options: { enhanced?: boolean } = {},
 ): Promise<StoriesPostFormResult> {
   const rawSubmissionId = form.get('submissionId');
   const submissionId = isStorySubmissionId(rawSubmissionId)
@@ -242,6 +243,14 @@ export async function parseStoriesPostForm(
     : undefined;
   const intent: StoriesFormIntent =
     field(form, 'intent') === 'comment' ? 'comment' : 'story';
+
+  if (options.enhanced && !submissionId) {
+    return {
+      ok: false,
+      intent,
+      error: intent === 'comment' ? ERROR_COPY.commentFailed : ERROR_COPY.storyImageRequired,
+    };
+  }
 
   if (intent === 'comment') {
     const storyUri = field(form, 'storyUri');

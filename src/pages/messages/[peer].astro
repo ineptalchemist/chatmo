@@ -18,6 +18,13 @@ import MessagesThread from '../../components/MessagesThread.astro';
 import MessagesTopBar from '../../components/MessagesTopBar.astro';
 import { readFormDataWithLimit } from '../../server/request-limits';
 import {
+  isEnhancedMutationRequest,
+  isSameOrigin,
+  mutationErrorJson,
+  mutationJson,
+} from '../../server/mutation-http';
+import { newSubmissionId } from '../../server/story-submission';
+import {
   resolveViewer,
   type DirectMessageItem,
   type ListError,
@@ -36,8 +43,24 @@ import {
   type MessagesThreadView,
 } from '../../server/views/messages-view';
 
-const session = await resolveViewer(Astro.cookies.get('sid')?.value);
-if (!session) return Astro.redirect('/');
+const enhancedMutation = Astro.request.method === 'POST' && isEnhancedMutationRequest(Astro.request);
+if (enhancedMutation && !isSameOrigin(Astro.request)) {
+  return mutationJson(403, { error: 'Forbidden', message: 'same-origin request required' });
+}
+let session: Awaited<ReturnType<typeof resolveViewer>>;
+if (enhancedMutation) {
+  try {
+    session = await resolveViewer(Astro.cookies.get('sid')?.value);
+  } catch {
+    return mutationJson(503, { error: 'ServiceUnavailable', message: 'session lookup failed' });
+  }
+  if (!session) {
+    return mutationJson(401, { error: 'Unauthorized', message: 'sign in required' });
+  }
+} else {
+  session = await resolveViewer(Astro.cookies.get('sid')?.value);
+  if (!session) return Astro.redirect('/');
+}
 const { did, view } = session;
 const peerDid = Astro.params.peer ?? '';
 const isPeerDid = isDirectPeerDid(peerDid);
@@ -47,14 +70,58 @@ let actionError: string | null = null;
 let draftText: string | null = null;
 
 if (Astro.request.method === 'POST') {
-  const form = await readFormDataWithLimit(Astro.request);
-  if (!form) {
-    return new Response('payload too large', {
-      status: 413,
-      headers: { 'content-type': 'text/plain; charset=utf-8' },
-    });
+  let form: FormData | null;
+  try {
+    form = await readFormDataWithLimit(Astro.request);
+  } catch (error) {
+    if (enhancedMutation) {
+      return mutationJson(400, { error: 'InvalidRequest', message: 'invalid request' });
+    }
+    throw error;
   }
-  const parsed = parseMessagesThreadPostForm(form);
+  if (!form) {
+    return enhancedMutation
+      ? mutationJson(413, { error: 'PayloadTooLarge', message: 'request body too large' })
+      : new Response('payload too large', {
+          status: 413,
+          headers: { 'content-type': 'text/plain; charset=utf-8' },
+        });
+  }
+  const parsed = enhancedMutation
+    ? parseMessagesThreadPostForm(form, { enhanced: true })
+    : parseMessagesThreadPostForm(form);
+  if (enhancedMutation) {
+    if (!isPeerDid || !parsed.ok) {
+      return mutationJson(400, { error: 'InvalidRequest', message: 'invalid request' });
+    }
+    if (parsed.intent === 'send') {
+      try {
+        const created = await view.sendDirectMessage(
+          did,
+          peerDid,
+          parsed.text,
+          parsed.submissionId,
+        );
+        const { replayed, validationStatus: _validationStatus, ...item } = created;
+        return mutationJson(replayed ? 200 : 201, {
+          kind: 'message-send',
+          replayed,
+          item,
+          nextSubmissionId: newSubmissionId(),
+        });
+      } catch (error) {
+        logServerError('could not send a direct message', error);
+        return mutationErrorJson(error);
+      }
+    }
+    try {
+      await view.deleteDirectMessage(did, peerDid, parsed.rkey);
+      return mutationJson(200, { kind: 'message-delete', rkey: parsed.rkey, deleted: true });
+    } catch (error) {
+      logServerError('could not delete a direct message', error);
+      return mutationErrorJson(error);
+    }
+  }
   if (!isPeerDid) {
     actionError = ERROR_COPY.messagesNotFound;
   } else if (!parsed.ok) {
@@ -63,7 +130,7 @@ if (Astro.request.method === 'POST') {
   } else if (parsed.intent === 'send') {
     draftText = parsed.text;
     try {
-      await view.sendDirectMessage(did, peerDid, parsed.text);
+      await view.sendDirectMessage(did, peerDid, parsed.text, parsed.submissionId);
       return Astro.redirect(messageThreadHref(peerDid));
     } catch (error) {
       logServerError('could not send a direct message', error);
@@ -88,12 +155,15 @@ const viewerProfilePromise: Promise<PublicProfile | null> = view
 const threadViewPromise: Promise<MessagesThreadView> = (async () => {
   const draft = draftText !== null ? { draftText } : {};
   if (!isPeerDid) {
-    return {
-      kind: 'error' as const,
+    return buildMessagesThreadView({
+      viewerDid: did,
+      viewerProfile: await viewerProfilePromise,
       peerDid,
-      alerts: [actionError ?? ERROR_COPY.messagesNotFound],
+      now,
+      messages: null,
+      loadError: actionError ?? ERROR_COPY.messagesNotFound,
       ...draft,
-    };
+    });
   }
 
   const peerProfilePromise = view.getMemberProfile(did, peerDid).catch(() => null);

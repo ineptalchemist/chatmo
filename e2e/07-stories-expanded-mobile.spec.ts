@@ -762,9 +762,54 @@ test('mobile expanded own story uses the same chat room, wraps long captions and
   const longComment = `long own comment ${Date.now()} ${'still thinking about that light '.repeat(4)}`
     .slice(0, 280)
     .trim();
+  const form = slide.locator('.comment-bar');
+  const initialSubmissionId = await form.locator('input[name="submissionId"]').inputValue();
+  const urlBefore = page.url();
+  await page.evaluate(() => {
+    (window as typeof window & { __d44CommentMarker?: string }).__d44CommentMarker = 'kept';
+  });
+  let release!: () => void;
+  const responseGate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const isStoryPost = (url: URL) => url.origin === ORIGIN && url.pathname === '/stories';
+  await page.route(isStoryPost, async (route) => {
+    if (route.request().method() !== 'POST') return route.continue();
+    await responseGate;
+    return route.continue();
+  });
+  const responsePromise = page.waitForResponse(
+    (response) => new URL(response.url()).pathname === '/stories' && response.request().method() === 'POST',
+  );
   await slide.locator('#comment-text').fill(longComment);
   await slide.locator('.comment-send').click();
-  await expect(page).toHaveURL(/\/stories\?story=.*&carousel=1#story-slide-/);
+  const pending = slide.locator(`[data-pending-submission-id="${initialSubmissionId}"]`);
+  await expect(pending).toBeVisible();
+  await expect(pending).toHaveAttribute('aria-busy', 'true');
+  await expect(slide.locator('.chat-empty')).toHaveCount(0);
+  await expect(slide.locator('.comments-list')).toHaveCount(1);
+  await expect(slide.locator('.sheet-count')).toHaveText('1 message');
+  await expect(slide.locator('.chat-handle__count')).toHaveText('1 message');
+  release();
+  const response = await responsePromise;
+  expect(response.status()).toBe(201);
+  const payload = (await response.json()) as {
+    replayed: boolean;
+    item: { rkey: string; text: string };
+    nextSubmissionId: string;
+  };
+  expect(payload.replayed).toBe(false);
+  expect(payload.item.text).toBe(longComment);
+  await expect(pending).toHaveCount(0);
+  await expect(slide.locator(`[data-comment-rkey="${payload.item.rkey}"]`)).toHaveCount(1);
+  await expect(form.locator('input[name="submissionId"]')).toHaveValue(payload.nextSubmissionId);
+  expect(payload.nextSubmissionId).not.toBe(initialSubmissionId);
+  expect(
+    await page.evaluate(() => (window as typeof window & { __d44CommentMarker?: string }).__d44CommentMarker),
+  ).toBe('kept');
+  expect(page.url()).toBe(urlBefore);
+  await page.unroute(isStoryPost);
+
   const landed = page.locator('.expanded-slide--selected');
   await expect(landed.locator('.expanded-inner')).toHaveAttribute('data-detent', 'comments');
   await expectSheetSettled(landed);
@@ -799,8 +844,10 @@ test('mobile expanded own story uses the same chat room, wraps long captions and
   if (bubbleBox && landedBarBox) {
     expect(bubbleBox.y + bubbleBox.height).toBeLessThan(landedBarBox.y);
   }
-  await expect(landed.locator('.chat-bubble .comment-name')).toHaveText('Dave');
-  await expectSlideCentered(page, landed);
+  await page.reload();
+  const canonicalLanding = page.locator('.expanded-slide--selected');
+  await expect(canonicalLanding.locator('.chat-bubble .comment-name')).toHaveText('Dave');
+  await expectSlideCentered(page, canonicalLanding);
   // Sign dave out (revoking his OAuth session) before the later flows.
   await signOut(page);
 });
@@ -1020,6 +1067,73 @@ test('mobile expanded D18 geometry stays fluid across the responsive matrix', as
   }
 });
 
+test('D44 comment errors, offline and timeout roll back pending bubbles and preserve retry state', async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  const members = fixtureMembers();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signIn(page, 'alice');
+  const bobKey = `${members.bob.did}/3n4tvsdxz2222`;
+  await page.goto(`/stories?story=${encodeURIComponent(bobKey)}`);
+  const slide = page.locator('.expanded-slide--selected');
+  const form = slide.locator('.comment-bar');
+  const input = slide.locator('#comment-text');
+  const submissionInput = form.locator('input[name="submissionId"]');
+  const submissionId = await submissionInput.inputValue();
+  const isStoryPost = (url: URL) => url.origin === ORIGIN && url.pathname === '/stories';
+  await expect(slide).toHaveAttribute('data-comments-loaded', 'true');
+  await expect(slide.locator('.sheet-count')).not.toHaveText('');
+  const baselineCount = await slide.locator('.comment-row').count();
+  const baselineCountLabel = (await slide.locator('.sheet-count').textContent()) ?? '';
+
+  for (const failure of [
+    {
+      label: 'server error',
+      handler: async (route: import('@playwright/test').Route) =>
+        route.fulfill({
+          status: 500,
+          contentType: 'application/json',
+          body: JSON.stringify({ error: 'InternalError', message: 'request failed' }),
+        }),
+    },
+    {
+      label: 'offline',
+      handler: async (route: import('@playwright/test').Route) => route.abort('failed'),
+    },
+  ]) {
+    const draft = `d44 comment ${failure.label} ${Date.now()}`;
+    await page.route(isStoryPost, failure.handler);
+    await input.fill(draft);
+    await form.getByRole('button', { name: 'Send message' }).click();
+    await expect(page.getByRole('alert')).toHaveText("Couldn't add your comment. Try again.");
+    await expect(input).toHaveValue(draft);
+    await expect(submissionInput).toHaveValue(submissionId);
+    await expect(slide.locator('.comment-row')).toHaveCount(baselineCount);
+    await expect(slide.locator('.comment-row').filter({ hasText: draft })).toHaveCount(0);
+    await expect(slide.locator('.sheet-count')).toHaveText(baselineCountLabel);
+    await page.unroute(isStoryPost);
+  }
+
+  const timeoutDraft = `d44 comment timeout ${Date.now()}`;
+  let timedOutRequest = false;
+  await page.route(isStoryPost, async () => {
+    timedOutRequest = true;
+    await new Promise((resolve) => setTimeout(resolve, 15_000));
+  });
+  await input.fill(timeoutDraft);
+  await form.getByRole('button', { name: 'Send message' }).click();
+  await expect(page.getByRole('alert')).toHaveText("Couldn't add your comment. Try again.", {
+    timeout: 20_000,
+  });
+  expect(timedOutRequest).toBe(true);
+  await expect(input).toHaveValue(timeoutDraft);
+  await expect(submissionInput).toHaveValue(submissionId);
+  await expect(slide.locator('.comment-row')).toHaveCount(baselineCount);
+  await expect(slide.locator('.comment-row').filter({ hasText: timeoutDraft })).toHaveCount(0);
+  await page.unroute(isStoryPost);
+});
+
 test('mobile comment post lands with the chat sheet open at the newest message', async ({
   page,
 }) => {
@@ -1187,8 +1301,12 @@ test('no-JS story chat fallback opens via :target and posts a comment', async ({
     // No-JS form POST still records the comment and redirects to the chat
     // anchor so :target lands the sheet open with the new message.
     const text = `no-js comment ${Date.now()}`;
+    const nativePost = noJs.waitForResponse(
+      (response) => response.url().startsWith(`${ORIGIN}/stories`) && response.request().method() === 'POST',
+    );
     await targeted.locator('#comment-text').fill(text);
     await targeted.locator('.comment-send').click();
+    expect((await nativePost).status()).toBe(302);
     await expect.poll(() => new URL(noJs.url()).hash).toBe(`#${chatId}`);
     await expect(noJs.locator('.expanded-slide--selected .stories-comments')).toBeVisible();
     await expect(
