@@ -13,6 +13,7 @@ import type {
 
 export const DEFAULT_LIST_LIMIT = 50;
 export const MAX_LIST_LIMIT = 100;
+export const DEFAULT_BOUNDED_CONCURRENCY = 4;
 
 export interface SortableListEntry {
   repo: string;
@@ -193,6 +194,36 @@ export function withAuthor<T extends { repo: string }>(
   };
 }
 
+// Run async work with a bounded number of in-flight tasks. Results retain input
+// order even when later tasks finish first.
+export async function mapBounded<T, U>(
+  items: readonly T[],
+  limit: number,
+  task: (item: T, index: number) => Promise<U>,
+): Promise<U[]> {
+  if (items.length === 0) return [];
+  const concurrency = Number.isFinite(limit) ? Math.max(1, Math.floor(limit)) : 1;
+  const results = new Array<U>(items.length);
+  let next = 0;
+  const workers = Array.from({ length: Math.min(concurrency, items.length) }, async () => {
+    while (next < items.length) {
+      const index = next;
+      next += 1;
+      results[index] = await task(items[index] as T, index);
+    }
+  });
+  await Promise.all(workers);
+  return results;
+}
+
+function collectionError(error: unknown): string {
+  const message =
+    error instanceof Error && error.message
+      ? error.message
+      : String(error instanceof Error ? error.name : error);
+  return message || 'failed to read records';
+}
+
 // Read one collection per repo. A failure in one repo is recorded in `errors`
 // (repo + message) and does not stop the remaining repos or collections.
 export async function collectPerRepo<T, R extends string = string>(
@@ -200,18 +231,42 @@ export async function collectPerRepo<T, R extends string = string>(
   read: (repo: R) => AsyncIterable<T>,
   onItem: (item: T, repo: R) => void | Promise<void>,
   errors: ListError[],
+  options: { concurrency?: number } = {},
 ): Promise<void> {
-  for (const repo of repos) {
-    try {
-      for await (const item of read(repo)) {
-        await onItem(item, repo);
+  const concurrency = options.concurrency ?? 1;
+  if (!(concurrency > 1)) {
+    for (const repo of repos) {
+      try {
+        for await (const item of read(repo)) {
+          await onItem(item, repo);
+        }
+      } catch (error) {
+        errors.push({ repo, message: collectionError(error) });
       }
-    } catch (error) {
-      const message =
-        error instanceof Error && error.message
-          ? error.message
-          : String(error instanceof Error ? error.name : error);
-      errors.push({ repo, message: message || 'failed to read records' });
     }
+    return;
+  }
+
+  const results = await mapBounded(repos, concurrency, async (repo) => {
+    const items: T[] = [];
+    const repoErrors: ListError[] = [];
+    try {
+      for await (const item of read(repo)) items.push(item);
+    } catch (error) {
+      repoErrors.push({ repo, message: collectionError(error) });
+    }
+    return { items, errors: repoErrors };
+  });
+  for (let index = 0; index < results.length; index += 1) {
+    const repo = repos[index] as R;
+    const result = results[index];
+    const repoErrors = [...result.errors];
+    try {
+      for (const item of result.items) await onItem(item, repo);
+    } catch (error) {
+      errors.push({ repo, message: collectionError(error) });
+      continue;
+    }
+    errors.push(...repoErrors);
   }
 }

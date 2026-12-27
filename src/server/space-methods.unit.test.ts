@@ -1,13 +1,46 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { SpaceClient } from '@atproto/lex-space';
 import { fakeSpaceView } from './fake-space';
 import { NOT_ALLOWLISTED_ERROR } from './members';
-import { buildReplyRef, type StrongRef } from './space-view';
+import { createSpaceService } from './space';
+import { encodeStoryCommentPayload } from './payload';
+import { buildReplyRef, storyRecordUri, type StrongRef } from './space-view';
 
 const alice = 'did:plc:k72mqx4v5tz2b3n7w6r4yf2a';
 const bob = 'did:plc:p4n7w3x2q6z5v4b3m2k7r6yf';
 const carol = 'did:plc:q3w5e7r9t2y4u6j8k2m4n6p7';
 const dave = 'did:plc:y8z2a4b6c8d2e4f6g8h2j4k6';
 const outsider = 'did:plc:notamember1234567890abcdef';
+
+function deferred<T = void>() {
+  let resolve!: (value: T | PromiseLike<T>) => void;
+  const promise = new Promise<T>((resolvePromise) => {
+    resolve = resolvePromise;
+  });
+  return { promise, resolve };
+}
+
+async function waitUntil(predicate: () => boolean): Promise<void> {
+  for (let attempt = 0; attempt < 100; attempt += 1) {
+    if (predicate()) return;
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  }
+  throw new Error('condition was not reached');
+}
+
+function fakeAgentSession(did: string) {
+  return {
+    did,
+    fetchHandler: async () => new Response(JSON.stringify({ spaces: [] }), {
+      status: 200,
+      headers: { 'content-type': 'application/json' },
+    }),
+  };
+}
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 const target: StrongRef = {
   uri: 'at://did:plc:replyrootexample123456789/space.chatmo.post/root',
@@ -256,5 +289,134 @@ describe('fake SpaceView members and allowlist', () => {
         (item) => item.repo === dave && item.kind === 'post' && item.text === 'hello from dave',
       ),
     ).toBe(true);
+  });
+});
+
+
+describe('bounded personal-space reads', () => {
+  it('listStoryComments bounds commenter reads, keeps deterministic order, and isolates repo failures', async () => {
+    const owner = 'did:plc:commentowner111111111111111';
+    const viewers = Array.from({ length: 7 }, (_, index) =>
+      `did:plc:commenter${index}111111111111111`,
+    );
+    const commenters = [owner, ...viewers];
+    const gates = commenters.map(() => deferred<void>());
+    const started: string[] = [];
+    const completed: string[] = [];
+    let inFlight = 0;
+    let maxInFlight = 0;
+    const storyUri = storyRecordUri(owner, 'story-one');
+    const storyCid = 'bafyreistorycommenttarget';
+    const expiresAt = '2099-01-01T00:00:00.000Z';
+
+    vi.spyOn(SpaceClient, 'openSpace').mockImplementation((_schema, ref) => {
+      expect(String(ref)).toBe(`at:space/${owner}/space.chatmo.community/self`);
+      return {
+        ref: { toString: () => String(ref) },
+        async get(collection: string, params: { repo: string; rkey: string }) {
+          expect(collection).toBe('space.chatmo.story');
+          expect(params).toEqual({ repo: owner, rkey: 'story-one' });
+          return {
+            uri: storyUri,
+            cid: storyCid,
+            value: { expiresAt },
+          };
+        },
+        async *listAll(collection: string, params: { repo?: string } = {}) {
+          if (collection === 'space.chatmo.member') {
+            expect(params.repo).toBe(owner);
+            for (const subject of viewers) {
+              yield {
+                valid: true,
+                rkey: subject,
+                value: {
+                  $type: 'space.chatmo.member',
+                  subject,
+                  role: 'friend',
+                  addedAt: '2026-12-01T00:00:00.000Z',
+                },
+              };
+            }
+            return;
+          }
+          if (collection === 'space.chatmo.profile') return;
+          expect(collection).toBe('space.chatmo.storyComment');
+          const repo = params.repo as string;
+          const index = commenters.indexOf(repo);
+          expect(index).toBeGreaterThanOrEqual(0);
+          started.push(repo);
+          inFlight += 1;
+          maxInFlight = Math.max(maxInFlight, inFlight);
+          try {
+            await gates[index]!.promise;
+            if (repo === viewers[1]) throw new Error('comment repo unavailable');
+            completed.push(repo);
+            yield {
+              valid: true,
+              rkey: `comment-${String(index).padStart(2, '0')}`,
+              cid: `cid-${index}`,
+              value: {
+                story: { uri: storyUri, cid: storyCid },
+                createdAt: new Date(Date.UTC(2026, 0, 1, 0, commenters.length - index)).toISOString(),
+                expiresAt,
+                payload: encodeStoryCommentPayload({ text: `comment from ${repo}` }),
+              },
+            };
+          } finally {
+            inFlight -= 1;
+          }
+        },
+      } as never;
+    });
+
+    const service = createSpaceService({
+      getOAuthClient: async () => ({
+        restore: async () => fakeAgentSession(owner),
+      }) as never,
+      publicProfiles: { lookupMany: async () => new Map() } as never,
+    });
+
+    const resultPromise = service.listStoryComments(owner, { uri: storyUri, cid: storyCid });
+    await waitUntil(() => started.length === 4);
+    expect(started).toEqual(commenters.slice(0, 4));
+    for (const repo of started.slice().reverse()) gates[commenters.indexOf(repo)]!.resolve();
+    await waitUntil(() => started.length === commenters.length);
+    for (const repo of started.slice(4).reverse()) gates[commenters.indexOf(repo)]!.resolve();
+    const result = await resultPromise;
+
+    expect(maxInFlight).toBe(4);
+    expect(inFlight).toBe(0);
+    expect(completed.indexOf(viewers[2]!)).toBeLessThan(completed.indexOf(owner));
+    expect(result.items.map((item) => item.repo)).toEqual([
+      ...commenters.filter((repo) => repo !== viewers[1]).reverse(),
+    ]);
+    expect(result.errors).toEqual([{ repo: viewers[1], message: 'comment repo unavailable' }]);
+  });
+
+  it('listStoryComments fails closed when D34 mutual verification rejects the viewer', async () => {
+    const viewer = 'did:plc:commentviewer1111111111111';
+    const owner = 'did:plc:otherowner1111111111111111';
+    const open = vi.spyOn(SpaceClient, 'openSpace');
+    const mutualVerifier = vi.fn(async () => ({
+      self: false,
+      mutual: false,
+      hidden: true,
+      ownHalf: true,
+      otherHalf: false,
+      reason: 'other-roster-lacks-viewer' as const,
+    }));
+    const service = createSpaceService({
+      getOAuthClient: async () => ({ restore: async () => fakeAgentSession(viewer) }) as never,
+      mutualVerifier,
+      publicProfiles: { lookupMany: async () => new Map() } as never,
+    });
+
+    await expect(service.listStoryComments(viewer, {
+      uri: storyRecordUri(owner, 'private-story'),
+      cid: 'bafyreiprivate',
+    })).rejects.toThrow('not a mutual');
+
+    expect(mutualVerifier).toHaveBeenCalledWith(viewer, owner, expect.any(Object));
+    expect(open).not.toHaveBeenCalled();
   });
 });

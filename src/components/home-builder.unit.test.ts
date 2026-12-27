@@ -122,7 +122,8 @@ describe('D42 home builder and profile hub home card', () => {
     expect(card).not.toMatch(/\b(private|confidential)\b/i);
 
     expect(page).toContain("import ProfileHomeCard from '../components/ProfileHomeCard.astro';");
-    expect(page).toContain('viewerHome = await view.getHome(did, did);');
+    expect(page).toContain('const [state, viewerProfile, viewerHome] = await Promise.all([');
+    expect(page).toContain('view.getHome(did, did)');
     expect(page).toContain('buildHomeView({');
     expect(page).toContain('<ProfileHomeCard view={homeView} />');
   });

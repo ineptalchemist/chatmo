@@ -67,34 +67,22 @@ if (Astro.request.method === 'POST') {
   }
 }
 
-let state: FriendsState = { friends: [], incoming: [], outgoing: [] };
 let loadError: string | null = null;
-try {
-  state = await view.getFriendsState(did);
-} catch (e) {
-  logServerError('could not load friends', e);
-  loadError = ERROR_COPY.friendsLoadFailed;
-}
-
 // D35: read-only identity header and the top-bar profile button share the
 // viewer's resolved profile (public handle + space profile display name/avatar,
 // public Bluesky profile fallback). Failures degrade to the DID fallback and an
 // initials chip.
-let viewerProfile: PublicProfile | null = null;
-try {
-  viewerProfile = await view.getMemberProfile(did);
-} catch {
-  viewerProfile = null;
-}
-
 // D42: the viewer's own home preview comes from getHome + buildHomeView; a
 // failed or missing read degrades to the default identity copy in the card.
-let viewerHome: HomeItem | null = null;
-try {
-  viewerHome = await view.getHome(did, did);
-} catch {
-  viewerHome = null;
-}
+const [state, viewerProfile, viewerHome] = await Promise.all([
+  view.getFriendsState(did).catch((e): FriendsState => {
+    logServerError('could not load friends', e);
+    loadError = ERROR_COPY.friendsLoadFailed;
+    return { friends: [], incoming: [], outgoing: [] };
+  }),
+  view.getMemberProfile(did).catch((): PublicProfile | null => null),
+  view.getHome(did, did).catch((): HomeItem | null => null),
+]);
 const homeView = buildHomeView({
   viewerDid: did,
   subjectDid: did,

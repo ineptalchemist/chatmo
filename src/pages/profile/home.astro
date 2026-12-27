@@ -45,29 +45,18 @@ const session = await resolveViewer(Astro.cookies.get('sid')?.value);
 if (!session) return Astro.redirect('/');
 const { did, view } = session;
 
-let currentHome: HomeItem | null = null;
 let loadError: string | null = null;
-try {
-  currentHome = await view.getHome(did, did);
-} catch (e) {
-  logServerError('could not load home', e);
-  loadError = ERROR_COPY.homeLoadFailed;
-}
+const [currentHome, viewerProfile, spaceProfile] = await Promise.all([
+  view.getHome(did, did).catch((e): HomeItem | null => {
+    logServerError('could not load home', e);
+    loadError = ERROR_COPY.homeLoadFailed;
+    return null;
+  }),
+  view.getMemberProfile(did).catch((): PublicProfile | null => null),
+  view.getProfile(did, did).catch((): ProfileItem | null => null),
+]);
 
 let editorView: HomeEditorView = buildHomeEditorView({ did, home: currentHome });
-
-let viewerProfile: PublicProfile | null = null;
-try {
-  viewerProfile = await view.getMemberProfile(did);
-} catch {
-  viewerProfile = null;
-}
-let spaceProfile: ProfileItem | null = null;
-try {
-  spaceProfile = await view.getProfile(did, did);
-} catch {
-  spaceProfile = null;
-}
 const profileContext = {
   did,
   profile: viewerProfile,

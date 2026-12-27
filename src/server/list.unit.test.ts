@@ -8,6 +8,7 @@ import {
   decodeCursor,
   encodeCursor,
   mergeTimeline,
+  mapBounded,
   paginate,
   resolveLimit,
   sortEntries,
@@ -16,6 +17,25 @@ import {
   type SortableListEntry,
 } from './list';
 import type { FeedItem, MediaItem, ProfileItem } from './space-view';
+
+
+function deferred<T = void>() {
+  let resolve!: (value: T | PromiseLike<T>) => void;
+  let reject!: (reason?: unknown) => void;
+  const promise = new Promise<T>((resolvePromise, rejectPromise) => {
+    resolve = resolvePromise;
+    reject = rejectPromise;
+  });
+  return { promise, resolve, reject };
+}
+
+async function waitUntil(predicate: () => boolean): Promise<void> {
+  for (let attempt = 0; attempt < 100; attempt += 1) {
+    if (predicate()) return;
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  }
+  throw new Error('condition was not reached');
+}
 
 function entry(
   repo: string,
@@ -271,6 +291,138 @@ describe('per-repo failure collection', () => {
     expect(errors).toEqual([
       { repo: 'did:plc:existing', message: 'already failed' },
       { repo: 'did:plc:b', message: 'boom' },
+    ]);
+  });
+});
+
+
+describe('bounded async list helpers', () => {
+  it('mapBounded caps in-flight work and preserves input order after out-of-order completion', async () => {
+    const gates = Array.from({ length: 8 }, () => deferred<void>());
+    const started: number[] = [];
+    const completed: number[] = [];
+    let inFlight = 0;
+    let maxInFlight = 0;
+
+    const resultPromise = mapBounded([0, 1, 2, 3, 4, 5, 6, 7], 4, async (item, index) => {
+      started.push(index);
+      inFlight += 1;
+      maxInFlight = Math.max(maxInFlight, inFlight);
+      await gates[index]!.promise;
+      completed.push(index);
+      inFlight -= 1;
+      return `value-${item}`;
+    });
+
+    await waitUntil(() => started.length === 4);
+    expect(started).toEqual([0, 1, 2, 3]);
+    gates[3]!.resolve();
+    gates[2]!.resolve();
+    gates[1]!.resolve();
+    gates[0]!.resolve();
+    await waitUntil(() => started.length === 8);
+    gates[7]!.resolve();
+    gates[6]!.resolve();
+    gates[5]!.resolve();
+    gates[4]!.resolve();
+
+    expect(await resultPromise).toEqual(Array.from({ length: 8 }, (_, i) => `value-${i}`));
+    expect(maxInFlight).toBe(4);
+    expect(completed.indexOf(3)).toBeLessThan(completed.indexOf(0));
+    expect(inFlight).toBe(0);
+  });
+
+  it('mapBounded handles empty input without invoking the task', async () => {
+    let calls = 0;
+    await expect(mapBounded([], 4, async () => { calls += 1; return 1; })).resolves.toEqual([]);
+    expect(calls).toBe(0);
+  });
+
+  it('mapBounded clamps non-positive limits to one worker', async () => {
+    const gates = Array.from({ length: 3 }, () => deferred<void>());
+    const started: number[] = [];
+    let inFlight = 0;
+    let maxInFlight = 0;
+    const resultPromise = mapBounded([0, 1, 2], 0, async (_item, index) => {
+      started.push(index);
+      inFlight += 1;
+      maxInFlight = Math.max(maxInFlight, inFlight);
+      await gates[index]!.promise;
+      inFlight -= 1;
+      return index;
+    });
+
+    await waitUntil(() => started.length === 1);
+    expect(started).toEqual([0]);
+    gates[0]!.resolve();
+    await waitUntil(() => started.length === 2);
+    gates[1]!.resolve();
+    await waitUntil(() => started.length === 3);
+    gates[2]!.resolve();
+
+    await expect(resultPromise).resolves.toEqual([0, 1, 2]);
+    expect(maxInFlight).toBe(1);
+  });
+
+  it('mapBounded surfaces task rejections', async () => {
+    const failure = new Error('worker failed');
+    await expect(mapBounded([0, 1, 2, 3], 2, async (item) => {
+      if (item === 2) throw failure;
+      return item;
+    })).rejects.toBe(failure);
+  });
+
+  it('collectPerRepo bounds reads and restores repo order for items and errors', async () => {
+    const repos = Array.from({ length: 7 }, (_, index) => `did:plc:repo${index}`);
+    const gates = Array.from({ length: repos.length }, () => deferred<void>());
+    const started: number[] = [];
+    const collected: string[] = [];
+    const errors = [{ repo: 'did:plc:existing', message: 'already failed' }];
+    let inFlight = 0;
+    let maxInFlight = 0;
+
+    async function* read(repo: string): AsyncIterable<string> {
+      const index = repos.indexOf(repo);
+      started.push(index);
+      inFlight += 1;
+      maxInFlight = Math.max(maxInFlight, inFlight);
+      try {
+        await gates[index]!.promise;
+        if (index === 1) throw new Error('repo one failed');
+        if (index === 5) throw new Error('repo five failed');
+        yield `${repo}:item`;
+      } finally {
+        inFlight -= 1;
+      }
+    }
+
+    const resultPromise = collectPerRepo(
+      repos,
+      read,
+      (item, repo) => { collected.push(`${repo}=${item}`); },
+      errors,
+      { concurrency: 4 },
+    );
+
+    await waitUntil(() => started.length === 4);
+    expect(started).toEqual([0, 1, 2, 3]);
+    gates[3]!.resolve();
+    gates[2]!.resolve();
+    gates[1]!.resolve();
+    gates[0]!.resolve();
+    await waitUntil(() => started.length === repos.length);
+    gates[6]!.resolve();
+    gates[5]!.resolve();
+    gates[4]!.resolve();
+    await resultPromise;
+
+    expect(maxInFlight).toBe(4);
+    expect(inFlight).toBe(0);
+    expect(collected).toEqual([0, 2, 3, 4, 6].map((index) => `${repos[index]}=${repos[index]}:item`));
+    expect(errors).toEqual([
+      { repo: 'did:plc:existing', message: 'already failed' },
+      { repo: repos[1], message: 'repo one failed' },
+      { repo: repos[5], message: 'repo five failed' },
     ]);
   });
 });

@@ -55,6 +55,7 @@ import {
   collectPerRepo,
   decodeCursor,
   DEFAULT_LIST_LIMIT,
+  mapBounded,
   mergeTimeline,
   profileToPublicProfile,
   sortEntries,
@@ -288,7 +289,7 @@ export function selectOwnCommunitySpace(
 // a peer-outbox probe costs a delegation token, credential exchange and list.
 export const DIRECT_PROBE_TTL_MS = 15_000;
 export const DIRECT_PROBE_CACHE_MAX = 512;
-export const DIRECT_INBOX_CONCURRENCY = 4;
+export const SPACE_READ_CONCURRENCY = 4;
 
 interface SpaceCredentialCacheEntry {
   credential?: SpaceCredential;
@@ -555,6 +556,7 @@ export function createSpaceService(
         }
       },
       errors,
+      { concurrency: SPACE_READ_CONCURRENCY },
     );
     return items;
   }
@@ -587,6 +589,7 @@ export function createSpaceService(
         }
       },
       errors,
+      { concurrency: SPACE_READ_CONCURRENCY },
     );
     return items;
   }
@@ -656,6 +659,7 @@ export function createSpaceService(
         }
       },
       errors,
+      { concurrency: SPACE_READ_CONCURRENCY },
     );
     return items;
   }
@@ -668,9 +672,17 @@ export function createSpaceService(
     errors: ListError[] = [],
   ): Promise<Map<string, PublicProfile>> {
     const spaceProfiles = new Map<string, PublicProfile>();
-    for (const repo of writers) {
-      const item = await readProfile(space, repo, errors);
-      if (item) spaceProfiles.set(repo, profileToPublicProfile(item));
+    const profileReads = await mapBounded(writers, SPACE_READ_CONCURRENCY, async (repo) => {
+      const readErrors: ListError[] = [];
+      const item = await readProfile(space, repo, readErrors);
+      return { item, errors: readErrors };
+    });
+    for (const [index, result] of profileReads.entries()) {
+      errors.push(...result.errors);
+      if (result.item) {
+        const repo = writers[index] as Did;
+        spaceProfiles.set(repo, profileToPublicProfile(result.item));
+      }
     }
     const identities = await getPublicProfiles()
       .lookupMany(writers)
@@ -694,10 +706,15 @@ export function createSpaceService(
     const { space } = opened;
     const { writers, errors: writerErrors } = await writersForList(space);
     if (writerErrors.length > 0) return { items: [], errors: writerErrors };
-    const errors: ListError[] = [];
-    const posts = await collectPosts(space, writers, errors);
-    const mediaItems = await collectMedia(space, writers, errors);
-    const authors = await loadProfileMap(space, writers, errors);
+    const postErrors: ListError[] = [];
+    const mediaErrors: ListError[] = [];
+    const profileErrors: ListError[] = [];
+    const [posts, mediaItems, authors] = await Promise.all([
+      collectPosts(space, writers, postErrors),
+      collectMedia(space, writers, mediaErrors),
+      loadProfileMap(space, writers, profileErrors),
+    ]);
+    const errors = [...postErrors, ...mediaErrors, ...profileErrors];
     const timeline = mergeTimeline<TimelineEntry>(
       posts.map((item) => withAuthor(item, authors)),
       mediaItems.map((item) => withAuthor(item, authors)),
@@ -1032,11 +1049,10 @@ export function createSpaceService(
     const { opened } = await openForList(did);
     if (!opened) return [];
     const { writers } = await writersForList(opened.space);
-    const profiles: ProfileItem[] = [];
-    for (const repo of writers) {
-      const item = await readProfile(opened.space, repo);
-      if (item) profiles.push(item);
-    }
+    const profileReads = await mapBounded(writers, SPACE_READ_CONCURRENCY, (repo) =>
+      readProfile(opened.space, repo),
+    );
+    const profiles = profileReads.filter((item): item is ProfileItem => item !== null);
     profiles.sort((a, b) => a.did.localeCompare(b.did));
     return profiles;
   }
@@ -1775,41 +1791,53 @@ export function createSpaceService(
     await getPublicProfiles()
       .lookupMany([did, ...mutualDids])
       .catch(() => {});
-    const mutuals: StoryItem[] = [];
-    for (const mutualDid of mutualDids) {
-      try {
-        const space = spaceFromLexClient(restored.lexClient, mutualDid);
-        const roster = await readAuthorityRoster(space, mutualDid, did);
-        const evaluation = evaluateMutual({
-          viewerDid: did,
-          otherDid: mutualDid,
-          own: ownHalf,
-          other: { readable: true, roster },
-        });
-        mutualVerificationCache.set(
-          `${did}\0${mutualDid}`,
-          evaluation,
-          evaluation.mutual ? 30_000 : 5_000,
-        );
-        if (!evaluation.mutual) {
-          await maybeCleanupOwnHalf(did, mutualDid, restored, clock()).catch((error: unknown) => {
-            console.warn('chatmo: could not evaluate unfriend cleanup:', error);
+    const mutualResults = await mapBounded(
+      mutualDids,
+      SPACE_READ_CONCURRENCY,
+      async (mutualDid) => {
+        try {
+          const space = spaceFromLexClient(restored.lexClient, mutualDid);
+          const roster = await readAuthorityRoster(space, mutualDid, did);
+          const evaluation = evaluateMutual({
+            viewerDid: did,
+            otherDid: mutualDid,
+            own: ownHalf,
+            other: { readable: true, roster },
           });
-          continue;
+          mutualVerificationCache.set(
+            `${did}\0${mutualDid}`,
+            evaluation,
+            evaluation.mutual ? 30_000 : 5_000,
+          );
+          if (!evaluation.mutual) {
+            await maybeCleanupOwnHalf(did, mutualDid, restored, clock()).catch((error: unknown) => {
+              console.warn('chatmo: could not evaluate unfriend cleanup:', error);
+            });
+            return { mutual: false as const, items: [] as StoryItem[], error: null };
+          }
+          const raw = await collectOwnerStories(space, mutualDid, now);
+          const authors = await authorsForRepository(space, mutualDid);
+          return {
+            mutual: true as const,
+            items: filterActiveStories(raw, now).map((item) => withAuthor(item, authors)),
+            error: null,
+          };
+        } catch (error) {
+          return {
+            mutual: false as const,
+            items: [] as StoryItem[],
+            error: isMembershipNotReadyError(error) ? null : { repo: mutualDid, message: toErrorMessage(error) },
+          };
         }
-        if (!deps.mutualVerifier) {
-          getFriendState().recordVerified(did, mutualDid, clock());
-        }
-        const raw = await collectOwnerStories(space, mutualDid, now);
-        const authors = await authorsForRepository(space, mutualDid);
-        mutuals.push(
-          ...filterActiveStories(raw, now).map((item) => withAuthor(item, authors)),
-        );
-      } catch (error) {
-        if (!isMembershipNotReadyError(error)) {
-          errors.push({ repo: mutualDid, message: toErrorMessage(error) });
-        }
+      },
+    );
+    const mutuals: StoryItem[] = [];
+    for (const [index, result] of mutualResults.entries()) {
+      if (result.error) errors.push(result.error);
+      if (result.mutual && !deps.mutualVerifier) {
+        getFriendState().recordVerified(did, mutualDids[index] as string, clock());
       }
+      mutuals.push(...result.items);
     }
     return { own, mutuals: sortEntries(mutuals), errors };
   }
@@ -1931,39 +1959,55 @@ export function createSpaceService(
     );
     const nowIso = new Date(nowMs).toISOString();
     const storyExpiresAt = timeValue(target.value.expiresAt);
-    for (const commenter of commenters) {
-      try {
-        for await (const r of space.listAll(storyComment.$type, { repo: commenter as Did })) {
-          if (!r.valid) continue;
-          // Opportunistic cleanup: a commenter removes their own expired
-          // comments in this space when they still have membership.
-          if (commenter === did && isExpiredStory(r.value.expiresAt, nowIso)) {
-            ownExpired.push({ repo: commenter, rkey: r.rkey, expiresAt: r.value.expiresAt });
-            continue;
+    const commentResults = await mapBounded(
+      commenters,
+      SPACE_READ_CONCURRENCY,
+      async (commenter) => {
+        const repoItems: StoryCommentItem[] = [];
+        const repoExpired: ExpirableStoryEntry[] = [];
+        try {
+          for await (const r of space.listAll(storyComment.$type, { repo: commenter as Did })) {
+            if (!r.valid) continue;
+            // Opportunistic cleanup: a commenter removes their own expired
+            // comments in this space when they still have membership.
+            if (commenter === did && isExpiredStory(r.value.expiresAt, nowIso)) {
+              repoExpired.push({ repo: commenter, rkey: r.rkey, expiresAt: r.value.expiresAt });
+              continue;
+            }
+            if (r.value.story.uri !== target.uri || r.value.story.cid !== target.cid) continue;
+            const commentExpiresAt = timeValue(r.value.expiresAt);
+            if (!(commentExpiresAt > nowMs) || commentExpiresAt > storyExpiresAt) continue;
+            try {
+              const payload = decodeStoryCommentPayload(r.value.payload);
+              repoItems.push({
+                repo: commenter,
+                rkey: r.rkey,
+                storyUri: r.value.story.uri,
+                text: payload.text,
+                createdAt: r.value.createdAt,
+                expiresAt: r.value.expiresAt,
+                cid: r.cid,
+              });
+            } catch {
+              /* skip malformed payload */
+            }
           }
-          if (r.value.story.uri !== target.uri || r.value.story.cid !== target.cid) continue;
-          const commentExpiresAt = timeValue(r.value.expiresAt);
-          if (!(commentExpiresAt > nowMs) || commentExpiresAt > storyExpiresAt) continue;
-          try {
-            const payload = decodeStoryCommentPayload(r.value.payload);
-            items.push({
-              repo: commenter,
-              rkey: r.rkey,
-              storyUri: r.value.story.uri,
-              text: payload.text,
-              createdAt: r.value.createdAt,
-              expiresAt: r.value.expiresAt,
-              cid: r.cid,
-            });
-          } catch {
-            /* skip malformed payload */
-          }
+          return { items: repoItems, expired: repoExpired, error: null };
+        } catch (error) {
+          return {
+            items: repoItems,
+            expired: repoExpired,
+            error: isMembershipNotReadyError(error)
+              ? null
+              : { repo: commenter, message: toErrorMessage(error) },
+          };
         }
-      } catch (error) {
-        if (!isMembershipNotReadyError(error)) {
-          errors.push({ repo: commenter, message: toErrorMessage(error) });
-        }
-      }
+      },
+    );
+    for (const result of commentResults) {
+      items.push(...result.items);
+      ownExpired.push(...result.expired);
+      if (result.error) errors.push(result.error);
     }
     if (ownExpired.length > 0) {
       await deleteExpiredStories({
@@ -1979,8 +2023,12 @@ export function createSpaceService(
     await getPublicProfiles()
       .lookupMany([...commentersWithItems])
       .catch(() => {});
-    for (const commenter of commentersWithItems) {
-      const authors = await authorsForRepository(space, commenter);
+    const authorMaps = await mapBounded(
+      [...commentersWithItems],
+      SPACE_READ_CONCURRENCY,
+      (commenter) => authorsForRepository(space, commenter),
+    );
+    for (const authors of authorMaps) {
       for (const [key, value] of authors) allAuthors.set(key, value);
     }
     const ordered = items
@@ -2251,26 +2299,6 @@ export function createSpaceService(
     };
   }
 
-  async function runBounded<T>(
-    items: readonly T[],
-    limit: number,
-    task: (item: T) => Promise<void>,
-  ): Promise<void> {
-    let next = 0;
-    const workers = Array.from(
-      { length: Math.min(Math.max(1, limit), items.length) },
-      async () => {
-        while (true) {
-          const index = next;
-          next += 1;
-          if (index >= items.length) return;
-          await task(items[index] as T);
-        }
-      },
-    );
-    await Promise.all(workers);
-  }
-
   async function listOwnDirectSpaceUris(did: string, lexClient: Client): Promise<string[]> {
     const ownPrefix = `at:space/${did}/${directSpace.spaceType}/`;
     const uris: string[] = [];
@@ -2332,14 +2360,19 @@ export function createSpaceService(
     }
     const ownHalf = await readOwnHalf(restored, did);
     const candidates = candidateMutualDids(ownHalf, did);
-    const peers: string[] = [];
-    for (const candidate of candidates) {
-      try {
-        if ((await verifyMutual(did, candidate, restored)).mutual) peers.push(candidate);
-      } catch (error) {
-        console.warn('chatmo: could not verify mutual for direct messages:', error);
-      }
-    }
+    const peerChecks = await mapBounded(
+      candidates,
+      SPACE_READ_CONCURRENCY,
+      async (candidate) => {
+        try {
+          return (await verifyMutual(did, candidate, restored)).mutual ? candidate : null;
+        } catch (error) {
+          console.warn('chatmo: could not verify mutual for direct messages:', error);
+          return null;
+        }
+      },
+    );
+    const peers = peerChecks.filter((candidate): candidate is string => candidate !== null);
     if (peers.length === 0) return { items: [], errors: [] };
     let ownUris: string[];
     try {
@@ -2354,7 +2387,7 @@ export function createSpaceService(
     const ownErrors = new Map<string, ListError[]>();
     const probeErrors = new Map<string, ListError[]>();
     await Promise.all([
-      runBounded(ownOutboxes, DIRECT_INBOX_CONCURRENCY, async (uri) => {
+      mapBounded(ownOutboxes, SPACE_READ_CONCURRENCY, async (uri) => {
         const peerDid = peerByOwnUri.get(uri) as string;
         const errors: ListError[] = [];
         const items = await readDirectMessages(
@@ -2368,7 +2401,7 @@ export function createSpaceService(
         ownErrors.set(peerDid, errors);
         ownMessages.set(peerDid, items);
       }),
-      runBounded(peers, DIRECT_INBOX_CONCURRENCY, async (peerDid) => {
+      mapBounded(peers, SPACE_READ_CONCURRENCY, async (peerDid) => {
         const result = await probePeerDirectOutbox(restored.lexClient, did, peerDid);
         probeErrors.set(peerDid, result.errors);
         peerMessages.set(peerDid, result.items);
@@ -2932,25 +2965,30 @@ export function createSpaceService(
     if (restored) {
       const ownHalf = await readOwnHalf(restored, did);
       const candidates = candidateMutualDids(ownHalf, did);
-      const verified: string[] = [];
-      for (const otherDid of candidates) {
-        let mutual = false;
-        try {
-          mutual = (await verifyMutual(did, otherDid, restored)).mutual;
-        } catch (error) {
-          console.warn('chatmo: could not verify mutual roster:', error);
-        }
-        if (mutual) {
-          verified.push(otherDid);
-          getLegacyFriends().deleteAcceptedBetween(did, otherDid);
-          await syncOwnProfileCopy(did, restored, otherDid);
-        } else {
-          await maybeCleanupOwnHalf(did, otherDid, restored, nowMs).catch((error: unknown) => {
-            console.warn('chatmo: could not evaluate unfriend cleanup:', error);
-          });
-        }
-      }
-      verifiedFriendDids = verified;
+      const verifiedPairs = await mapBounded(
+        candidates,
+        SPACE_READ_CONCURRENCY,
+        async (otherDid) => {
+          let mutual = false;
+          try {
+            mutual = (await verifyMutual(did, otherDid, restored)).mutual;
+          } catch (error) {
+            console.warn('chatmo: could not verify mutual roster:', error);
+          }
+          if (mutual) {
+            getLegacyFriends().deleteAcceptedBetween(did, otherDid);
+            await syncOwnProfileCopy(did, restored, otherDid);
+          } else {
+            await maybeCleanupOwnHalf(did, otherDid, restored, nowMs).catch((error: unknown) => {
+              console.warn('chatmo: could not evaluate unfriend cleanup:', error);
+            });
+          }
+          return { otherDid, mutual };
+        },
+      );
+      verifiedFriendDids = verifiedPairs
+        .filter((result) => result.mutual)
+        .map((result) => result.otherDid);
     }
     const friendSet = new Set(verifiedFriendDids);
     const incomingRows = incomingAll.filter(
@@ -3000,10 +3038,15 @@ export function createSpaceService(
         ...(merged.handle !== undefined ? { handle: merged.handle } : {}),
       };
     }
-    const friendList: FriendInfo[] = [];
-    for (const friendDid of verifiedFriendDids) {
-      friendList.push({ did: friendDid, ...friendFields(await profileFor(friendDid)) });
-    }
+    const friendProfiles = await mapBounded(
+      verifiedFriendDids,
+      SPACE_READ_CONCURRENCY,
+      (friendDid) => profileFor(friendDid),
+    );
+    const friendList = verifiedFriendDids.map((friendDid, index) => ({
+      did: friendDid,
+      ...friendFields(friendProfiles[index]),
+    }));
     const inviteFields = (otherDid: string): Partial<FriendInviteInfo> =>
       friendFields(mergePublicProfile(undefined, identities.get(otherDid)));
     const incoming: FriendInviteInfo[] = incomingRows.map((invite) => ({

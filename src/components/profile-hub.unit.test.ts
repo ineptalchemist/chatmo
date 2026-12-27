@@ -101,8 +101,9 @@ describe('D35 profile hub and top-bar profile button (#101)', () => {
 
     expect(profile).toContain("if (!session) return Astro.redirect('/');");
     expect(profile).toContain("return Astro.redirect('/profile');");
-    expect(profile).toContain('viewerProfile = await view.getMemberProfile(did);');
-    expect(profile).toContain('viewerHome = await view.getHome(did, did);');
+    expect(profile).toContain('const [state, viewerProfile, viewerHome] = await Promise.all([');
+    expect(profile).toContain('view.getMemberProfile(did)');
+    expect(profile).toContain('view.getHome(did, did)');
     expect(profile).toContain('buildHomeView({');
     expect(profile).toContain('buildProfileView({');
     expect(viewModel).toContain('profileName(profile, input.viewerDid)');
