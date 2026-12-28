@@ -120,6 +120,14 @@ describe('public asset cache headers (#107, #108, D37)', () => {
     listeners[0]({ url: '/stories' }, pageRes);
     expect(pageRes.header('cache-control')).toBeUndefined();
 
+    const dotRes = makeResponse();
+    listeners[0]({ url: '/_astro/../og.png' }, dotRes);
+    expect(dotRes.header('cache-control')).toBe(UNHASHED_PUBLIC_ASSET_CACHE_CONTROL);
+
+    const encRes = makeResponse();
+    listeners[0]({ url: '/%5Fastro/app.B2k9X1.js' }, encRes);
+    expect(encRes.header('cache-control')).toBe(PUBLIC_ASSET_CACHE_CONTROL);
+
     const start = await read('scripts/start.mjs');
     expect(start).toContain("process.env.ASTRO_NODE_AUTOSTART = 'disabled';");
     expect(start).toContain('const { server, done } = startServer();');

@@ -10,15 +10,23 @@ export const UNHASHED_PUBLIC_ASSET_CACHE_CONTROL = 'public, max-age=3600';
 // 404 page can never inherit the public asset policy.
 const STATIC_ASSET_PATH = /\.(?:woff2|png|jpe?g|webp|gif|svg|ico|css|js|txt)$/i;
 
-export function isStaticAssetPath(url: string | undefined): boolean {
-  if (!url) return false;
+import { posix } from 'node:path';
+
+function normalizedStaticAssetPathname(url: string | undefined): string | null {
+  if (!url) return null;
   let pathname = url.split(/[?#]/, 1)[0] ?? '';
   try {
     pathname = decodeURIComponent(pathname);
   } catch {
-    return false;
+    return null;
   }
-  return STATIC_ASSET_PATH.test(pathname);
+  if (!pathname.startsWith('/')) pathname = `/${pathname}`;
+  const normalized = posix.normalize(pathname);
+  return STATIC_ASSET_PATH.test(normalized) ? normalized : null;
+}
+
+export function isStaticAssetPath(url: string | undefined): boolean {
+  return normalizedStaticAssetPathname(url) !== null;
 }
 
 export interface CacheHeaderRequest {
@@ -34,13 +42,13 @@ export function applyPublicAssetCacheHeaders(
   req: CacheHeaderRequest,
   res: CacheHeaderResponse,
 ): void {
-  if (!isStaticAssetPath(req.url)) return;
+  const pathname = normalizedStaticAssetPathname(req.url);
+  if (!pathname) return;
   // The adapter's static handler (send) only writes its default
   // `public, max-age=0` when no Cache-Control exists yet, so pre-setting the
   // header on the Node response wins; HTML/route responses overwrite it with
   // their own policy.
   if (res.getHeader('Cache-Control')) return;
-  const pathname = (req.url?.split(/[?#]/, 1)[0] ?? '');
   res.setHeader(
     'Cache-Control',
     pathname.startsWith('/_astro/')
