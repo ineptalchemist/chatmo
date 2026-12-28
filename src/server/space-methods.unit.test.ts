@@ -480,6 +480,11 @@ function createPolicyService(options: {
   friends?: readonly string[];
   mutualVerifier?: NonNullable<Parameters<typeof createSpaceService>[0]>['mutualVerifier'];
   onProfileCopy?: (targetDid: string, record: unknown) => Promise<void>;
+  onRosterRead?: (ownerDid: string) => void;
+  onMemberRead?: (ref: string) => void;
+  onMemberRemove?: (ref: string, did: string) => void;
+  onManagerOpen?: (ref: string) => void;
+  onRecordDelete?: (collection: string, rkey: string) => void;
 } = {}) {
   const owner = options.owner ?? alice;
   const now = options.now ?? { value: Date.UTC(2026, 11, 27) };
@@ -521,6 +526,7 @@ function createPolicyService(options: {
       async *listAll(collection: string, params: { repo?: string } = {}) {
         const repo = params.repo ?? actorDid;
         if (collection === 'space.chatmo.member') {
+          options.onRosterRead?.(spaceOwner);
           increment(counts.rosterScans, `${spaceOwner}\0${repo}`);
           for (const subject of state.rosters.get(spaceOwner) ?? []) {
             yield {
@@ -565,6 +571,7 @@ function createPolicyService(options: {
         return { uri: `${String(ref)}/${actorDid}/${value.$type ?? 'record'}/${params.rkey}` };
       },
       async delete(collection: string, params: { rkey: string }) {
+        options.onRecordDelete?.(collection, params.rkey);
         if (collection === 'space.chatmo.member') {
           state.rosters.get(spaceOwner)?.delete(params.rkey);
         }
@@ -574,10 +581,12 @@ function createPolicyService(options: {
 
   vi.spyOn(SpaceManager, 'open').mockImplementation(async (_agent, ref) => {
     const key = String(ref);
+    options.onManagerOpen?.(key);
     const spaceOwner = ownerOf(ref);
     const direct = key.includes('/space.chatmo.direct/');
     const manager = Object.create(MemberspacePolicyManager.prototype);
     manager.members = async function* () {
+      options.onMemberRead?.(key);
       increment(counts.memberScans, key);
       for (const did of state.members.get(direct ? key : spaceOwner) ?? []) {
         yield { did, read: true, write: !direct };
@@ -596,6 +605,7 @@ function createPolicyService(options: {
       state.members.set(direct ? key : spaceOwner, target);
     };
     manager.removeMembers = async (dids: string[]) => {
+      for (const did of dids) options.onMemberRemove?.(key, did);
       const target = state.members.get(direct ? key : spaceOwner);
       for (const did of dids) target?.delete(did);
     };
@@ -670,6 +680,60 @@ describe('GET-side-effect policy (Slice 3)', () => {
     const afterUnfriend = scans();
     await service.getStoryFeed(bob);
     expect(scans() - afterUnfriend).toBe(2);
+  });
+
+  it('does not roll back an existing accept half after a transient own-half read failure', async () => {
+    let failRosterRead = false;
+    const { service, state } = createPolicyService({
+      owner: bob,
+      friends: [alice],
+      onRosterRead: (ownerDid) => {
+        if (failRosterRead && ownerDid === bob) {
+          failRosterRead = false;
+          throw new Error('transient roster read');
+        }
+      },
+    });
+    await service.inviteFriend(alice, bob);
+    failRosterRead = true;
+
+    await expect(service.acceptInvite(bob, alice)).rejects.toThrow('transient roster read');
+    expect(state.rosters.get(bob)).toEqual(new Set([alice]));
+    expect(state.members.get(bob)).toEqual(new Set([alice]));
+  });
+
+  it('propagates transient own-half read failures from unfriend', async () => {
+    const { service } = createPolicyService({
+      owner: alice,
+      onRosterRead: (ownerDid) => {
+        if (ownerDid === alice) throw new Error('transient roster read');
+      },
+    });
+    await expect(service.unfriend(alice, bob)).rejects.toThrow('transient roster read');
+  });
+
+  it('retries unfriend idempotently when roster and direct membership deletes are already absent', async () => {
+    const directUri = directSpaceUriFor(alice, bob);
+    const { service, state, local } = createPolicyService({
+      owner: alice,
+      friends: [bob],
+      onRecordDelete: (collection, rkey) => {
+        if (collection === 'space.chatmo.member') {
+          state.rosters.get(alice)?.delete(rkey);
+          throw { error: 'RecordNotFound' };
+        }
+      },
+      onManagerOpen: (ref) => {
+        if (ref === directUri) throw { error: 'SpaceNotFound' };
+      },
+    });
+    local.markAcceptedPending(alice, bob, Date.now() + 60_000);
+
+    await service.unfriend(alice, bob);
+
+    expect(state.members.get(alice)).toEqual(new Set());
+    expect(state.rosters.get(alice)).toEqual(new Set());
+    expect(local.get(alice, bob)).toBeNull();
   });
 
   it('rate-limits cleanup grace probes for 60 seconds and still performs the 24h second-sync cleanup', async () => {

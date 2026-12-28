@@ -1765,7 +1765,8 @@ export function createSpaceService(
     try {
       const space = opened?.space ?? spaceFromLexClient(restored.lexClient, viewerDid);
       roster = await readAuthorityRoster(space, viewerDid, viewerDid);
-    } catch {
+    } catch (error) {
+      if (!isRecordNotFoundError(error) && !isMembershipNotReadyError(error)) throw error;
       roster = null;
     }
     try {
@@ -1781,7 +1782,8 @@ export function createSpaceService(
         });
         members = list;
       }
-    } catch {
+    } catch (error) {
+      if (!isRecordNotFoundError(error) && !isMembershipNotReadyError(error)) throw error;
       members = null;
     }
     return { roster, members };
@@ -2548,7 +2550,11 @@ export function createSpaceService(
     if (!(manager instanceof MemberspacePolicyManager)) {
       throw new Error('space memberspace policy is not supported');
     }
-    await manager.removeMembers([peerDid as never]);
+    try {
+      await manager.removeMembers([peerDid as never]);
+    } catch (error) {
+      if (!isRecordNotFoundError(error) && !isSpaceMissingError(error)) throw error;
+    }
   }
 
   // Friend lifecycle hooks (D39): best effort, never create a direct space and
@@ -3033,42 +3039,44 @@ export function createSpaceService(
     lexClient: Client,
     friendDid: string,
   ): Promise<void> {
-    let manager;
+    const isMissing = (error: unknown) =>
+      isRecordNotFoundError(error) || isSpaceMissingError(error);
     try {
-      manager = await SpaceManager.open(
+      const manager = await SpaceManager.open(
         lexClient.agent,
         personalSpaceUriFor(ownerDid) as SpaceRefString,
         { policies: [MemberspacePolicyManager] },
       );
-    } catch (error) {
-      if (isSpaceMissingError(error)) {
-        await removeFriendFromDirectSpace(ownerDid, lexClient, friendDid);
-        return;
+      if (!(manager instanceof MemberspacePolicyManager)) {
+        throw new Error('space memberspace policy is not supported');
       }
-      throw error;
-    }
-    if (!(manager instanceof MemberspacePolicyManager)) {
-      throw new Error('space memberspace policy is not supported');
-    }
-    try {
-      await manager.removeMembers([friendDid as never]);
+      try {
+        await manager.removeMembers([friendDid as never]);
+      } catch (error) {
+        if (!isMissing(error)) throw error;
+      }
     } catch (error) {
-      if (!isSpaceMissingError(error)) throw error;
+      if (!isMissing(error)) throw error;
     }
     const space = spaceFromLexClient(lexClient, ownerDid);
     try {
       for await (const r of space.listAll(member.$type, { repo: ownerDid as Did })) {
         if (r.valid && decodeMemberRecord(r.value)?.did === friendDid) {
-          await space.delete(member.$type, { rkey: r.rkey });
+          try {
+            await space.delete(member.$type, { rkey: r.rkey });
+          } catch (error) {
+            if (!isMissing(error)) throw error;
+          }
         }
       }
     } catch (error) {
-      if (!isSpaceMissingError(error)) throw error;
+      if (!isMissing(error)) throw error;
     }
+    await removeFriendFromDirectSpace(ownerDid, lexClient, friendDid);
+    commentsEpoch += 1;
     invalidateOwnHalfRequestState(ownerDid, friendDid);
     invalidateViewerReadCaches(ownerDid);
     invalidateViewerReadCaches(friendDid);
-    await removeFriendFromDirectSpace(ownerDid, lexClient, friendDid);
   }
 
   // Copy the signed-in member's own profile text into the friend's space
@@ -3150,7 +3158,6 @@ export function createSpaceService(
       await syncOwnProfileCopy(ownerDid, restored, friendDid);
     } else {
       await removeMemberFromOwnSpace(ownerDid, restored.lexClient, friendDid);
-      commentsEpoch += 1;
       profileCopySynced.delete(`${ownerDid}\0${friendDid}`);
     }
     invalidateMutualCache(ownerDid, friendDid);
@@ -3731,11 +3738,7 @@ export function createSpaceService(
       ? inviteExpiresMs
       : nowMs + getRendezvous().ttlMs;
     try {
-      try {
-        hadHalf = await ownHalfHas(restored, did, view.inviterDid, { bypassMemo: true });
-      } catch {
-        hadHalf = false;
-      }
+      hadHalf = await ownHalfHas(restored, did, view.inviterDid, { bypassMemo: true });
       if (!hadHalf) {
         // Record a pending-half marker that expires with the claim lease before
         // writing: a crash before confirm leaves cleanup evidence, and a later
@@ -3868,10 +3871,11 @@ export function createSpaceService(
     if (did === friendDid) throw new Error('not a mutual');
     const restored = await restoreSessionFor(did);
     if (!restored) throw new Error('sign-in session unavailable');
-    const hasOwn = await ownHalfHas(restored, did, friendDid, { bypassMemo: true }).catch(() => false);
-    if (!hasOwn) throw new Error('not a mutual');
+    const own = await readOwnHalf(restored, did, undefined, { bypassMemo: true });
+    const hasRoster = Boolean(own.roster && rosterHasSubject(own.roster, friendDid));
+    const hasMembership = Boolean(own.members?.includes(friendDid));
+    if (!hasRoster && !hasMembership) throw new Error('not a mutual');
     await removeMemberFromOwnSpace(did, restored.lexClient, friendDid);
-    commentsEpoch += 1;
     invalidateMutualCache(did, friendDid);
     invalidateFriendReadCaches(did, friendDid);
     invalidateViewerReadCaches(did);
