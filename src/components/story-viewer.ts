@@ -15,6 +15,7 @@ export interface ViewerCommentData {
   authorName: string;
   initial: string;
   avatarSrc?: string;
+  tone?: string;
   timeLabel: string;
   text: string;
 }
@@ -111,6 +112,16 @@ function consumeFlipRect(storyKey: string): { left: number; top: number; width: 
   }
 }
 
+const COMMENT_TONES = ['rose', 'iris', 'foam', 'gold'] as const;
+
+function commentToneFor(seed: string): string {
+  let hash = 0;
+  for (let i = 0; i < seed.length; i += 1) {
+    hash = (hash * 31 + seed.charCodeAt(i)) | 0;
+  }
+  return COMMENT_TONES[Math.abs(hash) % COMMENT_TONES.length];
+}
+
 function renderCommentList(listEl: HTMLElement, comments: ViewerCommentData[]): void {
   listEl.innerHTML = '';
   if (comments.length === 0) {
@@ -126,6 +137,7 @@ function renderCommentList(listEl: HTMLElement, comments: ViewerCommentData[]): 
 
     const avatar = document.createElement('span');
     avatar.className = 'story-viewer__chat-avatar';
+    avatar.dataset.tone = item.tone || commentToneFor(item.authorName);
     avatar.setAttribute('aria-hidden', 'true');
     if (item.avatarSrc) {
       const img = document.createElement('img');
@@ -294,6 +306,7 @@ function setupViewer(dialog: HTMLDialogElement): void {
           authorName: name,
           initial: (name.replace(/^@/, '').trim()[0] || '?').toUpperCase(),
           avatarSrc: c.author?.avatar && c.repo ? `/avatar/${encodeURIComponent(c.repo)}` : undefined,
+          tone: commentToneFor(c.repo || name),
           timeLabel: c.createdAt ? formatCommentTime(c.createdAt) : 'now',
           text: c.text ?? '',
         };
@@ -394,8 +407,8 @@ function setupViewer(dialog: HTMLDialogElement): void {
     if (animateDir !== 0 && card && !prefersReducedMotion()) {
       card.animate(
         [
-          { opacity: 0.72, transform: `translate3d(${animateDir * 36}px, ${chatOpen ? '-42%' : '0%'}, 0)` },
-          { opacity: 1, transform: `translate3d(0px, ${chatOpen ? '-42%' : '0%'}, 0)` },
+          { opacity: 0.72, transform: `translate3d(${animateDir * 36}px, ${chatOpen ? '-44%' : '0%'}, 0)` },
+          { opacity: 1, transform: `translate3d(0px, ${chatOpen ? '-44%' : '0%'}, 0)` },
         ],
         { duration: 240, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
       );
