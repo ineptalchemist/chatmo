@@ -12,8 +12,9 @@ The active visual authority for `design/experiments/retro-futurist/demo/` is the
 - **Themes:** Pearl-nebula dark/light and Sunfade dark/light
 - **Final-direction components:** 11 linked components in the active file
 - **Last verified checkpoint:** `story-time-pill / rounded / 2026-12-27`
-- **Last verified Penpot revision:** `493`
+- **Last verified Penpot revision:** `498`
 - **Validation at that checkpoint:** zero errors
+- **Offline export snapshot:** `design/penpot-exports/chatmo-ui-system/` (revision `498`; per-board SVG/PNG, `manifest.json`, `library.json`, and refresh notes; use when Penpot MCP is unavailable)
 
 Use the file UUID as the canonical lookup key if the Penpot MCP is connected. `penpotMgmt.getFile('e7772416-37f3-8062-8009-29a0a02fcd3c')` opens the authoritative file; prefer `penpot.location.href` from the live session rather than guessing an instance URL.
 

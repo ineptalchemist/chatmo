@@ -1,0 +1,350 @@
+{
+  "schemaVersion": 1,
+  "source": {
+    "name": "Chatmo — UI System",
+    "penpotFileId": "e7772416-37f3-8062-8009-29a0a02fcd3c",
+    "revision": 498,
+    "penpotUrl": "https://design.penpot.app/?screen=workspace&team-id=250bbed6-231d-8173-8009-1d0c1c56e75c&file-id=e7772416-37f3-8062-8009-29a0a02fcd3c&page-id=ff1d6b18-5b26-800b-8009-29af463d40c6&board-id=ff1d6b18-5b26-800b-8009-29af471921d0",
+    "exportedAt": "2026-12-28T11:05:35.694Z",
+    "authority": "Active visual authority for the retro-futurist Chatmo web blueprint. Distinct from the older production Yapchat App Design / v1.7-v1.8 reference."
+  },
+  "method": "Per-board SVG generated with penpot.generateMarkup([board], {type:\"svg\"}) from the live Penpot plugin session; PNG previews rendered at 1x with the repository DM Mono and Space Mono fonts.",
+  "limitations": "A native .penpot file was not produced: File.export(\"penpot\"|\"zip\") failed in the connected Penpot 2.20.1-RC2 plugin runtime with \"No matching clause\". Board SVG/PNG exports and library.json are self-contained references; the live Penpot file remains canonical for editing.",
+  "fonts": [
+    "DM Mono",
+    "Space Mono"
+  ],
+  "counts": {
+    "pages": 5,
+    "boards": 15,
+    "tokenSets": 5,
+    "tokens": 306,
+    "components": 11
+  },
+  "pages": [
+    {
+      "id": "cacb7937-faa6-80b1-8009-2887741ccf44",
+      "name": "00 · Start Here",
+      "slug": "00-start-here",
+      "boards": [
+        {
+          "id": "cacb7937-faa6-80b1-8009-2887769c72d4",
+          "name": "System / Component → route map",
+          "slug": "system-component-to-route-map",
+          "x": 0,
+          "y": 0,
+          "width": 960,
+          "height": 440,
+          "childCount": 2,
+          "svg": "svg/00-start-here/system-component-to-route-map.svg",
+          "png": "png/00-start-here/system-component-to-route-map.png"
+        },
+        {
+          "id": "b97be7c9-6f64-8036-8009-290c3991e4f9",
+          "name": "Handoff / Artistic direction",
+          "slug": "handoff-artistic-direction",
+          "x": 0,
+          "y": 680,
+          "width": 960,
+          "height": 420,
+          "childCount": 7,
+          "svg": "svg/00-start-here/handoff-artistic-direction.svg",
+          "png": "png/00-start-here/handoff-artistic-direction.png"
+        },
+        {
+          "id": "ff1d6b18-5b26-800b-8009-29a4f1b6e951",
+          "name": "System / New project summary",
+          "slug": "system-new-project-summary",
+          "x": 1100,
+          "y": 0,
+          "width": 900,
+          "height": 620,
+          "childCount": 6,
+          "svg": "svg/00-start-here/system-new-project-summary.svg",
+          "png": "png/00-start-here/system-new-project-summary.png"
+        }
+      ],
+      "otherTopLevelShapes": [
+        {
+          "id": "cacb7937-faa6-80b1-8009-288d6df63e65",
+          "name": "System / Penpot Support Note",
+          "type": "text"
+        }
+      ]
+    },
+    {
+      "id": "ff1d6b18-5b26-800b-8009-29a265eb94c7",
+      "name": "01 · Tokens / Core",
+      "slug": "01-tokens-core",
+      "boards": [
+        {
+          "id": "ff1d6b18-5b26-800b-8009-29a2997e66df",
+          "name": "Tokens / Geometry",
+          "slug": "tokens-geometry",
+          "x": 0,
+          "y": 0,
+          "width": 760,
+          "height": 1400,
+          "childCount": 143,
+          "svg": "svg/01-tokens-core/tokens-geometry.svg",
+          "png": "png/01-tokens-core/tokens-geometry.png"
+        },
+        {
+          "id": "ff1d6b18-5b26-800b-8009-29a2a3b1d1f7",
+          "name": "Tokens / Typography",
+          "slug": "tokens-typography",
+          "x": 800,
+          "y": 0,
+          "width": 760,
+          "height": 980,
+          "childCount": 59,
+          "svg": "svg/01-tokens-core/tokens-typography.svg",
+          "png": "png/01-tokens-core/tokens-typography.png"
+        },
+        {
+          "id": "ff1d6b18-5b26-800b-8009-29a2a7646a75",
+          "name": "Tokens / Shared colours",
+          "slug": "tokens-shared-colours",
+          "x": 1600,
+          "y": 0,
+          "width": 650,
+          "height": 520,
+          "childCount": 20,
+          "svg": "svg/01-tokens-core/tokens-shared-colours.svg",
+          "png": "png/01-tokens-core/tokens-shared-colours.png"
+        },
+        {
+          "id": "ff1d6b18-5b26-800b-8009-29b33bf467d0",
+          "name": "Tokens / Final additions",
+          "slug": "tokens-final-additions",
+          "x": 1600,
+          "y": 560,
+          "width": 650,
+          "height": 560,
+          "childCount": 45,
+          "svg": "svg/01-tokens-core/tokens-final-additions.svg",
+          "png": "png/01-tokens-core/tokens-final-additions.png"
+        }
+      ],
+      "otherTopLevelShapes": [
+        {
+          "id": "ff1d6b18-5b26-800b-8009-29a299010468",
+          "name": "Text / Chatmo / Core tokens",
+          "type": "text"
+        },
+        {
+          "id": "ff1d6b18-5b26-800b-8009-29a2994f2abe",
+          "name": "Text / Shared geometry, type, radii, borders and",
+          "type": "text"
+        }
+      ]
+    },
+    {
+      "id": "ff1d6b18-5b26-800b-8009-29a36c3c8ff9",
+      "name": "02 · Tokens / Modes",
+      "slug": "02-tokens-modes",
+      "boards": [
+        {
+          "id": "ff1d6b18-5b26-800b-8009-29a36cb35552",
+          "name": "Mode / Chatmo Pearl · Dark",
+          "slug": "mode-chatmo-pearl-dark",
+          "x": 0,
+          "y": 0,
+          "width": 560,
+          "height": 920,
+          "childCount": 10,
+          "svg": "svg/02-tokens-modes/mode-chatmo-pearl-dark.svg",
+          "png": "png/02-tokens-modes/mode-chatmo-pearl-dark.png"
+        },
+        {
+          "id": "ff1d6b18-5b26-800b-8009-29a36d8daf8c",
+          "name": "Mode / Chatmo Pearl · Light",
+          "slug": "mode-chatmo-pearl-light",
+          "x": 590,
+          "y": 0,
+          "width": 560,
+          "height": 920,
+          "childCount": 10,
+          "svg": "svg/02-tokens-modes/mode-chatmo-pearl-light.svg",
+          "png": "png/02-tokens-modes/mode-chatmo-pearl-light.png"
+        },
+        {
+          "id": "ff1d6b18-5b26-800b-8009-29a36e670e39",
+          "name": "Mode / Chatmo Sunfade · Dark",
+          "slug": "mode-chatmo-sunfade-dark",
+          "x": 1180,
+          "y": 0,
+          "width": 560,
+          "height": 920,
+          "childCount": 10,
+          "svg": "svg/02-tokens-modes/mode-chatmo-sunfade-dark.svg",
+          "png": "png/02-tokens-modes/mode-chatmo-sunfade-dark.png"
+        },
+        {
+          "id": "ff1d6b18-5b26-800b-8009-29a36f237610",
+          "name": "Mode / Chatmo Sunfade · Light",
+          "slug": "mode-chatmo-sunfade-light",
+          "x": 1770,
+          "y": 0,
+          "width": 560,
+          "height": 920,
+          "childCount": 10,
+          "svg": "svg/02-tokens-modes/mode-chatmo-sunfade-light.svg",
+          "png": "png/02-tokens-modes/mode-chatmo-sunfade-light.png"
+        }
+      ],
+      "otherTopLevelShapes": [
+        {
+          "id": "ff1d6b18-5b26-800b-8009-29a36c9372ad",
+          "name": "Text / Chatmo / Theme tokens",
+          "type": "text"
+        },
+        {
+          "id": "ff1d6b18-5b26-800b-8009-29a36ca82f7e",
+          "name": "Text / Four editable colour modes. Use the",
+          "type": "text"
+        }
+      ]
+    },
+    {
+      "id": "ff1d6b18-5b26-800b-8009-29ad5b6a0a95",
+      "name": "10 · Components / Final Direction",
+      "slug": "10-components-final-direction",
+      "boards": [
+        {
+          "id": "ff1d6b18-5b26-800b-8009-29ad5c2df2bd",
+          "name": "Final Direction / Component sheet",
+          "slug": "final-direction-component-sheet",
+          "x": 0,
+          "y": 0,
+          "width": 1700,
+          "height": 2480,
+          "childCount": 15,
+          "svg": "svg/10-components-final-direction/final-direction-component-sheet.svg",
+          "png": "png/10-components-final-direction/final-direction-component-sheet.png"
+        },
+        {
+          "id": "ff1d6b18-5b26-800b-8009-29bed7d31054",
+          "name": "Responsive / 320–390–720 verification",
+          "slug": "responsive-320-390-720-verification",
+          "x": 1800,
+          "y": 0,
+          "width": 1700,
+          "height": 1080,
+          "childCount": 9,
+          "svg": "svg/10-components-final-direction/responsive-320-390-720-verification.svg",
+          "png": "png/10-components-final-direction/responsive-320-390-720-verification.png"
+        }
+      ],
+      "otherTopLevelShapes": [
+        {
+          "id": "ff1d6b18-5b26-800b-8009-29ad5c6b555d",
+          "name": "Sheet / Brand lockup · linked live masters",
+          "type": "text"
+        },
+        {
+          "id": "ff1d6b18-5b26-800b-8009-29ad5ce16c5c",
+          "name": "Sheet / Profile · exact live component",
+          "type": "text"
+        },
+        {
+          "id": "ff1d6b18-5b26-800b-8009-29ad5d282bab",
+          "name": "Sheet / Story status · reserved micro-row",
+          "type": "text"
+        },
+        {
+          "id": "ff1d6b18-5b26-800b-8009-29ad5dd0347f",
+          "name": "Sheet / Carousel controls · 32px",
+          "type": "text"
+        },
+        {
+          "id": "ff1d6b18-5b26-800b-8009-29ad5e3b6076",
+          "name": "Sheet / Story metadata · author handle + comments",
+          "type": "text"
+        },
+        {
+          "id": "ff1d6b18-5b26-800b-8009-29ad5ec8a399",
+          "name": "Sheet / Story indicator · 7 stops",
+          "type": "text"
+        },
+        {
+          "id": "ff1d6b18-5b26-800b-8009-29ad5fb87436",
+          "name": "Sheet / Story card · 350×549 UI frame",
+          "type": "text"
+        },
+        {
+          "id": "ff1d6b18-5b26-800b-8009-29ad9af263b0",
+          "name": "Sheet / Main menu dock · exact geometry, 29px pill",
+          "type": "text"
+        },
+        {
+          "id": "ff1d6b18-5b26-800b-8009-29ad9b3fc8bb",
+          "name": "Sheet / Compiled phone master · 390×844",
+          "type": "text"
+        }
+      ]
+    },
+    {
+      "id": "ff1d6b18-5b26-800b-8009-29af463d40c6",
+      "name": "20 · Pages / Final Direction",
+      "slug": "20-pages-final-direction",
+      "boards": [
+        {
+          "id": "ff1d6b18-5b26-800b-8009-29af46dec3f3",
+          "name": "Stories / 390×844 / Final direction",
+          "slug": "stories-390x844-final-direction",
+          "x": 60,
+          "y": 165,
+          "width": 390,
+          "height": 844,
+          "childCount": 1,
+          "svg": "svg/20-pages-final-direction/stories-390x844-final-direction.svg",
+          "png": "png/20-pages-final-direction/stories-390x844-final-direction.png"
+        },
+        {
+          "id": "ff1d6b18-5b26-800b-8009-29af471921d0",
+          "name": "Interactive demo / 1440×900 / Final direction",
+          "slug": "interactive-demo-1440x900-final-direction",
+          "x": 550,
+          "y": 165,
+          "width": 1440,
+          "height": 900,
+          "childCount": 3,
+          "svg": "svg/20-pages-final-direction/interactive-demo-1440x900-final-direction.svg",
+          "png": "png/20-pages-final-direction/interactive-demo-1440x900-final-direction.png"
+        }
+      ],
+      "otherTopLevelShapes": [
+        {
+          "id": "ff1d6b18-5b26-800b-8009-29af46b127a8",
+          "name": "Page / Title",
+          "type": "text"
+        },
+        {
+          "id": "ff1d6b18-5b26-800b-8009-29af46c25a8d",
+          "name": "Page / Subtitle",
+          "type": "text"
+        },
+        {
+          "id": "ff1d6b18-5b26-800b-8009-29af46cfc753",
+          "name": "Label / Mobile",
+          "type": "text"
+        },
+        {
+          "id": "ff1d6b18-5b26-800b-8009-29af4708d857",
+          "name": "Label / Desktop",
+          "type": "text"
+        },
+        {
+          "id": "ff1d6b18-5b26-800b-8009-29af47d15900",
+          "name": "Page / Theme note",
+          "type": "text"
+        }
+      ]
+    }
+  ],
+  "notes": [
+    "The Handoff / Artistic direction board has children stored outside its bounds in the live Penpot file with clipping enabled, so it exports as an empty styled board matching the clipped live board.",
+    "The live Penpot file was only read during export; no live design source was modified."
+  ]
+}
