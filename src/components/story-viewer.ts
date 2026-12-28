@@ -209,9 +209,7 @@ function setupViewer(dialog: HTMLDialogElement): void {
   const chatSubInput = chatForm?.querySelector<HTMLInputElement>('input[name="submissionId"]') ?? null;
   const chatError = dialog.querySelector<HTMLElement>('.story-viewer__chat-error');
 
-  const positionEl = dialog.querySelector<HTMLElement>('#expanded-story-position');
   const imgEl = dialog.querySelector<HTMLImageElement>('#expanded-story-image');
-  const timeEl = dialog.querySelector<HTMLElement>('#expanded-story-time');
   const authorWrap = dialog.querySelector<HTMLElement>('#expanded-story-author-wrap');
   const avatarEl = dialog.querySelector<HTMLElement>('#expanded-story-avatar');
   const titleEl = dialog.querySelector<HTMLElement>('#expanded-story-title');
@@ -334,14 +332,9 @@ function setupViewer(dialog: HTMLDialogElement): void {
     const slide = slides[clamped];
     if (!slide) return;
 
-    if (positionEl) positionEl.textContent = `${clamped + 1} / ${slides.length}`;
     if (imgEl) {
       imgEl.src = slide.imageSrc;
       imgEl.alt = slide.imageAlt;
-    }
-    if (timeEl) {
-      timeEl.textContent = slide.timeLabel;
-      timeEl.dataset.urgent = slide.urgent ? 'true' : 'false';
     }
     if (titleEl) titleEl.textContent = slide.authorName;
     if (handleEl) {
