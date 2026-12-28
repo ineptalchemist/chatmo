@@ -7,6 +7,7 @@ import {
   attachPublicAssetCacheHeaders,
   isStaticAssetPath,
   PUBLIC_ASSET_CACHE_CONTROL,
+  UNHASHED_PUBLIC_ASSET_CACHE_CONTROL,
 } from './static-assets';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -29,9 +30,22 @@ function makeResponse(existing: Record<string, string> = {}) {
   };
 }
 
-describe('public asset cache headers (#107, D37)', () => {
-  it('uses a one-year immutable public policy for static fonts, icons and art', () => {
+describe('public asset cache headers (#107, #108, D37)', () => {
+  it('uses one-year immutable caching only for Vite-hashed _astro assets', () => {
     expect(PUBLIC_ASSET_CACHE_CONTROL).toBe('public, max-age=31536000, immutable');
+    for (const url of [
+      '/_astro/global.Dfi-YS75.css',
+      '/_astro/StoryDock.CKKmVQB6.css#top',
+    ]) {
+      expect(isStaticAssetPath(url), url).toBe(true);
+      const res = makeResponse();
+      applyPublicAssetCacheHeaders({ url }, res);
+      expect(res.header('cache-control'), url).toBe(PUBLIC_ASSET_CACHE_CONTROL);
+    }
+  });
+
+  it('uses one-hour revalidatable caching for unhashed copied public assets', () => {
+    expect(UNHASHED_PUBLIC_ASSET_CACHE_CONTROL).toBe('public, max-age=3600');
     for (const url of [
       '/fonts/SpaceMono-Bold.woff2',
       '/fonts/DMMono-Regular.woff2',
@@ -41,13 +55,11 @@ describe('public asset cache headers (#107, D37)', () => {
       '/icons/apple-touch-icon.png',
       '/login/dusk-postcard-desktop.svg',
       '/og.png?cache=1',
-      '/_astro/global.Dfi-YS75.css',
-      '/_astro/StoryDock.CKKmVQB6.css#top',
     ]) {
       expect(isStaticAssetPath(url), url).toBe(true);
       const res = makeResponse();
       applyPublicAssetCacheHeaders({ url }, res);
-      expect(res.header('cache-control'), url).toBe(PUBLIC_ASSET_CACHE_CONTROL);
+      expect(res.header('cache-control'), url).toBe(UNHASHED_PUBLIC_ASSET_CACHE_CONTROL);
     }
   });
 
@@ -81,7 +93,7 @@ describe('public asset cache headers (#107, D37)', () => {
 
     const res = makeResponse();
     applyPublicAssetCacheHeaders({ url: '/og.png?size=large' }, res);
-    expect(res.header('cache-control')).toBe(PUBLIC_ASSET_CACHE_CONTROL);
+    expect(res.header('cache-control')).toBe(UNHASHED_PUBLIC_ASSET_CACHE_CONTROL);
   });
 
   it('never overwrites an existing Cache-Control header', () => {
@@ -102,7 +114,7 @@ describe('public asset cache headers (#107, D37)', () => {
 
     const res = makeResponse();
     listeners[0]({ url: '/fonts/DMMono-Medium.woff2' }, res);
-    expect(res.header('cache-control')).toBe(PUBLIC_ASSET_CACHE_CONTROL);
+    expect(res.header('cache-control')).toBe(UNHASHED_PUBLIC_ASSET_CACHE_CONTROL);
 
     const pageRes = makeResponse();
     listeners[0]({ url: '/stories' }, pageRes);

@@ -10,17 +10,18 @@ const lists = readFileSync(new URL('./ProfileCircleLists.astro', import.meta.url
 describe('profile progressive mutations', () => {
   it('uses bounded same-origin JSON mutation requests and rollback affordances', () => {
     expect(PROFILE_MUTATION_TIMEOUT_MS).toBe(12_000);
-    expect(source).toContain("credentials: 'same-origin'");
-    expect(source).toContain("accept: 'application/json'");
-    expect(source).toContain("'x-chatmo-mutation': '1'");
+    expect(source).toContain("import { submitMutation } from './mutation-client';");
+    expect(source).toContain('await submitMutation({');
+    expect(source).toContain('fallbackError: FAILED_COPY');
     expect(source).toContain('rollback(snapshot, root)');
     expect(source).toContain("button.disabled = busy");
   });
 
   it('binds once across initial loads and Astro swaps without JS globals on the server', () => {
     expect(source).toContain("typeof window === 'undefined'");
-    expect(source).toContain("document.addEventListener('astro:after-swap'");
-    expect(source).toContain("document.addEventListener('astro:page-load'");
+    expect(source).toContain("import { registerPageRuntime } from '../layouts/page-runtime';");
+    expect(source).toContain("registerPageRuntime('profile-mutation'");
+    expect(source).toContain("doc.addEventListener('astro:page-load'");
     expect(lists).toContain('initProfileMutations()');
   });
 

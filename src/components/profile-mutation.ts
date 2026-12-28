@@ -2,11 +2,12 @@
 // pending controls, rollback, and inline errors; native POST/redirect forms
 // remain the no-JS fallback. One lifecycle binding, one controller per root.
 // Tests: profile-hub/profile-mutation units; e2e/04-profile, 11-friends-handshake.
+import { registerPageRuntime } from '../layouts/page-runtime';
+import { submitMutation } from './mutation-client';
 
 export const PROFILE_MUTATION_TIMEOUT_MS = 12_000;
 const ROOT_SELECTOR = '[data-profile-friend-actions]';
 const FAILED_COPY = "Couldn't update your circle. Try again.";
-const JSON_HEADERS = { accept: 'application/json', 'x-chatmo-mutation': '1' };
 
 interface ProfileMutationResult {
   kind: 'profile-friend-action';
@@ -15,7 +16,6 @@ interface ProfileMutationResult {
 }
 
 interface Runtime {
-  bound: boolean;
   roots: Map<HTMLElement, AbortController>;
 }
 
@@ -36,7 +36,6 @@ function runtime(): Runtime {
     __chatmoProfileMutationRuntime?: Runtime;
   };
   return (mutationWindow.__chatmoProfileMutationRuntime ??= {
-    bound: false,
     roots: new Map<HTMLElement, AbortController>(),
   });
 }
@@ -149,21 +148,6 @@ function rollback(snapshot: Snapshot, root: HTMLElement): void {
   syncGroups(root);
 }
 
-function mutationController(signal: AbortSignal): { controller: AbortController; cleanup: () => void } {
-  const controller = new AbortController();
-  const abort = () => controller.abort();
-  signal.addEventListener('abort', abort, { once: true });
-  if (signal.aborted) abort();
-  const timer = window.setTimeout(abort, PROFILE_MUTATION_TIMEOUT_MS);
-  return {
-    controller,
-    cleanup: () => {
-      window.clearTimeout(timer);
-      signal.removeEventListener('abort', abort);
-    },
-  };
-}
-
 async function reconcileFromProfile(root: HTMLElement): Promise<void> {
   const response = await fetch('/profile', {
     credentials: 'same-origin',
@@ -195,44 +179,41 @@ async function submitProfileAction(
   const snapshot = capture(form, root);
   if (snapshot) optimistic(snapshot, root);
   clearAlert();
-  const { controller, cleanup } = mutationController(rootSignal);
   try {
-    const response = await fetch(form.action, {
-      method: 'POST',
+    await submitMutation({
+      action: form.action,
       body: new FormData(form),
-      credentials: 'same-origin',
-      headers: JSON_HEADERS,
-      signal: controller.signal,
+      signal: rootSignal,
+      timeoutMs: PROFILE_MUTATION_TIMEOUT_MS,
+      fallbackError: FAILED_COPY,
+      validate: isResult,
+      validStatuses: [200],
+      success: () => {
+        // Invite/accept need authoritative person data to become a list row. Keep
+        // their no-layout-shift success signal by clearing the submitted invite,
+        // while a normal revisit/backfill is still exact server-rendered state.
+        if (new FormData(form).get('intent') === 'invite') {
+          const input = form.querySelector<HTMLInputElement>('[name="handle"]');
+          if (input) input.value = '';
+        }
+      },
+      rollback(error) {
+        if (snapshot) rollback(snapshot, root);
+        showAlert(error.message);
+      },
+      finally() {
+        delete form.dataset.profileSubmitting;
+        setBusy(form, false);
+      },
     });
-    let payload: unknown = null;
-    try { payload = await response.json(); } catch { /* fixed fallback copy */ }
-    if (response.status !== 200 || !isResult(payload)) {
-      const message = payload && typeof payload === 'object' &&
-        typeof (payload as { message?: unknown }).message === 'string'
-        ? (payload as { message: string }).message
-        : FAILED_COPY;
-      throw new Error(message);
-    }
-    // Invite/accept need authoritative person data to become a list row. Keep
-    // their no-layout-shift success signal by clearing the submitted invite,
-    // while a normal revisit/backfill is still exact server-rendered state.
-    if (new FormData(form).get('intent') === 'invite') {
-      const input = form.querySelector<HTMLInputElement>('[name="handle"]');
-      if (input) input.value = '';
-    }
     try {
       await reconcileFromProfile(root);
     } catch {
       // The mutation committed; never restore a stale row after a refresh failure.
       showAlert('Your circle changed. Refresh to see the latest state.');
     }
-  } catch (error) {
-    if (snapshot) rollback(snapshot, root);
-    showAlert(error instanceof Error && error.name !== 'AbortError' ? error.message : FAILED_COPY);
-  } finally {
-    cleanup();
-    delete form.dataset.profileSubmitting;
-    setBusy(form, false);
+  } catch {
+    // rollback and alert above own the fixed user-facing failure path.
   }
 }
 
@@ -251,13 +232,16 @@ function setupRoot(root: HTMLElement, signal: AbortSignal): void {
 
 function bindLifecycle(): void {
   const state = runtime();
-  if (state.bound) return;
-  state.bound = true;
-  const refresh = () => initProfileMutations();
-  document.addEventListener('astro:after-swap', refresh);
-  document.addEventListener('astro:page-load', refresh);
+  registerPageRuntime('profile-mutation', (doc) => doc.addEventListener('astro:page-load', () => {
+    for (const [element, controller] of state.roots) {
+      if (!element.isConnected) {
+        controller.abort();
+        state.roots.delete(element);
+      }
+    }
+    initProfileMutations();
+  }));
 }
-
 
 interface CreateInviteLinkResponse {
   invite: { id: string };
@@ -366,12 +350,6 @@ export function initProfileMutations(root: ParentNode = document): void {
   bindLifecycle();
   initInviteLinkCreation(root);
   const state = runtime();
-  for (const [element, controller] of state.roots) {
-    if (!element.isConnected) {
-      controller.abort();
-      state.roots.delete(element);
-    }
-  }
   root.querySelectorAll<HTMLElement>(ROOT_SELECTOR).forEach((element) => {
     if (element.dataset.mutationReady === 'true') return;
     const controller = new AbortController();

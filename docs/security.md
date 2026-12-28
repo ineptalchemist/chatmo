@@ -225,8 +225,10 @@ every app response:
   appended/normalised; no other CSP directives are set yet);
 - `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`,
   `Referrer-Policy: same-origin`;
-- `Cache-Control: private, no-store` on HTML responses; the media route keeps
-  `Cache-Control: private, no-cache` and its stricter CSP. Redirects, errors
+- `Cache-Control: private, no-store` on HTML responses; the media and avatar
+  routes keep `Cache-Control: private, no-cache` and their ETag/304 behavior.
+  Vite-hashed `/_astro/` files use `public, max-age=31536000, immutable`, while
+  copied `public/` assets use `public, max-age=3600`. Redirects, errors
   and the 413 responses get the baseline headers too.
 
 Astro's `security.checkOrigin` default remains enabled, so cross-origin form
