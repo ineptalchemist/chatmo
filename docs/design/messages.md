@@ -4,6 +4,8 @@ Direct messages at `/messages` (§10.2, D39). Part of the [design index](../desi
 
 ### 10.2 Direct messages (D39, #116)
 
+> **D45 update (2026-12-28):** The `/messages` inbox renders the `friends` heading with a `44×44` glass `+` action button (`FriendActionButton`) opening a 3-item action menu (`add friend`, `invitations`, `manage friends`), an honest conversation count status row (unread dots omitted until real unread tracking is added in a later feature pass), `13–16px` `oklab`-tinted friend cards, and the shared dock with compose centre. `/messages/<did>` threads harmonize with the new tokens and glass surfaces.
+
 Direct messages (`/messages` inbox and `/messages/<peer>` thread) reuse the
 profile hub's card/surface system and the D18 story-chat bubble rhythm; they add
 no new colour or geometry tokens, no client framework and no page-specific

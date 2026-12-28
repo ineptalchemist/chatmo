@@ -47,8 +47,11 @@ const hasAvatar = Boolean(profile?.avatar);
     width: var(--size-hit-target);
     height: var(--size-hit-target);
     border-radius: var(--radius-pill);
-    color: var(--color-text);
+    color: var(--ink-on-accent, var(--color-text));
     text-decoration: none;
+    transition:
+      transform 90ms cubic-bezier(0.2, 0.8, 0.2, 1),
+      filter 120ms ease;
   }
 
   :global(.profile-button__avatar) {
@@ -59,12 +62,13 @@ const hasAvatar = Boolean(profile?.avatar);
     width: var(--size-profile-avatar);
     height: var(--size-profile-avatar);
     overflow: hidden;
-    border: var(--border-width) solid var(--glass-border);
+    border: 1px solid color-mix(in srgb, var(--brand-spark-two) 35%, transparent);
     border-radius: var(--radius-pill);
-    color: var(--palette-light-ink);
-    font-size: var(--typography-size-caption);
-    font-weight: var(--typography-weight-bold);
-    line-height: 1;
+    background: var(--chip);
+    color: var(--ink-on-accent);
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1.2;
   }
 
   :global(.profile-button__avatar--img) {
@@ -74,28 +78,29 @@ const hasAvatar = Boolean(profile?.avatar);
   }
 
   :global(.profile-button__avatar--gold) {
-    background: var(--palette-dark-gold);
+    background: var(--chip);
   }
 
   :global(.profile-button__avatar--foam) {
-    background: var(--palette-dark-foam);
+    background: var(--chip);
   }
 
   :global(.profile-button__avatar--rose) {
-    background: var(--palette-dark-rose);
+    background: var(--action-a);
   }
 
   :global(.profile-button__avatar--iris) {
-    background: var(--palette-dark-iris);
+    background: var(--action-b);
   }
 
   .profile-button:active {
+    transform: scale(0.95);
     filter: brightness(0.94);
   }
 
   @media (hover: hover) and (pointer: fine) {
-    .profile-button:hover :global(.profile-button__avatar) {
-      border-color: var(--color-boundary);
+    .profile-button:hover {
+      filter: brightness(1.04);
     }
   }
 </style>

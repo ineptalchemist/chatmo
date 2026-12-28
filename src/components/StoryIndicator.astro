@@ -1,6 +1,7 @@
 ---
-// Story position dots with role="img" aria-label ("Story N of M"). Props: count, active.
-// Rendered by StoryRail; covered by e2e/09-stories-rail and tokens.unit.test.ts.
+// D45 telemetry story position indicator: hairline track + interactive 10×3px pips
+// with glowing active dot (`aria-current="true"`). Props: count, active.
+// Rendered by StoryRail; covered by e2e/09-stories-rail and stories-rail.unit.test.ts.
 interface Props {
   count: number;
   active: number;
@@ -18,37 +19,87 @@ const positions = Array.from({ length: safeCount }, (_, index) => index);
 {safeCount > 0 && (
   <div
     class="story-indicator"
-    role="img"
+    role="group"
     aria-label={`Story ${safeActive + 1} of ${safeCount}`}
   >
     {positions.map((index) => (
-      <span
+      <button
+        type="button"
         class:list={['indicator-dot', { 'indicator-dot--active': index === safeActive }]}
-        aria-hidden="true"
-      ></span>
+        data-story-index={index}
+        aria-label={`Show story ${index + 1} of ${safeCount}`}
+        aria-current={index === safeActive ? 'true' : undefined}
+      ></button>
     ))}
   </div>
 )}
 
 <style>
   .story-indicator {
-    display: flex;
+    position: relative;
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
     align-items: center;
-    justify-content: center;
-    gap: var(--space-1);
+    width: var(--story-card-width, 100%);
+    max-width: 100%;
+    margin-inline: auto;
+  }
+
+  .story-indicator::before {
+    position: absolute;
+    right: 6px;
+    left: 6px;
+    height: 1px;
+    background: color-mix(in srgb, var(--line) 55%, transparent);
+    pointer-events: none;
+    content: "";
   }
 
   .indicator-dot {
-    display: block;
-    flex: none;
-    width: var(--size-unread-dot);
-    height: var(--size-unread-dot);
-    border-radius: var(--radius-pill);
-    background: var(--color-muted);
+    position: relative;
+    z-index: 1;
+    display: grid;
+    place-items: center;
+    width: 100%;
+    min-height: 22px;
+    height: 22px;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    cursor: pointer;
   }
 
-  .indicator-dot--active {
-    width: calc(var(--size-unread-dot) + var(--size-unread-dot) + var(--size-unread-dot));
-    background: var(--color-rose);
+  .indicator-dot::after {
+    width: 10px;
+    height: 3px;
+    border-radius: 1.5px;
+    background: color-mix(in srgb, var(--ink) 24%, var(--shell));
+    content: "";
+    transition:
+      background 200ms ease,
+      box-shadow 200ms ease,
+      transform 180ms ease;
+  }
+
+  .indicator-dot--active::after,
+  .indicator-dot[aria-current="true"]::after {
+    background: var(--accent);
+    box-shadow:
+      0 0 8px color-mix(in srgb, var(--accent) 68%, transparent),
+      0 0 2px color-mix(in srgb, var(--ink) 45%, transparent);
+    transform: scale(1.35, 1.5);
+  }
+
+  .indicator-dot:active::after {
+    transform: scale(1.1, 0.9);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .indicator-dot:not([aria-current="true"]):hover::after {
+      background: color-mix(in srgb, var(--ink) 52%, transparent);
+      transform: scale(1.15, 1.25);
+    }
   }
 </style>

@@ -70,6 +70,8 @@ approved 390×844 geometry and desktop 1440×900 stay unchanged.
 
 ### 12.2 Expanded story (D18, #91; supersedes slice 3 #83)
 
+> **D45 update (2026-12-28):** Both mobile and desktop use the unified `<dialog class="story-viewer">` with FLIP open/close, horizontal swipe/touchpad/Shift+wheel navigation, and vertical lift-to-reveal underlay chat (`--viewer-chat-reveal: 42%`). `#92` story deletion UI is deferred to a later pass.
+
 Implemented from handoff README §10 (D18, 2026-12-24), replacing D17's mobile
 `.expanded-inner` vertical scrollport and sticky comment bar while keeping the
 desktop expanded geometry unchanged. At mobile/presentation widths

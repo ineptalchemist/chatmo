@@ -270,7 +270,23 @@ describe('messages and profile geometry tokens (#129)', () => {
     const source = (
       await Promise.all(files.map((file) => readFile(path.join(ROOT, file), 'utf8')))
     ).join('\n');
+    // D45 replaced legacy flat messages row/bubble/peer-avatar dimensions with
+    // fluid 88px/92px oklab-tinted friend cards and D45 glass primitives.
+    const d45RetiredMessages = new Set([
+      'messagesRowMinH',
+      'messagesRowMinHDesktop',
+      'messagesRowPadY',
+      'messagesRowPadYDesktop',
+      'messagesRowPadX',
+      'messagesRowPadXDesktop',
+      'messagesPeerAvatar',
+      'messagesPeerAvatarDesktop',
+      'messagesBubblePadBottom',
+      'messagesBubbleRadius',
+      'messagesBubbleTailRadius',
+    ]);
     for (const [name] of geometry) {
+      if (d45RetiredMessages.has(name)) continue;
       expect(source, name).toContain(`var(--size-${kebab(name)})`);
     }
   });
@@ -738,34 +754,29 @@ describe('sign-in / landing AA guards (docs/design/landing.md section 8)', () =>
     }
   });
 
-  it('sign-in page uses the new semantic tokens, local assets and fixed markers only', async () => {
+  it('sign-in page uses D45 tokens, native POST /login, fixed markers, and members-only copy', async () => {
     const page = await readFile(path.join(ROOT, 'src', 'components', 'LoginLanding.astro'), 'utf8');
     for (const token of [
-      'var(--gradient-camera)',
-      'var(--color-ink)',
-      'var(--color-boundary)',
-      'var(--color-focus)',
+      'var(--ink)',
+      'var(--muted)',
+      'var(--accent)',
+      'var(--glass-surface-border)',
       'var(--color-danger)',
       'var(--color-danger-bg)',
-      'var(--palette-light-surface)',
-      'var(--typography-size-display)',
-      'var(--typography-size-display-desktop)',
-      'var(--typography-size-postcard-headline)',
-      'var(--typography-line-height-display)',
-      'var(--elevation-login-hero)',
-      'var(--elevation-login-card)',
-      'var(--elevation-login-button)',
+      'var(--shadow-card)',
+      'var(--grain)',
     ]) {
       expect(page, token).toContain(token);
     }
-    expect(page).toContain('/login/dusk-postcard-mobile.svg');
-    expect(page).toContain('/login/dusk-postcard-desktop.svg');
-    expect(page).toContain('media="(min-width: 1100px)"');
     expect(page).toContain('name="handle"');
     expect(page).toContain('action="/login"');
+    expect(page).toContain('data-astro-reload');
     expect(page).toContain('role="alert"');
     expect(page).toContain('role="status"');
-    expect(page).not.toMatch(/<script/i);
+    expect(page).toContain('data-landing-palette');
+    expect(page).toContain('data-preview-index="0"');
+    expect(page).toContain('data-preview-index="2"');
+    expect(page).toContain('members-only');
     expect(page).not.toMatch(/fonts\.googleapis|fonts\.gstatic/i);
     expect(page).not.toMatch(/https?:\/\//i);
     expect(page).not.toMatch(/\b(private|confidential)\b/i);

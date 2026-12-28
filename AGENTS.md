@@ -19,6 +19,9 @@ it), and `docs/decisions.md` indexes the settled choices (full text in
 
 ## Where to read first
 
+- **For any styling or visual pass, start at `docs/design-handles.md`** (the
+  1-page index of `src/styles/theme.css` knobs/tokens, `src/styles/primitives.css`
+  shared `.d45-*` classes, and the UI-only screen map) plus `/dev/primitives`.
 - For a UI change, read `docs/shape.md` (component contracts and where a change
   goes), the matching section of `docs/design-stories.md` / `docs/design.md`,
   and only the topic file named by the relevant row in the `docs/decisions.md`

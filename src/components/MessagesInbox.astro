@@ -1,10 +1,9 @@
 ---
-// D39/D43 inbox view: conversation rows or the empty/no-mutuals/error card,
-// with fixed alert copy above. Renders only the pure MessagesInboxView. The
-// D43 empty card carries a primary `new message` popovertarget button (the
-// inbox compose popover, same target as the dock centre) beside a quiet
-// `go to your circle` link; no-mutuals and error cards are unchanged.
-// Props: view, composePopoverId. Tests: messages-view unit; e2e/12-messages, 21-compose-message, messages.spec.ts screenshots.
+// D39/D43/D45 inbox view: `friends` heading + 44x44 glass `+` friend-actions
+// menu (`add friend`, `invitations`, `manage friends`), honest conversation
+// count status row (no unread dots), 430px rail of oklab-tinted friend cards
+// with 44px sparkled avatars, and glass empty/no-mutuals/error states.
+// Props: view, composePopoverId. Tests: messages-view unit, messages-streaming unit; e2e/12-messages, 21-compose-message, messages.spec.ts screenshots.
 import Alert from './Alert.astro';
 import SparkleGroup from './SparkleGroup.astro';
 import { avatarUrl } from '../server/space-view';
@@ -18,19 +17,66 @@ interface Props {
 }
 
 const { view, composePopoverId = 'compose-chooser' } = Astro.props;
+
+// 18-neon-final dual-hue card tints, chosen deterministically per peer DID.
+const FRIEND_TINTS: readonly [string, string][] = [
+  ['#e3a4bd', '#b7a2d7'],
+  ['#b7a2d7', '#9bd0c4'],
+  ['#9bd0c4', '#f0c8a5'],
+  ['#f0b078', '#c77d9d'],
+  ['#89bfc6', '#b7a2d7'],
+  ['#c99c78', '#8fc9bd'],
+  ['#d48aa9', '#8db7d3'],
+  ['#d5b6cb', '#90bdc7'],
+  ['#9bd0c4', '#e6b8bd'],
+  ['#8fb6ca', '#b8a4d3'],
+  ['#8cb8c4', '#e2ad7f'],
+  ['#e4ae8b', '#b7a2d7'],
+  ['#d29ab9', '#a0c6c0'],
+];
+
+function cardTintFor(peerDid: string): [string, string] {
+  let hash = 0;
+  for (let i = 0; i < peerDid.length; i += 1) {
+    hash = (hash * 31 + peerDid.charCodeAt(i)) >>> 0;
+  }
+  return FRIEND_TINTS[hash % FRIEND_TINTS.length];
+}
 ---
 
-<section class="messages-inbox" aria-labelledby="messages-heading">
-  <div class="inbox-head">
-    <div class="eyebrow-row">
-      <p class="eyebrow">
-        <span class="eyebrow__dot" aria-hidden="true"></span>
-        messages
-      </p>
-      {view.kind === 'ready' && <p class="inbox-count">{view.countLabel}</p>}
+<section class="messages-inbox" aria-labelledby="messages-heading" data-slot="messages.stage">
+  <div class="messages-heading-row">
+    <h1 class="d45-display-title messages-title" id="messages-heading">friends</h1>
+    <button
+      class="friend-actions"
+      type="button"
+      popovertarget="friend-actions-menu"
+      aria-label="Add or manage friends"
+      aria-haspopup="menu"
+      data-slot="friends.actions"
+    >
+      <span class="d45-icon-surface friend-actions__surface" aria-hidden="true">
+        <svg class="friend-actions__plus" viewBox="0 0 20 20" aria-hidden="true">
+          <path d="M10 4v12M4 10h12"></path>
+        </svg>
+      </span>
+    </button>
+    <div
+      id="friend-actions-menu"
+      popover="auto"
+      class="d45-menu friend-actions-menu"
+      role="menu"
+      aria-label="Friend actions"
+    >
+      <a class="d45-menu__item" role="menuitem" href="/profile#invite">add friend</a>
+      <a class="d45-menu__item" role="menuitem" href="/profile#invitations">invitations</a>
+      <a class="d45-menu__item" role="menuitem" href="/profile#circle">manage friends</a>
     </div>
-    <h1 class="inbox-title" id="messages-heading">direct messages</h1>
-    <p class="inbox-lede">1:1 conversations with your mutuals. members-only.</p>
+  </div>
+
+  <div class="messages-status" role="status" aria-label="Direct messages status">
+    <span><i class="d45-status-dot" aria-hidden="true"></i>direct messages</span>
+    <span>{view.kind === 'ready' ? view.countLabel : 'members-only'}</span>
   </div>
 
   {view.alerts.length > 0 && (
@@ -42,398 +88,375 @@ const { view, composePopoverId = 'compose-chooser' } = Astro.props;
   )}
 
   {view.kind === 'ready' && (
-    <ul class="thread-list">
-      {view.rows.map((row) => (
-        <li class="thread-item">
-          <a class="thread-row" href={row.href}>
-            {row.hasAvatar ? (
-              <img
-                class="thread-avatar thread-avatar--img"
-                src={avatarUrl(row.peerDid)}
-                alt=""
-                width="40"
-                height="40"
-              />
-            ) : (
-              <span
-                class:list={['thread-avatar', `thread-avatar--${row.tint}`]}
-                aria-hidden="true"
-              >
-                {row.initial}
+    <ul class="friend-rail" aria-label="Friends and message previews" data-slot="messages.rail">
+      {view.rows.map((row) => {
+        const [cardA, cardB] = cardTintFor(row.peerDid);
+        return (
+          <li class="friend-item">
+            <a
+              class="d45-tinted-card friend-card"
+              href={row.href}
+              style={`--card-a: ${cardA}; --card-b: ${cardB};`}
+              data-slot="messages.card"
+            >
+              <span class="d45-avatar-spark" aria-hidden="true">
+                <span class="d45-avatar-spark__circle">
+                  {row.hasAvatar ? (
+                    <img
+                      class="d45-avatar-spark__img"
+                      src={avatarUrl(row.peerDid)}
+                      alt=""
+                      width="32"
+                      height="32"
+                    />
+                  ) : (
+                    row.initial
+                  )}
+                </span>
+                <i class="d45-avatar-spark__star d45-avatar-spark__star--large"></i>
+                <i class="d45-avatar-spark__star d45-avatar-spark__star--small"></i>
               </span>
-            )}
-            <span class="thread-main">
-              <span class="thread-name">{row.name}</span>
-              <span class="thread-meta" title={row.peerDid}>{row.meta}</span>
-              <span class="thread-preview">{row.preview}</span>
-            </span>
-            <time class="thread-time" datetime={row.lastMessageAt}>{row.relativeTime}</time>
-          </a>
-        </li>
-      ))}
+              <span class="friend-copy">
+                <span class="friend-head">
+                  <span class="friend-identity">
+                    <strong>{row.name}</strong>
+                    <span title={row.peerDid}>{row.meta}</span>
+                  </span>
+                  <time class="friend-time" datetime={row.lastMessageAt}>{row.relativeTime}</time>
+                </span>
+                <span class="friend-preview">{row.preview}</span>
+              </span>
+            </a>
+          </li>
+        );
+      })}
     </ul>
   )}
 
   {view.kind === 'empty' && (
-    <section class="messages-card" aria-labelledby="messages-empty-heading">
-      <SparkleGroup variant="empty" tone="rose" />
-      <h2 id="messages-empty-heading">no messages yet</h2>
-      <p class="messages-card__body">start a chat with someone in your circle.</p>
-      <button type="button" class="messages-card__cta" popovertarget={composePopoverId}>
-        new message
-      </button>
-      <a class="messages-card__quiet" href="/profile">go to your circle</a>
-    </section>
+    <div class="messages-card-wrap">
+      <section class="d45-glass-card messages-card" aria-labelledby="messages-empty-heading">
+        <SparkleGroup variant="empty" tone="rose" />
+        <h2 id="messages-empty-heading">no messages yet</h2>
+        <p class="messages-card__body">start a chat with someone in your circle.</p>
+        <button
+          type="button"
+          class="d45-pill-btn d45-pill-btn--primary messages-card__cta"
+          popovertarget={composePopoverId}
+        >
+          new message
+        </button>
+        <a class="d45-pill-btn d45-pill-btn--ghost messages-card__quiet" href="/profile">
+          go to your circle
+        </a>
+      </section>
+    </div>
   )}
 
   {view.kind === 'no-mutuals' && (
-    <section class="messages-card" aria-labelledby="messages-no-mutuals-heading">
-      <SparkleGroup variant="empty" tone="iris" />
-      <h2 id="messages-no-mutuals-heading">your circle is empty</h2>
-      <p class="messages-card__body">invite a friend to start messaging.</p>
-      <a class="messages-card__cta" href="/profile">invite friends</a>
-    </section>
+    <div class="messages-card-wrap">
+      <section class="d45-glass-card messages-card" aria-labelledby="messages-no-mutuals-heading">
+        <SparkleGroup variant="empty" tone="iris" />
+        <h2 id="messages-no-mutuals-heading">your circle is empty</h2>
+        <p class="messages-card__body">invite a friend to start messaging.</p>
+        <a class="d45-pill-btn d45-pill-btn--primary messages-card__cta" href="/profile">
+          invite friends
+        </a>
+      </section>
+    </div>
   )}
 
   {view.kind === 'error' && (
-    <section class="messages-card" aria-labelledby="messages-error-heading">
-      <h2 id="messages-error-heading">messages unavailable</h2>
-      <p class="messages-card__body">Refresh to try again.</p>
-      <a class="messages-card__cta" href="/messages">try again</a>
-    </section>
+    <div class="messages-card-wrap">
+      <section class="d45-glass-card messages-card" aria-labelledby="messages-error-heading">
+        <h2 id="messages-error-heading">messages unavailable</h2>
+        <p class="messages-card__body">Refresh to try again.</p>
+        <a class="d45-pill-btn d45-pill-btn--primary messages-card__cta" href="/messages">
+          try again
+        </a>
+      </section>
+    </div>
   )}
 </section>
 
 <style>
   .messages-inbox {
-    font-family: var(--typography-family-ui);
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    width: 100%;
+    min-height: 0;
+    padding-top: 18px;
+    font-family: var(--font-ui);
   }
 
-  .eyebrow-row {
+  .messages-heading-row,
+  .messages-status,
+  .messages-alerts,
+  .messages-card-wrap {
+    flex: none;
+    width: min(430px, calc(100cqw - 40px));
+    margin-inline: auto;
+  }
+
+  .messages-heading-row {
+    position: relative;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: var(--space-4);
-    min-height: 12px;
+    min-height: 44px;
   }
 
-  .eyebrow {
+  .friend-actions {
+    position: relative;
+    anchor-name: --friend-actions-trigger;
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 44px;
+    height: 44px;
+    margin-right: -3px;
+    padding: 0;
+    border: 0;
+    border-radius: 14px;
+    color: var(--ink);
+    background: transparent;
+    cursor: pointer;
+  }
+
+  .friend-actions__plus {
+    width: 18px;
+    height: 18px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+  }
+
+  .friend-actions:focus-visible {
+    outline: 2px solid var(--focus-ring-shell);
+    outline-offset: 2px;
+  }
+
+  .friend-actions:active .friend-actions__surface {
+    transform: scale(0.93);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .friend-actions:hover .friend-actions__surface {
+      border-color: color-mix(in srgb, var(--ink) 32%, transparent);
+      filter: brightness(1.06);
+      transform: translateY(-1px);
+    }
+  }
+
+  .friend-actions-menu {
+    position: fixed;
+    inset: auto;
+    top: calc(var(--safe-top) + 124px);
+    right: max(20px, calc((100% - min(430px, calc(100% - 40px))) / 2));
+  }
+
+  @supports (position-anchor: --friend-actions-trigger) {
+    .friend-actions-menu {
+      position-anchor: --friend-actions-trigger;
+      top: calc(anchor(bottom) + 6px);
+      right: anchor(right);
+    }
+  }
+
+  .messages-status {
     display: flex;
     align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-top: 13px;
+    color: var(--muted);
+    font-size: 9.5px;
+    letter-spacing: 0.05em;
+  }
+
+  .messages-status > span:first-child {
+    display: inline-flex;
+    align-items: center;
     gap: 6px;
-    margin: 0;
-    color: var(--color-berry);
-    font-size: var(--typography-size-eyebrow);
-    font-weight: 500;
-    line-height: var(--typography-line-height-tight);
-    letter-spacing: var(--typography-letter-spacing-eyebrow);
-    text-transform: uppercase;
-  }
-
-  .eyebrow__dot {
-    flex: none;
-    width: 6px;
-    height: 6px;
-    border-radius: var(--radius-pill);
-    background: var(--color-berry);
-  }
-
-  .inbox-count {
-    margin: 0;
-    color: var(--color-muted);
-    font-size: var(--typography-size-hint);
-    line-height: var(--typography-line-height-tight);
-    white-space: nowrap;
-  }
-
-  .inbox-title {
-    margin: 7px 0 0;
-    color: var(--color-text);
-    font-family: var(--typography-family-wordmark);
-    font-size: var(--typography-size-display);
-    font-weight: var(--typography-weight-bold);
-    line-height: var(--typography-line-height-display);
-    letter-spacing: -0.028em;
-  }
-
-  .inbox-lede {
-    margin: 10px 0 0;
-    color: var(--color-muted);
-    font-size: var(--typography-size-caption);
-    line-height: 1.4;
+    color: var(--accent);
   }
 
   .messages-alerts {
     display: flex;
     flex-direction: column;
-    gap: var(--space-2);
-    margin-top: var(--space-4);
+    gap: 8px;
+    margin-top: 12px;
   }
 
   .messages-alerts :global(.alert) {
     margin: 0;
   }
 
-  .thread-list {
-    margin: 18px 0 0;
-    padding: 4px 0;
-    list-style: none;
-    border-radius: var(--radius-card);
-    background: var(--color-surface);
-    box-shadow:
-      inset 0 0 0 var(--border-width) var(--color-hairline),
-      var(--elevation-friends-row);
-  }
-
-  .thread-item {
-    position: relative;
-  }
-
-  .thread-item + .thread-item::before {
-    position: absolute;
-    top: 0;
-    right: var(--size-messages-row-pad-x);
-    left: var(--size-messages-row-pad-x);
-    height: 1px;
-    background: var(--color-hairline);
-    content: '';
-  }
-
-  .thread-row {
-    display: grid;
-    grid-template-columns: var(--size-friend-avatar) minmax(0, 1fr) auto;
-    align-items: center;
-    gap: 10px;
-    min-height: var(--size-messages-row-min-h);
-    padding: var(--size-messages-row-pad-y) var(--size-messages-row-pad-x);
-    color: var(--color-text);
-    text-decoration: none;
-  }
-
-  .thread-row:focus-visible {
-    outline: var(--border-width-strong) solid var(--color-focus);
-    outline-offset: var(--focus-offset);
-  }
-
-  .thread-avatar {
-    display: grid;
-    place-items: center;
-    flex: none;
-    width: var(--size-friend-avatar);
-    height: var(--size-friend-avatar);
-    overflow: hidden;
-    border-radius: var(--radius-pill);
-    color: var(--palette-light-ink);
-    font-size: 15px;
-    font-weight: 500;
-    line-height: 1;
-  }
-
-  .thread-avatar--img {
-    display: block;
-    object-fit: cover;
-  }
-
-  .thread-avatar--gold {
-    background: var(--palette-dark-gold);
-  }
-
-  .thread-avatar--foam {
-    background: var(--palette-dark-foam);
-  }
-
-  .thread-avatar--rose {
-    background: var(--palette-dark-rose);
-  }
-
-  .thread-avatar--iris {
-    background: var(--palette-dark-iris);
-  }
-
-  .thread-main {
+  .friend-rail {
+    --friend-card-width: min(430px, calc(100cqw - 40px));
     display: flex;
+    flex: 1 1 auto;
     flex-direction: column;
+    gap: 10px;
+    width: 100%;
+    min-height: 0;
+    margin: 0;
+    padding: 9px max(20px, calc((100cqw - var(--friend-card-width)) / 2)) 30px;
+    list-style: none;
+    overflow-y: auto;
+    overflow-x: hidden;
+    scroll-snap-type: y proximity;
+    scroll-padding-block: 9px 30px;
+    scrollbar-width: none;
+    overscroll-behavior-y: contain;
+    touch-action: pan-y;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .friend-rail::-webkit-scrollbar {
+    display: none;
+  }
+
+  .friend-item {
+    display: flex;
+    flex: none;
+    width: var(--friend-card-width);
+  }
+
+  .friend-card {
+    display: grid;
+    grid-template-columns: 44px minmax(0, 1fr);
+    align-items: center;
+    gap: 13px;
+    width: 100%;
+    min-height: 88px;
+    padding: 11px 13px;
+    text-decoration: none;
+    scroll-snap-align: center;
+  }
+
+  .friend-card:focus-visible {
+    outline: 2px solid var(--focus-ring-shell);
+    outline-offset: 2px;
+  }
+
+  .friend-copy {
+    display: grid;
+    gap: 7px;
     min-width: 0;
   }
 
-  .thread-name {
+  .friend-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .friend-identity {
+    display: grid;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .friend-identity strong,
+  .friend-identity span,
+  .friend-preview {
     overflow: hidden;
-    color: var(--color-text);
-    font-size: var(--typography-size-body);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .friend-identity strong {
+    color: var(--ink);
+    font-size: 14px;
     font-weight: 500;
-    line-height: var(--typography-line-height-tight);
-    text-overflow: ellipsis;
+    line-height: 1.15;
+  }
+
+  .friend-identity span {
+    color: var(--muted);
+    font-size: 9px;
+    line-height: 1.15;
+  }
+
+  .friend-time {
+    flex: none;
+    padding-top: 1px;
+    color: var(--muted);
+    font-size: 9px;
+    line-height: 1.15;
     white-space: nowrap;
   }
 
-  .thread-meta {
-    margin-top: 2px;
-    overflow: hidden;
-    color: var(--color-muted);
-    font-size: var(--typography-size-hint);
-    line-height: var(--typography-line-height-tight);
-    text-overflow: ellipsis;
-    white-space: nowrap;
+  .friend-preview {
+    display: block;
+    min-width: 0;
+    color: var(--muted);
+    font-size: 10.5px;
+    line-height: 1.3;
   }
 
-  .thread-preview {
-    margin-top: 3px;
-    overflow: hidden;
-    color: var(--color-muted);
-    font-size: var(--typography-size-caption);
-    line-height: var(--typography-line-height-tight);
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .thread-time {
-    align-self: start;
-    padding-top: 2px;
-    color: var(--color-muted);
-    font-size: var(--typography-size-hint);
-    line-height: var(--typography-line-height-tight);
-    white-space: nowrap;
-  }
-
-  @media (hover: hover) and (pointer: fine) {
-    .thread-row:hover .thread-name {
-      color: var(--color-berry);
-    }
+  .messages-card-wrap {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 16px 0 24px;
   }
 
   .messages-card {
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: var(--space-2);
-    margin-top: 18px;
-    padding: var(--size-card-pad-y) var(--space-5);
-    border-radius: var(--radius-card);
-    background: var(--color-surface);
-    box-shadow:
-      inset 0 0 0 var(--border-width) var(--color-hairline),
-      var(--elevation-friends-row);
+    gap: 8px;
+    padding: 28px 20px;
     text-align: center;
   }
 
   .messages-card h2 {
     margin: 0;
-    color: var(--color-text);
-    font-family: var(--typography-family-wordmark);
-    font-size: var(--typography-size-author);
-    font-weight: var(--typography-weight-bold);
-    line-height: var(--typography-line-height-tight);
+    color: var(--ink);
+    font-family: var(--font-wordmark);
+    font-size: 17px;
+    font-weight: 700;
+    line-height: 1.2;
   }
 
   .messages-card__body {
     max-width: 34ch;
     margin: 0;
-    color: var(--color-muted);
-    font-size: var(--typography-size-caption);
-    line-height: var(--typography-line-height-body);
+    color: var(--muted);
+    font-size: 12px;
+    line-height: 1.45;
   }
 
   .messages-card__cta {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-height: var(--size-hit-target);
-    margin-top: var(--space-2);
-    padding: 0 var(--space-5);
-    border: 0;
-    border-radius: var(--radius-pill);
-    background: var(--color-berry);
-    color: var(--color-accent-ink);
-    font-family: inherit;
-    font-size: var(--typography-size-body);
-    font-weight: var(--typography-weight-bold);
-    line-height: var(--typography-line-height-tight);
-    text-decoration: none;
-    transition: filter var(--motion-hover) var(--motion-ease-out);
+    margin-top: 8px;
   }
 
-  .messages-card__quiet {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-height: var(--size-hit-target);
-    color: var(--color-berry);
-    font-size: var(--typography-size-body);
-    font-weight: var(--typography-weight-bold);
-    line-height: var(--typography-line-height-tight);
-    text-decoration: none;
-  }
-
-  .messages-card__quiet:focus-visible,
-  .messages-card__cta:focus-visible {
-    outline: var(--border-width-strong) solid var(--color-focus);
-    outline-offset: var(--focus-offset);
-  }
-
-  @media (hover: hover) and (pointer: fine) {
-    .messages-card__quiet:hover {
-      text-decoration: underline;
-    }
-  }
-
-  @media (hover: hover) and (pointer: fine) {
-    .messages-card__cta:hover {
-      filter: brightness(1.06);
-    }
-  }
-
-  .messages-card__cta:active {
-    filter: brightness(0.95);
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .messages-card__cta {
-      transition: none;
-    }
-  }
-
-  @media (min-width: 1100px) {
-    .eyebrow-row {
-      min-height: 14px;
+  @media (min-width: 1024px) {
+    .messages-inbox {
+      padding-top: 22px;
     }
 
-    .inbox-title {
-      margin-top: 10px;
-      font-size: var(--typography-size-display-desktop);
-      letter-spacing: -0.026em;
+    .messages-title {
+      font-size: 34px;
     }
 
-    .inbox-lede {
-      font-size: var(--typography-size-body);
+    .messages-status {
+      margin-top: 14px;
     }
 
-    .thread-list {
-      margin-top: 24px;
+    .friend-rail {
+      gap: 11px;
     }
 
-    .thread-row {
-      min-height: var(--size-messages-row-min-h-desktop);
-      padding: var(--size-messages-row-pad-y-desktop) var(--size-messages-row-pad-x-desktop);
-    }
-
-    .thread-item + .thread-item::before {
-      right: var(--size-messages-row-pad-x-desktop);
-      left: var(--size-messages-row-pad-x-desktop);
-    }
-
-    .thread-name {
-      font-size: var(--typography-size-author);
-    }
-
-    .thread-meta,
-    .thread-preview {
-      font-size: var(--typography-size-hint);
-    }
-
-    .messages-card {
-      margin-top: 24px;
-      padding: var(--size-card-pad-y-desktop) var(--space-8);
-      border-radius: var(--radius-card-desktop);
+    .friend-card {
+      min-height: 92px;
+      border-radius: 16px;
     }
   }
 </style>

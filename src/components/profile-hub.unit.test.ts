@@ -29,13 +29,15 @@ describe('D35 profile hub and top-bar profile button (#101)', () => {
     expect(button).not.toMatch(/\b(private|confidential)\b/i);
   });
 
-  it('SparkleGroup frames the profile button with the empty three-sparkle motif and tokens', async () => {
+  it('SparkleGroup frames the profile button with the canonical D45 44x44 three-sparkle SVG', async () => {
     const sparkle = await read('src/components/SparkleGroup.astro');
     expect(sparkle).toContain('framed?: boolean');
     expect(sparkle).toContain("'sparkle-group--framed': framed && variant === 'empty'");
-    expect(sparkle).toContain('var(--size-profile-sparkle-large)');
-    expect(sparkle).toContain('var(--size-profile-sparkle-medium)');
-    expect(sparkle).toContain('var(--size-profile-sparkle-small)');
+    expect(sparkle).toContain('viewBox="0 0 19 20"');
+    expect(sparkle).toContain('viewBox="0 0 44 44"');
+    expect(sparkle).toContain('var(--brand-spark-one)');
+    expect(sparkle).toContain('var(--brand-spark-two)');
+    expect(sparkle).toContain('var(--brand-spark-three)');
     expect(sparkle).toContain('pointer-events: none;');
     expect(sparkle).toContain('sparkle-group__lg');
     expect(sparkle).toContain('sparkle-group__md');
@@ -120,7 +122,7 @@ describe('D35 profile hub and top-bar profile button (#101)', () => {
     expect(profile).toContain('variant="profile"');
     expect(profile).toContain('viewer={{ did, profile: viewerProfile }}');
     expect(profile).toContain('current');
-    expect(identity).toContain('class="identity"');
+    expect(identity).toContain('identity');
     expect(identity).toContain('class="identity__avatar');
     expect(identity).toContain('class="identity__name"');
     expect(identity).toContain('class="identity__handle"');

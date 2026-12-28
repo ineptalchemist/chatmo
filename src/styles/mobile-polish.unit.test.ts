@@ -117,19 +117,25 @@ describe('mobile polish contract (#85, docs/design/mobile-shell.md section 12.4)
     expect(touchRule, 'interactive touch-action group').toBeTruthy();
     expect(touchRule?.body).toContain('touch-action: manipulation;');
 
+    const allowedTouchNone = new Set(['.sheet-head', '.story-viewer__card', '.showcase-card']);
     const noneRules: string[] = [];
     for (const [file, source] of Object.entries(await productionSources())) {
       const rules = scan(styleBlocks(source, file)).rules;
       for (const rule of rules) {
         if (/touch-action:\s*none/.test(rule.body)) {
           noneRules.push(`${file}: ${rule.prelude}`);
-          // D18: only the mobile chat sheet header (vertical drag-to-collapse)
-          // is touch-action: none; never html/body/the page or a scrolling list.
-          expect(rule.prelude, `${file}: only the chat sheet drag header`).toBe('.sheet-head');
+          // D18/D45: only dedicated swipe/drag surfaces (legacy .sheet-head,
+          // D45 .story-viewer__card, and D45 landing .showcase-card) use
+          // touch-action: none; never html/body/lists.
+          expect(allowedTouchNone.has(rule.prelude), `${file}: unexpected touch-action: none on ${rule.prelude}`).toBe(true);
         }
       }
     }
-    expect(noneRules).toEqual(['src/components/StoriesComments.astro: .sheet-head']);
+    expect(noneRules).toEqual([
+      'src/components/LoginLanding.astro: .showcase-card',
+      'src/components/StoriesComments.astro: .sheet-head',
+      'src/components/StoryViewerDialog.astro: .story-viewer__card',
+    ]);
 
     const base = await read('src/layouts/Base.astro');
     expect(base).not.toMatch(/maximum-scale|user-scalable\s*=\s*no|user-scalable=no/i);
@@ -190,6 +196,8 @@ describe('mobile polish contract (#85, docs/design/mobile-shell.md section 12.4)
       '.story-card',
       '.story-rail',
       '.story-image',
+      '.story-viewer__card',
+      '.story-viewer__img',
       '.sheet-head',
       '.chat-handle',
     ]);
@@ -332,6 +340,7 @@ describe('mobile polish contract (#85, docs/design/mobile-shell.md section 12.4)
       '@container expanded (min-width: 720px)',
       '@container expanded-viewport (min-width: 1024px)',
       '@container expanded-viewport (max-width: 1023px)',
+      '@container landing (min-width: 760px)',
     ]);
 
     for (const [file, source] of Object.entries(await productionSources())) {
@@ -361,11 +370,10 @@ describe('mobile polish contract (#85, docs/design/mobile-shell.md section 12.4)
     expect(tokensCss).toContain('--size-dock-w: min(15.5rem, calc(100vw - 2rem));');
 
     const rail = await read('src/components/StoryRail.astro');
-    expect(rail).toContain('--rail-card-w: min(');
-    expect(rail).toContain('calc(100cqw - 2 * var(--space-5))');
-    expect(rail).toContain('calc((100cqh - 32px) * 306 / 480)');
+    expect(rail).toContain('--rail-card-w: var(');
+    expect(rail).toContain('--story-card-width');
     const stories = await read('src/pages/stories.astro');
-    expect(stories).toContain('calc((100cqh - 32px) * 306 / 480)');
+    expect(stories).toContain('var(--story-card-width)');
     const card = await read('src/components/StoryCard.astro');
     expect(card).toContain('aspect-ratio: 306 / 480;');
     expect(card).toContain('aspect-ratio: 350 / 624;');

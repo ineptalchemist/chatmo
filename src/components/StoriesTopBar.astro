@@ -100,33 +100,38 @@ const safeCount =
 
 <style>
   .topbar {
+    position: relative;
+    z-index: 6;
     flex: none;
     display: flex;
     flex-direction: column;
-    gap: var(--space-5);
-    padding: calc(var(--space-6) + var(--safe-top)) var(--space-5) 0;
-    font-family: var(--typography-family-ui);
+    gap: 0;
+    width: calc(100% - 40px);
+    max-width: 1180px;
+    margin-inline: auto;
+    padding: max(clamp(21px, 6.2vw, 28px), calc(var(--safe-top) + 12px)) 0 0;
+    font-family: var(--font-ui, var(--typography-family-ui));
   }
 
   .topbar-row {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: var(--space-4);
+    gap: 16px;
   }
 
   .wordmark {
     position: relative;
     display: inline-flex;
     align-items: flex-start;
-    gap: 0.25em;
-    color: var(--color-text);
-    font-family: var(--typography-family-wordmark);
-    font-size: var(--typography-size-wordmark-mobile);
-    font-weight: var(--typography-weight-bold);
-    line-height: var(--typography-line-height-tight);
+    gap: 0;
+    color: var(--ink, var(--color-text));
+    font-family: var(--font-wordmark, var(--typography-family-wordmark));
+    font-size: 20px;
+    font-weight: 700;
+    line-height: 1.2;
     text-decoration: none;
-    letter-spacing: -0.01em;
+    letter-spacing: -0.2px;
     view-transition-name: wordmark;
   }
 
@@ -188,8 +193,13 @@ const safeCount =
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: var(--space-4);
-    font-size: var(--typography-size-meta);
+    gap: 12px;
+    width: var(--story-card-width);
+    margin: 22px auto 0;
+    padding-inline: 4px;
+    color: var(--muted, var(--color-muted));
+    font-size: 9.5px;
+    letter-spacing: 0.05em;
     line-height: var(--typography-line-height-tight);
   }
 
@@ -200,25 +210,26 @@ const safeCount =
   .active-now {
     display: inline-flex;
     align-items: center;
-    gap: var(--space-2);
-    color: var(--color-berry);
-    font-weight: var(--typography-weight-bold);
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
+    gap: 6px;
+    color: var(--accent, var(--color-berry));
+    font-weight: 400;
+    letter-spacing: 0.05em;
+    text-transform: lowercase;
     white-space: nowrap;
   }
 
   .active-dot {
-    width: var(--size-unread-dot);
-    height: var(--size-unread-dot);
-    border-radius: var(--radius-pill);
-    background: var(--color-berry);
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    background: currentColor;
+    box-shadow: 0 0 7px currentColor;
     flex: none;
   }
 
   .active-count {
-    color: var(--color-muted);
-    font-weight: var(--typography-weight-regular);
+    color: var(--muted, var(--color-muted));
+    font-weight: 400;
     white-space: nowrap;
   }
 
@@ -255,14 +266,6 @@ const safeCount =
   }
 
   @media (min-width: 1024px) {
-    .topbar {
-      padding: calc(var(--space-8) + var(--safe-top)) var(--size-gutter-desktop) 0;
-    }
-
-    .wordmark {
-      font-size: var(--typography-size-wordmark);
-    }
-
     .close-link {
       --close-visual: var(--size-close-button);
     }

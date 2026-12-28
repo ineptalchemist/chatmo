@@ -1,9 +1,12 @@
 ---
-// Centered rail of StoryCards with D18 anchors and the story indicator (first card starts centered).
-// Props: items (StoryCardItem[]), now, hrefFor, imageFor, activeIndex, idPrefix. Covered by stories-rail/mobile-polish units and e2e/05, 09.
+// D45 centered rail of StoryCards with fluid 306:480 sizing, card-relative glass
+// arrows, metadata attributes for #active-handle/#active-comments, and FLIP rect capture.
+// Props: items (StoryCardItem[]), now, hrefFor, imageFor, activeIndex, idPrefix.
+// Covered by stories-rail/mobile-polish units and e2e/05, 09.
 import StoryCard from './StoryCard.astro';
 import {
   storyCardAnchorId,
+  storyChatAnchorId,
   storyExpandedHref,
   type StoryCardItem,
   type TimeInput,
@@ -40,43 +43,80 @@ const nextHref = `#${anchors[nextIndex] ?? 'story-rail'}`;
 function storyHref(item: StoryCardItem): string {
   return storyExpandedHref(item.repo, item.story.rkey);
 }
+
+function itemHandle(item: StoryCardItem): string {
+  const handle = item.story.author?.handle?.trim();
+  if (handle) return `@${handle}`;
+  const tail = item.repo.replace(/^did:(plc|web):/, '') || item.repo;
+  return tail.length > 14 ? `${tail.slice(0, 10)}…${tail.slice(-3)}` : tail;
+}
+
+function commentsHref(item: StoryCardItem): string {
+  const base = hrefFor ? hrefFor(item) : storyHref(item);
+  const hash = storyChatAnchorId(item.repo, item.story.rkey, idPrefix);
+  return `${base}#${hash}`;
+}
 ---
 
 {items.length > 0 && (
   <div class="story-rail" role="region" aria-label="Active stories">
     {items.length > 1 && (
       <>
-        <a class="rail-arrow rail-arrow--prev" href={prevHref} aria-label="Previous story">
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path
-              d="M15 5l-7 7 7 7"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            />
-          </svg>
+        <a
+          class="rail-arrow rail-arrow--prev"
+          href={prevHref}
+          aria-label="Previous story"
+          data-disabled={safeActive <= 0 ? '' : undefined}
+          aria-disabled={safeActive <= 0 ? 'true' : undefined}
+        >
+          <span class="story-arrow__face" aria-hidden="true">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                d="M14.5 5.5 8 12l6.5 6.5"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+            </svg>
+          </span>
         </a>
-        <a class="rail-arrow rail-arrow--next" href={nextHref} aria-label="Next story">
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path
-              d="M9 5l7 7-7 7"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            />
-          </svg>
+        <a
+          class="rail-arrow rail-arrow--next"
+          href={nextHref}
+          aria-label="Next story"
+          data-disabled={safeActive >= items.length - 1 ? '' : undefined}
+          aria-disabled={safeActive >= items.length - 1 ? 'true' : undefined}
+        >
+          <span class="story-arrow__face" aria-hidden="true">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                d="m9.5 5.5 6.5 6.5-6.5 6.5"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+            </svg>
+          </span>
         </a>
       </>
     )}
     <ul class="rail-track">
       {items.map((item, index) => {
         const image = imageFor?.(item);
+        const key = `${item.repo}/${item.story.rkey}`;
         return (
-          <li class="rail-item">
+          <li
+            class="rail-item"
+            data-story-index={index}
+            data-story-key={key}
+            data-story-handle={itemHandle(item)}
+            data-story-comments-href={commentsHref(item)}
+            data-story-comments-label="open chat"
+          >
             <StoryCard
               story={item.story}
               variant="rail"
@@ -94,26 +134,26 @@ function storyHref(item: StoryCardItem): string {
   </div>
 )}
 
+<script>
+  import { initStoryRails } from './story-rail';
+  initStoryRails();
+</script>
+
 <style>
   .story-rail {
-    /* Container-query card width: rail-body (.rail-body in stories.astro) is
-       the size container, so cards scale continuously with both available
-       width and height (100cqh - 32px = card height; 306/480 aspect ratio). */
-    --rail-card-w: min(
-      306px,
-      calc(100cqw - 2 * var(--space-5)),
-      calc((100cqh - 32px) * 306 / 480)
+    /* D45 fluid card width (18-neon-final/styles.css): 306:480 aspect ratio
+       scaling continuously with viewport height and shell container width up to 350px. */
+    container-type: inline-size;
+    --rail-card-w: var(
+      --story-card-width,
+      min(calc(100cqw - 40px), clamp(240px, calc(63.75dvh - 165.75px), 350px))
     );
-    /* Symmetric start/end padding = (track width - card width) / 2, so
-       the first card is horizontally centered at scrollLeft 0 and every card
-       centers when snapped/anchor-scrolled (J8). */
-    --rail-pad: max(0px, calc((100% - var(--rail-card-w)) / 2));
+    --rail-pad: max(20px, calc((100cqw - var(--rail-card-w)) / 2));
     position: relative;
     display: flex;
     align-items: center;
-    flex: 1 1 auto;
+    flex: 0 1 auto;
     width: 100%;
-    height: 100%;
     min-height: 0;
     -webkit-user-select: none;
     user-select: none;
@@ -122,17 +162,18 @@ function storyHref(item: StoryCardItem): string {
   .rail-track {
     display: flex;
     align-items: center;
-    gap: var(--space-3);
+    gap: 10px;
     width: 100%;
-    height: 100%;
-    margin: 0;
-    padding: 0 var(--rail-pad);
+    min-height: 0;
+    margin: -10px 0 -24px;
+    padding: 10px var(--rail-pad) 24px;
     list-style: none;
     overflow-x: auto;
     overflow-y: hidden;
     scroll-snap-type: x var(--motion-ease-snap);
     scroll-padding-inline: var(--rail-pad);
     scrollbar-width: none;
+    touch-action: pan-x pan-y;
     -webkit-overflow-scrolling: touch;
     overscroll-behavior-x: contain;
   }
@@ -145,37 +186,46 @@ function storyHref(item: StoryCardItem): string {
     display: flex;
     align-items: center;
     flex: 0 0 auto;
-    height: 100%;
     scroll-snap-align: center;
   }
 
   .rail-arrow {
-    display: none;
     position: absolute;
     top: 50%;
-    z-index: 2;
-    align-items: center;
-    justify-content: center;
+    z-index: 8;
+    display: grid;
+    place-items: center;
     width: var(--size-hit-target);
     height: var(--size-hit-target);
     padding: 0;
-    border: var(--border-width) solid var(--glass-border);
-    border-radius: var(--radius-pill);
-    background: var(--glass-fill);
-    color: var(--color-muted);
-    box-shadow: var(--elevation-dock);
-    backdrop-filter: blur(var(--glass-blur));
+    border: 0;
+    background: transparent;
+    color: var(--ink, var(--color-text));
     text-decoration: none;
     transform: translateY(-50%);
+    cursor: pointer;
+  }
+
+  .story-arrow__face {
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    border: 1px solid var(--line, var(--glass-border));
+    border-radius: 50%;
+    background: color-mix(in srgb, var(--shell) 82%, transparent);
+    box-shadow: var(--shadow-control);
+    backdrop-filter: blur(12px);
     transition:
-      border-color var(--motion-hover) var(--motion-ease-out),
-      color var(--motion-hover) var(--motion-ease-out);
+      opacity 0.15s ease,
+      transform 90ms cubic-bezier(0.2, 0.8, 0.2, 1),
+      filter 120ms ease;
   }
 
   @media (hover: hover) and (pointer: fine) {
-    .rail-arrow:hover {
-      border-color: var(--color-boundary);
-      color: var(--color-text);
+    .rail-arrow:not([data-disabled]):hover .story-arrow__face {
+      filter: brightness(1.04);
+      transform: scale(1.04);
     }
   }
 
@@ -183,26 +233,37 @@ function storyHref(item: StoryCardItem): string {
     filter: brightness(0.95);
   }
 
-  .rail-arrow svg {
-    width: 16px;
-    height: 16px;
+  .rail-arrow:not([data-disabled]):active .story-arrow__face {
+    transform: scale(0.93);
   }
 
-  /* Viewport-edge arrows stay outside the centered card at every width
-     (first card at 1440 spans x=540..900, card 2 x=932..1292). */
+  .rail-arrow[data-disabled] {
+    cursor: default;
+  }
+
+  .rail-arrow[data-disabled] .story-arrow__face {
+    opacity: 0.28;
+  }
+
+  .rail-arrow svg {
+    width: 14px;
+    height: 14px;
+  }
+
+  /* Card-relative placement matching 18-neon-final/styles.css */
   .rail-arrow--prev {
-    left: var(--space-12);
+    left: max(0px, calc(50% - var(--rail-card-w) / 2 - 22px));
   }
 
   .rail-arrow--next {
-    right: var(--space-12);
+    right: max(0px, calc(50% - var(--rail-card-w) / 2 - 22px));
   }
 
   @media (max-height: 559px) {
     .story-rail {
       --rail-card-w: min(
         306px,
-        calc(100cqw - 2 * var(--space-5)),
+        calc(100% - 40px),
         calc(240px * 306 / 480)
       );
       flex: 0 0 240px;
@@ -212,38 +273,13 @@ function storyHref(item: StoryCardItem): string {
   }
 
   @media (min-width: 1024px) {
-    .story-rail {
-      --rail-card-w: var(--size-card-desktop-w);
-      flex: none;
-      height: auto;
-    }
-
     .rail-track {
-      gap: var(--size-rail-gap-desktop);
-      height: auto;
+      gap: 20px;
     }
-
-    .rail-item {
-      height: auto;
-    }
-
-    .rail-arrow {
-      display: inline-flex;
-      box-shadow: var(--elevation-desktop-arrow);
-    }
-  }
-
-  :global([data-frame='desktop']) .story-rail {
-    --rail-card-w: var(--size-card-desktop-w);
   }
 
   :global([data-frame='desktop']) .rail-track {
-    gap: var(--size-rail-gap-desktop);
-  }
-
-  :global([data-frame='desktop']) .rail-arrow {
-    display: inline-flex;
-    box-shadow: var(--elevation-desktop-arrow);
+    gap: 20px;
   }
 
   :global([data-frame='mobile']) .story-rail {
@@ -251,11 +287,10 @@ function storyHref(item: StoryCardItem): string {
   }
 
   :global([data-frame='mobile']) .rail-track {
-    gap: var(--space-3);
+    gap: 10px;
   }
 
   :global([data-frame='mobile']) .rail-arrow {
     display: none;
-    box-shadow: var(--elevation-dock);
   }
 </style>

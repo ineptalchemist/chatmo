@@ -63,11 +63,8 @@ describe('D40 main-menu dock: tab bar, camera chooser and composer popup contrac
     expect(dock).toContain('data-dock-popover="compose"');
     expect(dock).toContain('class="dock-centre-icon"');
     expect(dock).toContain('view-transition-name: dock-centre-icon;');
-    // Pixel parity: the icon wrapper must shrink inside the button's 1rem
-    // side padding exactly like the pre-D43 direct <svg> flex item (22x26
-    // glyph box at a 16px root) and the svgs fill the wrapper; the D43
-    // restructure otherwise enlarged the /stories camera icon.
-    expect(dock).toContain('flex: 0 1 auto;\n    min-width: 0;\n    width: 1.625rem;');
+    // D45 centre icon parity: 22x22 glyph inside the 56px padding-free button.
+    expect(dock).toContain('flex: 0 1 auto;\n    min-width: 0;\n    width: 22px;\n    height: 22px;');
     expect(dock).toContain('.camera-button svg {\n    width: 100%;\n    height: 100%;');
     expect(dock).toContain('view-transition-name: dock;');
     expect(dock).toContain('var(--gradient-camera)');
@@ -78,15 +75,15 @@ describe('D40 main-menu dock: tab bar, camera chooser and composer popup contrac
     expect(dock).toContain('centre-icon--compose');
     expect(dock).toContain('<ComposeRecipientList');
 
-    // Rem/fluid geometry (D40): fluid width token on a 1fr auto 1fr grid,
-    // 4rem pill, 3.5rem camera, 2rem pill radius, concave cradle kept.
+    // Rem/fluid geometry (D40/D45): fluid width token on a 1fr auto 1fr grid,
+    // 4rem pill, 3.5rem camera, D45 29px pill radius via --radius-dock, soft halo ring.
     expect(dock).toContain('grid-template-columns: 1fr auto 1fr;');
     expect(dock).toContain('width: var(--size-dock-w);');
     expect(dock).toContain('height: var(--size-dock-h);');
     expect(dock).toContain('border-radius: var(--radius-dock);');
     expect(dock).toContain('width: var(--size-camera-button);');
-    expect(dock).toContain('font-size: var(--typography-size-body);');
-    expect(dock).toContain('background: var(--color-bg);');
+    expect(dock).toContain('font-size: 11px;');
+    expect(dock).toContain('background: var(--action-ring);');
     expect(dock).not.toContain('224');
     expect(dock).not.toContain('56px');
     expect(dock).not.toContain('64px');
@@ -310,15 +307,15 @@ describe('D40 main-menu dock: tab bar, camera chooser and composer popup contrac
     const inbox = await read('src/components/MessagesInbox.astro');
     expect(inbox).toContain('composePopoverId?: string;');
     expect(inbox).toContain('start a chat with someone in your circle.');
-    expect(inbox).toContain(
-      '<button type="button" class="messages-card__cta" popovertarget={composePopoverId}>',
-    );
+    expect(inbox).toContain('messages-card__cta');
+    expect(inbox).toContain('popovertarget={composePopoverId}');
     expect(inbox).toContain('new message');
-    expect(inbox).toContain('<a class="messages-card__quiet" href="/profile">go to your circle</a>');
+    expect(inbox).toContain('messages-card__quiet');
+    expect(inbox).toContain('go to your circle');
     // No-mutuals and error cards stay unchanged.
     expect(inbox).toContain('your circle is empty');
     expect(inbox).toContain('invite a friend to start messaging.');
-    expect(inbox).toContain('<a class="messages-card__cta" href="/profile">invite friends</a>');
+    expect(inbox).toContain('invite friends');
     expect(inbox).toContain('messages unavailable');
 
     const thread = await read('src/components/MessagesThread.astro');

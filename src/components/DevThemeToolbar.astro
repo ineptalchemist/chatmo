@@ -1,0 +1,230 @@
+---
+// Development-only floating toolbar for /dev/* preview pages: live 4-palette
+// switcher, gentle-motion toggle (persisting chatmo_palette / chatmo_motion
+// cookies), and quick navigation across /dev workbench routes.
+interface Props {
+  active?: string;
+}
+
+const { active = '' } = Astro.props;
+
+const NAV_LINKS = [
+  { key: 'index', label: '/dev', href: '/dev' },
+  { key: 'primitives', label: 'primitives', href: '/dev/primitives' },
+  { key: 'landing', label: 'landing', href: '/dev/landing' },
+  { key: 'stories', label: 'stories', href: '/dev/stories' },
+  { key: 'messages', label: 'messages', href: '/dev/messages' },
+  { key: 'profile', label: 'profile', href: '/dev/profile' },
+  { key: 'settings', label: 'settings', href: '/dev/settings' },
+] as const;
+
+const PALETTES = [
+  { id: 'pearl-dark', aria: 'Pearl-nebula dark' },
+  { id: 'pearl-light', aria: 'Pearl-nebula light' },
+  { id: 'sunfade-dark', aria: 'Sunfade dark' },
+  { id: 'sunfade-light', aria: 'Sunfade light' },
+] as const;
+---
+
+<aside class="dev-toolbar" aria-label="Design workbench controls">
+  <nav class="dev-toolbar__nav" aria-label="Preview routes">
+    {NAV_LINKS.map((item) => (
+      <a
+        class:list={['dev-toolbar__link', { 'dev-toolbar__link--active': active === item.key }]}
+        href={item.href}
+        aria-current={active === item.key ? 'page' : undefined}
+      >
+        {item.label}
+      </a>
+    ))}
+  </nav>
+
+  <div class="dev-toolbar__controls">
+    <div class="dev-toolbar__palettes" role="group" aria-label="Switch palette">
+      {PALETTES.map((p) => (
+        <button
+          class="dev-toolbar__swatch-btn"
+          type="button"
+          data-dev-palette={p.id}
+          aria-pressed="false"
+          aria-label={p.aria}
+          title={p.aria}
+        >
+          <span class:list={['d45-swatch', `d45-swatch--${p.id}`]} aria-hidden="true"></span>
+        </button>
+      ))}
+    </div>
+    <button
+      class="dev-toolbar__motion"
+      type="button"
+      role="switch"
+      aria-checked="false"
+      data-dev-motion
+      title="Toggle gentle motion"
+    >
+      motion
+    </button>
+  </div>
+</aside>
+
+<script is:inline>
+  (() => {
+    const VALID = ['pearl-dark', 'pearl-light', 'sunfade-dark', 'sunfade-light'];
+    const root = document.documentElement;
+    const readCookie = (name) => {
+      const m = document.cookie.match(new RegExp(`(?:^|; )${name}=([^;]*)`));
+      return m ? decodeURIComponent(m[1]) : null;
+    };
+    const writeCookie = (name, value) => {
+      document.cookie = `${name}=${encodeURIComponent(value)}; path=/; max-age=31536000; samesite=lax`;
+    };
+    const initialPalette = (() => {
+      const c = readCookie('chatmo_palette');
+      if (c && VALID.includes(c)) return c;
+      if (root.dataset.palette && VALID.includes(root.dataset.palette)) return root.dataset.palette;
+      return window.matchMedia?.('(prefers-color-scheme: light)').matches
+        ? 'pearl-light'
+        : 'pearl-dark';
+    })();
+    const initialMotion = readCookie('chatmo_motion') === 'gentle';
+
+    const apply = (palette, gentle) => {
+      root.dataset.palette = palette;
+      root.dataset.reducedMotion = gentle ? 'true' : 'false';
+      for (const btn of document.querySelectorAll('[data-dev-palette]')) {
+        btn.setAttribute('aria-pressed', String(btn.dataset.devPalette === palette));
+      }
+      const mBtn = document.querySelector('[data-dev-motion]');
+      if (mBtn) mBtn.setAttribute('aria-checked', gentle ? 'true' : 'false');
+    };
+
+    apply(initialPalette, initialMotion);
+
+    document.addEventListener('click', (event) => {
+      const target = event.target instanceof Element ? event.target : null;
+      const pBtn = target?.closest('[data-dev-palette]');
+      if (pBtn) {
+        const next = pBtn.dataset.devPalette;
+        if (next && VALID.includes(next)) {
+          writeCookie('chatmo_palette', next);
+          apply(next, root.dataset.reducedMotion === 'true');
+        }
+        return;
+      }
+      const mBtn = target?.closest('[data-dev-motion]');
+      if (mBtn) {
+        const next = root.dataset.reducedMotion !== 'true';
+        writeCookie('chatmo_motion', next ? 'gentle' : 'default');
+        apply(root.dataset.palette || initialPalette, next);
+      }
+    });
+  })();
+</script>
+
+<style>
+  .dev-toolbar {
+    position: sticky;
+    top: 0;
+    z-index: 60;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px 16px;
+    padding: 10px 20px;
+    border-bottom: 1px solid var(--glass-surface-border);
+    background: color-mix(in srgb, var(--shell) 88%, transparent);
+    backdrop-filter: blur(18px);
+    font-family: var(--font-ui);
+  }
+
+  .dev-toolbar__nav {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .dev-toolbar__link {
+    display: inline-flex;
+    align-items: center;
+    height: 30px;
+    padding: 0 10px;
+    border: 1px solid transparent;
+    border-radius: 999px;
+    color: var(--muted);
+    font-size: 11px;
+    text-decoration: none;
+  }
+
+  .dev-toolbar__link--active {
+    border-color: color-mix(in srgb, var(--accent) 55%, var(--line));
+    background: color-mix(in srgb, var(--accent) 12%, transparent);
+    color: var(--ink);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .dev-toolbar__link:hover {
+      color: var(--ink);
+      background: color-mix(in srgb, var(--ink) 7%, transparent);
+    }
+  }
+
+  .dev-toolbar__controls {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .dev-toolbar__palettes {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    padding: 3px;
+    border: 1px solid var(--glass-surface-border);
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--shell-2) 64%, transparent);
+  }
+
+  .dev-toolbar__swatch-btn {
+    display: grid;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    border: 1px solid transparent;
+    border-radius: 999px;
+    background: transparent;
+    cursor: pointer;
+  }
+
+  .dev-toolbar__swatch-btn :global(.d45-swatch) {
+    width: 14px;
+    height: 14px;
+    border-radius: 999px;
+  }
+
+  .dev-toolbar__swatch-btn[aria-pressed="true"] {
+    border-color: var(--accent);
+    background: color-mix(in srgb, var(--ink) 10%, transparent);
+  }
+
+  .dev-toolbar__motion {
+    height: 30px;
+    padding: 0 11px;
+    border: 1px solid var(--glass-surface-border);
+    border-radius: 999px;
+    background: transparent;
+    color: var(--muted);
+    font-family: var(--font-ui);
+    font-size: 10px;
+    letter-spacing: 0.04em;
+    cursor: pointer;
+  }
+
+  .dev-toolbar__motion[aria-checked="true"] {
+    border-color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 16%, transparent);
+    color: var(--ink);
+  }
+</style>

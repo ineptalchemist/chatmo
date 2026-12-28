@@ -11,11 +11,18 @@
   <ul class="rows-card settings-card">
     <li class="settings-row">
       <div class="setting__copy">
+        <p class="setting__title">App settings</p>
+        <p class="setting__meta">Palette, gentle motion, and active sessions.</p>
+      </div>
+      <a href="/settings" class="d45-pill-btn settings-open">Open settings</a>
+    </li>
+    <li class="settings-row">
+      <div class="setting__copy">
         <p class="setting__title">Session</p>
         <p class="setting__meta">End this session on this device.</p>
       </div>
       <form method="POST" action="/logout" class="sign-out-form" data-astro-reload>
-        <button type="submit" class="sign-out">Sign out</button>
+        <button type="submit" class="d45-pill-btn sign-out">Sign out</button>
       </form>
     </li>
   </ul>

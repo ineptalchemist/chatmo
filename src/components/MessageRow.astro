@@ -134,19 +134,24 @@ const deleteLabel = `Delete message: ${excerpt}`;
     flex: 1 1 auto;
     min-width: 0;
     max-width: 100%;
-    padding: var(--space-2) var(--space-3) var(--size-messages-bubble-pad-bottom);
-    border: var(--border-width) solid var(--color-hairline);
-    border-radius:
-      var(--size-messages-bubble-tail-radius)
-      var(--size-messages-bubble-radius)
-      var(--size-messages-bubble-radius)
-      var(--size-messages-bubble-radius);
-    background: var(--color-bg);
-    color: var(--color-text);
+    padding: 8px 12px 9px;
+    border: 1px solid var(--glass-surface-border);
+    border-radius: 6px 14px 14px 14px;
+    background: var(--glass-surface-bg);
+    box-shadow: var(--glass-surface-inset);
+    backdrop-filter: blur(12px);
+    color: var(--ink);
+  }
+
+  .message-row--own .message-bubble {
+    border-color: color-mix(in srgb, var(--accent) 32%, var(--line));
+    background:
+      linear-gradient(145deg, color-mix(in srgb, var(--accent) 12%, transparent), transparent 64%),
+      color-mix(in srgb, var(--shell) 80%, transparent);
   }
 
   .message-row--cont .message-bubble {
-    border-radius: var(--size-messages-bubble-radius);
+    border-radius: 14px;
   }
 
   .message-meta {

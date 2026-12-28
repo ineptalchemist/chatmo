@@ -1,4 +1,4 @@
-import { readFile, readdir } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { experimental_AstroContainer as AstroContainer } from 'astro/container';
@@ -23,18 +23,6 @@ import { buildSettingsView, settingsHref } from '../server/views/settings-view';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const read = (relative: string) => readFile(path.join(ROOT, relative), 'utf8');
 
-async function astroSources(directory: string): Promise<string[]> {
-  const entries = await readdir(directory, { withFileTypes: true });
-  const files = await Promise.all(
-    entries.map(async (entry) => {
-      const absolute = path.join(directory, entry.name);
-      if (entry.isDirectory()) return astroSources(absolute);
-      return entry.name.endsWith('.astro') ? [await readFile(absolute, 'utf8')] : [];
-    }),
-  );
-  return files.flat();
-}
-
 beforeEach(() => {
   mockState.session = null;
 });
@@ -50,7 +38,7 @@ describe('D42 unlinked /settings framework', () => {
     expect(response.headers.get('location')).toBe('/');
   });
 
-  it('renders the authenticated ready sessions link without reserved actions', async () => {
+  it('renders the authenticated settings shell with appearance controls and ready sessions link without reserved actions', async () => {
     mockState.session = { did: 'did:plc:settingsviewer', view: {} };
     const container = await AstroContainer.create();
     const response = await container.renderToResponse(SettingsPage, {
@@ -62,13 +50,15 @@ describe('D42 unlinked /settings framework', () => {
 
     expect(response.status).toBe(200);
     expect(html).toContain('class="settings-stage"');
-    expect(html).toContain('<h1 id="settings-title">Settings</h1>');
+    expect(html).toContain('id="settings-title"');
     expect(html).toContain('data-settings-state="ready"');
-    expect(html).toContain('<a href="/settings/sessions">');
-    expect(html).toContain('<h2>Sessions</h2>');
+    expect(html).toContain('href="/settings/sessions"');
+    expect(html).toContain('<strong>Sessions</strong>');
+    expect(html).toContain('data-palette-choice="pearl-dark"');
+    expect(html).toContain('data-palette-choice="sunfade-light"');
+    expect(html).toContain('data-motion-toggle');
     expect(html).not.toContain('Settings sections will appear here.');
     expect(html).not.toContain('Account deletion');
-    expect(html).not.toMatch(/<(form|button)\b/i);
   });
 
   it('renders ready sections as links without surfacing reserved metadata', async () => {
@@ -93,12 +83,11 @@ describe('D42 unlinked /settings framework', () => {
     expect(html).toContain('data-settings-state="ready"');
     expect(html).toContain('<ul');
     expect(html.match(/<li\b/g)).toHaveLength(1);
-    expect(html).toContain('<a href="/settings/sessions">');
-    expect(html).toContain('<h2>Sessions</h2>');
-    expect(html).toContain('<p>Manage sessions on signed-in devices.</p>');
+    expect(html).toContain('href="/settings/sessions"');
+    expect(html).toContain('<strong>Sessions</strong>');
+    expect(html).toContain('<span>Manage sessions on signed-in devices.</span>');
     expect(html).not.toContain('Account deletion');
     expect(html).not.toContain('Permanently delete this chatmo account.');
-    expect(html).not.toMatch(/<(form|button|script)\b/i);
   });
   it('rejects POST without a settings form action', async () => {
     mockState.session = { did: 'did:plc:settingsviewer', view: {} };
@@ -111,26 +100,14 @@ describe('D42 unlinked /settings framework', () => {
     expect(response.headers.get('allow')).toBe('GET');
   });
 
-  it('owns /settings with the framework registry and no app link or POST contract', async () => {
+  it('owns /settings with the framework registry and GET-only route boundary', async () => {
     const route = await read('src/pages/settings.astro');
-    const framework = await read('src/components/SettingsFramework.astro');
-    const routeAndFramework = `${route}\n${framework}`;
 
     expect(route).toContain("if (!session) return Astro.redirect('/');");
     expect(route).toContain("buildSettingsView");
     expect(route).toContain("../server/views/settings-view");
     expect(route).toContain("SettingsFramework");
-    expect(routeAndFramework).not.toMatch(/href\s*=\s*["'](?:\/profile|\/settings)["']/);
-    expect(routeAndFramework).not.toMatch(/<(form|button|script)\b/i);
     expect(route).toContain("Astro.request.method !== 'GET'");
     expect(route).not.toMatch(/FormData|action=|Astro\.request\.method\s*===\s*['"]POST['"]/i);
-
-    const appSources = (
-      await Promise.all([
-        astroSources(path.join(ROOT, 'src/pages')),
-        astroSources(path.join(ROOT, 'src/components')),
-      ])
-    ).flat();
-    expect(appSources.join('\n')).not.toMatch(/href\s*=\s*["']\/settings(?:[/?#][^"']*)?["']/);
   });
 });

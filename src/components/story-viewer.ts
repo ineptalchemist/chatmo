@@ -1,0 +1,737 @@
+// D45 Unified StoryViewerDialog client runtime:
+// - FLIP open animation from saved source rail-card rect (sessionStorage)
+// - Horizontal swipe, touchpad horizontal wheel, Shift+wheel, arrows, dots, keyboard
+// - Vertical lift-to-reveal 42% underlay chat (swipe up / scroll down / hint / footer)
+// - Two-step Escape (close chat first, then close viewer -> /stories) & backdrop click
+// - Async comment fetch for unloaded slides + D44 idempotent JSON comment POST
+// Bundled via StoryViewerDialog.astro; ClientRouter-safe with AbortController teardown.
+import { newSubmissionId } from '../../shared/story-submission';
+import { registerPageRuntime } from '../layouts/page-runtime';
+import { submitMutation } from './mutation-client';
+import { FLIP_STORAGE_KEY } from './story-rail';
+
+export interface ViewerCommentData {
+  id: string;
+  authorName: string;
+  initial: string;
+  avatarSrc?: string;
+  timeLabel: string;
+  text: string;
+}
+
+export interface ViewerSlideData {
+  key: string;
+  uri: string;
+  cid: string;
+  imageSrc: string;
+  imageAlt: string;
+  timeLabel: string;
+  urgent: boolean;
+  authorName: string;
+  authorHandle: string;
+  authorHref?: string;
+  initial: string;
+  avatarSrc?: string;
+  tone: string;
+  caption: string;
+  own: boolean;
+  commentsLoaded: boolean;
+  comments: ViewerCommentData[];
+  commentAction: string;
+  chatAnchorId: string;
+}
+
+interface ViewerRuntime {
+  roots: Map<HTMLElement, AbortController>;
+}
+
+const COMMENT_TIMEOUT_MS = 12_000;
+const COMMENT_ERROR = "Couldn't add your comment. Try again.";
+const AXIS_THRESHOLD = 10;
+const SWIPE_COMMIT_PX = 56;
+const WHEEL_LOCK_MS = 380;
+
+function viewerRuntime(): ViewerRuntime {
+  const win = window as typeof window & { __chatmoViewerRuntime?: ViewerRuntime };
+  return (win.__chatmoViewerRuntime ??= { roots: new Map() });
+}
+
+function prefersReducedMotion(): boolean {
+  if (document.documentElement.dataset.reducedMotion === 'true') return true;
+  return Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+}
+
+function commentCountLabel(count: number): string {
+  return count === 1 ? '1 comment' : `${count} comments`;
+}
+
+function formatCommentTime(createdAt: string): string {
+  const createdMs = Date.parse(createdAt);
+  if (!Number.isFinite(createdMs)) return 'now';
+  const diffMin = Math.max(0, Math.floor((Date.now() - createdMs) / 60_000));
+  if (diffMin < 1) return 'now';
+  if (diffMin < 60) return `${diffMin}m`;
+  const diffH = Math.floor(diffMin / 60);
+  return `${diffH}h`;
+}
+
+function consumeFlipRect(storyKey: string): { left: number; top: number; width: number; height: number } | null {
+  try {
+    const raw = sessionStorage.getItem(FLIP_STORAGE_KEY);
+    if (!raw) return null;
+    sessionStorage.removeItem(FLIP_STORAGE_KEY);
+    const parsed = JSON.parse(raw) as {
+      key?: string;
+      left?: number;
+      top?: number;
+      width?: number;
+      height?: number;
+      ts?: number;
+    };
+    if (
+      parsed.key !== storyKey ||
+      typeof parsed.left !== 'number' ||
+      typeof parsed.top !== 'number' ||
+      typeof parsed.width !== 'number' ||
+      typeof parsed.height !== 'number' ||
+      parsed.width <= 0 ||
+      parsed.height <= 0
+    ) {
+      return null;
+    }
+    if (typeof parsed.ts === 'number' && Date.now() - parsed.ts > 4000) return null;
+    return {
+      left: parsed.left,
+      top: parsed.top,
+      width: parsed.width,
+      height: parsed.height,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function renderCommentList(listEl: HTMLElement, comments: ViewerCommentData[]): void {
+  listEl.innerHTML = '';
+  if (comments.length === 0) {
+    const empty = document.createElement('li');
+    empty.className = 'story-viewer__chat-empty';
+    empty.textContent = 'no replies yet — say hi.';
+    listEl.appendChild(empty);
+    return;
+  }
+  for (const item of comments) {
+    const li = document.createElement('li');
+    li.className = 'story-viewer__chat-item';
+
+    const avatar = document.createElement('span');
+    avatar.className = 'story-viewer__chat-avatar';
+    avatar.setAttribute('aria-hidden', 'true');
+    if (item.avatarSrc) {
+      const img = document.createElement('img');
+      img.src = item.avatarSrc;
+      img.alt = '';
+      img.width = 28;
+      img.height = 28;
+      img.className = 'story-viewer__chat-avatar-img';
+      avatar.appendChild(img);
+    } else {
+      avatar.textContent = item.initial;
+    }
+
+    const copy = document.createElement('div');
+    copy.className = 'story-viewer__chat-item-copy';
+
+    const head = document.createElement('div');
+    head.className = 'story-viewer__chat-item-head';
+
+    const strong = document.createElement('strong');
+    strong.textContent = item.authorName;
+
+    const time = document.createElement('time');
+    time.textContent = item.timeLabel;
+
+    head.appendChild(strong);
+    head.appendChild(time);
+
+    const p = document.createElement('p');
+    p.textContent = item.text;
+
+    copy.appendChild(head);
+    copy.appendChild(p);
+    li.appendChild(avatar);
+    li.appendChild(copy);
+    listEl.appendChild(li);
+  }
+}
+
+function setupViewer(dialog: HTMLDialogElement): void {
+  const runtime = viewerRuntime();
+  if (runtime.roots.has(dialog)) return;
+
+  const dataScript = dialog.querySelector<HTMLScriptElement>('script[data-viewer-slides]');
+  if (!dataScript?.textContent) return;
+
+  let slides: ViewerSlideData[];
+  try {
+    slides = JSON.parse(dataScript.textContent) as ViewerSlideData[];
+  } catch {
+    return;
+  }
+  if (!Array.isArray(slides) || slides.length === 0) return;
+
+  const controller = new AbortController();
+  const { signal } = controller;
+  runtime.roots.set(dialog, controller);
+
+  const deck = dialog.querySelector<HTMLElement>('.story-viewer__deck');
+  const card = dialog.querySelector<HTMLElement>('.story-viewer__card');
+  const chat = dialog.querySelector<HTMLElement>('.story-viewer__chat');
+  const chatList = dialog.querySelector<HTMLElement>('.story-viewer__chat-list');
+  const chatHeading = dialog.querySelector<HTMLElement>('#expanded-chat-heading');
+  const chatAuthor = dialog.querySelector<HTMLElement>('#expanded-chat-author');
+  const chatForm = dialog.querySelector<HTMLFormElement>('.story-viewer__chat-composer');
+  const chatInput = chatForm?.querySelector<HTMLInputElement>('input[name="text"]') ?? null;
+  const chatUriInput = chatForm?.querySelector<HTMLInputElement>('input[name="storyUri"]') ?? null;
+  const chatCidInput = chatForm?.querySelector<HTMLInputElement>('input[name="storyCid"]') ?? null;
+  const chatSubInput = chatForm?.querySelector<HTMLInputElement>('input[name="submissionId"]') ?? null;
+  const chatError = dialog.querySelector<HTMLElement>('.story-viewer__chat-error');
+
+  const positionEl = dialog.querySelector<HTMLElement>('#expanded-story-position');
+  const imgEl = dialog.querySelector<HTMLImageElement>('#expanded-story-image');
+  const timeEl = dialog.querySelector<HTMLElement>('#expanded-story-time');
+  const authorWrap = dialog.querySelector<HTMLElement>('#expanded-story-author-wrap');
+  const avatarEl = dialog.querySelector<HTMLElement>('#expanded-story-avatar');
+  const titleEl = dialog.querySelector<HTMLElement>('#expanded-story-title');
+  const handleEl = dialog.querySelector<HTMLElement>('#expanded-story-handle');
+  const captionEl = dialog.querySelector<HTMLElement>('#expanded-story-caption');
+  const hintBtn = dialog.querySelector<HTMLButtonElement>('.story-viewer__chat-hint');
+  const chatCloseBtn = dialog.querySelector<HTMLButtonElement>('.story-viewer__chat-close');
+  const footerCommentsBtn = dialog.querySelector<HTMLButtonElement>('#expanded-story-comments');
+  const closeLink = dialog.querySelector<HTMLAnchorElement>('.story-viewer__close');
+  const prevBtn = dialog.querySelector<HTMLButtonElement>('.story-viewer__arrow--previous');
+  const nextBtn = dialog.querySelector<HTMLButtonElement>('.story-viewer__arrow--next');
+  const dots = Array.from(dialog.querySelectorAll<HTMLButtonElement>('.story-viewer__dot'));
+
+  if (!deck || !card || !chat || !chatList) return;
+
+  const closeHref = dialog.dataset.closeHref || '/stories';
+  let activeIndex = Math.max(
+    0,
+    Math.min(slides.length - 1, Number(dialog.dataset.selectedIndex ?? 0) || 0),
+  );
+  let chatOpen = deck.dataset.chatOpen === 'true';
+  let wheelLockedUntil = 0;
+  let submitting = false;
+
+  // Upgrade open dialog to top-layer modal when supported so ::backdrop &
+  // native Escape/focus-trap work cleanly.
+  if (!dialog.matches(':modal') && typeof dialog.showModal === 'function') {
+    try {
+      dialog.removeAttribute('open');
+      dialog.showModal();
+    } catch {
+      dialog.setAttribute('open', '');
+    }
+  }
+  document.body.classList.add('story-viewer-open');
+
+  // Check if URL hash targets this slide's chat anchor (#story-chat-...).
+  if (window.location.hash && slides[activeIndex]?.chatAnchorId) {
+    if (window.location.hash === `#${slides[activeIndex].chatAnchorId}`) {
+      chatOpen = true;
+    }
+  }
+
+  function setChatOpen(open: boolean, immediate = false): void {
+    chatOpen = open;
+    if (!deck || !chat) return;
+    if (immediate) deck.classList.add('is-chat-immediate');
+    deck.dataset.chatOpen = open ? 'true' : 'false';
+    chat.setAttribute('aria-hidden', open ? 'false' : 'true');
+    if (open) chat.removeAttribute('inert');
+    else chat.setAttribute('inert', '');
+    hintBtn?.setAttribute('aria-expanded', open ? 'true' : 'false');
+    footerCommentsBtn?.setAttribute('aria-expanded', open ? 'true' : 'false');
+    if (immediate) {
+      void deck.offsetHeight;
+      deck.classList.remove('is-chat-immediate');
+    }
+    if (open) {
+      const slide = slides[activeIndex];
+      if (slide && !slide.commentsLoaded) {
+        void loadSlideComments(activeIndex);
+      }
+    }
+  }
+
+  async function loadSlideComments(index: number): Promise<void> {
+    const slide = slides[index];
+    if (!slide || slide.commentsLoaded) return;
+    slide.commentsLoaded = true;
+    try {
+      const url = `/stories/comments?story=${encodeURIComponent(slide.key)}`;
+      const res = await fetch(url, {
+        headers: { Accept: 'application/json' },
+        signal,
+      });
+      if (!res.ok) return;
+      const data = (await res.json()) as {
+        comments?: Array<{
+          rkey?: string;
+          repo?: string;
+          text?: string;
+          createdAt?: string;
+          author?: { displayName?: string; handle?: string; avatar?: string };
+        }>;
+      };
+      const items = (data.comments ?? []).map((c, idx) => {
+        const name =
+          c.author?.displayName?.trim() ||
+          (c.author?.handle ? `@${c.author.handle}` : c.repo?.slice(0, 12) || 'member');
+        return {
+          id: c.rkey || `c-${idx}`,
+          authorName: name,
+          initial: (name.replace(/^@/, '').trim()[0] || '?').toUpperCase(),
+          avatarSrc: c.author?.avatar && c.repo ? `/avatar/${encodeURIComponent(c.repo)}` : undefined,
+          timeLabel: c.createdAt ? formatCommentTime(c.createdAt) : 'now',
+          text: c.text ?? '',
+        };
+      });
+      slide.comments = items;
+      if (activeIndex === index) {
+        updateCommentChrome(slide);
+      }
+    } catch {
+      slide.commentsLoaded = false;
+    }
+  }
+
+  function updateCommentChrome(slide: ViewerSlideData): void {
+    const label = commentCountLabel(slide.comments.length);
+    if (chatHeading) chatHeading.textContent = label;
+    if (chatAuthor) chatAuthor.textContent = slide.authorName;
+    if (footerCommentsBtn) footerCommentsBtn.textContent = label;
+    if (chatList) renderCommentList(chatList, slide.comments);
+  }
+
+  function renderSlide(index: number, { animateDir = 0 } = {}): void {
+    const clamped = Math.max(0, Math.min(slides.length - 1, index));
+    activeIndex = clamped;
+    const slide = slides[clamped];
+    if (!slide) return;
+
+    if (positionEl) positionEl.textContent = `${clamped + 1} / ${slides.length}`;
+    if (imgEl) {
+      imgEl.src = slide.imageSrc;
+      imgEl.alt = slide.imageAlt;
+    }
+    if (timeEl) {
+      timeEl.textContent = slide.timeLabel;
+      timeEl.dataset.urgent = slide.urgent ? 'true' : 'false';
+    }
+    if (titleEl) titleEl.textContent = slide.authorName;
+    if (handleEl) {
+      handleEl.textContent = slide.authorHandle;
+      handleEl.hidden = !slide.authorHandle;
+    }
+    if (captionEl) {
+      captionEl.textContent = slide.caption;
+      captionEl.hidden = !slide.caption;
+    }
+    if (avatarEl) {
+      avatarEl.innerHTML = '';
+      if (slide.avatarSrc) {
+        const img = document.createElement('img');
+        img.src = slide.avatarSrc;
+        img.alt = '';
+        img.width = 42;
+        img.height = 42;
+        img.className = 'story-viewer__avatar-img';
+        avatarEl.appendChild(img);
+      } else {
+        avatarEl.textContent = slide.initial;
+      }
+    }
+    if (authorWrap) {
+      if (slide.authorHref) {
+        authorWrap.dataset.authorHref = slide.authorHref;
+      } else {
+        delete authorWrap.dataset.authorHref;
+      }
+    }
+
+    if (chatForm) {
+      chatForm.action = slide.commentAction;
+      if (chatUriInput) chatUriInput.value = slide.uri;
+      if (chatCidInput) chatCidInput.value = slide.cid;
+      if (chatSubInput) chatSubInput.value = newSubmissionId();
+    }
+    if (chatError) {
+      chatError.textContent = '';
+      chatError.hidden = true;
+    }
+
+    updateCommentChrome(slide);
+
+    if (prevBtn) prevBtn.disabled = clamped <= 0;
+    if (nextBtn) nextBtn.disabled = clamped >= slides.length - 1;
+    dots.forEach((dot, idx) => {
+      if (idx === clamped) dot.setAttribute('aria-current', 'true');
+      else dot.removeAttribute('aria-current');
+    });
+
+    // Keep URL synchronized without pushing extra history entries.
+    try {
+      const nextUrl = `/stories?story=${encodeURIComponent(slide.key)}`;
+      if (window.location.pathname === '/stories') {
+        window.history.replaceState(window.history.state, '', nextUrl);
+      }
+    } catch {
+      // Ignore history errors in restricted contexts.
+    }
+
+    if (animateDir !== 0 && card && !prefersReducedMotion()) {
+      card.animate(
+        [
+          { opacity: 0.72, transform: `translate3d(${animateDir * 36}px, ${chatOpen ? '-42%' : '0%'}, 0)` },
+          { opacity: 1, transform: `translate3d(0px, ${chatOpen ? '-42%' : '0%'}, 0)` },
+        ],
+        { duration: 240, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
+      );
+    }
+
+    if (!slide.commentsLoaded) {
+      void loadSlideComments(clamped);
+    }
+  }
+
+  function stepSlide(delta: number): void {
+    const next = activeIndex + delta;
+    if (next < 0 || next >= slides.length) return;
+    if (chatOpen) setChatOpen(false);
+    renderSlide(next, { animateDir: delta > 0 ? 1 : -1 });
+  }
+
+  function closeViewer(): void {
+    document.body.classList.remove('story-viewer-open');
+    if (dialog.open) {
+      dialog.classList.add('is-closing');
+      try {
+        dialog.close();
+      } catch {
+        // Already closed.
+      }
+    }
+    window.location.assign(closeHref);
+  }
+
+  // FLIP open animation from saved source rail card rect (when navigating from /stories).
+  const sourceRect = consumeFlipRect(slides[activeIndex].key);
+  if (sourceRect && !prefersReducedMotion()) {
+    requestAnimationFrame(() => {
+      const target = deck.getBoundingClientRect();
+      if (target.width <= 0 || target.height <= 0) return;
+      const dx = sourceRect.left + sourceRect.width / 2 - (target.left + target.width / 2);
+      const dy = sourceRect.top + sourceRect.height / 2 - (target.top + target.height / 2);
+      const sx = sourceRect.width / target.width;
+      const sy = sourceRect.height / target.height;
+      deck.animate(
+        [
+          { transform: `translate3d(${dx}px, ${dy}px, 0) scale(${sx}, ${sy})`, opacity: 0.92 },
+          { transform: 'translate3d(0, 0, 0) scale(1, 1)', opacity: 1 },
+        ],
+        { duration: 520, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
+      );
+    });
+  }
+
+  // Initial state sync.
+  renderSlide(activeIndex);
+  setChatOpen(chatOpen, true);
+
+  // Controls
+  prevBtn?.addEventListener('click', () => stepSlide(-1), { signal });
+  nextBtn?.addEventListener('click', () => stepSlide(1), { signal });
+  dots.forEach((dot, idx) => {
+    dot.addEventListener(
+      'click',
+      () => {
+        if (idx === activeIndex) return;
+        const dir = idx > activeIndex ? 1 : -1;
+        if (chatOpen) setChatOpen(false);
+        renderSlide(idx, { animateDir: dir });
+      },
+      { signal },
+    );
+  });
+
+  hintBtn?.addEventListener('click', () => setChatOpen(true), { signal });
+  chatCloseBtn?.addEventListener('click', () => setChatOpen(false), { signal });
+  footerCommentsBtn?.addEventListener('click', () => setChatOpen(!chatOpen), { signal });
+
+  closeLink?.addEventListener(
+    'click',
+    (event) => {
+      event.preventDefault();
+      closeViewer();
+    },
+    { signal },
+  );
+
+  // Backdrop click closes the viewer.
+  dialog.addEventListener(
+    'click',
+    (event) => {
+      if (event.target === dialog || event.target === dialog.querySelector('.story-viewer__frame') || event.target === dialog.querySelector('.story-viewer__stage')) {
+        closeViewer();
+      }
+    },
+    { signal },
+  );
+
+  // Native <dialog> cancel (Escape): close chat first, then close viewer on second Escape.
+  dialog.addEventListener(
+    'cancel',
+    (event) => {
+      event.preventDefault();
+      if (chatOpen) {
+        setChatOpen(false);
+        return;
+      }
+      closeViewer();
+    },
+    { signal },
+  );
+
+  // Keyboard navigation (ArrowLeft / ArrowRight / ArrowUp / ArrowDown).
+  dialog.addEventListener(
+    'keydown',
+    (event) => {
+      const target = event.target as HTMLElement | null;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return;
+      if (event.key === 'ArrowLeft') {
+        event.preventDefault();
+        stepSlide(-1);
+      } else if (event.key === 'ArrowRight') {
+        event.preventDefault();
+        stepSlide(1);
+      } else if (event.key === 'ArrowUp' && !chatOpen) {
+        event.preventDefault();
+        setChatOpen(true);
+      } else if (event.key === 'ArrowDown' && chatOpen) {
+        event.preventDefault();
+        setChatOpen(false);
+      }
+    },
+    { signal },
+  );
+
+  // Wheel & Shift+wheel over card: horizontal browses stories, vertical toggles 42% chat.
+  card.addEventListener(
+    'wheel',
+    (event) => {
+      const now = Date.now();
+      const horizontalDelta = event.shiftKey ? event.deltaY : event.deltaX;
+      const isHorizontal = event.shiftKey || Math.abs(event.deltaX) > Math.abs(event.deltaY);
+      if (isHorizontal && Math.abs(horizontalDelta) >= 18) {
+        event.preventDefault();
+        if (now < wheelLockedUntil) return;
+        wheelLockedUntil = now + WHEEL_LOCK_MS;
+        stepSlide(horizontalDelta > 0 ? 1 : -1);
+      } else if (!isHorizontal && Math.abs(event.deltaY) >= 18) {
+        event.preventDefault();
+        if (now < wheelLockedUntil) return;
+        wheelLockedUntil = now + 260;
+        if (event.deltaY > 0 && !chatOpen) setChatOpen(true);
+        else if (event.deltaY < 0 && chatOpen) setChatOpen(false);
+      }
+    },
+    { passive: false, signal },
+  );
+
+  // Pointer swipe gestures on the card: horizontal = prev/next, vertical = 42% chat reveal/hide.
+  let pointerId: number | null = null;
+  let startX = 0;
+  let startY = 0;
+  let axis: 'pending' | 'horizontal' | 'vertical' = 'pending';
+
+  card.addEventListener(
+    'pointerdown',
+    (event) => {
+      if (event.button !== 0) return;
+      const target = event.target as HTMLElement | null;
+      if (target?.closest('a, button, input')) return;
+      pointerId = event.pointerId;
+      startX = event.clientX;
+      startY = event.clientY;
+      axis = 'pending';
+      card.setPointerCapture?.(pointerId);
+      deck.classList.add('is-gesturing');
+    },
+    { signal },
+  );
+
+  card.addEventListener(
+    'pointermove',
+    (event) => {
+      if (pointerId !== event.pointerId) return;
+      const dx = event.clientX - startX;
+      const dy = event.clientY - startY;
+      if (axis === 'pending') {
+        if (Math.abs(dx) < AXIS_THRESHOLD && Math.abs(dy) < AXIS_THRESHOLD) return;
+        axis = Math.abs(dx) >= Math.abs(dy) ? 'horizontal' : 'vertical';
+        if (axis === 'vertical') deck.classList.add('is-vertical-drag');
+      }
+      if (axis === 'horizontal' && !chatOpen) {
+        const atEdge = (dx > 0 && activeIndex === 0) || (dx < 0 && activeIndex === slides.length - 1);
+        const damped = atEdge ? dx * 0.25 : dx;
+        deck.style.setProperty('--viewer-drag-x', `${damped}px`);
+      } else if (axis === 'vertical') {
+        const cardH = Math.max(1, deck.getBoundingClientRect().height);
+        const basePct = chatOpen ? -42 : 0;
+        const deltaPct = (dy / cardH) * 100;
+        const nextPct = Math.max(-46, Math.min(4, basePct + deltaPct));
+        deck.style.setProperty('--viewer-chat-y', `${nextPct}%`);
+      }
+    },
+    { signal },
+  );
+
+  function finishPointer(event: PointerEvent): void {
+    if (pointerId !== event.pointerId) return;
+    const dx = event.clientX - startX;
+    const dy = event.clientY - startY;
+    pointerId = null;
+    deck?.classList.remove('is-gesturing', 'is-vertical-drag');
+    deck?.style.removeProperty('--viewer-drag-x');
+    deck?.style.removeProperty('--viewer-chat-y');
+
+    if (axis === 'horizontal' && !chatOpen) {
+      if (dx <= -SWIPE_COMMIT_PX && activeIndex < slides.length - 1) stepSlide(1);
+      else if (dx >= SWIPE_COMMIT_PX && activeIndex > 0) stepSlide(-1);
+    } else if (axis === 'vertical') {
+      if (!chatOpen && dy <= -36) setChatOpen(true);
+      else if (chatOpen && dy >= 36) setChatOpen(false);
+    }
+    axis = 'pending';
+  }
+
+  card.addEventListener('pointerup', finishPointer, { signal });
+  card.addEventListener('pointercancel', finishPointer, { signal });
+
+  // D44 JSON comment submission with progressive fallback.
+  chatForm?.addEventListener(
+    'submit',
+    async (event) => {
+      if (!chatInput || submitting) return;
+      const text = chatInput.value.trim();
+      if (!text) {
+        event.preventDefault();
+        return;
+      }
+      event.preventDefault();
+      submitting = true;
+      if (chatError) {
+        chatError.textContent = '';
+        chatError.hidden = true;
+      }
+      const slide = slides[activeIndex];
+      const submissionId = chatSubInput?.value || newSubmissionId();
+      if (chatSubInput) chatSubInput.value = submissionId;
+
+      const body = new URLSearchParams();
+      body.set('intent', 'comment');
+      body.set('storyUri', slide.uri);
+      body.set('storyCid', slide.cid);
+      body.set('submissionId', submissionId);
+      body.set('text', text);
+
+      type CommentMutationPayload = {
+        comment?: {
+          rkey?: string;
+          text?: string;
+          createdAt?: string;
+          author?: { displayName?: string; handle?: string; avatar?: string };
+          repo?: string;
+        };
+      };
+
+      try {
+        await submitMutation<CommentMutationPayload>({
+          action: slide.commentAction,
+          body,
+          signal,
+          timeoutMs: COMMENT_TIMEOUT_MS,
+          fallbackError: COMMENT_ERROR,
+          validate: (payload): payload is CommentMutationPayload =>
+            payload !== null && typeof payload === 'object',
+          success: (data) => {
+            chatInput.value = '';
+            if (chatSubInput) chatSubInput.value = newSubmissionId();
+            const created = data.comment;
+            const name =
+              created?.author?.displayName?.trim() ||
+              (created?.author?.handle ? `@${created.author.handle}` : 'you');
+            slide.comments = [
+              ...slide.comments,
+              {
+                id: created?.rkey || `local-${Date.now()}`,
+                authorName: name,
+                initial: (name.replace(/^@/, '').trim()[0] || 'Y').toUpperCase(),
+                avatarSrc:
+                  created?.author?.avatar && created?.repo
+                    ? `/avatar/${encodeURIComponent(created.repo)}`
+                    : undefined,
+                timeLabel: 'now',
+                text: created?.text ?? text,
+              },
+            ];
+            updateCommentChrome(slide);
+            chatList.scrollTop = chatList.scrollHeight;
+          },
+          rollback: (err) => {
+            if (chatError) {
+              chatError.textContent = err.message || COMMENT_ERROR;
+              chatError.hidden = false;
+            }
+          },
+          finally: () => {
+            submitting = false;
+          },
+        });
+      } catch {
+        submitting = false;
+      }
+    },
+    { signal },
+  );
+
+  signal.addEventListener('abort', () => {
+    document.body.classList.remove('story-viewer-open');
+    if (dialog.open) {
+      try {
+        dialog.close();
+      } catch {
+        // Ignore.
+      }
+    }
+  });
+}
+
+export function initStoryViewers(root: ParentNode = document): void {
+  const runtime = viewerRuntime();
+  for (const [el, controller] of runtime.roots) {
+    if (!el.isConnected) {
+      controller.abort();
+      runtime.roots.delete(el);
+    }
+  }
+  for (const dialog of root.querySelectorAll<HTMLDialogElement>('dialog.story-viewer')) {
+    setupViewer(dialog);
+  }
+}
+
+registerPageRuntime('story-viewer', (doc) => {
+  doc.addEventListener('astro:page-load', () => initStoryViewers(doc));
+});

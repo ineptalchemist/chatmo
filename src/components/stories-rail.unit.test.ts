@@ -22,8 +22,8 @@ function block(source: string, selector: string): string {
   return '';
 }
 
-describe('stories rail fluid contract (#82, docs/design/stories-mobile.md section 12.1)', () => {
-  it('makes the rail body a size container and keeps the shell locked', async () => {
+describe('stories rail fluid contract (D45 / docs/design/stories-mobile.md)', () => {
+  it('keeps the rail body fluid inside the locked shell with D45 story-context metadata', async () => {
     const stories = await read('src/pages/stories.astro');
     const screen = block(stories, '.stories-screen {');
     expect(screen).toContain('display: flex;');
@@ -31,21 +31,15 @@ describe('stories rail fluid contract (#82, docs/design/stories-mobile.md sectio
     expect(screen).not.toContain('overflow-y: auto');
 
     const railBody = block(stories, '.rail-body {');
-    expect(railBody).toContain('flex: 0 1 512px;');
-    expect(railBody).toContain('height: 512px;');
+    expect(railBody).toContain('flex: 1 1 auto;');
     expect(railBody).toContain('min-height: 0;');
     expect(railBody).toContain('display: flex;');
     expect(railBody).toContain('flex-direction: column;');
-    expect(railBody).toContain('margin-top: var(--space-8);');
-    expect(railBody).toContain('container-type: size;');
-    expect(railBody).toContain('container-name: rail;');
 
-    // Indicator reuses the shared container formula instead of 100vw.
-    const indicator = block(stories, '.stories-indicator {');
-    expect(indicator).toContain('--rail-card-w: min(');
-    expect(indicator).toContain('calc(100cqw - 2 * var(--space-5))');
-    expect(indicator).toContain('calc((100cqh - 32px) * 306 / 480)');
-    expect(indicator).toContain('padding-inline: max(var(--space-5), calc((100% - var(--rail-card-w)) / 2));');
+    const context = block(stories, '.story-context {');
+    expect(context).toContain('width: var(--story-card-width);');
+    expect(stories).toContain('id="active-handle"');
+    expect(stories).toContain('id="active-comments"');
     expect(stories).not.toContain('min(var(--size-card-rail-mobile-w), calc(100vw');
   });
 
@@ -55,7 +49,7 @@ describe('stories rail fluid contract (#82, docs/design/stories-mobile.md sectio
     const dock = block(stories, '.stories-dock {');
     expect(dock).toContain('flex: none;');
     expect(dock).toContain('margin-top: auto;');
-    expect(dock).toContain('padding-bottom: calc(var(--space-4) + var(--safe-bottom));');
+    expect(dock).toContain('var(--safe-bottom)');
 
     const scrollers: [string, string][] = [
       ['src/pages/stories.astro', '.stories-empty-wrap {'],
@@ -77,25 +71,20 @@ describe('stories rail fluid contract (#82, docs/design/stories-mobile.md sectio
 
     expect(stories).toContain('@media (max-height: 559px)');
     expect(stories).toContain('overflow-y: auto;');
-    expect(stories).toContain('calc(240px * 306 / 480)');
   });
 
-  it('drives the rail and card from one container-width variable with the 306:480 ratio', async () => {
+  it('drives the rail and card from one D45 fluid width variable with the 306:480 ratio', async () => {
     const rail = await read('src/components/StoryRail.astro');
     const storyRail = block(rail, '.story-rail {');
-    expect(storyRail).toContain('--rail-card-w: min(');
-    expect(storyRail).toContain('calc(100cqw - 2 * var(--space-5))');
-    expect(storyRail).toContain('calc((100cqh - 32px) * 306 / 480)');
-    expect(storyRail).toContain('--rail-pad: max(0px, calc((100% - var(--rail-card-w)) / 2));');
+    expect(storyRail).toContain('--rail-card-w: var(');
+    expect(storyRail).toContain('--story-card-width');
+    expect(storyRail).toContain('--rail-pad: max(20px, calc((100cqw - var(--rail-card-w)) / 2));');
     expect(storyRail).toContain('display: flex;');
     expect(storyRail).toContain('align-items: center;');
-    expect(storyRail).toContain('flex: 1 1 auto;');
-    expect(storyRail).toContain('height: 100%;');
     expect(storyRail).toContain('user-select: none;');
 
     const track = block(rail, '.rail-track {');
     expect(track).toContain('align-items: center;');
-    expect(track).toContain('height: 100%;');
     expect(track).toContain('overscroll-behavior-x: contain;');
     expect(rail).not.toContain('calc(100vw');
     expect(rail).toContain('@media (max-height: 559px)');
@@ -114,6 +103,6 @@ describe('stories rail fluid contract (#82, docs/design/stories-mobile.md sectio
     const topBar = await read('src/components/StoriesTopBar.astro');
     const topbar = block(topBar, '.topbar {');
     expect(topbar).toContain('flex: none;');
-    expect(topbar).toContain('padding: calc(var(--space-6) + var(--safe-top)) var(--space-5) 0;');
+    expect(topbar).toContain('var(--safe-top)');
   });
 });

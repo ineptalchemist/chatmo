@@ -34,6 +34,48 @@
       "rkey": "3ldm6e7f2g3h4",
       "text": "Perfect, thank you!",
       "createdMinutesAgo": 4
+    },
+    {
+      "repo": "did:plc:g1i2a3g4i5a6g7i8a9g0i1a2",
+      "peer": "did:plc:p4n7w3x2q6z5v4b3m2k7r6yf",
+      "rkey": "3ldm7a1b2c3d4",
+      "text": "Coffee window opened early — grabbing you an oat cortado?",
+      "createdMinutesAgo": 14
+    },
+    {
+      "repo": "did:plc:p4n7w3x2q6z5v4b3m2k7r6yf",
+      "peer": "did:plc:g1i2a3g4i5a6g7i8a9g0i1a2",
+      "rkey": "3ldm7b2c3d4e5",
+      "text": "Yes please, meet you by the sunny bench in five!",
+      "createdMinutesAgo": 11
+    },
+    {
+      "repo": "did:plc:q3w5e7r9t2y4u6j8k2m4n6p7",
+      "peer": "did:plc:p4n7w3x2q6z5v4b3m2k7r6yf",
+      "rkey": "3ldm8a1b2c3d4",
+      "text": "Repair club is on for Sunday — bringing the green lamp?",
+      "createdMinutesAgo": 42
+    },
+    {
+      "repo": "did:plc:e4r5i6n7e8r9i0n1e2r3i4n5",
+      "peer": "did:plc:p4n7w3x2q6z5v4b3m2k7r6yf",
+      "rkey": "3ldm9a1b2c3d4",
+      "text": "Water on the canal was glass-calm at sunset today.",
+      "createdMinutesAgo": 76
+    },
+    {
+      "repo": "did:plc:h1u2g3o4h5u6g7o8h9u0g1o2",
+      "peer": "did:plc:p4n7w3x2q6z5v4b3m2k7r6yf",
+      "rkey": "3ldmaa1b2c3d4",
+      "text": "Found that little dumpling stall down the lantern lane.",
+      "createdMinutesAgo": 135
+    },
+    {
+      "repo": "did:plc:f1i2n3f4i5n6f7i8n9f0i1n2",
+      "peer": "did:plc:p4n7w3x2q6z5v4b3m2k7r6yf",
+      "rkey": "3ldmba1b2c3d4",
+      "text": "The seedlings finally sprouted — saving you two basil pots.",
+      "createdMinutesAgo": 210
     }
   ]
 }

@@ -4,6 +4,8 @@ Profile hub and friends at `/profile` (§10, §10.1). Part of the [design index]
 
 ## 10. Profile hub and friends (formerly Friends)
 
+> **D45 update (2026-12-28):** `/profile` is purely for identity (`ProfileIdentityCard`) and the home-page builder (`name, bio & avatar`, `home page` + compact home preview), with a top-right glass settings button linking to `/settings` (dock steps out on `/profile` and `/settings`). Friend requests, circle lists, and invite links move behind the `+` glass action button on `/messages`. `/settings` hosts the 4-palette Appearance switcher (`chatmo_palette` cookie), `gentle motion` switch (`chatmo_motion` cookie), active sessions, sign out, and about.
+
 `src/pages/profile.astro` is the signed-in profile hub at `/profile`, built
 from the approved `09 Friends` handoff in `chatmo-design` commit
 [`fa76bbc`](https://github.com/ineptalchemist/chatmo-design/commit/fa76bbc)

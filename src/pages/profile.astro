@@ -156,6 +156,26 @@ const profileView = buildProfileView({
       current
     />
 
+    <div class="profile-heading-row">
+      <div>
+        <p class="d45-eyebrow">your space</p>
+        <p class="d45-display-title profile-heading-title">profile</p>
+      </div>
+      <div class="profile-heading-actions">
+        <a class="profile-preview-link" href={`/home/${did}`}>
+          view page <span aria-hidden="true">↗</span>
+        </a>
+        <a class="profile-settings-btn" href="/settings" aria-label="App settings">
+          <span class="d45-icon-surface profile-settings-btn__surface" aria-hidden="true">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="12" cy="12" r="3.2"></circle>
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"></path>
+            </svg>
+          </span>
+        </a>
+      </div>
+    </div>
+
     {profileView.alerts.length > 0 && (
       <div class="friends-alerts">
         {profileView.alerts.map((message) => (
@@ -169,10 +189,13 @@ const profileView = buildProfileView({
     <div class="friends-layout" data-profile-friend-actions>
       <div class="intro-col">
         <ProfileIdentity identity={profileView.identity} />
-        <ProfileFriendsIntro mutualLabel={profileView.mutualLabel} />
+        <div id="invite">
+          <ProfileFriendsIntro mutualLabel={profileView.mutualLabel} />
+        </div>
       </div>
 
-      <div class="circle-lists">
+      <div class="circle-lists" id="circle">
+        <span id="invitations"></span>
         {profileView.kind === 'ready' && (
           <ProfileCircleLists
             incoming={profileView.incoming}
@@ -228,11 +251,91 @@ const profileView = buildProfileView({
     line-height: var(--typography-line-height-body);
   }
 
+  /* D45 profile heading row */
+  .profile-heading-row {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 16px;
+    width: 100%;
+    max-width: var(--size-profile-column-w);
+    margin: 22px auto 0;
+  }
+
+  .profile-heading-title {
+    font-size: clamp(28px, 5vw, 40px);
+    line-height: 1;
+    letter-spacing: -0.055em;
+  }
+
+  .profile-heading-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .profile-preview-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 0 4px 0 10px;
+    color: var(--muted);
+    font-size: 10px;
+    font-weight: 500;
+    text-decoration: none;
+  }
+
+  .profile-preview-link span {
+    margin-left: 5px;
+    color: var(--accent);
+    font-size: 13px;
+  }
+
+  .profile-settings-btn {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 44px;
+    height: 44px;
+    margin-right: -3px;
+    border-radius: 14px;
+    color: var(--ink);
+    text-decoration: none;
+  }
+
+  .profile-settings-btn svg {
+    width: 18px;
+    height: 18px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.55;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .profile-settings-btn:focus-visible,
+  .profile-preview-link:focus-visible {
+    outline: 2px solid var(--focus-ring-shell);
+    outline-offset: 2px;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .profile-preview-link:hover {
+      color: var(--ink);
+    }
+
+    .profile-settings-btn:hover .profile-settings-btn__surface {
+      border-color: color-mix(in srgb, var(--ink) 32%, transparent);
+      filter: brightness(1.06);
+      transform: translateY(-1px);
+    }
+  }
+
   /* Page body */
   .friends-layout {
     width: 100%;
     max-width: var(--size-profile-column-w);
-    margin: 32px auto 0;
+    margin: 18px auto 0;
   }
 
   .intro-col {
@@ -250,6 +353,11 @@ const profileView = buildProfileView({
         calc(var(--space-12) + var(--safe-bottom));
     }
 
+    .profile-heading-row {
+      max-width: var(--size-profile-layout-w);
+      margin: 34px 0 0;
+    }
+
     .friends-alerts {
       max-width: var(--size-profile-layout-w);
       margin: var(--space-4) 0 0;
@@ -261,7 +369,7 @@ const profileView = buildProfileView({
       column-gap: var(--size-profile-column-gap);
       align-items: start;
       max-width: var(--size-profile-layout-w);
-      margin: 54px 0 0;
+      margin: 24px 0 0;
     }
   }
 </style>

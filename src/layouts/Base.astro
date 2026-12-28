@@ -1,7 +1,9 @@
 ---
-// HTML shell for every page: mobile viewport meta, theme-color, tokens/global CSS, canonical + social meta, D41 <ClientRouter />, skip link; no shared nav or container.
-// Props: title. Data: config origin + Astro.url. Covered by shell/social-meta/icons/view-transitions/scroll-memory/swap-polish units and e2e/03-shell, e2e/13-scroll-memory, e2e/14-router, e2e/20-nav-polish.
+// HTML shell for every page: mobile viewport meta, theme-color, D45 palette/motion cookies & pre-paint bootstrap, tokens/theme/global CSS, canonical + social meta, D41 <ClientRouter />, skip link; no shared nav or container.
+// Props: title. Data: config origin + Astro.url + chatmo_palette/chatmo_motion cookies. Covered by shell/social-meta/icons/view-transitions/scroll-memory/swap-polish units and e2e/03-shell, e2e/13-scroll-memory, e2e/14-router, e2e/20-nav-polish.
 import '../styles/tokens.css';
+import '../styles/theme.css';
+import '../styles/primitives.css';
 import '../styles/global.css';
 import { ClientRouter } from 'astro:transitions';
 import { loadConfig } from '../server/config';
@@ -9,6 +11,13 @@ import { loadConfig } from '../server/config';
 interface Props {
   title: string;
 }
+
+const VALID_PALETTES = new Set([
+  'pearl-dark',
+  'pearl-light',
+  'sunfade-dark',
+  'sunfade-light',
+]);
 
 const { title } = Astro.props;
 const { origin } = loadConfig();
@@ -18,10 +27,24 @@ const socialTitle = 'chatmo — easy chat on the Atmosphere';
 const socialDescription =
   '24-hour stories and comments for your circle. Members-only, no feed, no strangers — just your people.';
 const socialImageAlt = 'chatmo — easy chat, directly on the Atmosphere';
+
+const rawPalette = Astro.cookies.get('chatmo_palette')?.value;
+const ssrPalette = rawPalette && VALID_PALETTES.has(rawPalette) ? rawPalette : undefined;
+const rawMotion = Astro.cookies.get('chatmo_motion')?.value;
+const ssrReducedMotion =
+  rawMotion === 'gentle' || rawMotion === 'true'
+    ? 'true'
+    : rawMotion === 'default' || rawMotion === 'false'
+      ? 'false'
+      : undefined;
 ---
 
 <!doctype html>
-<html lang="en">
+<html
+  lang="en"
+  data-palette={ssrPalette}
+  data-reduced-motion={ssrReducedMotion}
+>
   <head>
     <meta charset="utf-8" />
     <meta
@@ -57,15 +80,108 @@ const socialImageAlt = 'chatmo — easy chat, directly on the Atmosphere';
     <link rel="preload" href="/fonts/DMMono-Medium.woff2" as="font" type="font/woff2" crossorigin />
     <ClientRouter />
     <script is:inline>
-      // Progressive enhancement for the mobile-native app shell (D16/D17):
-      // keep --app-height/--app-offset-top tied to the visible viewport when
-      // iOS Safari shows the keyboard or pans the visual viewport. Skips
-      // pinch-zoom changes; the 100dvh fallback works without JavaScript.
-      // D41: a ClientRouter swap replaces every <html> attribute (wiping these
-      // inline styles) and skips this already-run inline script, so re-sync on
-      // astro:page-load (one document listener persists across swaps).
+      // D45 theme & gentle-motion bootstrap + D16/D17 mobile-native visualViewport
+      // sync in one pre-paint inline head script (keeps the 2-script Base invariant).
       (() => {
+        const PALETTES = ["pearl-dark", "pearl-light", "sunfade-dark", "sunfade-light"];
+        const THEME_COLORS = {
+          "pearl-dark": "#292333",
+          "pearl-light": "#fff8ed",
+          "sunfade-dark": "#24201f",
+          "sunfade-light": "#f7eddc",
+        };
         const root = document.documentElement;
+
+        function readCookie(name) {
+          const prefix = `${name}=`;
+          for (const part of document.cookie.split(";")) {
+            const trimmed = part.trim();
+            if (trimmed.startsWith(prefix)) {
+              return decodeURIComponent(trimmed.slice(prefix.length));
+            }
+          }
+          return null;
+        }
+
+        function writeCookie(name, value) {
+          document.cookie = `${name}=${encodeURIComponent(value)}; path=/; max-age=31536000; samesite=lax`;
+        }
+
+        function resolvePalette() {
+          const saved = readCookie("chatmo_palette");
+          if (saved && PALETTES.includes(saved)) return saved;
+          return window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches
+            ? "pearl-light"
+            : "pearl-dark";
+        }
+
+        function resolveReducedMotion() {
+          const saved = readCookie("chatmo_motion");
+          if (saved === "gentle" || saved === "true") return true;
+          if (saved === "default" || saved === "false") return false;
+          return Boolean(
+            window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+          );
+        }
+
+        function syncThemeColor(palette) {
+          const color = THEME_COLORS[palette] || THEME_COLORS["pearl-dark"];
+          const metas = document.querySelectorAll('meta[name="theme-color"]');
+          for (const meta of metas) {
+            if (!meta.hasAttribute("media")) {
+              meta.setAttribute("content", color);
+            }
+          }
+        }
+
+        function applyTheme() {
+          const palette = resolvePalette();
+          const reduced = resolveReducedMotion();
+          root.dataset.palette = palette;
+          root.dataset.reducedMotion = reduced ? "true" : "false";
+          syncThemeColor(palette);
+        }
+
+        window.__chatmoTheme = {
+          PALETTES,
+          getPalette: () => root.dataset.palette || resolvePalette(),
+          setPalette(name) {
+            if (!PALETTES.includes(name)) return;
+            writeCookie("chatmo_palette", name);
+            root.dataset.palette = name;
+            syncThemeColor(name);
+            window.dispatchEvent(new CustomEvent("chatmo:palette-change", { detail: { palette: name } }));
+          },
+          getReducedMotion: () => root.dataset.reducedMotion === "true",
+          setReducedMotion(reduced) {
+            const flag = Boolean(reduced);
+            writeCookie("chatmo_motion", flag ? "gentle" : "default");
+            root.dataset.reducedMotion = flag ? "true" : "false";
+            window.dispatchEvent(new CustomEvent("chatmo:motion-change", { detail: { reduced: flag } }));
+          },
+        };
+
+        applyTheme();
+
+        if (!window.__chatmoThemeListeners) {
+          window.__chatmoThemeListeners = true;
+          document.addEventListener("astro:after-swap", applyTheme);
+          document.addEventListener("astro:page-load", applyTheme);
+          if (window.matchMedia) {
+            window.matchMedia("(prefers-color-scheme: light)").addEventListener("change", () => {
+              if (!readCookie("chatmo_palette")) applyTheme();
+            });
+            window.matchMedia("(prefers-reduced-motion: reduce)").addEventListener("change", () => {
+              if (!readCookie("chatmo_motion")) applyTheme();
+            });
+          }
+        }
+
+        // Progressive enhancement for the mobile-native app shell (D16/D17):
+        // keep --app-height/--app-offset-top tied to the visible viewport when
+        // iOS Safari shows the keyboard or pans the visual viewport. Skips
+        // pinch-zoom changes; the 100dvh fallback works without JavaScript.
+        // D41: re-sync on astro:page-load after ClientRouter swaps.
         const vv = window.visualViewport;
         if (!vv) return;
         let frame = 0;

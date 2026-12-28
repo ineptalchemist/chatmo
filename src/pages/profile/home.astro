@@ -138,7 +138,9 @@ if (Astro.request.method === 'POST') {
 
       <div class="home-editor-stage">
         <a class="back-link" href="/profile">← your profile</a>
-        <ProfileEditor view={profileEditorView} />
+        <div id="profile-editor">
+          <ProfileEditor view={profileEditorView} />
+        </div>
         <HomeEditor view={editorView} />
       </div>
     </div>

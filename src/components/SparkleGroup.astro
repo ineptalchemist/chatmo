@@ -1,13 +1,14 @@
 ---
-// Four-point sparkle matching the stories kit (StoriesTopBar). Sparkles always
-// ship as a small group, never a lone sparkle (owner rule, D28): two sparkles
-// beside a wordmark, an inline cluster or empty state, all from the same path.
+// Canonical Penpot sparkle groups from `Chatmo — UI System` (D45, rev 498):
+// - wordmark: 19×20 three-sparkle SVG (--brand-spark-one/two/three)
+// - empty + framed: 44×44 three-sparkle SVG framing the 32px profile avatar
+// - empty (unframed) / cluster: multi-sparkle accents from the same four-point family
 // Props: variant, tone, class, framed. Tests: profile-hub unit; e2e/03-shell, 04-profile.
 interface Props {
   variant?: 'wordmark' | 'empty' | 'cluster';
   tone?: 'rose' | 'iris' | 'gold' | 'berry';
   class?: string;
-  /** D35: frame a 44px profile button around its avatar (empty motif only). */
+  /** D35/D45: frame a 44px profile button around its avatar (empty motif only). */
   framed?: boolean;
 }
 
@@ -17,6 +18,7 @@ const {
   class: className,
   framed = false,
 } = Astro.props;
+
 const sparkPath =
   'M12 0c.4 6.6 5.4 11.6 12 12-6.6.4-11.6 5.4-12 12-.4-6.6-5.4-11.6-12-12C6.6 11.6 11.6 6.6 12 0Z';
 ---
@@ -31,7 +33,37 @@ const sparkPath =
   ]}
   aria-hidden="true"
 >
-  {variant === 'empty' ? (
+  {variant === 'wordmark' ? (
+    <svg class="wordmark-sparkles" viewBox="0 0 19 20" focusable="false" aria-hidden="true">
+      <path
+        class="wordmark-sparkle--main"
+        d="M5.5 1C5.68335 4.025 7.975 6.31667 11 6.5C7.975 6.68333 5.68335 8.97501 5.5 12C5.31665 8.97501 3.025 6.68333 0 6.5C3.025 6.31667 5.31665 4.025 5.5 1Z"
+      />
+      <path
+        class="wordmark-sparkle--small"
+        d="M16 5C16.1 6.65 17.35 7.9 19 8C17.35 8.1 16.1 9.35 16 11C15.9 9.35 14.65 8.1 13 8C14.65 7.9 15.9 6.65 16 5Z"
+      />
+      <path
+        class="wordmark-sparkle--third"
+        d="M11 12C11.1 13.65 12.35 14.9 14 15C12.35 15.1 11.1 16.35 11 18C10.9 16.35 9.65 15.1 8 15C9.65 14.9 10.9 13.65 11 12Z"
+      />
+    </svg>
+  ) : variant === 'empty' && framed ? (
+    <svg class="profile-sparkles" viewBox="0 0 44 44" focusable="false" aria-hidden="true">
+      <path
+        class="sparkle-group__lg profile-sparkle--large"
+        d="M8 4C8.26666 8.4 11.59998 11.73334 16 12C11.59998 12.26666 8.26666 15.60001 8 20C7.73334 15.60001 4.40002 12.26666 0 12C4.40002 11.73334 7.73334 8.39999 8 4Z"
+      />
+      <path
+        class="sparkle-group__md profile-sparkle--medium"
+        d="M34.5 8C34.65002 10.47501 36.52502 12.35001 39 12.5C36.52502 12.64999 34.65002 14.52499 34.5 17C34.34998 14.52499 32.47498 12.64999 30 12.5C32.47498 12.35001 34.34998 10.47501 34.5 8Z"
+      />
+      <path
+        class="sparkle-group__xs profile-sparkle--small"
+        d="M30.5 32C30.61664 33.92501 32.075 35.38335 34 35.5C32.075 35.61669 30.61664 37.07503 30.5 39C30.38336 37.07503 28.92511 35.61669 27 35.5C28.92511 35.38335 30.38336 33.92501 30.5 32Z"
+      />
+    </svg>
+  ) : variant === 'empty' ? (
     <>
       <svg class="sparkle-group__lg" viewBox="0 0 24 24" focusable="false">
         <path d={sparkPath} fill="currentColor" />
@@ -58,7 +90,7 @@ const sparkPath =
 <style>
   .sparkle-group {
     display: inline-flex;
-    color: var(--color-rose);
+    color: var(--brand-spark-one);
   }
 
   .sparkle-group svg {
@@ -67,33 +99,39 @@ const sparkPath =
   }
 
   .sparkle-group--iris {
-    color: var(--color-iris);
+    color: var(--brand-spark-two);
   }
 
   .sparkle-group--gold {
-    color: var(--color-gold);
+    color: var(--brand-spark-three);
   }
 
   .sparkle-group--berry {
-    color: var(--color-berry);
+    color: var(--accent);
   }
 
   .sparkle-group--wordmark {
     align-items: flex-start;
-    gap: 0.05em;
   }
 
-  .sparkle-group--wordmark .sparkle-group__main {
-    width: 0.55em;
-    height: 0.55em;
-    margin-top: 0.05em;
+  .wordmark-sparkles {
+    flex: 0 0 19px;
+    width: 19px;
+    height: 20px;
+    margin: 0;
+    overflow: visible;
   }
 
-  .sparkle-group--wordmark .sparkle-group__small {
-    width: 0.3em;
-    height: 0.3em;
-    margin-top: 0.2em;
-    color: var(--color-iris);
+  .wordmark-sparkle--main {
+    fill: var(--brand-spark-one);
+  }
+
+  .wordmark-sparkle--small {
+    fill: var(--brand-spark-two);
+  }
+
+  .wordmark-sparkle--third {
+    fill: var(--brand-spark-three);
   }
 
   .sparkle-group--cluster {
@@ -109,7 +147,7 @@ const sparkPath =
   .sparkle-group--cluster .sparkle-group__small {
     width: var(--sparkle-cluster-small, 7px);
     height: var(--sparkle-cluster-small, 7px);
-    color: var(--color-gold);
+    color: var(--brand-spark-three);
     transform: translateY(var(--sparkle-cluster-offset, 4px));
   }
 
@@ -126,51 +164,40 @@ const sparkPath =
   .sparkle-group--empty .sparkle-group__md {
     width: 11px;
     height: 11px;
-    color: var(--color-iris);
+    color: var(--brand-spark-two);
     transform: translateY(-6px);
   }
 
   .sparkle-group--empty .sparkle-group__xs {
     width: 7px;
     height: 7px;
-    color: var(--color-gold);
+    color: var(--brand-spark-three);
   }
 
-  /* D35 profile button: the same three twinkles frame the 44px hit box
-     around the viewer's avatar circle (large top-left, iris medium top-right,
-     gold small bottom-right). Layout only; the motif and colours are the
-     empty variant. */
+  /* D45 canonical Penpot 44×44 framed profile sparkles */
   .sparkle-group--empty.sparkle-group--framed {
     position: absolute;
     inset: 0;
+    z-index: 2;
     display: block;
     pointer-events: none;
   }
 
-  .sparkle-group--framed .sparkle-group__lg {
-    position: absolute;
-    top: 0;
-    left: 0;
-    width: var(--size-profile-sparkle-large);
-    height: var(--size-profile-sparkle-large);
+  .profile-sparkles {
+    width: 44px;
+    height: 44px;
+    overflow: visible;
   }
 
-  .sparkle-group--framed .sparkle-group__md {
-    position: absolute;
-    top: 1px;
-    right: 0;
-    width: var(--size-profile-sparkle-medium);
-    height: var(--size-profile-sparkle-medium);
-    color: var(--color-iris);
-    transform: none;
+  .profile-sparkle--large {
+    fill: var(--brand-spark-one);
   }
 
-  .sparkle-group--framed .sparkle-group__xs {
-    position: absolute;
-    right: 2px;
-    bottom: 2px;
-    width: var(--size-profile-sparkle-small);
-    height: var(--size-profile-sparkle-small);
-    color: var(--color-gold);
+  .profile-sparkle--medium {
+    fill: var(--brand-spark-two);
+  }
+
+  .profile-sparkle--small {
+    fill: var(--brand-spark-three);
   }
 </style>

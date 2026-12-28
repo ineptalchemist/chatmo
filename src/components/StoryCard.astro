@@ -129,25 +129,41 @@ const AuthorTag = authorLink ? 'a' : 'div';
 
 <style>
   .story-card {
-    --card-pad: var(--space-3);
-    --pill-inset: var(--space-3);
+    --card-pad: 16px;
+    --pill-inset: 12px;
     position: relative;
     display: block;
     flex: 0 0 auto;
     overflow: hidden;
     isolation: isolate;
-    border: var(--border-width) solid var(--glass-border);
-    border-radius: var(--radius-card);
-    background: var(--color-surface);
+    border: 1px solid color-mix(in srgb, var(--line, var(--glass-border)) 68%, transparent);
+    border-radius: 27px;
+    background: var(--shell, var(--color-surface));
     /* Caption/scrim text is fixed light surface in BOTH themes: dark
        --color-surface over the scrim fails contrast. */
-    color: var(--palette-light-surface);
+    color: var(--ink-on-scene, var(--palette-light-surface));
     text-decoration: none;
+    box-shadow: var(--shadow-card), inset 0 1px rgba(255, 244, 230, 0.25);
     scroll-snap-align: center;
     -webkit-user-select: none;
     user-select: none;
     -webkit-touch-callout: none;
     transition: border-color var(--motion-hover) var(--motion-ease-out);
+  }
+
+  .story-card::after {
+    position: absolute;
+    z-index: 6;
+    inset: 0;
+    border: 1px solid transparent;
+    border-radius: inherit;
+    pointer-events: none;
+    content: "";
+    transition: border-color 0.15s ease;
+  }
+
+  .story-card[aria-current="true"]::after {
+    border-color: color-mix(in srgb, var(--accent) 18%, transparent);
   }
 
   .story-card--rail {
@@ -201,44 +217,45 @@ const AuthorTag = authorLink ? 'a' : 'div';
     position: absolute;
     top: var(--pill-inset);
     right: var(--pill-inset);
-    z-index: 1;
-    padding: var(--space-1) var(--space-3);
-    border: var(--border-width) solid
-      color-mix(in srgb, var(--palette-light-surface) 26%, transparent);
-    border-radius: var(--radius-pill);
-    background: var(--glass-pill-time);
-    color: var(--palette-light-surface);
-    font-family: var(--typography-family-ui);
-    font-size: var(--typography-size-meta);
-    font-weight: var(--typography-weight-bold);
-    line-height: var(--typography-line-height-tight);
+    z-index: 5;
+    display: grid;
+    place-items: center;
+    min-width: 40px;
+    height: 28px;
+    padding-inline: 9px;
+    border: 1px solid rgba(255, 250, 243, 0.22);
+    border-radius: 999px;
+    background: var(--pill-scrim, var(--glass-pill-time));
+    background-image: var(--grain);
+    background-blend-mode: soft-light;
+    background-size: 48px;
+    color: var(--ink-on-scene, var(--palette-light-surface));
+    font-family: var(--font-ui, var(--typography-family-ui));
+    font-size: 10px;
+    font-weight: 500;
+    line-height: 1;
     white-space: nowrap;
-    backdrop-filter: blur(calc(var(--glass-blur) / 2));
+    backdrop-filter: blur(8px);
   }
 
   .time-pill[data-urgent='true'] {
     background: var(--glass-pill-time-urgent);
+    background-image: var(--grain);
+    background-blend-mode: soft-light;
+    background-size: 48px;
   }
 
   .scrim {
     position: absolute;
+    z-index: 3;
     inset: auto 0 0 0;
-    height: 32%;
+    height: 34%;
     pointer-events: none;
-    /* 32% tall (153.6px on the 480 mobile card, 179.2px on the 560 desktop
-       card); full alpha through its lower 60% (bottom ~19% of the card:
-       92px mobile / 108px desktop) so it clears the author row top at
-       48/56px, then fades out over its upper 40% (J10). */
-    background: linear-gradient(
-      to top,
-      var(--glass-scrim-card) 0%,
-      var(--glass-scrim-card) 60%,
-      transparent 100%
-    );
+    background: linear-gradient(transparent, var(--scrim-mid) 50%, var(--scrim-deep));
   }
 
   /* Desktop v2 overlay scrims stay out of the mobile layout (enabled by the
-     expanded container query below); the v1.7 card scrim above still serves
+     expanded container query below); the card scrim above still serves
      rail cards and the mobile expanded card. */
   .scrim--top,
   .scrim--bottom {
@@ -247,15 +264,15 @@ const AuthorTag = authorLink ? 'a' : 'div';
 
   .author-row {
     position: absolute;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    z-index: 1;
+    left: 16px;
+    right: 16px;
+    bottom: 10px;
+    z-index: 4;
     display: flex;
-    align-items: center;
-    gap: var(--space-3);
+    align-items: flex-end;
+    gap: 11px;
     min-width: 0;
-    padding: var(--card-pad);
+    padding: 0;
   }
 
   .author-row--link {
@@ -270,30 +287,34 @@ const AuthorTag = authorLink ? 'a' : 'div';
   }
 
   .story-card :global(.avatar) {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    flex: none;
-    width: var(--size-avatar);
-    height: var(--size-avatar);
-    border-radius: var(--radius-pill);
-    color: var(--palette-light-ink);
-    font-family: var(--typography-family-ui);
-    font-size: var(--typography-size-body);
-    font-weight: var(--typography-weight-bold);
+    display: grid;
+    place-items: center;
+    flex: 0 0 36px;
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    background: var(--accent);
+    background-image: var(--grain);
+    background-blend-mode: soft-light;
+    background-size: 42px;
+    color: var(--ink-on-accent, var(--palette-light-ink));
+    font-family: var(--font-ui, var(--typography-family-ui));
+    font-size: 14px;
+    font-weight: 500;
     line-height: 1;
+    box-shadow: inset 0 1px rgba(255, 255, 255, 0.35);
   }
 
   .story-card :global(.avatar--rose) {
-    background: var(--color-rose);
+    background-color: var(--color-rose);
   }
 
   .story-card :global(.avatar--iris) {
-    background: var(--color-iris);
+    background-color: var(--color-iris);
   }
 
   .story-card :global(.avatar--foam) {
-    background: var(--color-foam);
+    background-color: var(--color-foam);
   }
 
   .story-card :global(.avatar--img) {
@@ -303,40 +324,45 @@ const AuthorTag = authorLink ? 'a' : 'div';
   }
 
   .author-text {
-    display: flex;
-    flex-direction: column;
+    display: grid;
     gap: 2px;
     flex: 1;
     min-width: 0;
+    font-size: 12px;
+    line-height: 1.2;
   }
 
   .author-name {
     overflow: hidden;
-    color: var(--palette-light-surface);
-    font-family: var(--typography-family-ui);
-    font-size: var(--typography-size-author);
-    font-weight: var(--typography-weight-bold);
-    line-height: var(--typography-line-height-tight);
+    color: var(--ink-on-scene, var(--palette-light-surface));
+    font-family: var(--font-ui, var(--typography-family-ui));
+    font-size: 15px;
+    font-weight: 500;
+    line-height: 1.2;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
 
   .author-handle {
     overflow: hidden;
-    color: var(--palette-light-surface);
-    font-family: var(--typography-family-ui);
-    font-size: var(--typography-size-hint);
-    line-height: var(--typography-line-height-tight);
+    color: rgba(255, 250, 243, 0.82);
+    font-family: var(--font-ui, var(--typography-family-ui));
+    font-size: 9.5px;
+    line-height: 1.2;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
 
+  .story-card--rail .author-handle {
+    display: none;
+  }
+
   .caption {
     overflow: hidden;
-    color: var(--palette-light-surface);
-    font-family: var(--typography-family-ui);
-    font-size: var(--typography-size-caption);
-    line-height: var(--typography-line-height-body);
+    color: var(--ink-on-scene, var(--palette-light-surface));
+    font-family: var(--font-ui, var(--typography-family-ui));
+    font-size: 12px;
+    line-height: 1.2;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
@@ -356,17 +382,12 @@ const AuthorTag = authorLink ? 'a' : 'div';
   }
 
   @media (min-width: 1024px) {
-    .story-card {
-      --card-pad: var(--space-5);
-      --pill-inset: var(--space-4);
-      border-radius: var(--radius-card-desktop);
-      box-shadow: var(--elevation-desktop-card);
-    }
-
     .story-card--rail {
-      width: var(--size-card-desktop-w);
-      height: var(--size-card-desktop-h);
-      aspect-ratio: auto;
+      width: var(--rail-card-w, var(--story-card-width));
+      height: auto;
+      aspect-ratio: 306 / 480;
+      border-radius: 27px;
+      box-shadow: var(--shadow-card), inset 0 1px rgba(255, 244, 230, 0.25);
     }
 
     .story-card--expanded {

@@ -6,7 +6,9 @@ and follow-ups (§1–§7, §11). Part of the [design index](../design.md).
 
 ## 1. Mood and Principles
 
-**Mood:** cute, playful, retro-modern — a "lovely little story viewer". Fresh
+**Mood (D45):** retrofuturist computer console softened with vaporwave haze, grainy gradients, and the friendly Penpot sparkle wordmark — sleek, subtle, reactive, and tactile. Four matched palettes (`pearl-dark`, `pearl-light`, `sunfade-dark`, `sunfade-light`) persisted via `chatmo_palette` cookie (defaulting to `prefers-color-scheme`) plus `gentle motion` (`chatmo_motion` cookie, defaulting to `prefers-reduced-motion`). Canonical `19×20` 3-sparkle wordmark and `44×44` 3-sparkle profile button come from `Chatmo — UI System` (`design/penpot-exports/chatmo-ui-system/`).
+
+*Pre-D45 note:* Fresh
 pastel Rosé Pine-family palette, all-mono typography, tiny sparkles, glass
 pills, soft gradients, one restrained concave motif. Frictionless to view and
 to share.

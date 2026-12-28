@@ -2,11 +2,11 @@
 
 Status: settled
 
-The visual direction for chatmo is the **v1.7 mobile system plus v1.8
-desktop v2** from the
-[`chatmo-design`](https://github.com/ineptalchemist/chatmo-design) project
-(design decisions D1–D13; v1.7 approved 2026-12-21, desktop v2 approved as
-the desktop target 2026-12-22). This spec replaces the earlier warm
+The visual direction for chatmo is **D45: `Chatmo — UI System`** (Penpot
+`e7772416-37f3-8062-8009-29a0a02fcd3c`, offline snapshot in
+[`design/penpot-exports/chatmo-ui-system/`](../design/penpot-exports/chatmo-ui-system/README.md))
+and the `18-neon-final` responsive blueprint, superseding the earlier
+`v1.7/v1.8` `chatmo-design` aesthetic (D1–D13). This spec replaces the earlier warm
 "neighbourhood clubhouse" direction in full; the old warm token values are
 retired and `src/styles/tokens.css` is generated from
 [`design/tokens.json`](../design/tokens.json) by `scripts/build-tokens.mjs`.

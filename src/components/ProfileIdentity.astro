@@ -1,8 +1,8 @@
 ---
-import Avatar from './Avatar.astro';
-// D35 read-only identity header (avatar, name, @handle, short DID; no
-// editor). Sits at the top of the left column above the friends intro.
+// D35/D45 identity header card: centered grainy glass card with 80x80 hero
+// sparkled avatar, display name, @handle, short DID, and edit-profile CTA.
 // Props: identity (ProfileIdentityView). Tests: profile-hub/tokens units; e2e/04-profile, 11-friends-handshake.
+import Avatar from './Avatar.astro';
 import { avatarUrl } from '../server/space-view';
 import type { ProfileIdentityView } from '../server/views/profile-view';
 
@@ -13,47 +13,85 @@ interface Props {
 const { identity } = Astro.props;
 ---
 
-<section class="identity" aria-label="Your profile">
-  <Avatar
-    hasAvatar={identity.hasAvatar}
-    src={avatarUrl(identity.did)}
-    initial={identity.initials}
-    tint={identity.tint}
-    class="identity__avatar"
-    imageClass="identity__avatar--img"
-    size={64}
-  />
+<section class="d45-group-card identity" aria-label="Your profile" data-slot="profile.identity">
+  <div class="identity__hero-avatar" aria-hidden="true">
+    <Avatar
+      hasAvatar={identity.hasAvatar}
+      src={avatarUrl(identity.did)}
+      initial={identity.initials}
+      tint={identity.tint}
+      class="identity__avatar"
+      imageClass="identity__avatar--img"
+      size={58}
+    />
+    <svg class="identity__sparkles" viewBox="0 0 44 44" aria-hidden="true" focusable="false">
+      <path
+        class="identity__spark--large"
+        d="M8 4C8.26666 8.4 11.59998 11.73334 16 12C11.59998 12.26666 8.26666 15.60001 8 20C7.73334 15.60001 4.40002 12.26666 0 12C4.40002 11.73334 7.73334 8.39999 8 4Z"
+      ></path>
+      <path
+        class="identity__spark--medium"
+        d="M34.5 8C34.65002 10.47501 36.52502 12.35001 39 12.5C36.52502 12.64999 34.65002 14.52499 34.5 17C34.34998 14.52499 32.47498 12.64999 30 12.5C32.47498 12.35001 34.34998 10.47501 34.5 8Z"
+      ></path>
+      <path
+        class="identity__spark--small"
+        d="M30.5 32C30.61664 33.92501 32.075 35.38335 34 35.5C32.075 35.61669 30.61664 37.07503 30.5 39C30.38336 37.07503 28.92511 35.61669 27 35.5C28.92511 35.38335 30.38336 33.92501 30.5 32Z"
+      ></path>
+    </svg>
+  </div>
   <div class="identity__text">
     <h1 class="identity__name" id="profile-name">{identity.name}</h1>
     {identity.handle && <p class="identity__handle">{identity.handle}</p>}
     <p class="identity__did" title={identity.did}>{identity.shortDid}</p>
+  </div>
+  <div class="identity__actions">
+    <a class="d45-pill-btn d45-pill-btn--primary identity__edit" href="/profile/home">
+      edit profile
+    </a>
+    <span class="identity__visibility">
+      <i class="d45-status-dot" aria-hidden="true"></i>
+      your circle
+    </span>
   </div>
 </section>
 
 <style>
   .identity {
     display: flex;
+    flex-direction: column;
     align-items: center;
-    gap: 14px;
+    min-width: 0;
     padding: var(--size-profile-card-pad);
-    border-radius: var(--radius-card);
-    background: var(--color-surface);
-    box-shadow:
-      inset 0 0 0 var(--border-width) var(--color-hairline),
-      var(--elevation-friends-row);
+    padding-top: 24px;
+    text-align: center;
+  }
+
+  .identity__hero-avatar {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 80px;
+    height: 80px;
+    color: var(--ink-on-accent);
   }
 
   :global(.identity__avatar) {
+    position: relative;
+    z-index: 1;
     display: grid;
     place-items: center;
     flex: none;
     width: var(--size-profile-identity-avatar);
     height: var(--size-profile-identity-avatar);
+    max-width: 58px;
+    max-height: 58px;
     overflow: hidden;
-    border-radius: var(--radius-pill);
-    color: var(--palette-light-ink);
+    border: 1px solid color-mix(in srgb, var(--brand-spark-two) 35%, transparent);
+    border-radius: 50%;
+    color: var(--ink-on-accent);
+    background: var(--chip);
     font-size: 24px;
-    font-weight: var(--typography-weight-bold);
+    font-weight: 500;
     line-height: 1;
   }
 
@@ -63,64 +101,110 @@ const { identity } = Astro.props;
   }
 
   :global(.identity__avatar--gold) {
-    background: var(--palette-dark-gold);
+    background: var(--brand-spark-three);
   }
 
   :global(.identity__avatar--foam) {
-    background: var(--palette-dark-foam);
+    background: var(--chip);
   }
 
   :global(.identity__avatar--rose) {
-    background: var(--palette-dark-rose);
+    background: var(--brand-spark-one);
   }
 
   :global(.identity__avatar--iris) {
-    background: var(--palette-dark-iris);
+    background: var(--brand-spark-two);
+  }
+
+  .identity__sparkles {
+    position: absolute;
+    z-index: 2;
+    inset: 0;
+    width: 80px;
+    height: 80px;
+    overflow: visible;
+    pointer-events: none;
+  }
+
+  .identity__spark--large {
+    fill: var(--brand-spark-one);
+  }
+
+  .identity__spark--medium {
+    fill: var(--brand-spark-two);
+  }
+
+  .identity__spark--small {
+    fill: var(--brand-spark-three);
   }
 
   .identity__text {
+    display: grid;
+    gap: 4px;
     min-width: 0;
+    margin-top: 13px;
   }
 
   .identity__name {
     margin: 0;
-    color: var(--color-text);
-    font-family: var(--typography-family-wordmark);
-    font-size: var(--typography-size-nameplate);
-    font-weight: var(--typography-weight-bold);
-    line-height: var(--typography-line-height-tight);
+    color: var(--ink);
+    font-family: var(--font-wordmark);
+    font-size: 23px;
+    font-weight: 700;
+    line-height: 1.05;
+    letter-spacing: -0.045em;
     overflow-wrap: anywhere;
   }
 
   .identity__handle {
-    margin: 4px 0 0;
-    color: var(--color-muted);
-    font-size: var(--typography-size-caption);
-    line-height: var(--typography-line-height-tight);
+    margin: 0;
+    color: var(--muted);
+    font-size: 10px;
+    line-height: 1.25;
     overflow-wrap: anywhere;
   }
 
   .identity__did {
-    margin: 2px 0 0;
-    color: var(--color-muted);
-    font-size: var(--typography-size-hint);
-    line-height: var(--typography-line-height-tight);
+    margin: 0;
+    color: var(--muted);
+    font-size: 9px;
+    line-height: 1.25;
+    opacity: 0.8;
     overflow-wrap: anywhere;
+  }
+
+  .identity__actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    gap: 12px;
+    margin-top: 18px;
+    padding-top: 14px;
+    border-top: 1px solid var(--glass-surface-border);
+  }
+
+  .identity__edit {
+    font-size: 10.5px;
+    padding: 0 16px;
+  }
+
+  .identity__visibility {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--muted);
+    font-size: 9px;
+  }
+
+  .identity__visibility i {
+    color: var(--accent);
   }
 
   @media (min-width: 1100px) {
     .identity {
       padding: var(--size-profile-card-pad-desktop);
-      gap: 16px;
-      border-radius: var(--radius-card-desktop);
-    }
-
-    .identity__name {
-      font-size: var(--typography-size-wordmark);
-    }
-
-    .identity__handle {
-      font-size: var(--typography-size-body);
+      padding-top: 26px;
     }
   }
 </style>

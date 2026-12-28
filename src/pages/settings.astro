@@ -1,8 +1,10 @@
 ---
-// D42 #145 authenticated settings shell at /settings: guard the route, build
-// the pure registry view and render no controls or navigation links.
+// D42/D45 authenticated settings shell at /settings: guard the route, build
+// the pure registry view, and render the D45 Appearance, Account, and About
+// groups inside the shared atmospheric shell.
 // Tests: settings.unit.test.ts + views/settings-view.unit.test.ts.
 import Base from '../layouts/Base.astro';
+import SparkleGroup from '../components/SparkleGroup.astro';
 import SettingsFramework from '../components/SettingsFramework.astro';
 import { resolveViewer } from '../server/space-view';
 import { buildSettingsView } from '../server/views/settings-view';
@@ -18,29 +20,114 @@ const settingsView = buildSettingsView();
 ---
 
 <Base title="chatmo — settings">
-  <div class="app-shell settings-page">
-    <SettingsFramework view={settingsView} />
+  <div class="app-shell settings-shell">
+    <header class="settings-topbar">
+      <a class="settings-brand" href="/stories" aria-label="chatmo stories">
+        chatmo
+        <SparkleGroup variant="wordmark" />
+      </a>
+      <a class="settings-back" href="/profile" aria-label="Back to profile">
+        <span class="d45-icon-surface settings-back__surface" aria-hidden="true">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M15 6l-6 6 6 6"></path>
+          </svg>
+        </span>
+      </a>
+    </header>
+    <div class="settings-page">
+      <SettingsFramework view={settingsView} />
+    </div>
   </div>
 </Base>
 
 <style>
-  .settings-page {
-    min-height: 0;
+  .settings-shell {
+    display: flex;
+    flex-direction: column;
     width: 100%;
-    max-width: var(--size-viewport-desktop);
-    margin: 0 auto;
-    padding: calc(22px + var(--safe-top)) var(--space-5)
-      calc(var(--space-6) + var(--safe-bottom));
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    -webkit-overflow-scrolling: touch;
-    scroll-padding-bottom: var(--space-6);
+    min-height: 0;
+    font-family: var(--font-ui);
   }
 
-  @media (min-width: 1100px) {
-    .settings-page {
-      padding: calc(var(--space-8) + var(--safe-top)) var(--size-gutter-desktop)
-        calc(var(--space-12) + var(--safe-bottom));
+  .settings-topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex: none;
+    gap: 12px;
+    width: min(900px, 100%);
+    min-height: 44px;
+    margin-inline: auto;
+    padding: max(clamp(21px, 6.2vw, 28px), calc(var(--safe-top) + 12px))
+      calc(20px + var(--safe-right)) 0 calc(20px + var(--safe-left));
+  }
+
+  .settings-brand {
+    display: inline-flex;
+    align-items: flex-start;
+    gap: 5px;
+    color: var(--ink);
+    font-family: var(--font-wordmark);
+    font-size: clamp(21px, 6.2vw, 28px);
+    font-weight: 700;
+    line-height: 1.05;
+    letter-spacing: -0.055em;
+    text-decoration: none;
+    view-transition-name: wordmark;
+  }
+
+  .settings-back {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 44px;
+    height: 44px;
+    margin-right: -3px;
+    border-radius: 14px;
+    color: var(--ink);
+    text-decoration: none;
+  }
+
+  .settings-back svg {
+    width: 17px;
+    height: 17px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.7;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .settings-back:focus-visible {
+    outline: 2px solid var(--focus-ring-shell);
+    outline-offset: 2px;
+  }
+
+  .settings-back:active .settings-back__surface {
+    transform: scale(0.93);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .settings-back:hover .settings-back__surface {
+      border-color: color-mix(in srgb, var(--ink) 32%, transparent);
+      filter: brightness(1.06);
+      transform: translateY(-1px);
     }
+  }
+
+  .settings-page {
+    flex: 1 1 auto;
+    min-height: 0;
+    width: 100%;
+    overflow-y: auto;
+    overflow-x: hidden;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    scroll-padding-bottom: 32px;
+  }
+
+  .settings-page::-webkit-scrollbar {
+    display: none;
   }
 </style>

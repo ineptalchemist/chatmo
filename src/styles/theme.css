@@ -1,0 +1,257 @@
+/* D45 Chatmo UI System: 4-palette theme layer (pearl-dark, pearl-light,
+   sunfade-dark, sunfade-light), grain textures, glass/icon surface primitives,
+   legacy semantic bridges, and gentle-motion override.
+   Source authority: 18-neon-final/styles.css & Penpot Chatmo — UI System (rev 498). */
+
+:root,
+html[data-palette="pearl-dark"] {
+  color-scheme: dark;
+
+  /* Design Knobs — 1-line global feel adjustments consumed by primitives.css */
+  --radius-card-sm: 15px;
+  --radius-card-md: 18px;
+  --radius-card-lg: 20px;
+  --radius-icon-btn: 11px;
+  --blur-glass: 14px;
+  --blur-glass-strong: 18px;
+  --grain-tile: 56px;
+
+  --page: #e8e0db;
+  --page-highlight: #f6f0e8;
+  --page-ink: #40374a;
+  --page-accent: #933e6e;
+  --page-muted: #625c6c;
+  --panel: rgba(255, 250, 243, 0.68);
+  --panel-line: rgba(87, 82, 121, 0.22);
+  --panel-active: #fff8ee;
+  --font-wordmark: "Space Mono", ui-monospace, monospace;
+  --font-ui: "DM Mono", ui-monospace, monospace;
+  --shell: #292333;
+  --shell-2: #33293b;
+  --shell-atmosphere-a: rgba(155, 208, 196, 0.13);
+  --shell-atmosphere-b: rgba(226, 168, 191, 0.16);
+  --ink: #f0ebf4;
+  --ink-on-accent: #191724;
+  --ink-on-scene: #fffaf3;
+  --muted: #aaa3ba;
+  --accent: #e3a4bd;
+  --focus-ring: #c84f80;
+  --focus-ring-shell: #fff0a8;
+  --line: rgba(235, 225, 239, 0.25);
+  --pill-scrim: rgba(25, 23, 36, 0.7);
+  --scrim-mid: rgba(17, 18, 37, 0.78);
+  --scrim-deep: rgba(17, 18, 37, 0.9);
+  --icon-surface-border: color-mix(in srgb, var(--ink) 18%, transparent);
+  --icon-surface-bg: linear-gradient(
+    145deg,
+    color-mix(in srgb, var(--ink) 10%, transparent),
+    color-mix(in srgb, var(--shell) 76%, transparent)
+  );
+  --glass-surface-border: color-mix(in srgb, var(--line) 58%, transparent);
+  --glass-surface-bg:
+    linear-gradient(155deg, color-mix(in srgb, var(--ink) 5%, transparent), transparent 58%),
+    color-mix(in srgb, var(--shell) 82%, transparent);
+  --glass-surface-inset: inset 0 1px rgba(255, 248, 239, 0.08);
+  --brand-spark-one: #e6a8c0;
+  --brand-spark-two: #b7a2d7;
+  --brand-spark-three: #9bd0c4;
+  --scene-a: #6e679d;
+  --scene-b: #9a78b2;
+  --scene-c: #d18aa7;
+  --scene-d: #d7aa8b;
+  --land-back: #57466f;
+  --land-front: #262139;
+  --glow: #f6e3c6;
+  --scene-haze-a: #e6adc1;
+  --scene-haze-b: #9bd0c4;
+  --action-a: #efb4c8;
+  --action-b: #b09bd4;
+  --action-shadow: rgba(77, 47, 92, 0.42);
+  --action-ring: rgba(45, 37, 55, 0.58);
+  --chip: #a6cec1;
+  --shadow-panel: 0 20px 50px rgba(49, 35, 66, 0.11);
+  --shadow-selection: 0 6px 18px rgba(49, 35, 66, 0.14);
+  --shadow-card:
+    0 18px 34px -12px rgba(35, 22, 48, 0.42),
+    0 7px 16px -7px rgba(30, 19, 42, 0.26);
+  --shadow-control: 0 7px 18px rgba(36, 23, 49, 0.26);
+  --shadow-dock: 0 14px 34px rgba(31, 20, 44, 0.34);
+  --story-card-width: min(calc(100cqw - 40px), clamp(240px, calc(63.75dvh - 165.75px), 350px));
+  --rail-padding: max(20px, calc((100cqw - var(--story-card-width)) / 2));
+  --grain: url("data:image/svg+xml,%3Csvg viewBox='0 0 96 96' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.65' numOctaves='2' seed='17' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' opacity='.24' filter='url(%23n)'/%3E%3C/svg%3E");
+  --grain-fine: url("data:image/svg+xml,%3Csvg viewBox='0 0 120 120' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='2.15' numOctaves='3' seed='19' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' opacity='.34' filter='url(%23n)'/%3E%3C/svg%3E");
+
+  /* Bridge legacy v1.7 semantic variables to the active D45 palette */
+  --color-bg: var(--shell);
+  --color-surface: color-mix(in srgb, var(--shell-2) 86%, var(--shell));
+  --color-overlay: color-mix(in srgb, var(--shell) 92%, transparent);
+  --color-text: var(--ink);
+  --color-muted: var(--muted);
+  --color-subtle: color-mix(in srgb, var(--muted) 72%, var(--shell));
+  --color-hairline: var(--line);
+  --color-boundary: var(--line);
+  --color-rose: var(--brand-spark-one);
+  --color-iris: var(--brand-spark-two);
+  --color-gold: var(--brand-spark-three);
+  --color-foam: var(--chip);
+  --color-berry: var(--accent);
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--ink-on-accent);
+  --color-focus: var(--focus-ring);
+  --glass-fill: color-mix(in srgb, var(--shell) 78%, transparent);
+  --glass-bg: color-mix(in srgb, var(--shell) 78%, transparent);
+  --glass-border: var(--line);
+  --radius-dock: 29px;
+  --border-width-strong: 3px;
+  --gradient-camera: var(--grain), linear-gradient(135deg, var(--action-a), var(--action-b));
+}
+
+html[data-palette="pearl-light"] {
+  color-scheme: light;
+  --page: #f1e9e4;
+  --page-highlight: #fffaf3;
+  --page-ink: #575279;
+  --page-accent: #933e6e;
+  --page-muted: #625c73;
+  --panel: rgba(255, 250, 243, 0.76);
+  --panel-line: rgba(87, 82, 121, 0.22);
+  --panel-active: #fff8ee;
+  --shell: #fff8ed;
+  --shell-2: #f4e7da;
+  --shell-atmosphere-a: rgba(155, 208, 196, 0.24);
+  --shell-atmosphere-b: rgba(233, 182, 200, 0.23);
+  --ink: #575279;
+  --muted: #6e6a87;
+  --accent: #933e6e;
+  --line: rgba(87, 82, 121, 0.22);
+  --brand-spark-one: #933e6e;
+  --brand-spark-two: #8769ad;
+  --brand-spark-three: #4f9286;
+  --scene-a: #b7abd7;
+  --scene-b: #dbaecf;
+  --scene-c: #e6b8bd;
+  --scene-d: #b7d8c8;
+  --land-back: #8b73a4;
+  --land-front: #493968;
+  --glow: #ffefcd;
+  --scene-haze-a: #e3a9c2;
+  --scene-haze-b: #9bd0c4;
+  --action-a: #e8aec3;
+  --action-b: #aa98cf;
+  --action-shadow: rgba(98, 71, 115, 0.28);
+  --action-ring: rgba(255, 250, 243, 0.72);
+  --chip: #a6d7cc;
+  --shadow-panel: 0 20px 50px rgba(76, 57, 98, 0.1);
+  --shadow-selection: 0 6px 18px rgba(76, 57, 98, 0.14);
+  --shadow-card:
+    0 16px 30px -13px rgba(80, 62, 102, 0.22),
+    0 6px 14px -7px rgba(76, 59, 98, 0.12);
+  --shadow-control: 0 7px 18px rgba(76, 59, 98, 0.18);
+  --shadow-dock: 0 14px 34px rgba(74, 57, 96, 0.2);
+}
+
+html[data-palette="sunfade-dark"] {
+  color-scheme: dark;
+  --page: #ded3bf;
+  --page-highlight: #f3e9d7;
+  --page-ink: #2a2924;
+  --page-accent: #b94b55;
+  --page-muted: #595347;
+  --panel: rgba(255, 248, 233, 0.66);
+  --panel-line: rgba(38, 109, 105, 0.32);
+  --panel-active: #fff6e5;
+  --shell: #24201f;
+  --shell-2: #302924;
+  --shell-atmosphere-a: rgba(38, 109, 105, 0.18);
+  --shell-atmosphere-b: rgba(185, 75, 85, 0.14);
+  --ink: #f8edd7;
+  --muted: #bcb1a1;
+  --accent: #f2a56f;
+  --line: rgba(248, 237, 215, 0.22);
+  --brand-spark-one: #f2a56f;
+  --brand-spark-two: #73b3a7;
+  --brand-spark-three: #f2db9b;
+  --scene-a: #1f625f;
+  --scene-b: #4b8c83;
+  --scene-c: #c35e58;
+  --scene-d: #e29a67;
+  --land-back: #33514d;
+  --land-front: #24302d;
+  --glow: #f2db9b;
+  --scene-haze-a: #f2b47a;
+  --scene-haze-b: #73b3a7;
+  --action-a: #f2b17a;
+  --action-b: #bf5962;
+  --action-shadow: rgba(82, 35, 40, 0.4);
+  --action-ring: rgba(43, 35, 32, 0.58);
+  --chip: #73b3a7;
+  --shadow-panel: 0 20px 50px rgba(47, 39, 31, 0.12);
+  --shadow-selection: 0 6px 18px rgba(53, 37, 31, 0.16);
+  --shadow-card:
+    0 18px 34px -12px rgba(15, 45, 40, 0.44),
+    0 7px 16px -7px rgba(43, 25, 22, 0.24);
+  --shadow-control: 0 7px 18px rgba(21, 48, 43, 0.3);
+  --shadow-dock: 0 14px 34px rgba(18, 35, 31, 0.4);
+}
+
+html[data-palette="sunfade-light"] {
+  color-scheme: light;
+  --page: #e5d9c5;
+  --page-highlight: #fff4e3;
+  --page-ink: #2a392f;
+  --page-accent: #b94b55;
+  --page-muted: #5c584b;
+  --panel: rgba(255, 248, 233, 0.72);
+  --panel-line: rgba(44, 56, 51, 0.24);
+  --panel-active: #fff5e2;
+  --shell: #f7eddc;
+  --shell-2: #fff7ea;
+  --shell-atmosphere-a: rgba(115, 179, 167, 0.22);
+  --shell-atmosphere-b: rgba(242, 165, 111, 0.2);
+  --ink: #2c3833;
+  --muted: #68695c;
+  --accent: #b94b55;
+  --line: rgba(44, 56, 51, 0.22);
+  --brand-spark-one: #b94b55;
+  --brand-spark-two: #337f74;
+  --brand-spark-three: #e29a67;
+  --scene-a: #5eaa9e;
+  --scene-b: #82c1b2;
+  --scene-c: #edaa78;
+  --scene-d: #ce6661;
+  --land-back: #397f78;
+  --land-front: #2b4a42;
+  --glow: #f2db9b;
+  --scene-haze-a: #edaa78;
+  --scene-haze-b: #78b2a7;
+  --action-a: #efae77;
+  --action-b: #c55b63;
+  --action-shadow: rgba(129, 60, 59, 0.25);
+  --action-ring: rgba(255, 247, 234, 0.72);
+  --chip: #78b2a7;
+  --shadow-panel: 0 20px 50px rgba(55, 57, 46, 0.12);
+  --shadow-selection: 0 6px 18px rgba(52, 65, 54, 0.15);
+  --shadow-card:
+    0 16px 30px -13px rgba(31, 69, 60, 0.24),
+    0 6px 14px -7px rgba(66, 43, 34, 0.12);
+  --shadow-control: 0 7px 18px rgba(34, 75, 65, 0.18);
+  --shadow-dock: 0 14px 34px rgba(35, 67, 59, 0.23);
+}
+
+/* Shared D45 UI primitives (.d45-icon-surface, .d45-glass-card, .d45-tinted-card,
+   .d45-avatar-spark, .d45-menu, .d45-pill-btn) live in src/styles/primitives.css. */
+
+/* Gentle motion / reduced motion override (cookie or prefers-reduced-motion) */
+html[data-reduced-motion="true"] {
+  scroll-behavior: auto;
+}
+
+html[data-reduced-motion="true"] *,
+html[data-reduced-motion="true"] *::before,
+html[data-reduced-motion="true"] *::after,
+html[data-reduced-motion="true"] .story-viewer::backdrop {
+  scroll-behavior: auto !important;
+  transition-duration: 0.001ms !important;
+  animation-duration: 0.001ms !important;
+  animation-iteration-count: 1 !important;
+}

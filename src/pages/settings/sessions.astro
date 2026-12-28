@@ -4,6 +4,7 @@
 // the view/component receive only safe summaries and fixed copy.
 // Tests: settings/sessions.unit.test.ts; e2e/22-session-settings.
 import Base from '../../layouts/Base.astro';
+import SparkleGroup from '../../components/SparkleGroup.astro';
 import SettingsSessions from '../../components/SettingsSessions.astro';
 import { loadConfig } from '../../server/config';
 import { readFormDataWithLimit } from '../../server/request-limits';
@@ -102,27 +103,95 @@ const sessionsView = buildSettingsSessionsView({
 ---
 
 <Base title="chatmo — sessions">
-  <main class="app-shell sessions-page">
-    <SettingsSessions view={sessionsView} />
-  </main>
+  <div class="app-shell sessions-shell">
+    <header class="sessions-topbar">
+      <a class="sessions-brand" href="/stories" aria-label="chatmo stories">
+        chatmo
+        <SparkleGroup variant="wordmark" />
+      </a>
+      <a class="sessions-back" href="/settings" aria-label="Back to settings">
+        <span class="d45-icon-surface sessions-back__surface" aria-hidden="true">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M15 6l-6 6 6 6"></path>
+          </svg>
+        </span>
+      </a>
+    </header>
+    <main class="sessions-page">
+      <SettingsSessions view={sessionsView} />
+    </main>
+  </div>
 </Base>
 
 <style>
-  .sessions-page {
-    min-height: 0;
+  .sessions-shell {
+    display: flex;
+    flex-direction: column;
     width: 100%;
-    max-width: var(--size-viewport-desktop);
-    margin: 0 auto;
-    padding: calc(22px + var(--safe-top)) var(--space-5)
-      calc(var(--space-6) + var(--safe-bottom));
-    overflow-y: auto;
-    overscroll-behavior: contain;
+    min-height: 0;
+    font-family: var(--font-ui);
   }
 
-  @media (min-width: 1100px) {
-    .sessions-page {
-      padding: calc(var(--space-8) + var(--safe-top)) var(--size-gutter-desktop)
-        calc(var(--space-12) + var(--safe-bottom));
-    }
+  .sessions-topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex: none;
+    gap: 12px;
+    width: min(900px, 100%);
+    min-height: 44px;
+    margin-inline: auto;
+    padding: max(clamp(21px, 6.2vw, 28px), calc(var(--safe-top) + 12px))
+      calc(20px + var(--safe-right)) 0 calc(20px + var(--safe-left));
+  }
+
+  .sessions-brand {
+    display: inline-flex;
+    align-items: flex-start;
+    gap: 5px;
+    color: var(--ink);
+    font-family: var(--font-wordmark);
+    font-size: clamp(21px, 6.2vw, 28px);
+    font-weight: 700;
+    line-height: 1.05;
+    letter-spacing: -0.055em;
+    text-decoration: none;
+    view-transition-name: wordmark;
+  }
+
+  .sessions-back {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 44px;
+    height: 44px;
+    margin-right: -3px;
+    border-radius: 14px;
+    color: var(--ink);
+    text-decoration: none;
+  }
+
+  .sessions-back svg {
+    width: 17px;
+    height: 17px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.7;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .sessions-back:focus-visible {
+    outline: 2px solid var(--focus-ring-shell);
+    outline-offset: 2px;
+  }
+
+  .sessions-page {
+    flex: 1 1 auto;
+    min-height: 0;
+    width: 100%;
+    padding: 20px 20px max(42px, calc(var(--safe-bottom) + 24px));
+    overflow-y: auto;
+    overscroll-behavior: contain;
   }
 </style>

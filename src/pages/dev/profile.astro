@@ -3,8 +3,11 @@
 // Uses buildProfileView/buildHomeView and the real Profile*/ProfileHomeCard components; never production data; no dock (D40).
 // Covered by e2e/profile.spec.ts screenshots and dev-gate units.
 import '../../styles/tokens.css';
+import '../../styles/theme.css';
+import '../../styles/primitives.css';
 import '../../styles/global.css';
 import '../../styles/profile.css';
+import DevThemeToolbar from '../../components/DevThemeToolbar.astro';
 import SparkleGroup from '../../components/SparkleGroup.astro';
 import ProfileButton from '../../components/ProfileButton.astro';
 import ProfileIdentity from '../../components/ProfileIdentity.astro';
@@ -149,6 +152,7 @@ const shownScreens = (selected ? [selected] : SCREENS).map((screen) => ({
     <link rel="preload" href="/fonts/DMMono-Medium.woff2" as="font" type="font/woff2" crossorigin />
   </head>
   <body class:list={['preview', { 'preview--solo': solo }]}>
+    {!solo && <DevThemeToolbar active="profile" />}
     {!solo && (
       <header class="preview-head">
         <p class="preview-kicker">Development preview · fixture cast</p>

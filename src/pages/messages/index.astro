@@ -156,38 +156,45 @@ const composeRecipientsPromise: Promise<ComposeRecipientsView> = (async () => {
     flex-direction: column;
     width: 100%;
     min-height: 0;
-    background: var(--color-bg);
-    font-family: var(--typography-family-ui);
+    font-family: var(--font-ui);
   }
 
   .messages-page {
+    display: flex;
     flex: 1 1 auto;
+    flex-direction: column;
     min-height: 0;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    -webkit-overflow-scrolling: touch;
-    scroll-padding-bottom: var(--space-4);
-    padding: var(--space-6) calc(var(--space-5) + var(--safe-right)) var(--space-6)
-      calc(var(--space-5) + var(--safe-left));
+    width: 100%;
+    overflow: hidden;
   }
 
-  /* D40: the main-menu dock is a flex:none shell footer row below the inner
-     scroll; the safe-area inset clears the home indicator. */
+  /* D40/D45: the main-menu dock is a flex:none shell footer row below the rail */
   .messages-dock {
     flex: none;
     display: flex;
     justify-content: center;
-    padding: var(--space-2) 0 calc(var(--space-4) + var(--safe-bottom));
+    padding: 10px 0 max(22px, calc(var(--safe-bottom) + 12px));
   }
 
   .messages-inner {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
     width: 100%;
-    max-width: var(--size-messages-column-w);
-    margin: 0 auto;
+    min-height: 0;
+  }
+
+  .messages-inner > :global(.messages-skeleton) {
+    width: min(430px, calc(100cqw - 40px));
+    margin: 18px auto 0;
   }
 
   .messages-stage {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
     width: 100%;
+    min-height: 0;
   }
 
   /* The streamed stage replaces the loading skeleton (same pattern as D37
@@ -196,14 +203,9 @@ const composeRecipientsPromise: Promise<ComposeRecipientsView> = (async () => {
     display: none;
   }
 
-  @media (min-width: 1100px) {
-    .messages-page {
-      padding: var(--space-8) calc(var(--size-gutter-desktop) + var(--safe-right))
-        var(--space-12) calc(var(--size-gutter-desktop) + var(--safe-left));
-    }
-
+  @media (min-width: 1024px) {
     .messages-dock {
-      padding-bottom: calc(var(--space-8) + var(--safe-bottom));
+      padding: 12px 0 max(28px, calc(var(--safe-bottom) + 12px));
     }
   }
 </style>

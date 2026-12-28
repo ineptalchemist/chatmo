@@ -2,7 +2,10 @@
 // Deterministic /dev/landing previews of the signed-out sign-in landing for the landing screenshot baselines.
 // Uses the shared LoginLanding component (same markup and styles as /); no auth, no network. Covered by e2e/landing.spec.ts screenshots and dev-gate units.
 import '../../styles/tokens.css';
+import '../../styles/theme.css';
+import '../../styles/primitives.css';
 import '../../styles/global.css';
+import DevThemeToolbar from '../../components/DevThemeToolbar.astro';
 import LoginLanding from '../../components/LoginLanding.astro';
 
 interface PreviewScreen {
@@ -45,6 +48,7 @@ const shownScreens = selected ? [selected] : SCREENS;
     <link rel="preload" href="/fonts/DMMono-Medium.woff2" as="font" type="font/woff2" crossorigin />
   </head>
   <body class:list={['preview', { 'preview--solo': solo }]}>
+    {!solo && <DevThemeToolbar active="landing" />}
     {!solo && (
       <header class="preview-head">
         <p class="preview-kicker">Development preview · signed-out landing</p>

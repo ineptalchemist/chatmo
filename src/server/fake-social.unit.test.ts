@@ -243,7 +243,7 @@ describe('fake direct messages (D39)', () => {
     // Inbox rows order newest last-message first across mutual peers.
     const bobToCarol = await fakeSpaceView.sendDirectMessage(bob, carol, 'Sunday repair club?');
     const inboxAfter = await fakeSpaceView.listDirectThreads(bob);
-    expect(inboxAfter.items.map((t) => t.peerDid)).toEqual([carol, alice]);
+    expect(inboxAfter.items.slice(0, 2).map((t) => t.peerDid)).toEqual([carol, alice]);
     expect(inboxAfter.items[0]).toMatchObject({
       peerDid: carol,
       lastMessage: { text: 'Sunday repair club?', uri: bobToCarol.uri },

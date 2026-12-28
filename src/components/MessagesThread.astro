@@ -50,29 +50,30 @@ const viewer = view.viewer;
     </a>
     {view.kind !== 'error' && (
       <a
-        class="peer-card"
+        class="d45-glass-card peer-card"
         href={`/home/${view.peer.did}`}
         aria-label={`Open ${view.peer.name}'s home`}
       >
-        {view.peer.hasAvatar ? (
-          <img
-            class="peer-avatar peer-avatar--img"
-            src={avatarUrl(view.peer.did)}
-            alt=""
-            width="44"
-            height="44"
-          />
-        ) : (
-          <span
-            class:list={['peer-avatar', `peer-avatar--${view.peer.tint}`]}
-            aria-hidden="true"
-          >
-            {view.peer.initial}
+        <span class="d45-avatar-spark" aria-hidden="true">
+          <span class="d45-avatar-spark__circle">
+            {view.peer.hasAvatar ? (
+              <img
+                class="d45-avatar-spark__img"
+                src={avatarUrl(view.peer.did)}
+                alt=""
+                width="32"
+                height="32"
+              />
+            ) : (
+              view.peer.initial
+            )}
           </span>
-        )}
+          <i class="d45-avatar-spark__star d45-avatar-spark__star--large"></i>
+          <i class="d45-avatar-spark__star d45-avatar-spark__star--small"></i>
+        </span>
         <div class="peer-copy">
           <p class="peer-eyebrow">
-            <span class="peer-eyebrow__dot" aria-hidden="true"></span>
+            <span class="d45-status-dot" aria-hidden="true"></span>
             direct messages
           </p>
           <h1 class="peer-name" id="thread-page-heading">{view.peer.name}</h1>
@@ -92,10 +93,10 @@ const viewer = view.viewer;
             ))}
           </div>
         )}
-        <section class="messages-card" aria-labelledby="thread-error-heading">
+        <section class="d45-glass-card messages-card" aria-labelledby="thread-error-heading">
           <h2 id="thread-error-heading">conversation unavailable</h2>
           <p class="messages-card__body">Refresh to try again.</p>
-          <a class="messages-card__cta" href="/messages">back to messages</a>
+          <a class="d45-pill-btn d45-pill-btn--primary messages-card__cta" href="/messages">back to messages</a>
         </section>
       </div>
     </div>
@@ -235,63 +236,22 @@ const viewer = view.viewer;
     display: flex;
     align-items: center;
     gap: 12px;
-    margin-top: var(--space-2);
-    padding: 14px 16px;
-    border-radius: var(--radius-card);
-    background: var(--color-surface);
-    box-shadow:
-      inset 0 0 0 var(--border-width) var(--color-hairline),
-      var(--elevation-friends-row);
-    color: inherit;
+    margin-top: 8px;
+    padding: 12px 14px;
     text-decoration: none;
+    transition: border-color 0.16s ease, transform 90ms cubic-bezier(0.2, 0.8, 0.2, 1);
   }
 
   .peer-card:focus-visible {
-    outline: var(--border-width-strong) solid var(--color-focus);
-    outline-offset: var(--focus-offset);
+    outline: 2px solid var(--focus-ring-shell);
+    outline-offset: 2px;
   }
 
   @media (hover: hover) and (pointer: fine) {
     .peer-card:hover {
-      box-shadow:
-        inset 0 0 0 var(--border-width) var(--color-boundary),
-        var(--elevation-friends-row);
+      border-color: color-mix(in srgb, var(--ink) 28%, transparent);
+      transform: translateY(-1px);
     }
-  }
-
-  .peer-avatar {
-    display: grid;
-    place-items: center;
-    flex: none;
-    width: var(--size-messages-peer-avatar);
-    height: var(--size-messages-peer-avatar);
-    overflow: hidden;
-    border-radius: var(--radius-pill);
-    color: var(--palette-light-ink);
-    font-size: 17px;
-    font-weight: 500;
-    line-height: 1;
-  }
-
-  .peer-avatar--img {
-    display: block;
-    object-fit: cover;
-  }
-
-  .peer-avatar--gold {
-    background: var(--palette-dark-gold);
-  }
-
-  .peer-avatar--foam {
-    background: var(--palette-dark-foam);
-  }
-
-  .peer-avatar--rose {
-    background: var(--palette-dark-rose);
-  }
-
-  .peer-avatar--iris {
-    background: var(--palette-dark-iris);
   }
 
   .peer-copy {
@@ -303,36 +263,28 @@ const viewer = view.viewer;
     align-items: center;
     gap: 6px;
     margin: 0;
-    color: var(--color-berry);
-    font-size: var(--typography-size-eyebrow);
+    color: var(--accent);
+    font-size: 9.5px;
     font-weight: 500;
-    line-height: var(--typography-line-height-tight);
-    letter-spacing: var(--typography-letter-spacing-eyebrow);
-    text-transform: uppercase;
-  }
-
-  .peer-eyebrow__dot {
-    width: 6px;
-    height: 6px;
-    border-radius: var(--radius-pill);
-    background: var(--color-berry);
+    line-height: 1.2;
+    letter-spacing: 0.05em;
   }
 
   .peer-name {
     margin: 4px 0 0;
-    color: var(--color-text);
-    font-family: var(--typography-family-wordmark);
-    font-size: var(--typography-size-nameplate);
-    font-weight: var(--typography-weight-bold);
-    line-height: var(--typography-line-height-tight);
+    color: var(--ink);
+    font-family: var(--font-wordmark);
+    font-size: 18px;
+    font-weight: 700;
+    line-height: 1.15;
     overflow-wrap: anywhere;
   }
 
   .peer-meta {
     margin: 2px 0 0;
-    color: var(--color-muted);
-    font-size: var(--typography-size-hint);
-    line-height: var(--typography-line-height-tight);
+    color: var(--muted);
+    font-size: 10px;
+    line-height: 1.2;
     overflow-wrap: anywhere;
   }
 
@@ -437,58 +389,31 @@ const viewer = view.viewer;
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: var(--space-2);
-    margin-top: var(--space-4);
-    padding: var(--size-card-pad-y) var(--space-5);
-    border-radius: var(--radius-card);
-    background: var(--color-surface);
-    box-shadow:
-      inset 0 0 0 var(--border-width) var(--color-hairline),
-      var(--elevation-friends-row);
+    gap: 8px;
+    margin-top: 16px;
+    padding: 28px 20px;
     text-align: center;
   }
 
   .messages-card h2 {
     margin: 0;
-    color: var(--color-text);
-    font-family: var(--typography-family-wordmark);
-    font-size: var(--typography-size-author);
-    font-weight: var(--typography-weight-bold);
-    line-height: var(--typography-line-height-tight);
+    color: var(--ink);
+    font-family: var(--font-wordmark);
+    font-size: 17px;
+    font-weight: 700;
+    line-height: 1.2;
   }
 
   .messages-card__body {
     max-width: 34ch;
     margin: 0;
-    color: var(--color-muted);
-    font-size: var(--typography-size-caption);
-    line-height: var(--typography-line-height-body);
+    color: var(--muted);
+    font-size: 12px;
+    line-height: 1.45;
   }
 
   .messages-card__cta {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-height: var(--size-hit-target);
-    margin-top: var(--space-2);
-    padding: 0 var(--space-5);
-    border-radius: var(--radius-pill);
-    background: var(--color-berry);
-    color: var(--color-accent-ink);
-    font-size: var(--typography-size-body);
-    font-weight: var(--typography-weight-bold);
-    line-height: var(--typography-line-height-tight);
-    text-decoration: none;
-  }
-
-  @media (hover: hover) and (pointer: fine) {
-    .messages-card__cta:hover {
-      filter: brightness(1.06);
-    }
-  }
-
-  .messages-card__cta:active {
-    filter: brightness(0.95);
+    margin-top: 8px;
   }
 
   @media (min-width: 1100px) {

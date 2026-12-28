@@ -1,0 +1,400 @@
+---
+// Development-only live specimen of every D45 token, Design Knob, and shared
+// .d45-* primitive in src/styles/theme.css + src/styles/primitives.css.
+// Blocked in production builds by src/middleware.ts.
+import '../../styles/tokens.css';
+import '../../styles/theme.css';
+import '../../styles/primitives.css';
+import '../../styles/global.css';
+import DevThemeToolbar from '../../components/DevThemeToolbar.astro';
+import SparkleGroup from '../../components/SparkleGroup.astro';
+
+const TOKEN_GROUPS = [
+  {
+    name: 'Surfaces & Ink',
+    tokens: ['--shell', '--shell-2', '--ink', '--muted', '--accent', '--chip', '--ink-on-accent'],
+  },
+  {
+    name: 'Sparkles & Actions',
+    tokens: ['--brand-spark-one', '--brand-spark-two', '--brand-spark-three', '--action-a', '--action-b'],
+  },
+  {
+    name: 'Atmospheric Scenes',
+    tokens: ['--scene-a', '--scene-b', '--scene-c', '--scene-d', '--land-back', '--land-front', '--glow'],
+  },
+] as const;
+
+const KNOBS = [
+  '--radius-card-sm',
+  '--radius-card-md',
+  '--radius-card-lg',
+  '--radius-icon-btn',
+  '--blur-glass',
+  '--blur-glass-strong',
+  '--grain-tile',
+] as const;
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" href="data:," />
+    <title>chatmo — design primitives</title>
+    <link rel="preload" href="/fonts/SpaceMono-Bold.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/DMMono-Regular.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/DMMono-Medium.woff2" as="font" type="font/woff2" crossorigin />
+  </head>
+  <body class="kit-body">
+    <DevThemeToolbar active="primitives" />
+
+    <main class="kit-stage">
+      <header class="kit-head">
+        <p class="d45-eyebrow">design handles · live specimen</p>
+        <h1 class="d45-display-title">Primitives &amp; Tokens</h1>
+        <p class="kit-intro">
+          Edit <code>src/styles/theme.css</code> (palettes &amp; knobs) or
+          <code>src/styles/primitives.css</code> (<code>.d45-*</code> classes) and switch palettes
+          in the bar above. Full index: <code>docs/design-handles.md</code>.
+        </p>
+      </header>
+
+      <section class="kit-section" aria-labelledby="knobs-heading">
+        <h2 class="kit-section__title" id="knobs-heading">Design Knobs (theme.css)</h2>
+        <div class="knob-grid">
+          {KNOBS.map((knob) => (
+            <div class="d45-glass-card knob-chip">
+              <code>{knob}</code>
+              <span data-knob-val={knob}>—</span>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <section class="kit-section" aria-labelledby="tokens-heading">
+        <h2 class="kit-section__title" id="tokens-heading">Active Palette Tokens</h2>
+        <div class="token-groups">
+          {TOKEN_GROUPS.map((group) => (
+            <div class="d45-glass-card token-group">
+              <h3>{group.name}</h3>
+              <ul class="token-list">
+                {group.tokens.map((tok) => (
+                  <li class="token-item">
+                    <span class="token-swatch" style={`background: var(${tok});`}></span>
+                    <code>{tok}</code>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <section class="kit-section" aria-labelledby="surfaces-heading">
+        <h2 class="kit-section__title" id="surfaces-heading">Cards &amp; Surfaces</h2>
+        <div class="surface-grid">
+          <article class="d45-glass-card demo-card">
+            <p class="d45-eyebrow">.d45-glass-card</p>
+            <h3>Standard Glass Card</h3>
+            <p>Used for empty states, peer headers, and quiet callouts.</p>
+          </article>
+
+          <article class="d45-group-card demo-card">
+            <p class="d45-eyebrow">.d45-group-card</p>
+            <h3>Dual-Corner Group Card</h3>
+            <p>Used for Profile identity, Home builder, Settings groups, and Sign-in.</p>
+          </article>
+
+          <article
+            class="d45-tinted-card demo-card"
+            style="--card-a: #e3a4bd; --card-b: #b7a2d7;"
+          >
+            <p class="d45-eyebrow">.d45-tinted-card</p>
+            <h3>Oklab Tinted Card (Rose / Iris)</h3>
+            <p>Driven by <code>--card-a</code> and <code>--card-b</code> on Messages.</p>
+          </article>
+
+          <article
+            class="d45-tinted-card demo-card"
+            style="--card-a: #9bd0c4; --card-b: #f0c8a5;"
+          >
+            <p class="d45-eyebrow">.d45-tinted-card</p>
+            <h3>Oklab Tinted Card (Foam / Peach)</h3>
+            <p>Hover or tap to test elevation and border tint response.</p>
+          </article>
+        </div>
+      </section>
+
+      <section class="kit-section" aria-labelledby="controls-heading">
+        <h2 class="kit-section__title" id="controls-heading">Controls, Avatars &amp; Menus</h2>
+        <div class="d45-group-card controls-tray">
+          <div class="control-row">
+            <span class="control-label">.d45-pill-btn</span>
+            <div class="control-samples">
+              <button type="button" class="d45-pill-btn d45-pill-btn--primary">Primary CTA</button>
+              <button type="button" class="d45-pill-btn">Glass Pill</button>
+              <button type="button" class="d45-pill-btn d45-pill-btn--ghost">Quiet Ghost</button>
+            </div>
+          </div>
+
+          <div class="control-row">
+            <span class="control-label">.d45-icon-surface &amp; .d45-menu</span>
+            <div class="control-samples">
+              <button
+                type="button"
+                class="demo-icon-btn"
+                popovertarget="kit-sample-menu"
+                aria-label="Open sample menu"
+              >
+                <span class="d45-icon-surface">
+                  <svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+                    <path d="M10 4v12M4 10h12"></path>
+                  </svg>
+                </span>
+              </button>
+              <div id="kit-sample-menu" popover="auto" class="d45-menu" role="menu">
+                <a class="d45-menu__item" role="menuitem" href="#controls-heading">add friend</a>
+                <a class="d45-menu__item" role="menuitem" href="#controls-heading">invitations</a>
+                <a class="d45-menu__item" role="menuitem" href="#controls-heading">manage friends</a>
+              </div>
+              <button
+                type="button"
+                class="d45-switch"
+                role="switch"
+                aria-checked="true"
+                aria-label="Sample switch"
+                data-kit-switch
+              >
+                <span aria-hidden="true"></span>
+              </button>
+            </div>
+          </div>
+
+          <div class="control-row">
+            <span class="control-label">.d45-avatar-spark &amp; SparkleGroup</span>
+            <div class="control-samples">
+              <span class="d45-avatar-spark" style="--card-a: #e3a4bd;">
+                <span class="d45-avatar-spark__circle">M</span>
+                <i class="d45-avatar-spark__star d45-avatar-spark__star--large"></i>
+                <i class="d45-avatar-spark__star d45-avatar-spark__star--small"></i>
+              </span>
+              <span class="d45-avatar-spark" style="--card-a: #9bd0c4;">
+                <span class="d45-avatar-spark__circle">S</span>
+                <i class="d45-avatar-spark__star d45-avatar-spark__star--large"></i>
+                <i class="d45-avatar-spark__star d45-avatar-spark__star--small"></i>
+              </span>
+              <span class="demo-wordmark">
+                chatmo <SparkleGroup variant="wordmark" />
+              </span>
+              <SparkleGroup variant="empty" tone="rose" />
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <script is:inline>
+      (() => {
+        const readKnobs = () => {
+          const cs = getComputedStyle(document.documentElement);
+          for (const el of document.querySelectorAll('[data-knob-val]')) {
+            const name = el.getAttribute('data-knob-val');
+            if (name) el.textContent = cs.getPropertyValue(name).trim() || '—';
+          }
+        };
+        readKnobs();
+        document.addEventListener('click', (e) => {
+          const sw = e.target instanceof Element ? e.target.closest('[data-kit-switch]') : null;
+          if (sw) {
+            sw.setAttribute('aria-checked', sw.getAttribute('aria-checked') === 'true' ? 'false' : 'true');
+          }
+        });
+      })();
+    </script>
+  </body>
+</html>
+
+<style>
+  .kit-body {
+    min-height: 100dvh;
+    margin: 0;
+    color: var(--ink);
+    background-color: var(--shell);
+    background-image:
+      var(--grain-fine),
+      radial-gradient(circle at 86% 16%, var(--shell-atmosphere-b) 0%, transparent 54%),
+      radial-gradient(circle at 18% 82%, color-mix(in srgb, var(--shell-atmosphere-a) 62%, transparent) 0%, transparent 46%),
+      radial-gradient(circle at 52% 44%, color-mix(in srgb, var(--shell-2) 72%, var(--shell)) 0%, var(--shell) 78%);
+    background-blend-mode: soft-light, normal, normal, normal;
+    background-size: 88px, auto, auto, auto;
+    font-family: var(--font-ui);
+  }
+
+  .kit-stage {
+    width: min(980px, calc(100% - 40px));
+    margin: 0 auto;
+    padding: 32px 0 64px;
+    display: grid;
+    gap: 32px;
+  }
+
+  .kit-intro {
+    max-width: 62ch;
+    margin: 10px 0 0;
+    color: var(--muted);
+    font-size: 12px;
+    line-height: 1.55;
+  }
+
+  .kit-intro code {
+    color: var(--ink);
+  }
+
+  .kit-section__title {
+    margin: 0 0 12px;
+    color: var(--ink);
+    font-size: 13px;
+    font-weight: 500;
+    letter-spacing: 0.02em;
+  }
+
+  .knob-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .knob-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 12px;
+    border-radius: 12px;
+    font-size: 11px;
+  }
+
+  .knob-chip span {
+    color: var(--accent);
+    font-weight: 500;
+  }
+
+  .token-groups {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: 12px;
+  }
+
+  .token-group {
+    padding: 16px;
+  }
+
+  .token-group h3 {
+    margin: 0 0 10px;
+    color: var(--muted);
+    font-size: 10px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+
+  .token-list {
+    display: grid;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .token-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 11px;
+  }
+
+  .token-swatch {
+    flex: none;
+    width: 22px;
+    height: 22px;
+    border: 1px solid var(--line);
+    border-radius: 7px;
+  }
+
+  .surface-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 14px;
+  }
+
+  .demo-card {
+    padding: 18px;
+  }
+
+  .demo-card h3 {
+    margin: 0 0 6px;
+    font-size: 15px;
+    font-weight: 500;
+  }
+
+  .demo-card p {
+    margin: 0;
+    color: var(--muted);
+    font-size: 11.5px;
+    line-height: 1.5;
+  }
+
+  .controls-tray {
+    display: grid;
+    gap: 16px;
+    padding: 18px;
+  }
+
+  .control-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding-top: 12px;
+    border-top: 1px solid var(--glass-surface-border);
+  }
+
+  .control-row:first-child {
+    padding-top: 0;
+    border-top: 0;
+  }
+
+  .control-label {
+    color: var(--muted);
+    font-size: 11px;
+  }
+
+  .control-samples {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .demo-icon-btn {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    cursor: pointer;
+  }
+
+  .demo-wordmark {
+    display: inline-flex;
+    align-items: flex-start;
+    gap: 5px;
+    color: var(--ink);
+    font-family: var(--font-wordmark);
+    font-size: 24px;
+    font-weight: 700;
+    letter-spacing: -0.05em;
+  }
+</style>

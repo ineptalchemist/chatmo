@@ -2,7 +2,10 @@
 // Deterministic /dev/errors previews of the shared ErrorScreen 404 and 500 states for the error screenshot baselines.
 // Uses the real ErrorScreen component with the static copy from 404.astro/500.astro; no auth, no network. Covered by e2e/errors.spec.ts screenshots and dev-gate units.
 import '../../styles/tokens.css';
+import '../../styles/theme.css';
+import '../../styles/primitives.css';
 import '../../styles/global.css';
+import DevThemeToolbar from '../../components/DevThemeToolbar.astro';
 import ErrorScreen from '../../components/ErrorScreen.astro';
 
 const SCREENS = [
@@ -54,6 +57,7 @@ const shownScreens = selected ? [selected] : SCREENS;
     <link rel="preload" href="/fonts/DMMono-Medium.woff2" as="font" type="font/woff2" crossorigin />
   </head>
   <body class:list={['preview', { 'preview--solo': solo }]}>
+    {!solo && <DevThemeToolbar />}
     {!solo && (
       <header class="preview-head">
         <p class="preview-kicker">Development preview · error states</p>

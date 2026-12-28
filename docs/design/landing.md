@@ -4,6 +4,8 @@ Sign-in / landing at `/` (§8). Part of the [design index](../design.md).
 
 ## 8. Sign-in / landing
 
+> **D45 update (2026-12-28):** Landing uses the `18-neon-final/landing.html` layout: header with canonical 3-sparkle wordmark, `24h stories` + `alpha` pill, and the 4-dot palette switcher; Atmosphere handle sign-in console (`any PDS works`, scoped-access trust copy, preserving `data-astro-reload` and error/signed-out notices); interactive 3-story preview card with vertical under-story chat reveal; 3-card spec strip (`members-only`, never `private`); and alpha footer.
+
 `src/pages/index.astro` is the signed-out landing and sign-in screen, built from
 the approved `08 Login` handoff in `chatmo-design` commit
 [`1fc4ec9`](https://github.com/ineptalchemist/chatmo-design/commit/1fc4ec9cb9e059ede55136c047c06069ccab2bd0)

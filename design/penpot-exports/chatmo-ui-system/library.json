@@ -1,0 +1,1972 @@
+{
+  "source": {
+    "name": "Chatmo — UI System",
+    "id": "e7772416-37f3-8062-8009-29a0a02fcd3c",
+    "revn": 498
+  },
+  "tokenSets": [
+    {
+      "name": "Chatmo Core",
+      "active": true,
+      "tokens": [
+        {
+          "name": "size.dockHeight",
+          "type": "sizing",
+          "value": "64px",
+          "resolvedValue": 64
+        },
+        {
+          "name": "size.cameraButton",
+          "type": "sizing",
+          "value": "56px",
+          "resolvedValue": 56
+        },
+        {
+          "name": "size.dockActiveDot",
+          "type": "sizing",
+          "value": "4px",
+          "resolvedValue": 4
+        },
+        {
+          "name": "size.hitTarget",
+          "type": "sizing",
+          "value": "44px",
+          "resolvedValue": 44
+        },
+        {
+          "name": "space.one",
+          "type": "spacing",
+          "value": "4px",
+          "resolvedValue": 4
+        },
+        {
+          "name": "space.two",
+          "type": "spacing",
+          "value": "8px",
+          "resolvedValue": 8
+        },
+        {
+          "name": "space.three",
+          "type": "spacing",
+          "value": "12px",
+          "resolvedValue": 12
+        },
+        {
+          "name": "radius.dock",
+          "type": "borderRadius",
+          "value": "29px",
+          "resolvedValue": 29
+        },
+        {
+          "name": "radius.pill",
+          "type": "borderRadius",
+          "value": "999px",
+          "resolvedValue": 999
+        },
+        {
+          "name": "border.width",
+          "type": "borderWidth",
+          "value": "1px",
+          "resolvedValue": 1
+        },
+        {
+          "name": "typography.familyUi",
+          "type": "fontFamilies",
+          "value": [
+            "DM Mono"
+          ],
+          "resolvedValue": [
+            "DM Mono"
+          ]
+        },
+        {
+          "name": "typography.sizeBody",
+          "type": "fontSizes",
+          "value": "14px",
+          "resolvedValue": 14
+        },
+        {
+          "name": "typography.weightBold",
+          "type": "fontWeights",
+          "value": "500",
+          "resolvedValue": 500
+        },
+        {
+          "name": "typography.familyWordmark",
+          "type": "fontFamilies",
+          "value": [
+            "Space Mono"
+          ],
+          "resolvedValue": [
+            "Space Mono"
+          ]
+        },
+        {
+          "name": "typography.sizeWordmark",
+          "type": "fontSizes",
+          "value": "24px",
+          "resolvedValue": 24
+        },
+        {
+          "name": "typography.sizeWordmarkMobile",
+          "type": "fontSizes",
+          "value": "20px",
+          "resolvedValue": 20
+        },
+        {
+          "name": "typography.sizeCaption",
+          "type": "fontSizes",
+          "value": "13px",
+          "resolvedValue": 13
+        },
+        {
+          "name": "typography.weightWordmark",
+          "type": "fontWeights",
+          "value": "700",
+          "resolvedValue": 700
+        },
+        {
+          "name": "space.four",
+          "type": "spacing",
+          "value": "16px",
+          "resolvedValue": 16
+        },
+        {
+          "name": "space.five",
+          "type": "spacing",
+          "value": "20px",
+          "resolvedValue": 20
+        },
+        {
+          "name": "space.six",
+          "type": "spacing",
+          "value": "24px",
+          "resolvedValue": 24
+        },
+        {
+          "name": "size.profileAvatar",
+          "type": "sizing",
+          "value": "32px",
+          "resolvedValue": 32
+        },
+        {
+          "name": "size.profileSparkleLarge",
+          "type": "sizing",
+          "value": "16px",
+          "resolvedValue": 16
+        },
+        {
+          "name": "size.profileSparkleMedium",
+          "type": "sizing",
+          "value": "9px",
+          "resolvedValue": 9
+        },
+        {
+          "name": "size.profileSparkleSmall",
+          "type": "sizing",
+          "value": "7px",
+          "resolvedValue": 7
+        },
+        {
+          "name": "size.gutterDesktop",
+          "type": "sizing",
+          "value": "56px",
+          "resolvedValue": 56
+        },
+        {
+          "name": "avatar.tint.rose",
+          "type": "color",
+          "value": "#ebbcba",
+          "resolvedValue": "#ebbcba"
+        },
+        {
+          "name": "avatar.tint.iris",
+          "type": "color",
+          "value": "#c4a7e7",
+          "resolvedValue": "#c4a7e7"
+        },
+        {
+          "name": "avatar.tint.foam",
+          "type": "color",
+          "value": "#9ccfd8",
+          "resolvedValue": "#9ccfd8"
+        },
+        {
+          "name": "avatar.tint.gold",
+          "type": "color",
+          "value": "#f6c177",
+          "resolvedValue": "#f6c177"
+        },
+        {
+          "name": "typography.sizeHint",
+          "type": "fontSizes",
+          "value": "11px",
+          "resolvedValue": 11
+        },
+        {
+          "name": "typography.sizeAuthor",
+          "type": "fontSizes",
+          "value": "16px",
+          "resolvedValue": 16
+        },
+        {
+          "name": "typography.sizeDisplay",
+          "type": "fontSizes",
+          "value": "28px",
+          "resolvedValue": 28
+        },
+        {
+          "name": "typography.sizeDisplayDesktop",
+          "type": "fontSizes",
+          "value": "36px",
+          "resolvedValue": 36
+        },
+        {
+          "name": "typography.sizeAvatar",
+          "type": "fontSizes",
+          "value": "15px",
+          "resolvedValue": 15
+        },
+        {
+          "name": "size.friendAvatar",
+          "type": "sizing",
+          "value": "40px",
+          "resolvedValue": 40
+        },
+        {
+          "name": "size.messagesRowMinH",
+          "type": "sizing",
+          "value": "72px",
+          "resolvedValue": 72
+        },
+        {
+          "name": "size.messagesRowMinHDesktop",
+          "type": "sizing",
+          "value": "80px",
+          "resolvedValue": 80
+        },
+        {
+          "name": "size.messagesRowPadX",
+          "type": "sizing",
+          "value": "16px",
+          "resolvedValue": 16
+        },
+        {
+          "name": "size.messagesRowPadXDesktop",
+          "type": "sizing",
+          "value": "20px",
+          "resolvedValue": 20
+        },
+        {
+          "name": "size.messagesRowPadY",
+          "type": "sizing",
+          "value": "12px",
+          "resolvedValue": 12
+        },
+        {
+          "name": "size.messagesRowPadYDesktop",
+          "type": "sizing",
+          "value": "14px",
+          "resolvedValue": 14
+        },
+        {
+          "name": "size.messagesColumnW",
+          "type": "sizing",
+          "value": "720px",
+          "resolvedValue": 720
+        },
+        {
+          "name": "typography.weightRegular",
+          "type": "fontWeights",
+          "value": "400",
+          "resolvedValue": 400
+        },
+        {
+          "name": "typography.sizeMeta",
+          "type": "fontSizes",
+          "value": "12px",
+          "resolvedValue": 12
+        },
+        {
+          "name": "overlay.text",
+          "type": "color",
+          "value": "#fffaf3",
+          "resolvedValue": "#fffaf3"
+        },
+        {
+          "name": "glass.pill.time",
+          "type": "color",
+          "value": "#191724ad",
+          "resolvedValue": "#191724ad"
+        },
+        {
+          "name": "size.cardRailMobileH",
+          "type": "sizing",
+          "value": "549.02px",
+          "resolvedValue": 549.02
+        },
+        {
+          "name": "size.cardDesktopW",
+          "type": "sizing",
+          "value": "360px",
+          "resolvedValue": 360
+        },
+        {
+          "name": "size.cardDesktopH",
+          "type": "sizing",
+          "value": "560px",
+          "resolvedValue": 560
+        },
+        {
+          "name": "size.avatar",
+          "type": "sizing",
+          "value": "36px",
+          "resolvedValue": 36
+        },
+        {
+          "name": "radius.card",
+          "type": "borderRadius",
+          "value": "27px",
+          "resolvedValue": 27
+        },
+        {
+          "name": "radius.cardDesktop",
+          "type": "borderRadius",
+          "value": "30px",
+          "resolvedValue": 30
+        },
+        {
+          "name": "typography.sizeEyebrow",
+          "type": "fontSizes",
+          "value": "9px",
+          "resolvedValue": 9
+        },
+        {
+          "name": "border.widthStrong",
+          "type": "borderWidth",
+          "value": "2px",
+          "resolvedValue": 2
+        },
+        {
+          "name": "size.dockMinWidth",
+          "type": "sizing",
+          "value": "200px",
+          "resolvedValue": 200
+        },
+        {
+          "name": "size.wordmarkSparkleMain",
+          "type": "sizing",
+          "value": "11px",
+          "resolvedValue": 11
+        },
+        {
+          "name": "size.wordmarkSparkleSmall",
+          "type": "sizing",
+          "value": "6px",
+          "resolvedValue": 6
+        },
+        {
+          "name": "size.wordmarkSparkleThird",
+          "type": "sizing",
+          "value": "6px",
+          "resolvedValue": 6
+        },
+        {
+          "name": "size.wordmarkSparkleGroupW",
+          "type": "sizing",
+          "value": "19px",
+          "resolvedValue": 19
+        },
+        {
+          "name": "size.wordmarkSparkleGroupH",
+          "type": "sizing",
+          "value": "20px",
+          "resolvedValue": 20
+        },
+        {
+          "name": "space.profileInset",
+          "type": "spacing",
+          "value": "6px",
+          "resolvedValue": 6
+        },
+        {
+          "name": "space.profileSparkleLargeY",
+          "type": "spacing",
+          "value": "4px",
+          "resolvedValue": 4
+        },
+        {
+          "name": "space.profileSparkleMediumX",
+          "type": "spacing",
+          "value": "30px",
+          "resolvedValue": 30
+        },
+        {
+          "name": "space.profileSparkleMediumY",
+          "type": "spacing",
+          "value": "8px",
+          "resolvedValue": 8
+        },
+        {
+          "name": "space.profileSparkleSmallX",
+          "type": "spacing",
+          "value": "27px",
+          "resolvedValue": 27
+        },
+        {
+          "name": "space.profileSparkleSmallY",
+          "type": "spacing",
+          "value": "32px",
+          "resolvedValue": 32
+        },
+        {
+          "name": "typography.sizeProfileInitial",
+          "type": "fontSizes",
+          "value": "13px",
+          "resolvedValue": 13
+        },
+        {
+          "name": "typography.letterSpacingWordmark",
+          "type": "letterSpacing",
+          "value": "-0.2px",
+          "resolvedValue": -0.2
+        },
+        {
+          "name": "typography.lineHeightProfileInitial",
+          "type": "number",
+          "value": "1.2",
+          "resolvedValue": 1.2
+        },
+        {
+          "name": "space.shellInset",
+          "type": "spacing",
+          "value": "20px",
+          "resolvedValue": 20
+        },
+        {
+          "name": "space.storyRailGap",
+          "type": "spacing",
+          "value": "10px",
+          "resolvedValue": 10
+        },
+        {
+          "name": "space.storyRailBleedY",
+          "type": "spacing",
+          "value": "32px",
+          "resolvedValue": 32
+        },
+        {
+          "name": "size.carouselArrow",
+          "type": "sizing",
+          "value": "32px",
+          "resolvedValue": 32
+        },
+        {
+          "name": "radius.phone",
+          "type": "borderRadius",
+          "value": "36px",
+          "resolvedValue": 36
+        },
+        {
+          "name": "typography.sizeMicro",
+          "type": "fontSizes",
+          "value": "9.5px",
+          "resolvedValue": 9.5
+        },
+        {
+          "name": "typography.sizeStoryAuthor",
+          "type": "fontSizes",
+          "value": "15px",
+          "resolvedValue": 15
+        },
+        {
+          "name": "typography.sizeStoryCaption",
+          "type": "fontSizes",
+          "value": "12px",
+          "resolvedValue": 12
+        },
+        {
+          "name": "typography.sizeBrandMeta",
+          "type": "fontSizes",
+          "value": "9px",
+          "resolvedValue": 9
+        },
+        {
+          "name": "size.indicatorActiveW",
+          "type": "sizing",
+          "value": "22px",
+          "resolvedValue": 22
+        },
+        {
+          "name": "size.indicatorDot",
+          "type": "sizing",
+          "value": "7px",
+          "resolvedValue": 7
+        },
+        {
+          "name": "size.indicatorHit",
+          "type": "sizing",
+          "value": "24px",
+          "resolvedValue": 24
+        },
+        {
+          "name": "responsive.phonePreferredW",
+          "type": "sizing",
+          "value": "390px",
+          "resolvedValue": 390
+        },
+        {
+          "name": "responsive.phonePreferredH",
+          "type": "sizing",
+          "value": "844px",
+          "resolvedValue": 844
+        },
+        {
+          "name": "responsive.cardMaxW",
+          "type": "sizing",
+          "value": "350px",
+          "resolvedValue": 350
+        },
+        {
+          "name": "responsive.dockMaxW",
+          "type": "sizing",
+          "value": "248px",
+          "resolvedValue": 248
+        }
+      ]
+    },
+    {
+      "name": "Chatmo Pearl · Dark",
+      "active": true,
+      "tokens": [
+        {
+          "name": "color.bg",
+          "type": "color",
+          "value": "#292333",
+          "resolvedValue": "#292333"
+        },
+        {
+          "name": "color.surface",
+          "type": "color",
+          "value": "#33293b",
+          "resolvedValue": "#33293b"
+        },
+        {
+          "name": "color.text",
+          "type": "color",
+          "value": "#f0ebf4",
+          "resolvedValue": "#f0ebf4"
+        },
+        {
+          "name": "color.muted",
+          "type": "color",
+          "value": "#aaa3ba",
+          "resolvedValue": "#aaa3ba"
+        },
+        {
+          "name": "color.berry",
+          "type": "color",
+          "value": "#e3a4bd",
+          "resolvedValue": "#e3a4bd"
+        },
+        {
+          "name": "color.ink",
+          "type": "color",
+          "value": "#191724",
+          "resolvedValue": "#191724"
+        },
+        {
+          "name": "color.focus",
+          "type": "color",
+          "value": "#e3a4bd",
+          "resolvedValue": "#e3a4bd"
+        },
+        {
+          "name": "glass.fill",
+          "type": "color",
+          "value": "#33293bc7",
+          "resolvedValue": "#33293bc7"
+        },
+        {
+          "name": "glass.border",
+          "type": "color",
+          "value": "#ebe1ef40",
+          "resolvedValue": "#ebe1ef40"
+        },
+        {
+          "name": "gradient.camera.from",
+          "type": "color",
+          "value": "#efb4c8",
+          "resolvedValue": "#efb4c8"
+        },
+        {
+          "name": "gradient.camera.to",
+          "type": "color",
+          "value": "#b09bd4",
+          "resolvedValue": "#b09bd4"
+        },
+        {
+          "name": "gradient.compose.from",
+          "type": "color",
+          "value": "#efb4c8",
+          "resolvedValue": "#efb4c8"
+        },
+        {
+          "name": "gradient.compose.to",
+          "type": "color",
+          "value": "#b09bd4",
+          "resolvedValue": "#b09bd4"
+        },
+        {
+          "name": "color.rose",
+          "type": "color",
+          "value": "#e6a8c0",
+          "resolvedValue": "#e6a8c0"
+        },
+        {
+          "name": "color.iris",
+          "type": "color",
+          "value": "#b7a2d7",
+          "resolvedValue": "#b7a2d7"
+        },
+        {
+          "name": "color.gold",
+          "type": "color",
+          "value": "#9bd0c4",
+          "resolvedValue": "#9bd0c4"
+        },
+        {
+          "name": "color.boundary",
+          "type": "color",
+          "value": "#ebe1ef40",
+          "resolvedValue": "#ebe1ef40"
+        },
+        {
+          "name": "color.hairline",
+          "type": "color",
+          "value": "#3f354d",
+          "resolvedValue": "#3f354d"
+        },
+        {
+          "name": "page.bg",
+          "type": "color",
+          "value": "#e8e0db",
+          "resolvedValue": "#e8e0db"
+        },
+        {
+          "name": "page.highlight",
+          "type": "color",
+          "value": "#f6f0e8",
+          "resolvedValue": "#f6f0e8"
+        },
+        {
+          "name": "page.ink",
+          "type": "color",
+          "value": "#40374a",
+          "resolvedValue": "#40374a"
+        },
+        {
+          "name": "page.accent",
+          "type": "color",
+          "value": "#933e6e",
+          "resolvedValue": "#933e6e"
+        },
+        {
+          "name": "page.muted",
+          "type": "color",
+          "value": "#625c6c",
+          "resolvedValue": "#625c6c"
+        },
+        {
+          "name": "page.panel.fill",
+          "type": "color",
+          "value": "#fffaf39e",
+          "resolvedValue": "#fffaf39e"
+        },
+        {
+          "name": "page.panel.line",
+          "type": "color",
+          "value": "#57527933",
+          "resolvedValue": "#57527933"
+        },
+        {
+          "name": "page.panel.active",
+          "type": "color",
+          "value": "#fff8ee",
+          "resolvedValue": "#fff8ee"
+        },
+        {
+          "name": "shell.secondary",
+          "type": "color",
+          "value": "#33293b",
+          "resolvedValue": "#33293b"
+        },
+        {
+          "name": "scene.a",
+          "type": "color",
+          "value": "#6e679d",
+          "resolvedValue": "#6e679d"
+        },
+        {
+          "name": "scene.b",
+          "type": "color",
+          "value": "#9a78b2",
+          "resolvedValue": "#9a78b2"
+        },
+        {
+          "name": "scene.c",
+          "type": "color",
+          "value": "#d18aa7",
+          "resolvedValue": "#d18aa7"
+        },
+        {
+          "name": "scene.d",
+          "type": "color",
+          "value": "#d7aa8b",
+          "resolvedValue": "#d7aa8b"
+        },
+        {
+          "name": "scene.land.back",
+          "type": "color",
+          "value": "#57466f",
+          "resolvedValue": "#57466f"
+        },
+        {
+          "name": "scene.land.front",
+          "type": "color",
+          "value": "#262139",
+          "resolvedValue": "#262139"
+        },
+        {
+          "name": "scene.glow",
+          "type": "color",
+          "value": "#f6e3c6",
+          "resolvedValue": "#f6e3c6"
+        },
+        {
+          "name": "scene.haze.a",
+          "type": "color",
+          "value": "#e6adc1",
+          "resolvedValue": "#e6adc1"
+        },
+        {
+          "name": "scene.haze.b",
+          "type": "color",
+          "value": "#9bd0c4",
+          "resolvedValue": "#9bd0c4"
+        },
+        {
+          "name": "action.a",
+          "type": "color",
+          "value": "#efb4c8",
+          "resolvedValue": "#efb4c8"
+        },
+        {
+          "name": "action.b",
+          "type": "color",
+          "value": "#b09bd4",
+          "resolvedValue": "#b09bd4"
+        },
+        {
+          "name": "chip.fill",
+          "type": "color",
+          "value": "#a6cec1",
+          "resolvedValue": "#a6cec1"
+        },
+        {
+          "name": "gradient.camera.0",
+          "type": "color",
+          "value": "#efb4c8",
+          "resolvedValue": "#efb4c8"
+        },
+        {
+          "name": "gradient.camera.1",
+          "type": "color",
+          "value": "#e6b0ca",
+          "resolvedValue": "#e6b0ca"
+        },
+        {
+          "name": "gradient.camera.2",
+          "type": "color",
+          "value": "#ddadcb",
+          "resolvedValue": "#ddadcb"
+        },
+        {
+          "name": "gradient.camera.3",
+          "type": "color",
+          "value": "#d4a9cd",
+          "resolvedValue": "#d4a9cd"
+        },
+        {
+          "name": "gradient.camera.4",
+          "type": "color",
+          "value": "#cba6cf",
+          "resolvedValue": "#cba6cf"
+        },
+        {
+          "name": "gradient.camera.5",
+          "type": "color",
+          "value": "#c2a2d1",
+          "resolvedValue": "#c2a2d1"
+        },
+        {
+          "name": "gradient.camera.6",
+          "type": "color",
+          "value": "#b99fd2",
+          "resolvedValue": "#b99fd2"
+        },
+        {
+          "name": "gradient.camera.7",
+          "type": "color",
+          "value": "#b09bd4",
+          "resolvedValue": "#b09bd4"
+        },
+        {
+          "name": "gradient.compose.0",
+          "type": "color",
+          "value": "#9bd0c4",
+          "resolvedValue": "#9bd0c4"
+        },
+        {
+          "name": "gradient.compose.1",
+          "type": "color",
+          "value": "#9ec8c6",
+          "resolvedValue": "#9ec8c6"
+        },
+        {
+          "name": "gradient.compose.2",
+          "type": "color",
+          "value": "#a1c1c9",
+          "resolvedValue": "#a1c1c9"
+        },
+        {
+          "name": "gradient.compose.3",
+          "type": "color",
+          "value": "#a4b9cb",
+          "resolvedValue": "#a4b9cb"
+        },
+        {
+          "name": "gradient.compose.4",
+          "type": "color",
+          "value": "#a7b2cd",
+          "resolvedValue": "#a7b2cd"
+        },
+        {
+          "name": "gradient.compose.5",
+          "type": "color",
+          "value": "#aaaacf",
+          "resolvedValue": "#aaaacf"
+        },
+        {
+          "name": "gradient.compose.6",
+          "type": "color",
+          "value": "#ada3d2",
+          "resolvedValue": "#ada3d2"
+        },
+        {
+          "name": "gradient.compose.7",
+          "type": "color",
+          "value": "#b09bd4",
+          "resolvedValue": "#b09bd4"
+        }
+      ]
+    },
+    {
+      "name": "Chatmo Pearl · Light",
+      "active": false,
+      "tokens": [
+        {
+          "name": "color.bg",
+          "type": "color",
+          "value": "#fff8ed",
+          "resolvedValue": "#292333"
+        },
+        {
+          "name": "color.surface",
+          "type": "color",
+          "value": "#f4e7da",
+          "resolvedValue": "#33293b"
+        },
+        {
+          "name": "color.text",
+          "type": "color",
+          "value": "#575279",
+          "resolvedValue": "#f0ebf4"
+        },
+        {
+          "name": "color.muted",
+          "type": "color",
+          "value": "#6e6a87",
+          "resolvedValue": "#aaa3ba"
+        },
+        {
+          "name": "color.berry",
+          "type": "color",
+          "value": "#933e6e",
+          "resolvedValue": "#e3a4bd"
+        },
+        {
+          "name": "color.ink",
+          "type": "color",
+          "value": "#191724",
+          "resolvedValue": "#191724"
+        },
+        {
+          "name": "color.focus",
+          "type": "color",
+          "value": "#933e6e",
+          "resolvedValue": "#e3a4bd"
+        },
+        {
+          "name": "glass.fill",
+          "type": "color",
+          "value": "#f4e7dac7",
+          "resolvedValue": "#33293bc7"
+        },
+        {
+          "name": "glass.border",
+          "type": "color",
+          "value": "#57527938",
+          "resolvedValue": "#ebe1ef40"
+        },
+        {
+          "name": "gradient.camera.from",
+          "type": "color",
+          "value": "#e8aec3",
+          "resolvedValue": "#efb4c8"
+        },
+        {
+          "name": "gradient.camera.to",
+          "type": "color",
+          "value": "#aa98cf",
+          "resolvedValue": "#b09bd4"
+        },
+        {
+          "name": "gradient.compose.from",
+          "type": "color",
+          "value": "#e8aec3",
+          "resolvedValue": "#efb4c8"
+        },
+        {
+          "name": "gradient.compose.to",
+          "type": "color",
+          "value": "#aa98cf",
+          "resolvedValue": "#b09bd4"
+        },
+        {
+          "name": "color.rose",
+          "type": "color",
+          "value": "#933e6e",
+          "resolvedValue": "#e6a8c0"
+        },
+        {
+          "name": "color.iris",
+          "type": "color",
+          "value": "#8769ad",
+          "resolvedValue": "#b7a2d7"
+        },
+        {
+          "name": "color.gold",
+          "type": "color",
+          "value": "#4f9286",
+          "resolvedValue": "#9bd0c4"
+        },
+        {
+          "name": "color.boundary",
+          "type": "color",
+          "value": "#57527938",
+          "resolvedValue": "#ebe1ef40"
+        },
+        {
+          "name": "color.hairline",
+          "type": "color",
+          "value": "#e3d8ce",
+          "resolvedValue": "#3f354d"
+        },
+        {
+          "name": "page.bg",
+          "type": "color",
+          "value": "#f1e9e4",
+          "resolvedValue": "#e8e0db"
+        },
+        {
+          "name": "page.highlight",
+          "type": "color",
+          "value": "#fffaf3",
+          "resolvedValue": "#f6f0e8"
+        },
+        {
+          "name": "page.ink",
+          "type": "color",
+          "value": "#575279",
+          "resolvedValue": "#40374a"
+        },
+        {
+          "name": "page.accent",
+          "type": "color",
+          "value": "#933e6e",
+          "resolvedValue": "#933e6e"
+        },
+        {
+          "name": "page.muted",
+          "type": "color",
+          "value": "#625c73",
+          "resolvedValue": "#625c6c"
+        },
+        {
+          "name": "page.panel.fill",
+          "type": "color",
+          "value": "#fffaf3b3",
+          "resolvedValue": "#fffaf39e"
+        },
+        {
+          "name": "page.panel.line",
+          "type": "color",
+          "value": "#57527938",
+          "resolvedValue": "#57527933"
+        },
+        {
+          "name": "page.panel.active",
+          "type": "color",
+          "value": "#fff8ee",
+          "resolvedValue": "#fff8ee"
+        },
+        {
+          "name": "shell.secondary",
+          "type": "color",
+          "value": "#f4e7da",
+          "resolvedValue": "#33293b"
+        },
+        {
+          "name": "scene.a",
+          "type": "color",
+          "value": "#b7abd7",
+          "resolvedValue": "#6e679d"
+        },
+        {
+          "name": "scene.b",
+          "type": "color",
+          "value": "#dbaecf",
+          "resolvedValue": "#9a78b2"
+        },
+        {
+          "name": "scene.c",
+          "type": "color",
+          "value": "#e6b8bd",
+          "resolvedValue": "#d18aa7"
+        },
+        {
+          "name": "scene.d",
+          "type": "color",
+          "value": "#b7d8c8",
+          "resolvedValue": "#d7aa8b"
+        },
+        {
+          "name": "scene.land.back",
+          "type": "color",
+          "value": "#8b73a4",
+          "resolvedValue": "#57466f"
+        },
+        {
+          "name": "scene.land.front",
+          "type": "color",
+          "value": "#493968",
+          "resolvedValue": "#262139"
+        },
+        {
+          "name": "scene.glow",
+          "type": "color",
+          "value": "#ffefcd",
+          "resolvedValue": "#f6e3c6"
+        },
+        {
+          "name": "scene.haze.a",
+          "type": "color",
+          "value": "#e3a9c2",
+          "resolvedValue": "#e6adc1"
+        },
+        {
+          "name": "scene.haze.b",
+          "type": "color",
+          "value": "#9bd0c4",
+          "resolvedValue": "#9bd0c4"
+        },
+        {
+          "name": "action.a",
+          "type": "color",
+          "value": "#e8aec3",
+          "resolvedValue": "#efb4c8"
+        },
+        {
+          "name": "action.b",
+          "type": "color",
+          "value": "#aa98cf",
+          "resolvedValue": "#b09bd4"
+        },
+        {
+          "name": "chip.fill",
+          "type": "color",
+          "value": "#a6d7cc",
+          "resolvedValue": "#a6cec1"
+        },
+        {
+          "name": "gradient.camera.0",
+          "type": "color",
+          "value": "#e8aec3",
+          "resolvedValue": "#efb4c8"
+        },
+        {
+          "name": "gradient.camera.1",
+          "type": "color",
+          "value": "#dfabc5",
+          "resolvedValue": "#e6b0ca"
+        },
+        {
+          "name": "gradient.camera.2",
+          "type": "color",
+          "value": "#d6a8c6",
+          "resolvedValue": "#ddadcb"
+        },
+        {
+          "name": "gradient.camera.3",
+          "type": "color",
+          "value": "#cda5c8",
+          "resolvedValue": "#d4a9cd"
+        },
+        {
+          "name": "gradient.camera.4",
+          "type": "color",
+          "value": "#c5a1ca",
+          "resolvedValue": "#cba6cf"
+        },
+        {
+          "name": "gradient.camera.5",
+          "type": "color",
+          "value": "#bc9ecc",
+          "resolvedValue": "#c2a2d1"
+        },
+        {
+          "name": "gradient.camera.6",
+          "type": "color",
+          "value": "#b39bcd",
+          "resolvedValue": "#b99fd2"
+        },
+        {
+          "name": "gradient.camera.7",
+          "type": "color",
+          "value": "#aa98cf",
+          "resolvedValue": "#b09bd4"
+        },
+        {
+          "name": "gradient.compose.0",
+          "type": "color",
+          "value": "#4f9286",
+          "resolvedValue": "#9bd0c4"
+        },
+        {
+          "name": "gradient.compose.1",
+          "type": "color",
+          "value": "#5c9390",
+          "resolvedValue": "#9ec8c6"
+        },
+        {
+          "name": "gradient.compose.2",
+          "type": "color",
+          "value": "#69949b",
+          "resolvedValue": "#a1c1c9"
+        },
+        {
+          "name": "gradient.compose.3",
+          "type": "color",
+          "value": "#7695a5",
+          "resolvedValue": "#a4b9cb"
+        },
+        {
+          "name": "gradient.compose.4",
+          "type": "color",
+          "value": "#8395b0",
+          "resolvedValue": "#a7b2cd"
+        },
+        {
+          "name": "gradient.compose.5",
+          "type": "color",
+          "value": "#9096ba",
+          "resolvedValue": "#aaaacf"
+        },
+        {
+          "name": "gradient.compose.6",
+          "type": "color",
+          "value": "#9d97c5",
+          "resolvedValue": "#ada3d2"
+        },
+        {
+          "name": "gradient.compose.7",
+          "type": "color",
+          "value": "#aa98cf",
+          "resolvedValue": "#b09bd4"
+        }
+      ]
+    },
+    {
+      "name": "Chatmo Sunfade · Dark",
+      "active": false,
+      "tokens": [
+        {
+          "name": "color.bg",
+          "type": "color",
+          "value": "#24201f",
+          "resolvedValue": "#292333"
+        },
+        {
+          "name": "color.surface",
+          "type": "color",
+          "value": "#302924",
+          "resolvedValue": "#33293b"
+        },
+        {
+          "name": "color.text",
+          "type": "color",
+          "value": "#f8edd7",
+          "resolvedValue": "#f0ebf4"
+        },
+        {
+          "name": "color.muted",
+          "type": "color",
+          "value": "#bcb1a1",
+          "resolvedValue": "#aaa3ba"
+        },
+        {
+          "name": "color.berry",
+          "type": "color",
+          "value": "#f2a56f",
+          "resolvedValue": "#e3a4bd"
+        },
+        {
+          "name": "color.ink",
+          "type": "color",
+          "value": "#191724",
+          "resolvedValue": "#191724"
+        },
+        {
+          "name": "color.focus",
+          "type": "color",
+          "value": "#f2a56f",
+          "resolvedValue": "#e3a4bd"
+        },
+        {
+          "name": "glass.fill",
+          "type": "color",
+          "value": "#302924c7",
+          "resolvedValue": "#33293bc7"
+        },
+        {
+          "name": "glass.border",
+          "type": "color",
+          "value": "#f8edd738",
+          "resolvedValue": "#ebe1ef40"
+        },
+        {
+          "name": "gradient.camera.from",
+          "type": "color",
+          "value": "#f2b17a",
+          "resolvedValue": "#efb4c8"
+        },
+        {
+          "name": "gradient.camera.to",
+          "type": "color",
+          "value": "#bf5962",
+          "resolvedValue": "#b09bd4"
+        },
+        {
+          "name": "gradient.compose.from",
+          "type": "color",
+          "value": "#f2b17a",
+          "resolvedValue": "#efb4c8"
+        },
+        {
+          "name": "gradient.compose.to",
+          "type": "color",
+          "value": "#bf5962",
+          "resolvedValue": "#b09bd4"
+        },
+        {
+          "name": "color.rose",
+          "type": "color",
+          "value": "#f2a56f",
+          "resolvedValue": "#e6a8c0"
+        },
+        {
+          "name": "color.iris",
+          "type": "color",
+          "value": "#73b3a7",
+          "resolvedValue": "#b7a2d7"
+        },
+        {
+          "name": "color.gold",
+          "type": "color",
+          "value": "#f2db9b",
+          "resolvedValue": "#9bd0c4"
+        },
+        {
+          "name": "color.boundary",
+          "type": "color",
+          "value": "#f8edd738",
+          "resolvedValue": "#ebe1ef40"
+        },
+        {
+          "name": "color.hairline",
+          "type": "color",
+          "value": "#443831",
+          "resolvedValue": "#3f354d"
+        },
+        {
+          "name": "page.bg",
+          "type": "color",
+          "value": "#ded3bf",
+          "resolvedValue": "#e8e0db"
+        },
+        {
+          "name": "page.highlight",
+          "type": "color",
+          "value": "#f3e9d7",
+          "resolvedValue": "#f6f0e8"
+        },
+        {
+          "name": "page.ink",
+          "type": "color",
+          "value": "#2a2924",
+          "resolvedValue": "#40374a"
+        },
+        {
+          "name": "page.accent",
+          "type": "color",
+          "value": "#b94b55",
+          "resolvedValue": "#933e6e"
+        },
+        {
+          "name": "page.muted",
+          "type": "color",
+          "value": "#595347",
+          "resolvedValue": "#625c6c"
+        },
+        {
+          "name": "page.panel.fill",
+          "type": "color",
+          "value": "#fff8e994",
+          "resolvedValue": "#fffaf39e"
+        },
+        {
+          "name": "page.panel.line",
+          "type": "color",
+          "value": "#266d6952",
+          "resolvedValue": "#57527933"
+        },
+        {
+          "name": "page.panel.active",
+          "type": "color",
+          "value": "#fff6e5",
+          "resolvedValue": "#fff8ee"
+        },
+        {
+          "name": "shell.secondary",
+          "type": "color",
+          "value": "#302924",
+          "resolvedValue": "#33293b"
+        },
+        {
+          "name": "scene.a",
+          "type": "color",
+          "value": "#1f625f",
+          "resolvedValue": "#6e679d"
+        },
+        {
+          "name": "scene.b",
+          "type": "color",
+          "value": "#4b8c83",
+          "resolvedValue": "#9a78b2"
+        },
+        {
+          "name": "scene.c",
+          "type": "color",
+          "value": "#c35e58",
+          "resolvedValue": "#d18aa7"
+        },
+        {
+          "name": "scene.d",
+          "type": "color",
+          "value": "#e29a67",
+          "resolvedValue": "#d7aa8b"
+        },
+        {
+          "name": "scene.land.back",
+          "type": "color",
+          "value": "#33514d",
+          "resolvedValue": "#57466f"
+        },
+        {
+          "name": "scene.land.front",
+          "type": "color",
+          "value": "#24302d",
+          "resolvedValue": "#262139"
+        },
+        {
+          "name": "scene.glow",
+          "type": "color",
+          "value": "#f2db9b",
+          "resolvedValue": "#f6e3c6"
+        },
+        {
+          "name": "scene.haze.a",
+          "type": "color",
+          "value": "#f2b47a",
+          "resolvedValue": "#e6adc1"
+        },
+        {
+          "name": "scene.haze.b",
+          "type": "color",
+          "value": "#73b3a7",
+          "resolvedValue": "#9bd0c4"
+        },
+        {
+          "name": "action.a",
+          "type": "color",
+          "value": "#f2b17a",
+          "resolvedValue": "#efb4c8"
+        },
+        {
+          "name": "action.b",
+          "type": "color",
+          "value": "#bf5962",
+          "resolvedValue": "#b09bd4"
+        },
+        {
+          "name": "chip.fill",
+          "type": "color",
+          "value": "#73b3a7",
+          "resolvedValue": "#a6cec1"
+        },
+        {
+          "name": "gradient.camera.0",
+          "type": "color",
+          "value": "#f2b17a",
+          "resolvedValue": "#efb4c8"
+        },
+        {
+          "name": "gradient.camera.1",
+          "type": "color",
+          "value": "#eba477",
+          "resolvedValue": "#e6b0ca"
+        },
+        {
+          "name": "gradient.camera.2",
+          "type": "color",
+          "value": "#e39873",
+          "resolvedValue": "#ddadcb"
+        },
+        {
+          "name": "gradient.camera.3",
+          "type": "color",
+          "value": "#dc8b70",
+          "resolvedValue": "#d4a9cd"
+        },
+        {
+          "name": "gradient.camera.4",
+          "type": "color",
+          "value": "#d57f6c",
+          "resolvedValue": "#cba6cf"
+        },
+        {
+          "name": "gradient.camera.5",
+          "type": "color",
+          "value": "#ce7269",
+          "resolvedValue": "#c2a2d1"
+        },
+        {
+          "name": "gradient.camera.6",
+          "type": "color",
+          "value": "#c66665",
+          "resolvedValue": "#b99fd2"
+        },
+        {
+          "name": "gradient.camera.7",
+          "type": "color",
+          "value": "#bf5962",
+          "resolvedValue": "#b09bd4"
+        },
+        {
+          "name": "gradient.compose.0",
+          "type": "color",
+          "value": "#73b3a7",
+          "resolvedValue": "#9bd0c4"
+        },
+        {
+          "name": "gradient.compose.1",
+          "type": "color",
+          "value": "#85b3a1",
+          "resolvedValue": "#9ec8c6"
+        },
+        {
+          "name": "gradient.compose.2",
+          "type": "color",
+          "value": "#97b29a",
+          "resolvedValue": "#a1c1c9"
+        },
+        {
+          "name": "gradient.compose.3",
+          "type": "color",
+          "value": "#a9b294",
+          "resolvedValue": "#a4b9cb"
+        },
+        {
+          "name": "gradient.compose.4",
+          "type": "color",
+          "value": "#bcb28d",
+          "resolvedValue": "#a7b2cd"
+        },
+        {
+          "name": "gradient.compose.5",
+          "type": "color",
+          "value": "#ceb287",
+          "resolvedValue": "#aaaacf"
+        },
+        {
+          "name": "gradient.compose.6",
+          "type": "color",
+          "value": "#e0b180",
+          "resolvedValue": "#ada3d2"
+        },
+        {
+          "name": "gradient.compose.7",
+          "type": "color",
+          "value": "#f2b17a",
+          "resolvedValue": "#b09bd4"
+        }
+      ]
+    },
+    {
+      "name": "Chatmo Sunfade · Light",
+      "active": false,
+      "tokens": [
+        {
+          "name": "color.bg",
+          "type": "color",
+          "value": "#f7eddc",
+          "resolvedValue": "#292333"
+        },
+        {
+          "name": "color.surface",
+          "type": "color",
+          "value": "#fff7ea",
+          "resolvedValue": "#33293b"
+        },
+        {
+          "name": "color.text",
+          "type": "color",
+          "value": "#2c3833",
+          "resolvedValue": "#f0ebf4"
+        },
+        {
+          "name": "color.muted",
+          "type": "color",
+          "value": "#68695c",
+          "resolvedValue": "#aaa3ba"
+        },
+        {
+          "name": "color.berry",
+          "type": "color",
+          "value": "#b94b55",
+          "resolvedValue": "#e3a4bd"
+        },
+        {
+          "name": "color.ink",
+          "type": "color",
+          "value": "#191724",
+          "resolvedValue": "#191724"
+        },
+        {
+          "name": "color.focus",
+          "type": "color",
+          "value": "#b94b55",
+          "resolvedValue": "#e3a4bd"
+        },
+        {
+          "name": "glass.fill",
+          "type": "color",
+          "value": "#fff7eac7",
+          "resolvedValue": "#33293bc7"
+        },
+        {
+          "name": "glass.border",
+          "type": "color",
+          "value": "#2c383338",
+          "resolvedValue": "#ebe1ef40"
+        },
+        {
+          "name": "gradient.camera.from",
+          "type": "color",
+          "value": "#efae77",
+          "resolvedValue": "#efb4c8"
+        },
+        {
+          "name": "gradient.camera.to",
+          "type": "color",
+          "value": "#c55b63",
+          "resolvedValue": "#b09bd4"
+        },
+        {
+          "name": "gradient.compose.from",
+          "type": "color",
+          "value": "#efae77",
+          "resolvedValue": "#efb4c8"
+        },
+        {
+          "name": "gradient.compose.to",
+          "type": "color",
+          "value": "#c55b63",
+          "resolvedValue": "#b09bd4"
+        },
+        {
+          "name": "color.rose",
+          "type": "color",
+          "value": "#b94b55",
+          "resolvedValue": "#e6a8c0"
+        },
+        {
+          "name": "color.iris",
+          "type": "color",
+          "value": "#337f74",
+          "resolvedValue": "#b7a2d7"
+        },
+        {
+          "name": "color.gold",
+          "type": "color",
+          "value": "#e29a67",
+          "resolvedValue": "#9bd0c4"
+        },
+        {
+          "name": "color.boundary",
+          "type": "color",
+          "value": "#2c383338",
+          "resolvedValue": "#ebe1ef40"
+        },
+        {
+          "name": "color.hairline",
+          "type": "color",
+          "value": "#e6dac5",
+          "resolvedValue": "#3f354d"
+        },
+        {
+          "name": "page.bg",
+          "type": "color",
+          "value": "#e5d9c5",
+          "resolvedValue": "#e8e0db"
+        },
+        {
+          "name": "page.highlight",
+          "type": "color",
+          "value": "#fff4e3",
+          "resolvedValue": "#f6f0e8"
+        },
+        {
+          "name": "page.ink",
+          "type": "color",
+          "value": "#2a392f",
+          "resolvedValue": "#40374a"
+        },
+        {
+          "name": "page.accent",
+          "type": "color",
+          "value": "#b94b55",
+          "resolvedValue": "#933e6e"
+        },
+        {
+          "name": "page.muted",
+          "type": "color",
+          "value": "#5c584b",
+          "resolvedValue": "#625c6c"
+        },
+        {
+          "name": "page.panel.fill",
+          "type": "color",
+          "value": "#fff8e9ad",
+          "resolvedValue": "#fffaf39e"
+        },
+        {
+          "name": "page.panel.line",
+          "type": "color",
+          "value": "#2c38333d",
+          "resolvedValue": "#57527933"
+        },
+        {
+          "name": "page.panel.active",
+          "type": "color",
+          "value": "#fff5e2",
+          "resolvedValue": "#fff8ee"
+        },
+        {
+          "name": "shell.secondary",
+          "type": "color",
+          "value": "#fff7ea",
+          "resolvedValue": "#33293b"
+        },
+        {
+          "name": "scene.a",
+          "type": "color",
+          "value": "#5eaa9e",
+          "resolvedValue": "#6e679d"
+        },
+        {
+          "name": "scene.b",
+          "type": "color",
+          "value": "#82c1b2",
+          "resolvedValue": "#9a78b2"
+        },
+        {
+          "name": "scene.c",
+          "type": "color",
+          "value": "#edaa78",
+          "resolvedValue": "#d18aa7"
+        },
+        {
+          "name": "scene.d",
+          "type": "color",
+          "value": "#ce6661",
+          "resolvedValue": "#d7aa8b"
+        },
+        {
+          "name": "scene.land.back",
+          "type": "color",
+          "value": "#397f78",
+          "resolvedValue": "#57466f"
+        },
+        {
+          "name": "scene.land.front",
+          "type": "color",
+          "value": "#2b4a42",
+          "resolvedValue": "#262139"
+        },
+        {
+          "name": "scene.glow",
+          "type": "color",
+          "value": "#f2db9b",
+          "resolvedValue": "#f6e3c6"
+        },
+        {
+          "name": "scene.haze.a",
+          "type": "color",
+          "value": "#edaa78",
+          "resolvedValue": "#e6adc1"
+        },
+        {
+          "name": "scene.haze.b",
+          "type": "color",
+          "value": "#78b2a7",
+          "resolvedValue": "#9bd0c4"
+        },
+        {
+          "name": "action.a",
+          "type": "color",
+          "value": "#efae77",
+          "resolvedValue": "#efb4c8"
+        },
+        {
+          "name": "action.b",
+          "type": "color",
+          "value": "#c55b63",
+          "resolvedValue": "#b09bd4"
+        },
+        {
+          "name": "chip.fill",
+          "type": "color",
+          "value": "#78b2a7",
+          "resolvedValue": "#a6cec1"
+        },
+        {
+          "name": "gradient.camera.0",
+          "type": "color",
+          "value": "#efae77",
+          "resolvedValue": "#efb4c8"
+        },
+        {
+          "name": "gradient.camera.1",
+          "type": "color",
+          "value": "#e9a274",
+          "resolvedValue": "#e6b0ca"
+        },
+        {
+          "name": "gradient.camera.2",
+          "type": "color",
+          "value": "#e39671",
+          "resolvedValue": "#ddadcb"
+        },
+        {
+          "name": "gradient.camera.3",
+          "type": "color",
+          "value": "#dd8a6e",
+          "resolvedValue": "#d4a9cd"
+        },
+        {
+          "name": "gradient.camera.4",
+          "type": "color",
+          "value": "#d77f6c",
+          "resolvedValue": "#cba6cf"
+        },
+        {
+          "name": "gradient.camera.5",
+          "type": "color",
+          "value": "#d17369",
+          "resolvedValue": "#c2a2d1"
+        },
+        {
+          "name": "gradient.camera.6",
+          "type": "color",
+          "value": "#cb6766",
+          "resolvedValue": "#b99fd2"
+        },
+        {
+          "name": "gradient.camera.7",
+          "type": "color",
+          "value": "#c55b63",
+          "resolvedValue": "#b09bd4"
+        },
+        {
+          "name": "gradient.compose.0",
+          "type": "color",
+          "value": "#337f74",
+          "resolvedValue": "#9bd0c4"
+        },
+        {
+          "name": "gradient.compose.1",
+          "type": "color",
+          "value": "#487a72",
+          "resolvedValue": "#9ec8c6"
+        },
+        {
+          "name": "gradient.compose.2",
+          "type": "color",
+          "value": "#5d756f",
+          "resolvedValue": "#a1c1c9"
+        },
+        {
+          "name": "gradient.compose.3",
+          "type": "color",
+          "value": "#72706d",
+          "resolvedValue": "#a4b9cb"
+        },
+        {
+          "name": "gradient.compose.4",
+          "type": "color",
+          "value": "#866a6a",
+          "resolvedValue": "#a7b2cd"
+        },
+        {
+          "name": "gradient.compose.5",
+          "type": "color",
+          "value": "#9b6568",
+          "resolvedValue": "#aaaacf"
+        },
+        {
+          "name": "gradient.compose.6",
+          "type": "color",
+          "value": "#b06065",
+          "resolvedValue": "#ada3d2"
+        },
+        {
+          "name": "gradient.compose.7",
+          "type": "color",
+          "value": "#c55b63",
+          "resolvedValue": "#b09bd4"
+        }
+      ]
+    }
+  ],
+  "themes": [
+    {
+      "id": "ff1d6b18-5b26-800b-8009-29a1bcbeb2ff",
+      "name": "Pearl · Dark",
+      "group": "Chatmo",
+      "active": true,
+      "activeSets": [
+        "Chatmo Core",
+        "Chatmo Pearl · Dark"
+      ]
+    },
+    {
+      "id": "ff1d6b18-5b26-800b-8009-29a1bde2ea16",
+      "name": "Pearl · Light",
+      "group": "Chatmo",
+      "active": false,
+      "activeSets": [
+        "Chatmo Core",
+        "Chatmo Pearl · Light"
+      ]
+    },
+    {
+      "id": "ff1d6b18-5b26-800b-8009-29a1bed6eefa",
+      "name": "Sunfade · Dark",
+      "group": "Chatmo",
+      "active": false,
+      "activeSets": [
+        "Chatmo Core",
+        "Chatmo Sunfade · Dark"
+      ]
+    },
+    {
+      "id": "ff1d6b18-5b26-800b-8009-29a1bffc1023",
+      "name": "Sunfade · Light",
+      "group": "Chatmo",
+      "active": false,
+      "activeSets": [
+        "Chatmo Core",
+        "Chatmo Sunfade · Light"
+      ]
+    }
+  ],
+  "components": [
+    {
+      "id": "ff1d6b18-5b26-800b-8009-29ad5dcd6450",
+      "name": "Story status"
+    },
+    {
+      "id": "ff1d6b18-5b26-800b-8009-29ad5d23b0ed",
+      "name": "Profile button"
+    },
+    {
+      "id": "ff1d6b18-5b26-800b-8009-29ad5e38541a",
+      "name": "Story arrow · Next"
+    },
+    {
+      "id": "ff1d6b18-5b26-800b-8009-29ad5cde43c3",
+      "name": "Brand lockup"
+    },
+    {
+      "id": "ff1d6b18-5b26-800b-8009-29ad5fb59681",
+      "name": "Story indicator"
+    },
+    {
+      "id": "ff1d6b18-5b26-800b-8009-29bd7024773b",
+      "name": "Story dock · Final direction"
+    },
+    {
+      "id": "ff1d6b18-5b26-800b-8009-29bd2db3d6fa",
+      "name": "Story card"
+    },
+    {
+      "id": "ff1d6b18-5b26-800b-8009-29ae81cf860c",
+      "name": "Palette selector · Final direction"
+    },
+    {
+      "id": "ff1d6b18-5b26-800b-8009-29bdcd2d863c",
+      "name": "Phone screen · Final direction"
+    },
+    {
+      "id": "ff1d6b18-5b26-800b-8009-29ad5e33ffc3",
+      "name": "Story arrow · Previous"
+    },
+    {
+      "id": "ff1d6b18-5b26-800b-8009-29ad5ec5d71f",
+      "name": "Story metadata"
+    }
+  ],
+  "validationErrors": []
+}

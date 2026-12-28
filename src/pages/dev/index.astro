@@ -2,7 +2,10 @@
 // Development-only index of every /dev/* preview page and its `?screen=` frames with direct links.
 // No data imports and no network; covered by e2e/03-shell and the /dev gate. Blocked in production builds by middleware.
 import '../../styles/tokens.css';
+import '../../styles/theme.css';
+import '../../styles/primitives.css';
 import '../../styles/global.css';
+import DevThemeToolbar from '../../components/DevThemeToolbar.astro';
 
 interface PreviewScreenLink {
   key: string;
@@ -19,6 +22,26 @@ interface PreviewPageLink {
 }
 
 const PAGES: PreviewPageLink[] = [
+  {
+    slug: 'primitives',
+    name: 'Primitives & tokens',
+    href: '/dev/primitives',
+    description:
+      'Live specimen of every D45 Design Knob, palette token swatch, and shared .d45-* primitive class.',
+    screens: [],
+  },
+  {
+    slug: 'settings',
+    name: 'Settings',
+    href: '/dev/settings',
+    description:
+      'D45 Appearance, Account, and About settings groups plus Active Sessions at mobile and desktop frames.',
+    screens: [
+      { key: 'mobile-settings', title: 'Mobile · settings' },
+      { key: 'mobile-sessions', title: 'Mobile · sessions' },
+      { key: 'desktop-settings', title: 'Desktop · settings' },
+    ],
+  },
   {
     slug: 'stories',
     name: 'Stories',
@@ -149,6 +172,7 @@ const FAKE_MODE_ROUTES = ['/', '/stories', '/messages', '/profile', '/home/alice
     <link rel="preload" href="/fonts/DMMono-Medium.woff2" as="font" type="font/woff2" crossorigin />
   </head>
   <body class="preview">
+    <DevThemeToolbar active="index" />
     <div class="index-page">
       <header class="head">
         <p class="kicker">Development only · /dev gate</p>

@@ -2,7 +2,10 @@
 // Deterministic /dev/stories previews (fixed instant, local scene assets, no network) for mobile/desktop expanded states and the stories screenshot baselines.
 // Never wire production content to these fixtures. Covered by e2e/stories.spec.ts screenshots, e2e/07, 08 and dev-gate.unit.test.ts.
 import '../../styles/tokens.css';
+import '../../styles/theme.css';
+import '../../styles/primitives.css';
 import '../../styles/global.css';
+import DevThemeToolbar from '../../components/DevThemeToolbar.astro';
 import StoriesTopBar from '../../components/StoriesTopBar.astro';
 import StoryRail from '../../components/StoryRail.astro';
 import StoryCard from '../../components/StoryCard.astro';
@@ -414,6 +417,7 @@ const hrefForDesktop = () => '#screen-desktop-expanded';
     <link rel="preload" href="/fonts/SpaceMono-Bold.woff2" as="font" type="font/woff2" crossorigin />
   </head>
   <body class:list={['preview', { 'preview--solo': solo }]}>
+    {!solo && <DevThemeToolbar active="stories" />}
     {!solo && (
       <header class="preview-head">
         <p class="preview-kicker">Development preview · fixed now {NOW}</p>

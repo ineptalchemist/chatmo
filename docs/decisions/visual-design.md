@@ -485,3 +485,50 @@ logo.
 Revisit when: the owner changes the desktop composition rule, wants a
 different sign-out placement, or the planned sparkle sweep lands on the older
 screens.
+
+## D45 - Retro-futurist Chatmo UI System direction (2026-12-28)
+
+Decision (2026-12-28, owner direction for the whole-app UI/design pass):
+
+- **Visual authority:** Adopt `Chatmo — UI System` (Penpot file
+  `e7772416-37f3-8062-8009-29a0a02fcd3c`, offline snapshot at
+  [`design/penpot-exports/chatmo-ui-system/`](../../design/penpot-exports/chatmo-ui-system/README.md),
+  rev 498) and the `18-neon-final` responsive HTML/CSS demo
+  (`design/experiments/retro-futurist/demo/iterations/18-neon-final/` on
+  `chatmo-art-direction`) as the active visual direction for chatmo web,
+  superseding the `v1.7/v1.8` `chatmo-design` aesthetic while preserving all
+  settled AT Protocol, D34, D39, and D40–D44 functional contracts.
+- **Canonical Penpot SVGs:** The three-sparkle wordmark (`19×20` viewBox) and
+  three-sparkle profile button (`44×44` hit box, `32px` avatar) from
+  `Chatmo — UI System` are canonical and retinted via
+  `--brand-spark-one/two/three` across palettes.
+- **Four-palette theme + gentle motion (`#144`):** Support `pearl-dark`,
+  `pearl-light`, `sunfade-dark`, and `sunfade-light`, plus a `gentle motion`
+  preference (`data-reduced-motion`). Persist in cookies (`chatmo_palette`,
+  `chatmo_motion`); when unset, default to `pearl-light` / `pearl-dark` from
+  `prefers-color-scheme` and motion from `prefers-reduced-motion`. The landing
+  page (`/`) keeps the 4-dot theme switcher in its header.
+- **Profile vs. Friends/Invites (`#77`, D34, D35):** `/profile` is purely for
+  identity and the home-page builder (`name, bio & avatar`, `home page`
+  preview). Friend requests, the circle list, and invite links move behind the
+  `+` glass action button on `/messages`.
+- **Unified expanded story viewer:** Replace separate mobile and desktop
+  expanded story layouts with one unified `<dialog class="story-viewer">`
+  across mobile and desktop, supporting horizontal swipe/touchpad/Shift+wheel
+  navigation and vertical lift-to-reveal underlay chat (`42%`).
+- **Deferred to a later pass:** `#92` story deletion UI (backend already on
+  `main`) and deeper redesigns of `/messages/<did>`, `/profile/home`, and
+  `/home/<actor>` (harmonize with the new shell, tokens, and glass primitives in
+  this pass).
+- **Vocabulary:** Keep `members-only` / `friends-only` in production copy
+  (never `private`/`confidential`).
+
+Because: the owner designed the retro-futurist `Chatmo — UI System` direction
+to unify mobile and desktop around one responsive shell, four matched palettes,
+and tactile console surfaces without maintaining divergent desktop/mobile
+viewer layouts.
+
+Revisit when: a design reconciliation arises during slice implementation, `#92`
+delete UI or `/messages/<did>` / `/profile/home` / `/home/<actor>` deep passes
+begin, or native parity (`#153`) resumes.
+

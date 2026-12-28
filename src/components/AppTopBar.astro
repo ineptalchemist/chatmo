@@ -45,10 +45,13 @@ const {
   data-topbar-variant={variant}
   transition:persist="topbar"
 >
-  <a class="wordmark" href={wordmarkHref} aria-label="chatmo stories">
-    chatmo
-    <SparkleGroup variant="wordmark" />
-  </a>
+  <div class="brand-lockup">
+    <a class="wordmark" href={wordmarkHref} aria-label="chatmo stories">
+      <span>chatmo</span>
+      <SparkleGroup variant="wordmark" />
+    </a>
+    <span class="brand-meta">for atmosphere</span>
+  </div>
   {viewer ? (
     <span class="profile-slot">
       <ProfileButton viewer={viewer} current={current} />
@@ -111,19 +114,39 @@ const {
 <style>
   .app-topbar {
     flex: none;
-    font-family: var(--typography-family-ui);
+    font-family: var(--font-ui, var(--typography-family-ui));
+  }
+
+  .brand-lockup {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    min-width: 0;
   }
 
   .wordmark {
     position: relative;
     display: inline-flex;
     align-items: flex-start;
-    color: var(--color-text);
-    font-family: var(--typography-family-wordmark);
-    font-size: var(--typography-size-wordmark-mobile);
-    font-weight: var(--typography-weight-bold);
+    gap: 0;
+    color: var(--ink, var(--color-text));
+    font-family: var(--font-wordmark, var(--typography-family-wordmark));
+    font-size: 20px;
+    font-weight: 700;
+    line-height: 1.2;
+    letter-spacing: -0.2px;
     text-decoration: none;
     view-transition-name: wordmark;
+  }
+
+  .brand-meta {
+    padding-left: 1px;
+    color: var(--muted, var(--color-muted));
+    font-size: 9px;
+    line-height: 1.15;
+    letter-spacing: 0.045em;
+    opacity: 0.84;
   }
 
   .profile-slot {
@@ -139,37 +162,37 @@ const {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: var(--space-4);
+    gap: 16px;
   }
 
   .app-topbar--stories .wordmark {
-    gap: 0.25em;
-    line-height: var(--typography-line-height-tight);
-    letter-spacing: -0.01em;
+    gap: 0;
+    line-height: 1.2;
+    letter-spacing: -0.2px;
   }
 
-  /* 44px profile button sits in the 24px wordmark row without growing it
-     (negative block margins keep the active row and rail at the same y). */
+  /* 44px profile button sits in the wordmark row without growing it. */
   .app-topbar--stories .profile-slot {
     margin-block: -10px;
   }
 
-  /* Messages inbox: owns its header padding (D39 metrics). */
+  /* Messages inbox: owns its header padding (D45 1180px max shell). */
   .app-topbar--messages {
     position: relative;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: var(--space-4);
-    min-height: 23px;
-    padding: calc(22px + var(--safe-top)) calc(var(--space-5) + var(--safe-right)) 0
-      calc(var(--space-5) + var(--safe-left));
+    gap: 16px;
+    width: calc(100% - 40px);
+    max-width: 1180px;
+    margin-inline: auto;
+    padding: max(clamp(21px, 6.2vw, 28px), calc(var(--safe-top) + 12px)) 0 0;
   }
 
   .app-topbar--messages .wordmark {
-    gap: 5px;
-    line-height: 1.1;
-    letter-spacing: -0.02em;
+    gap: 0;
+    line-height: 1.2;
+    letter-spacing: -0.2px;
   }
 
   .app-topbar--messages .profile-slot {
@@ -182,14 +205,16 @@ const {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: var(--space-4);
-    height: 23px;
+    gap: 16px;
+    width: 100%;
+    max-width: 1180px;
+    margin-inline: auto;
   }
 
   .app-topbar--profile .wordmark {
-    gap: 5px;
-    line-height: 1.1;
-    letter-spacing: -0.02em;
+    gap: 0;
+    line-height: 1.2;
+    letter-spacing: -0.2px;
   }
 
   .app-topbar--profile .profile-slot {
@@ -197,39 +222,14 @@ const {
   }
 
   @media (min-width: 1024px) {
-    .app-topbar--stories .wordmark {
-      font-size: var(--typography-size-wordmark);
-    }
-
     .app-topbar--stories .profile-slot {
       margin-block: -7.6px;
     }
   }
 
   @media (min-width: 1100px) {
-    .app-topbar--messages {
-      min-height: 26px;
-      padding: calc(var(--space-8) + var(--safe-top))
-        calc(var(--size-gutter-desktop) + var(--safe-right))
-        0 calc(var(--size-gutter-desktop) + var(--safe-left));
-    }
-
-    .app-topbar--messages .wordmark {
-      gap: 10px;
-      font-size: var(--typography-size-wordmark);
-    }
-
     .app-topbar--messages .profile-slot {
       margin-block: -7.6px;
-    }
-
-    .app-topbar--profile {
-      height: 26px;
-    }
-
-    .app-topbar--profile .wordmark {
-      gap: 10px;
-      font-size: var(--typography-size-wordmark);
     }
   }
 

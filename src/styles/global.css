@@ -92,6 +92,8 @@ body {
 
 .app-shell {
   position: fixed;
+  isolation: isolate;
+  container-type: inline-size;
   inset-inline: 0;
   top: var(--app-offset-top, 0px);
   display: flex;
@@ -104,7 +106,28 @@ body {
   overflow: hidden;
   overscroll-behavior: none;
   background: var(--color-bg);
+  color: var(--ink, var(--color-text));
+  background-color: var(--shell, var(--color-bg));
+  background-image:
+    var(--grain-fine),
+    radial-gradient(circle at 86% 18%, var(--shell-atmosphere-b) 0%, transparent 56%),
+    radial-gradient(circle at 18% 82%, color-mix(in srgb, var(--shell-atmosphere-a) 62%, transparent) 0%, transparent 46%),
+    radial-gradient(circle at 52% 48%, color-mix(in srgb, var(--shell-2) 72%, var(--shell)) 0%, var(--shell) 78%);
+  background-blend-mode: soft-light, normal, normal, normal;
+  background-size: 88px, auto, auto, auto;
   padding-inline: var(--safe-left) var(--safe-right);
+  transition: background-color 0.24s ease, color 0.24s ease;
+}
+
+.app-shell::after {
+  position: absolute;
+  z-index: 20;
+  inset: 0;
+  box-shadow:
+    inset 0 1px color-mix(in srgb, var(--ink) 12%, transparent),
+    inset 0 -36px 64px rgba(25, 18, 31, 0.06);
+  pointer-events: none;
+  content: "";
 }
 
 h1,
@@ -318,7 +341,11 @@ label {
 
 :focus-visible {
   outline: var(--border-width-strong) solid var(--color-focus);
-  outline-offset: var(--focus-offset);
+  outline-offset: 3px;
+}
+
+.app-shell :focus-visible {
+  outline-color: var(--focus-ring-shell);
 }
 
 /* D41/Slice 2b: visible pending feedback has no box-model footprint. */

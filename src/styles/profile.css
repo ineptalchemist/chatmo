@@ -1,6 +1,5 @@
-/* Shared profile hub primitives (D35/D37): group headings and the surface
-   card used by the friends lists and the Settings section. Loaded by
-   `/profile` only; section components own the rest of their CSS. */
+/* Shared profile hub primitives (D35/D37/D45): group headings and grainy glass
+   surface cards used by the friends lists and Settings section on /profile. */
 .group__head {
   display: flex;
   align-items: center;
@@ -11,22 +10,29 @@
 
 .group__title {
   margin: 0;
-  color: var(--color-muted);
-  font-size: var(--typography-size-eyebrow);
+  color: var(--accent);
+  font-size: 9px;
   font-weight: 500;
-  line-height: var(--typography-line-height-tight);
-  letter-spacing: var(--typography-letter-spacing-eyebrow);
+  line-height: 1.2;
+  letter-spacing: 0.11em;
   text-transform: uppercase;
 }
 
 .rows-card {
   margin: 0;
   padding: 0;
-  border-radius: var(--radius-card);
-  background: var(--color-surface);
+  border: 1px solid var(--glass-surface-border);
+  border-radius: 18px;
+  background-color: color-mix(in srgb, var(--shell) 83%, transparent);
+  background-image:
+    var(--grain),
+    linear-gradient(155deg, color-mix(in srgb, var(--ink) 5%, transparent), transparent 58%);
+  background-blend-mode: soft-light, normal;
+  background-size: 56px, auto;
   box-shadow:
-    inset 0 0 0 var(--border-width) var(--color-hairline),
-    var(--elevation-friends-row);
+    0 12px 32px -22px var(--action-shadow),
+    var(--glass-surface-inset);
+  backdrop-filter: blur(16px);
   list-style: none;
 }
 
@@ -37,10 +43,10 @@
   }
 
   .group__title {
-    font-size: var(--typography-size-hint);
+    font-size: 9.5px;
   }
 
   .rows-card {
-    border-radius: var(--radius-card-desktop);
+    border-radius: 20px;
   }
 }
