@@ -290,9 +290,9 @@ const resolvedRecipients = streamedRecipients === null ? (recipients as ComposeR
     background-color: color-mix(in srgb, var(--shell) 78%, transparent);
     background-image: var(--grain);
     background-blend-mode: soft-light;
-    background-size: 3.5rem;
+    background-size: var(--grain-tile);
     box-shadow: var(--shadow-dock), inset 0 1px rgba(255, 244, 232, 0.2);
-    backdrop-filter: blur(18px);
+    backdrop-filter: blur(var(--blur-glass-strong));
     user-select: none;
     anchor-name: --dock-chooser;
     view-transition-name: dock;
@@ -386,11 +386,11 @@ const resolvedRecipients = streamedRecipients === null ? (recipients as ComposeR
     width: var(--size-dock-w);
     padding: 10px;
     border: 1px solid var(--line, var(--glass-border));
-    border-radius: 18px;
+    border-radius: var(--radius-card-md);
     background: color-mix(in srgb, var(--shell) 92%, transparent);
     color: var(--ink, var(--color-text));
     box-shadow: var(--shadow-dock);
-    backdrop-filter: blur(18px);
+    backdrop-filter: blur(var(--blur-glass-strong));
     overflow: visible;
     opacity: 0;
     transition:

@@ -16,6 +16,16 @@ html[data-palette="pearl-dark"] {
   --blur-glass-strong: 18px;
   --grain-tile: 56px;
 
+  /* Palette swatch pairs (--shell / --accent for each palette; consumed by .d45-swatch) */
+  --swatch-pearl-dark-a: #292333;
+  --swatch-pearl-dark-b: #e3a4bd;
+  --swatch-pearl-light-a: #fff8ed;
+  --swatch-pearl-light-b: #933e6e;
+  --swatch-sunfade-dark-a: #24201f;
+  --swatch-sunfade-dark-b: #f2a56f;
+  --swatch-sunfade-light-a: #f7eddc;
+  --swatch-sunfade-light-b: #b94b55;
+
   --page: #e8e0db;
   --page-highlight: #f6f0e8;
   --page-ink: #40374a;

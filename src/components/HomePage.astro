@@ -22,7 +22,7 @@ const home = view.kind === 'home' ? view.home : null;
   data-home-kind={view.kind}
   aria-labelledby="home-name"
 >
-  <article class="home-card">
+  <article class="d45-group-card home-card">
     {home?.bannerSrc && (
       <div class="home-banner">
         <img class="home-banner__img" src={home.bannerSrc} alt="" />
@@ -107,19 +107,6 @@ const home = view.kind === 'home' ? view.home : null;
 
   .home-card {
     overflow: hidden;
-    border: 1px solid var(--glass-surface-border);
-    border-radius: 20px;
-    background-color: color-mix(in srgb, var(--shell) 83%, transparent);
-    background-image:
-      var(--grain),
-      linear-gradient(130deg, color-mix(in srgb, var(--accent) 9%, transparent), transparent 48%),
-      linear-gradient(310deg, color-mix(in srgb, var(--brand-spark-two) 8%, transparent), transparent 54%);
-    background-blend-mode: soft-light, normal, normal;
-    background-size: 56px, auto, auto;
-    box-shadow:
-      0 12px 32px -22px var(--action-shadow),
-      var(--glass-surface-inset);
-    backdrop-filter: blur(16px);
   }
 
   .home-banner {

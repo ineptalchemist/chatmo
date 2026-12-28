@@ -27,7 +27,7 @@ A 1-page index for restyling chatmo without reading the backend, protocol, or vi
 | `.d45-eyebrow` | Uppercase `9px` `0.11em` section eyebrow label | `--accent` |
 | `.d45-group-card` | Dual-corner grainy glass section card (profile identity/builder, settings groups) | `--shell`, `--accent`, `--brand-spark-two`, `--grain` |
 | `.d45-switch` | Pill toggle switch (`role="switch"`, `aria-checked="true"`) | `--accent`, `--ink` |
-| `.d45-swatch` (`--pearl-dark`, `--pearl-light`, `--sunfade-dark`, `--sunfade-light`) | Two-tone vertical palette swatches (`/settings` & `/` landing) | Hardcoded palette preview pairs |
+| `.d45-swatch` (`--pearl-dark`, `--pearl-light`, `--sunfade-dark`, `--sunfade-light`) | Two-tone vertical palette swatches (`/settings` & `/` landing) | `--swatch-<palette>-a/b` (in `theme.css`) |
 
 ## 3. Core tokens & Design Knobs (`src/styles/theme.css`)
 
@@ -37,19 +37,21 @@ A 1-page index for restyling chatmo without reading the backend, protocol, or vi
 - **Brand sparkles & gradients:** `--brand-spark-one`, `--brand-spark-two`, `--brand-spark-three`, `--action-a`, `--action-b`
 - **Textures & elevation:** `--grain`, `--grain-fine`, `--shadow-card`, `--shadow-control`, `--shadow-dock`
 - **Fluid geometry:** `--story-card-width`, `--rail-padding` (computed via `100cqw` inside `.app-shell` — never `100vw`)
+- **Legacy v1.7 boundary (`src/styles/tokens.css`):** Generated from `design/tokens.json` via `pnpm tokens:build` (never hand-edit). Secondary story/compose surfaces (`StoryComposer`, `StoriesComments`, `CommentBar`, `StoriesEmptyState`, `StoriesRailSkeleton`, `StoryExpandedDesktop`, `StoryExpandedCarousel`, `ComposeRecipientList`) still consume some legacy `--color-*`, `--elevation-*`, `--glass-blur`, `--radius-card`, and `--gradient-compose` tokens — and a few unit tests assert on those names.
 
 ## 4. Screen → UI files
 
 | Route | Page & UI components |
 | --- | --- |
-| Shared chrome | `src/components/AppTopBar.astro`, `src/components/SparkleGroup.astro`, `src/components/ProfileButton.astro`, `src/components/StoryDock.astro` |
-| `/stories` | `src/pages/stories.astro`, `src/components/StoryRail.astro`, `src/components/StoryCard.astro`, `src/components/StoryIndicator.astro`, `src/components/StoryViewerDialog.astro`, `src/components/story-rail.ts`, `src/components/story-viewer.ts` |
+| Shared chrome | `src/components/AppTopBar.astro`, `src/components/SparkleGroup.astro`, `src/components/ProfileButton.astro`, `src/components/StoryDock.astro`, `src/components/ComposeRecipientList.astro` |
+| `/stories` | `src/pages/stories.astro`, `src/components/StoriesTopBar.astro`, `src/components/StoryRail.astro`, `src/components/StoryCard.astro`, `src/components/StoryIndicator.astro`, `src/components/StoryViewerDialog.astro`, `src/components/StoryComposer.astro`, `src/components/StoriesComments.astro`, `src/components/CommentBar.astro`, `src/components/StoriesEmptyState.astro`, `src/components/StoriesRailSkeleton.astro`, `src/components/StoryExpandedDesktop.astro`, `src/components/StoryExpandedCarousel.astro`, `src/components/story-rail.ts`, `src/components/story-viewer.ts` |
 | `/messages` | `src/pages/messages/index.astro`, `src/components/MessagesInbox.astro`, `src/components/MessagesSkeleton.astro` |
 | `/messages/<did>` | `src/pages/messages/[peer].astro`, `src/components/MessagesTopBar.astro`, `src/components/MessagesThread.astro`, `src/components/MessageRow.astro`, `src/components/MessageComposer.astro` |
-| `/profile` & `/profile/home` | `src/pages/profile.astro`, `src/styles/profile.css`, `src/components/ProfileIdentity.astro`, `src/components/ProfileHomeCard.astro`, `src/components/ProfileFriendsIntro.astro`, `src/components/ProfileCircleLists.astro`, `src/components/ProfileSettings.astro`, `src/pages/profile/home.astro` |
+| `/profile` & `/profile/home` | `src/pages/profile.astro`, `src/styles/profile.css`, `src/components/ProfileIdentity.astro`, `src/components/ProfileHomeCard.astro`, `src/components/ProfileFriendsIntro.astro`, `src/components/ProfileCircleLists.astro`, `src/components/ProfileSettings.astro`, `src/components/ProfileEditor.astro`, `src/pages/profile/home.astro`, `src/components/HomeEditor.astro` |
 | `/home/<actor>` | `src/pages/home/[actor].astro`, `src/components/HomePage.astro` |
 | `/settings` & `/settings/sessions` | `src/pages/settings.astro`, `src/components/SettingsFramework.astro`, `src/pages/settings/sessions.astro`, `src/components/SettingsSessions.astro` |
 | `/` (Landing) | `src/pages/index.astro`, `src/components/LoginLanding.astro`, `src/components/login-landing.ts` |
+| Error pages | `src/pages/404.astro`, `src/pages/500.astro`, `src/components/ErrorScreen.astro` |
 
 ## 5. Styling guardrails (enforced by unit tests)
 

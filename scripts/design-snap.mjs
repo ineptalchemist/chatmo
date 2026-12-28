@@ -96,17 +96,53 @@ async function main() {
         }, opts.palette);
         await page.waitForTimeout(120);
 
-        const metrics = await page.evaluate(() => ({
-          overflowX: Math.max(0, document.documentElement.scrollWidth - document.documentElement.clientWidth),
-          title: document.title,
-        }));
+        const metrics = await page.evaluate(() => {
+          const checks = [
+            {
+              label: 'document',
+              overflowX: Math.max(
+                0,
+                document.documentElement.scrollWidth - document.documentElement.clientWidth,
+              ),
+            },
+          ];
+
+          // `.app-shell` and `body` lock overflow: hidden, so also inspect `.app-shell`,
+          // `#main`, and non-horizontal-scrolling regions inside them for clipped overflow.
+          const regions = document.querySelectorAll('.app-shell, .app-shell > *, #main, #main > *');
+          for (const el of regions) {
+            if (!(el instanceof HTMLElement)) continue;
+            const style = getComputedStyle(el);
+            if (style.display === 'none' || style.visibility === 'hidden') continue;
+            if (style.overflowX === 'auto' || style.overflowX === 'scroll') continue;
+            if (el.matches('[data-rail], .story-rail, .stories-rail')) continue;
+            const diff = Math.max(0, el.scrollWidth - el.clientWidth);
+            if (diff > 1) {
+              const tag = el.tagName.toLowerCase();
+              const cls = el.className && typeof el.className === 'string'
+                ? '.' + el.className.trim().split(/\s+/).slice(0, 2).join('.')
+                : '';
+              checks.push({ label: `${tag}${cls}`, overflowX: diff });
+            }
+          }
+
+          checks.sort((a, b) => b.overflowX - a.overflowX);
+          return {
+            overflowX: checks[0]?.overflowX ?? 0,
+            overflowTarget: checks[0]?.label ?? 'document',
+            title: document.title,
+          };
+        });
 
         const file = path.join(outDir, `${target.name}-${vp.key}.png`);
         await page.screenshot({ path: file });
 
-        const flag = metrics.overflowX > 1 ? `OVERFLOW +${metrics.overflowX}px` : 'ok';
+        const flag =
+          metrics.overflowX > 1
+            ? `OVERFLOW +${metrics.overflowX}px (${metrics.overflowTarget})`
+            : 'ok';
         if (metrics.overflowX > 1) overflowCount += 1;
-        console.log(`${target.name.padEnd(11)} ${vp.key.padEnd(8)} ${flag.padEnd(16)} ${file}`);
+        console.log(`${target.name.padEnd(11)} ${vp.key.padEnd(8)} ${flag.padEnd(28)} ${file}`);
       }
 
       await context.close();

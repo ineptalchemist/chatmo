@@ -30,7 +30,7 @@ const { view } = Astro.props;
   ) : (
     <ul class="sessions-list" aria-label="Active web sessions">
       {view.rows.map((row) => (
-        <li class:list={["session-row", row.isCurrent && "session-row--current"]}>
+        <li class:list={["d45-glass-card", "session-row", row.isCurrent && "session-row--current"]}>
           <div>
             <h3>{row.isCurrent ? 'Current session' : 'Signed in'}</h3>
             <p>Created {row.createdLabel}</p>
@@ -41,7 +41,7 @@ const { view } = Astro.props;
             <form method="post" action="/settings/sessions">
               <input type="hidden" name="intent" value="revoke" />
               <input type="hidden" name="session" value={row.id} />
-              <button type="submit">Sign out this session</button>
+              <button type="submit" class="d45-pill-btn">Sign out this session</button>
             </form>
           )}
         </li>
@@ -49,7 +49,7 @@ const { view } = Astro.props;
     </ul>
   )}
 
-  <section class="sessions-danger" aria-labelledby="sign-out-everywhere-title">
+  <section class="d45-glass-card sessions-danger" aria-labelledby="sign-out-everywhere-title">
     <h2 id="sign-out-everywhere-title">Sign out everywhere</h2>
     <p>This removes every web session, including this one, and revokes the web sign-in grant with your provider. You will need to sign in again.</p>
     <form method="post" action="/settings/sessions">
@@ -57,7 +57,7 @@ const { view } = Astro.props;
         <input type="checkbox" name="intent" value="revoke-all" required />
         <span>I understand this signs out every web session.</span>
       </label>
-      <button type="submit" class="sessions-danger-button">Sign out everywhere</button>
+      <button type="submit" class="d45-pill-btn sessions-danger-button">Sign out everywhere</button>
     </form>
   </section>
 </section>
@@ -140,14 +140,6 @@ const { view } = Astro.props;
   .session-row,
   .sessions-danger {
     padding: 16px 18px;
-    border: 1px solid var(--glass-surface-border);
-    border-radius: 18px;
-    background-color: color-mix(in srgb, var(--shell) 83%, transparent);
-    background-image: var(--grain), linear-gradient(155deg, color-mix(in srgb, var(--ink) 5%, transparent), transparent 58%);
-    background-blend-mode: soft-light, normal;
-    background-size: 56px, auto;
-    box-shadow: 0 12px 32px -22px var(--action-shadow), var(--glass-surface-inset);
-    backdrop-filter: blur(16px);
   }
 
   .session-row {
@@ -175,19 +167,9 @@ const { view } = Astro.props;
 
   .session-row button,
   .sessions-danger-button {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
     min-height: 40px;
     padding: 0 16px;
-    border: 1px solid var(--glass-surface-border);
-    border-radius: 999px;
-    background: var(--glass-surface-bg);
-    color: var(--ink);
-    font-family: var(--font-ui);
     font-size: 11px;
-    font-weight: 500;
-    cursor: pointer;
   }
 
   .sessions-danger {

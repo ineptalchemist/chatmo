@@ -399,17 +399,17 @@
 }
 
 .d45-swatch--pearl-dark {
-  background: linear-gradient(155deg, #292333 50%, #e3a4bd 50%);
+  background: linear-gradient(155deg, var(--swatch-pearl-dark-a) 50%, var(--swatch-pearl-dark-b) 50%);
 }
 
 .d45-swatch--pearl-light {
-  background: linear-gradient(155deg, #fff8ed 50%, #933e6e 50%);
+  background: linear-gradient(155deg, var(--swatch-pearl-light-a) 50%, var(--swatch-pearl-light-b) 50%);
 }
 
 .d45-swatch--sunfade-dark {
-  background: linear-gradient(155deg, #25262a 50%, #f0b078 50%);
+  background: linear-gradient(155deg, var(--swatch-sunfade-dark-a) 50%, var(--swatch-sunfade-dark-b) 50%);
 }
 
 .d45-swatch--sunfade-light {
-  background: linear-gradient(155deg, #faf1df 50%, #b5451b 50%);
+  background: linear-gradient(155deg, var(--swatch-sunfade-light-a) 50%, var(--swatch-sunfade-light-b) 50%);
 }

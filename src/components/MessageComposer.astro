@@ -75,9 +75,9 @@ const {
     background-color: color-mix(in srgb, var(--shell) 82%, transparent);
     background-image: var(--grain), linear-gradient(155deg, color-mix(in srgb, var(--ink) 5%, transparent), transparent 58%);
     background-blend-mode: soft-light, normal;
-    background-size: 56px, auto;
+    background-size: var(--grain-tile), auto;
     box-shadow: var(--shadow-dock), var(--glass-surface-inset);
-    backdrop-filter: blur(18px);
+    backdrop-filter: blur(var(--blur-glass-strong));
     font-family: var(--font-ui);
     touch-action: manipulation;
   }

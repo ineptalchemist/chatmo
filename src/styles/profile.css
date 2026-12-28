@@ -22,17 +22,17 @@
   margin: 0;
   padding: 0;
   border: 1px solid var(--glass-surface-border);
-  border-radius: 18px;
+  border-radius: var(--radius-card-md);
   background-color: color-mix(in srgb, var(--shell) 83%, transparent);
   background-image:
     var(--grain),
     linear-gradient(155deg, color-mix(in srgb, var(--ink) 5%, transparent), transparent 58%);
   background-blend-mode: soft-light, normal;
-  background-size: 56px, auto;
+  background-size: var(--grain-tile), auto;
   box-shadow:
     0 12px 32px -22px var(--action-shadow),
     var(--glass-surface-inset);
-  backdrop-filter: blur(16px);
+  backdrop-filter: blur(var(--blur-glass));
   list-style: none;
 }
 
@@ -47,6 +47,6 @@
   }
 
   .rows-card {
-    border-radius: 20px;
+    border-radius: var(--radius-card-lg);
   }
 }
