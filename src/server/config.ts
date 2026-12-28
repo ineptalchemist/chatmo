@@ -7,7 +7,7 @@ import {
   parsePreviousSessionKeys,
   parseSessionKey,
   type SessionCipherConfig,
-} from './session-cipher';
+} from './session-cipher.ts';
 
 // The confidential client's single signing key id and algorithm. Preflight
 // validates any JWK `kid`/`alg` fields against these so a stale or mismatched
