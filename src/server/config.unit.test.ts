@@ -393,12 +393,12 @@ describe('production configuration (#65)', () => {
     expect(isDevelopmentMode({}, false)).toBe(false);
     expect(isDevelopmentMode({ CHATMO_DEV_PLC_URL: 'http://127.0.0.1:1' }, false)).toBe(true);
 
-    const dev = loadConfig({}, true);
+    const dev = loadConfig({ CHATMO_SESSION_KEY: sessionKey }, true);
     expect(dev.origin).toBe('https://chatmo.localtest.me');
     expect(dev.isDevelopment).toBe(true);
 
     const fixtureDev = loadConfig(
-      { CHATMO_DEV_PLC_URL: 'http://127.0.0.1:1' },
+      { CHATMO_DEV_PLC_URL: 'http://127.0.0.1:1', CHATMO_SESSION_KEY: sessionKey },
       false,
     );
     expect(fixtureDev.isDevelopment).toBe(true);

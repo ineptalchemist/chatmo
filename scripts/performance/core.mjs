@@ -117,7 +117,7 @@ export function sanitizeReport(value) {
         folded.includes('statepath') ||
         folded.endsWith('token')
       ) continue;
-      out[key] = sanitizeReport(item, key);
+      out[key] = sanitizeReport(item);
     }
     return out;
   }

@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, stat } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -82,7 +82,7 @@ describe('development performance trace', () => {
       },
     );
 
-    await expect(stat(path)).rejects.toThrow();
+    expect(await readdir(directory)).not.toContain('trace.ndjson');
     expect(await response.text()).toBe('part one part two');
 
     const lines = (await readFile(path, 'utf8')).trim().split('\n');

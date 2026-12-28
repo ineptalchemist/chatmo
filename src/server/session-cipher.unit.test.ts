@@ -1,10 +1,27 @@
-import { describe, expect, it } from 'vitest';
-import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { describe, expect, it, vi } from 'vitest';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { loadSessionCipherConfig } from './config';
 import { SessionCipher, parseSessionKey } from './session-cipher';
+
+const developmentKeyRace = vi.hoisted(() => ({
+  afterRandomBytes: null as (() => void) | null,
+}));
+
+vi.mock('node:crypto', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:crypto')>();
+  return {
+    ...actual,
+    randomBytes: vi.fn((size: number) => {
+      const result = actual.randomBytes(size);
+      developmentKeyRace.afterRandomBytes?.();
+      developmentKeyRace.afterRandomBytes = null;
+      return result;
+    }),
+  };
+});
 
 const key = (id: string) => ({ id, key: randomBytes(32) });
 const encoded = (id: string, material: Buffer) =>
@@ -82,6 +99,33 @@ describe('OAuth session AEAD', () => {
     }, 'unused', false)).toThrow(/unique/);
   });
 
+  it('uses the winning key when another process creates it during generation', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'chatmo-session-key-race-'));
+    const path = join(dir, '.dev-keys', 'session-key.json');
+    const winningKey = Buffer.alloc(32, 9);
+    try {
+      developmentKeyRace.afterRandomBytes = () => {
+        mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+        writeFileSync(
+          path,
+          JSON.stringify({ key: encoded('winner', winningKey) }),
+          { flag: 'wx', mode: 0o600 },
+        );
+      };
+
+      const loaded = loadSessionCipherConfig({}, path, true)!;
+
+      expect(loaded.current.id).toBe('winner');
+      expect(loaded.current.key).toEqual(winningKey);
+      expect(JSON.parse(readFileSync(path, 'utf8'))).toEqual({
+        key: encoded('winner', winningKey),
+      });
+    } finally {
+      developmentKeyRace.afterRandomBytes = null;
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it('persists and reuses a generated development key at mode 0600', () => {
     const dir = mkdtempSync(join(tmpdir(), 'chatmo-session-key-'));
     const path = join(dir, '.dev-keys', 'session-key.json');
@@ -90,8 +134,9 @@ describe('OAuth session AEAD', () => {
       const second = loadSessionCipherConfig({}, path, true)!;
       expect(first.current.id).toBe(second.current.id);
       expect(first.current.key).toEqual(second.current.key);
+      const persisted = readFileSync(path, 'utf8');
+      expect(persisted).not.toContain('access_token');
       expect(statSync(path).mode & 0o777).toBe(0o600);
-      expect(readFileSync(path, 'utf8')).not.toContain('access_token');
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

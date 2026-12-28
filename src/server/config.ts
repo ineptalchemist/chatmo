@@ -236,6 +236,31 @@ export const DEFAULT_DEV_SESSION_KEY_PATH = new URL(
   import.meta.url,
 ).pathname;
 
+// Parse an existing development key without ever printing its contents. Read
+// failures and invalid data share one value-free error at this trust boundary.
+function parseDevelopmentSessionKeyFile(devKeyPath: string): SessionCipherConfig['current'] {
+  let raw: string;
+  try {
+    raw = readFileSync(devKeyPath, 'utf8');
+  } catch (error) {
+    if (error && typeof error === 'object' && 'code' in error && error.code === 'ENOENT') {
+      throw error;
+    }
+    throw new Error(`the development session key file (${devKeyPath}) is invalid (value not shown).`);
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    throw new Error(`the development session key file (${devKeyPath}) is invalid (value not shown).`);
+  }
+  const entry = parsed as { key?: unknown };
+  if (!entry || typeof entry !== 'object' || typeof entry.key !== 'string') {
+    throw new Error(`the development session key file (${devKeyPath}) is invalid (value not shown).`);
+  }
+  return parseSessionKey(entry.key, `the development session key file (${devKeyPath})`);
+}
+
 // Production always requires an external current key. Development may persist
 // an automatically generated key under .dev-keys so local sessions survive a
 // restart. The JSON file exists only to carry a versioned key id + base64url
@@ -252,26 +277,35 @@ export function loadSessionCipherConfig(
     throw new Error(
       'CHATMO_SESSION_KEY is required in production: set <keyId>:<base64-or-base64url-32-byte-key> (value not shown).',
     );
-  } else if (existsSync(devKeyPath)) {
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(readFileSync(devKeyPath, 'utf8'));
-    } catch {
-      throw new Error(`the development session key file (${devKeyPath}) is invalid (value not shown).`);
-    }
-    const entry = parsed as { key?: unknown };
-    if (!entry || typeof entry !== 'object' || typeof entry.key !== 'string') {
-      throw new Error(`the development session key file (${devKeyPath}) is invalid (value not shown).`);
-    }
-    current = parseSessionKey(entry.key, `the development session key file (${devKeyPath})`);
   } else {
-    current = { id: 'dev1', key: randomBytes(32) };
-    mkdirSync(dirname(devKeyPath), { recursive: true, mode: 0o700 });
-    writeFileSync(
-      devKeyPath,
-      JSON.stringify({ key: `${current.id}:${current.key.toString('base64url')}` }),
-      { mode: 0o600 },
-    );
+    try {
+      current = parseDevelopmentSessionKeyFile(devKeyPath);
+    } catch (error) {
+      const missing =
+        error &&
+        typeof error === 'object' &&
+        'code' in error &&
+        error.code === 'ENOENT';
+      if (!missing) throw error;
+
+      current = { id: 'dev1', key: randomBytes(32) };
+      mkdirSync(dirname(devKeyPath), { recursive: true, mode: 0o700 });
+      try {
+        writeFileSync(
+          devKeyPath,
+          JSON.stringify({ key: `${current.id}:${current.key.toString('base64url')}` }),
+          { flag: 'wx', mode: 0o600 },
+        );
+      } catch (createError) {
+        const collision =
+          createError &&
+          typeof createError === 'object' &&
+          'code' in createError &&
+          createError.code === 'EEXIST';
+        if (!collision) throw createError;
+        current = parseDevelopmentSessionKeyFile(devKeyPath);
+      }
+    }
   }
 
   const previous = parsePreviousSessionKeys(
