@@ -293,6 +293,9 @@ export function selectOwnCommunitySpace(
 export const DIRECT_PROBE_TTL_MS = 15_000;
 export const DIRECT_PROBE_CACHE_MAX = 512;
 export const SPACE_READ_CONCURRENCY = 4;
+export const MAX_STORY_COMMENT_REPOS = 64;
+export const MAX_STORY_COMMENTS_PER_REPO = 50;
+export const MAX_STORY_COMMENTS = 200;
 
 interface SpaceCredentialCacheEntry {
   credential?: SpaceCredential;
@@ -481,6 +484,7 @@ export function createSpaceService(
   const viewerEpochs = new Map<string, number>();
   let nextViewerEpoch = 0;
   let feedEpoch = 0;
+  let commentsEpoch = 0;
   const subjectEpochs = new Map<string, number>();
   let nextSubjectEpoch = 0;
   function subjectEpochOf(did: string): number {
@@ -545,6 +549,7 @@ export function createSpaceService(
   const ownProfileCache = new BoundedTtlCache<ProfileCacheValue>(256, () => clock());
   const ownHomeCache = new BoundedTtlCache<HomeItem | null>(256, () => clock());
   const storyFeedCache = new BoundedTtlCache<StoryFeedResult>(128, () => clock());
+  const storyCommentsCache = new BoundedTtlCache<ListResult<StoryCommentItem>>(128, () => clock());
   const directThreadsCache = new BoundedTtlCache<ListResult<DirectThreadItem>>(128, () => clock());
   const directThreadCache = new BoundedTtlCache<ListResult<DirectMessageItem>>(256, () => clock());
   const friendsStateCache = new BoundedTtlCache<FriendsState>(128, () => clock());
@@ -2138,6 +2143,7 @@ export function createSpaceService(
         }
       });
     } finally {
+      commentsEpoch += 1;
       invalidateViewerReadCaches(did);
       invalidateSubjectCaches(did, true);
     }
@@ -2237,6 +2243,10 @@ export function createSpaceService(
     if (did !== owner && !(await verifyMutual(did, owner)).mutual) {
       throw new Error('not a mutual');
     }
+    const processReadCache = await useProcessReadCaches();
+    const viewerEpoch = epochOf(did);
+    const commentsEpochAtStart = commentsEpoch;
+    const cacheKey = `${did}\0${storyRef.uri}\0${storyRef.cid ?? ''}\0${viewerEpoch}\0${commentsEpochAtStart}`;
     const restored = await restoreSessionFor(did);
     if (!restored) return { items: [], errors: [{ message: 'sign-in session unavailable' }] };
     const space = spaceFromLexClient(restored.lexClient, owner);
@@ -2254,6 +2264,38 @@ export function createSpaceService(
     const nowMs = Date.now();
     if (!(timeValue(target.value.expiresAt) > nowMs)) return { items: [], errors: [] };
 
+    const nowIso = new Date(nowMs).toISOString();
+    if (processReadCache) {
+      const cached = storyCommentsCache.get(cacheKey);
+      if (cached) {
+        const ownExpired: ExpirableStoryEntry[] = [];
+        try {
+          for await (const r of space.listAll(storyComment.$type, { repo: did as Did })) {
+            if (r.valid && isExpiredStory(r.value.expiresAt, nowIso)) {
+              ownExpired.push({ repo: did, rkey: r.rkey, expiresAt: r.value.expiresAt });
+            }
+          }
+        } catch (error) {
+          if (!isMembershipNotReadyError(error) && !isSpaceMissingError(error)) {
+            // A cleanup probe is best-effort and must not turn a cached read into
+            // a user-visible failure; the next non-cached read reports normally.
+            console.warn('chatmo: could not probe own expired story comments:', error);
+          }
+        }
+        if (ownExpired.length > 0) {
+          await deleteExpiredStories({
+            entries: ownExpired,
+            viewerDid: did,
+            now: nowIso,
+            concurrency: SPACE_READ_CONCURRENCY,
+            deleteRecord: ({ rkey }) => space.delete(storyComment.$type, { rkey }),
+            warn: (message) => console.warn(message),
+          });
+        }
+        return cached;
+      }
+    }
+
     const errors: ListError[] = [];
     const items: StoryCommentItem[] = [];
     const ownExpired: ExpirableStoryEntry[] = [];
@@ -2268,7 +2310,9 @@ export function createSpaceService(
     const commenters = Array.from(
       new Set([owner, ...ownerRoster.filter(isFriendMemberRecord).map((record) => record.subject)]),
     );
-    const nowIso = new Date(nowMs).toISOString();
+    if (commenters.length > MAX_STORY_COMMENT_REPOS) {
+      commenters.splice(MAX_STORY_COMMENT_REPOS);
+    }
     const storyExpiresAt = timeValue(target.value.expiresAt);
     const commentResults = await mapBounded(
       commenters,
@@ -2299,6 +2343,7 @@ export function createSpaceService(
                 expiresAt: r.value.expiresAt,
                 cid: r.cid,
               });
+              if (repoItems.length >= MAX_STORY_COMMENTS_PER_REPO) break;
             } catch {
               /* skip malformed payload */
             }
@@ -2350,8 +2395,18 @@ export function createSpaceService(
           a.repo.localeCompare(b.repo) ||
           a.rkey.localeCompare(b.rkey),
       )
+      .slice(0, MAX_STORY_COMMENTS)
       .map((item) => withAuthor(item, allAuthors));
-    return { items: ordered, errors };
+    const result = { items: ordered, errors };
+    if (
+      processReadCache &&
+      result.errors.length === 0 &&
+      epochOf(did) === viewerEpoch &&
+      commentsEpoch === commentsEpochAtStart
+    ) {
+      storyCommentsCache.set(cacheKey, result, readCacheTtl(10_000));
+    }
+    return result;
   }
 
   async function createStoryComment(
@@ -2431,6 +2486,8 @@ export function createSpaceService(
       const result = submissionKey
         ? await space.create(record, { rkey: submissionKey as never })
         : await space.create(record);
+      commentsEpoch += 1;
+      invalidateViewerReadCaches(did);
       return {
         repo: did,
         rkey: submissionKey ?? (result.uri.split('/').pop() ?? ''),
@@ -3093,6 +3150,7 @@ export function createSpaceService(
       await syncOwnProfileCopy(ownerDid, restored, friendDid);
     } else {
       await removeMemberFromOwnSpace(ownerDid, restored.lexClient, friendDid);
+      commentsEpoch += 1;
       profileCopySynced.delete(`${ownerDid}\0${friendDid}`);
     }
     invalidateMutualCache(ownerDid, friendDid);
@@ -3813,6 +3871,7 @@ export function createSpaceService(
     const hasOwn = await ownHalfHas(restored, did, friendDid, { bypassMemo: true }).catch(() => false);
     if (!hasOwn) throw new Error('not a mutual');
     await removeMemberFromOwnSpace(did, restored.lexClient, friendDid);
+    commentsEpoch += 1;
     invalidateMutualCache(did, friendDid);
     invalidateFriendReadCaches(did, friendDid);
     invalidateViewerReadCaches(did);
@@ -3835,6 +3894,7 @@ export function createSpaceService(
   }
 
   function clearViewerCaches(did: string): void {
+    commentsEpoch += 1;
     invalidateVerifiedOAuthSession(did, oauthScope);
     invalidateViewerReadCaches(did);
     for (const key of [...spaceCredentialCache.keys()]) {

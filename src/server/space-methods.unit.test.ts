@@ -6,7 +6,7 @@ import { FriendLocalStateStore } from './friend-local-state';
 import { LegacyFriendsStore } from './legacy-friends';
 import { NOT_ALLOWLISTED_ERROR } from './members';
 import { RendezvousStore } from './rendezvous';
-import { createSpaceService, directSpaceUriFor } from './space';
+import { createSpaceService, directSpaceUriFor, MAX_STORY_COMMENT_REPOS, MAX_STORY_COMMENTS_PER_REPO, MAX_STORY_COMMENTS } from './space';
 import { encodeStoryCommentPayload } from './payload';
 import { buildReplyRef, storyRecordUri, type StrongRef } from './space-view';
 
@@ -301,6 +301,45 @@ describe('fake SpaceView members and allowlist', () => {
 
 
 describe('bounded personal-space reads', () => {
+  it('bounds commenters, per-repo comments, and total story comments', async () => {
+    const owner = 'did:plc:boundowner111111111111111111';
+    const viewers = Array.from({ length: MAX_STORY_COMMENT_REPOS + 5 }, (_, index) => `did:plc:bound${String(index).padStart(2, '0')}1111111111111`);
+    const storyUri = storyRecordUri(owner, 'bounded-story');
+    const storyCid = 'bafyreistorycommentbound';
+    const expiresAt = '2099-01-01T00:00:00.000Z';
+    const readRepos: string[] = [];
+    const yieldedByRepo = new Map<string, number>();
+    vi.spyOn(SpaceClient, 'openSpace').mockImplementation(() => ({
+      ref: { spaceDid: owner },
+      async get() { return { uri: storyUri, cid: storyCid, value: { expiresAt } }; },
+      async *listAll(collection: string, params: { repo?: string } = {}) {
+        if (collection === 'space.chatmo.member') {
+          for (const subject of viewers) yield { valid: true, rkey: subject, value: { $type: 'space.chatmo.member', subject, role: 'friend', addedAt: '2026-12-01T00:00:00.000Z' } };
+          return;
+        }
+        if (collection === 'space.chatmo.profile') return;
+        const repo = params.repo!;
+        readRepos.push(repo);
+        for (let index = 0; index <= MAX_STORY_COMMENTS_PER_REPO; index += 1) {
+          yieldedByRepo.set(repo, (yieldedByRepo.get(repo) ?? 0) + 1);
+          yield { valid: true, rkey: `comment-${index.toString().padStart(3, '0')}`, cid: `${repo}-${index}`, value: { story: { uri: storyUri, cid: storyCid }, createdAt: new Date(Date.UTC(2026, 0, 1, 0, index)).toISOString(), expiresAt, payload: encodeStoryCommentPayload({ text: `${repo}-${index}` }) } };
+        }
+      },
+    }) as never);
+    const service = createSpaceService({ getOAuthClient: async () => ({ restore: async () => fakeAgentSession(owner) }) as never, publicProfiles: { lookupMany: async () => new Map() } as never });
+    const result = await service.listStoryComments(owner, { uri: storyUri, cid: storyCid });
+    expect(new Set(readRepos)).toHaveLength(MAX_STORY_COMMENT_REPOS);
+    expect(readRepos[0]).toBe(owner);
+    expect(readRepos).not.toContain(viewers[MAX_STORY_COMMENT_REPOS - 1]);
+    expect(result.items).toHaveLength(MAX_STORY_COMMENTS);
+    const countsByRepo = new Map<string, number>();
+    for (const item of result.items) countsByRepo.set(item.repo, (countsByRepo.get(item.repo) ?? 0) + 1);
+    expect([...countsByRepo.values()].every((count) => count <= MAX_STORY_COMMENTS_PER_REPO)).toBe(true);
+    expect([...yieldedByRepo.values()].every((count) => count === MAX_STORY_COMMENTS_PER_REPO)).toBe(true);
+    expect(result.items.every((item) => !item.rkey.endsWith('050'))).toBe(true);
+  });
+
+
   it('listStoryComments bounds commenter reads, keeps deterministic order, and isolates repo failures', async () => {
     const owner = 'did:plc:commentowner111111111111111';
     const viewers = Array.from({ length: 7 }, (_, index) =>

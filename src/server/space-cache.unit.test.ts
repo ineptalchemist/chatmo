@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MemberspacePolicyManager, SpaceClient, SpaceManager } from '@atproto/lex-space';
 import { FriendLocalStateStore } from './friend-local-state';
 import { LegacyFriendsStore } from './legacy-friends';
-import { encodeHomePayload, encodeMessagePayload, encodeProfilePayload, encodeStoryPayload } from './payload';
+import { encodeHomePayload, encodeMessagePayload, encodeProfilePayload, encodeStoryCommentPayload, encodeStoryPayload } from './payload';
 import { runWithRequestContext } from './request-context';
 import { RendezvousStore } from './rendezvous';
 import { createSpaceService, directSpaceUriFor, pairDirectKey } from './space';
@@ -59,10 +59,13 @@ interface StoryRecord {
   expiresAt: string;
 }
 
+interface StoryCommentRecord { rkey: string; cid?: string; storyUri: string; storyCid?: string; text?: string; createdAt?: string; expiresAt?: string; }
+
 interface CacheFixtureOptions {
   mutual?: boolean | ((viewer: string, other: string) => boolean);
   now?: { value: number };
   readCacheTtlMs?: number;
+  failStoryCommentsFor?: (actor: string, owner: string, repo: string) => boolean;
 }
 
 function setupCacheService(options: CacheFixtureOptions = {}) {
@@ -99,7 +102,7 @@ function setupCacheService(options: CacheFixtureOptions = {}) {
       expiresAt: '2099-01-01T00:00:00.000Z',
     }]]),
   );
-  const storyComments = new Map<string, { rkey: string; storyUri: string }[]>();
+  const storyComments = new Map<string, StoryCommentRecord[]>();
   const messages = new Map<string, MessageRecord[]>();
   messages.set(`${ALICE}\0${CAROL}`, [{
     rkey: 'alice-carol-1', cid: 'cid-ac', text: 'alice to carol', createdAt: '2026-01-01T01:00:00.000Z',
@@ -133,6 +136,8 @@ function setupCacheService(options: CacheFixtureOptions = {}) {
     directLists: new Map<string, number>(),
     directGets: new Map<string, number>(),
     publicProfiles: 0,
+    storyCommentLists: new Map<string, number>(),
+    storyCommentCreates: 0,
   };
   const increment = (map: Map<string, number>, key: string) => map.set(key, (map.get(key) ?? 0) + 1);
   const ownerOf = (ref: unknown) => /^at:space\/([^/]+)\//.exec(String(ref))?.[1] ?? '';
@@ -182,8 +187,19 @@ function setupCacheService(options: CacheFixtureOptions = {}) {
             },
           };
         } else if (collection === storyCommentCollection) {
+          increment(counts.storyCommentLists, `${actor}\0${owner}\0${repo}`);
+          if (options.failStoryCommentsFor?.(actor, owner, repo)) throw new Error('comment read failed');
           for (const item of storyComments.get(`${owner}\0${repo}`) ?? []) yield {
-            valid: true, rkey: item.rkey, value: { story: { uri: item.storyUri } },
+            valid: true,
+            rkey: item.rkey,
+            cid: item.cid,
+            value: {
+              $type: storyCommentCollection,
+              story: { uri: item.storyUri, ...(item.storyCid ? { cid: item.storyCid } : {}) },
+              createdAt: item.createdAt ?? '2099-01-01T00:00:00.000Z',
+              expiresAt: item.expiresAt ?? '2099-01-01T00:00:00.000Z',
+              payload: item.text === undefined ? '' : encodeStoryCommentPayload({ text: item.text }),
+            },
           };
         } else if (collection === storyCollection) {
           increment(counts.stories, `${actor}\0${owner}`);
@@ -258,6 +274,14 @@ function setupCacheService(options: CacheFixtureOptions = {}) {
           const list = stories.get(owner) ?? [];
           list.push({ rkey, cid: `cid-${rkey}`, createdAt: value.createdAt!, expiresAt: value.expiresAt!, ...(decoded.text === undefined ? {} : { text: decoded.text }) });
           stories.set(owner, list);
+        } else if (value.$type === storyCommentCollection) {
+          const decoded = JSON.parse(value.payload ?? '{}') as { text: string };
+          const storyRef = value as unknown as { story: { uri: string; cid: string } };
+          const list = storyComments.get(`${owner}\0${actor}`) ?? [];
+          if (list.some((item) => item.rkey === rkey)) throw Object.assign(new Error('exists'), { error: 'RecordAlreadyExists' });
+          list.push({ rkey, cid: `cid-${rkey}`, storyUri: storyRef.story.uri, storyCid: storyRef.story.cid, text: decoded.text, createdAt: value.createdAt!, expiresAt: value.expiresAt! });
+          storyComments.set(`${owner}\0${actor}`, list);
+          counts.storyCommentCreates += 1;
         } else if (value.$type === directCollection) {
           const peer = DIDS.find((candidate) => directSpaceUriFor(owner, candidate) === uri);
           if (peer) {
@@ -277,6 +301,21 @@ function setupCacheService(options: CacheFixtureOptions = {}) {
             uri: `${uri}/${params.repo}/${storyCollection}/${params.rkey}`,
             cid: item.cid,
             value: { expiresAt: item.expiresAt },
+          };
+        }
+        if (collection === storyCommentCollection) {
+          const item = (storyComments.get(`${owner}\0${params.repo}`) ?? []).find((entry) => entry.rkey === params.rkey);
+          if (!item) throw Object.assign(new Error('missing'), { error: 'RecordNotFound' });
+          return {
+            uri: `${uri}/${params.repo}/${storyCommentCollection}/${params.rkey}`,
+            cid: item.cid,
+            value: {
+              $type: storyCommentCollection,
+              story: { uri: item.storyUri, ...(item.storyCid ? { cid: item.storyCid } : {}) },
+              createdAt: item.createdAt ?? '2099-01-01T00:00:00.000Z',
+              expiresAt: item.expiresAt ?? '2099-01-01T00:00:00.000Z',
+              payload: item.text === undefined ? '' : encodeStoryCommentPayload({ text: item.text }),
+            },
           };
         }
         if (collection === directCollection) {
@@ -404,6 +443,51 @@ afterEach(() => {
 });
 
 describe('space process read caches', () => {
+  it('caches story comments and invalidates after writes, deletion, and unfriends', async () => {
+    const { service, state, counts } = setupCacheService({ readCacheTtlMs: 10_000 });
+    const story = state.stories.get(ALICE)![0]!;
+    const ref = { uri: `at:space/${ALICE}/space.chatmo.community/self/${ALICE}/${storyCollection}/${story.rkey}`, cid: story.cid };
+    state.storyComments.set(`${ALICE}\0${ALICE}`, [{ rkey: 'comment-1', cid: 'comment-cid-1', storyUri: ref.uri, storyCid: ref.cid, text: 'hello', createdAt: '2026-01-01T01:00:00.000Z', expiresAt: story.expiresAt }]);
+    await service.listStoryComments(ALICE, ref);
+    await service.listStoryComments(ALICE, ref);
+    const cachedReads = count(counts.storyCommentLists, `${ALICE}\0${ALICE}`);
+    expect(cachedReads).toBe(4);
+    expect(count(counts.storyCommentLists, `${ALICE}\0${ALICE}\0${BOB}`)).toBe(1);
+    await service.createStoryComment(ALICE, ref, 'new comment', 'submission-comment');
+    await service.listStoryComments(ALICE, ref);
+    expect(count(counts.storyCommentLists, `${ALICE}\0${ALICE}`)).toBeGreaterThan(cachedReads);
+    const beforeDelete = count(counts.storyCommentLists, `${ALICE}\0${ALICE}`);
+    await service.deleteStory(ALICE, story.rkey);
+    state.stories.set(ALICE, [story]);
+    await service.listStoryComments(ALICE, ref);
+    expect(count(counts.storyCommentLists, `${ALICE}\0${ALICE}`)).toBeGreaterThan(beforeDelete);
+    await service.listStoryComments(ALICE, ref);
+    const beforeUnfriend = count(counts.storyCommentLists, `${ALICE}\0${ALICE}`);
+    await service.unfriend(ALICE, BOB);
+    await service.listStoryComments(ALICE, ref);
+    expect(count(counts.storyCommentLists, `${ALICE}\0${ALICE}`)).toBeGreaterThan(beforeUnfriend);
+  });
+
+  it('cleans an own expired comment added after a cached read', async () => {
+    const { service, state } = setupCacheService({ readCacheTtlMs: 10_000 });
+    const story = state.stories.get(ALICE)![0]!;
+    const ref = { uri: `at:space/${ALICE}/space.chatmo.community/self/${ALICE}/${storyCollection}/${story.rkey}`, cid: story.cid };
+    await service.listStoryComments(ALICE, ref);
+    state.storyComments.set(`${ALICE}\0${ALICE}`, [{ rkey: 'expired-after-cache', cid: 'expired-cid', storyUri: ref.uri, storyCid: ref.cid, text: 'old', createdAt: '2020-01-01T00:00:00.000Z', expiresAt: '2020-01-02T00:00:00.000Z' }]);
+    expect((await service.listStoryComments(ALICE, ref)).items).toEqual([]);
+    expect(state.storyComments.get(`${ALICE}\0${ALICE}`)).toEqual([]);
+  });
+
+  it('does not cache story comments when a repo read reports an error', async () => {
+    const { service, state, counts } = setupCacheService({ readCacheTtlMs: 10_000, failStoryCommentsFor: (actor, owner, repo) => actor === ALICE && owner === ALICE && repo === BOB });
+    const story = state.stories.get(ALICE)![0]!;
+    const ref = { uri: `at:space/${ALICE}/space.chatmo.community/self/${ALICE}/${storyCollection}/${story.rkey}`, cid: story.cid };
+    expect((await service.listStoryComments(ALICE, ref)).errors).toHaveLength(1);
+    expect((await service.listStoryComments(ALICE, ref)).errors).toHaveLength(1);
+    expect(count(counts.storyCommentLists, `${ALICE}\0${ALICE}\0${BOB}`)).toBe(2);
+  });
+
+
   it('partitions own/peer feeds, threads, friends, profiles and homes by viewer', async () => {
     const { service, state } = setupCacheService();
 
