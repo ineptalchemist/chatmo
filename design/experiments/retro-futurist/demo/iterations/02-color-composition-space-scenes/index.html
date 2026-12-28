@@ -1,0 +1,107 @@
+<!-- Standalone interactive Chatmo art-direction demo; palette + carousel only, no production data. -->
+<!doctype html>
+<html lang="en" data-palette="pearl-dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <meta name="theme-color" content="#292333">
+  <title>Chatmo — interactive palette study</title>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <main class="workspace">
+    <section class="intro" aria-label="Visual direction controls">
+      <p class="eyebrow">Chatmo / interactive study</p>
+      <h1 id="demo-title">One circle.<br>Four exposures.</h1>
+      <p>Move through the same stories in two matched visual directions. The frame, rhythm, and social hierarchy stay put; only the exposure changes.</p>
+      <aside class="palette-panel" aria-labelledby="palette-heading">
+        <h2 id="palette-heading">Palette</h2>
+        <div class="palette-buttons" role="group" aria-label="Choose app palette and mode">
+          <button class="palette-button" type="button" data-palette="pearl-dark" aria-pressed="true" aria-label="Use Pearl-nebula dark palette"><span class="swatch swatch--pearl-dark" aria-hidden="true"></span><span><strong>Pearl-nebula</strong><small>dark / Signal Garden</small></span></button>
+          <button class="palette-button" type="button" data-palette="pearl-light" aria-pressed="false" aria-label="Use Pearl-nebula light palette"><span class="swatch swatch--pearl-light" aria-hidden="true"></span><span><strong>Pearl-nebula</strong><small>light / Pearl Prism</small></span></button>
+          <button class="palette-button" type="button" data-palette="sunfade-dark" aria-pressed="false" aria-label="Use Sunfade dark palette"><span class="swatch swatch--sunfade-dark" aria-hidden="true"></span><span><strong>Sunfade</strong><small>dark / Night Print</small></span></button>
+          <button class="palette-button" type="button" data-palette="sunfade-light" aria-pressed="false" aria-label="Use Sunfade light palette"><span class="swatch swatch--sunfade-light" aria-hidden="true"></span><span><strong>Sunfade</strong><small>light / Sun Print</small></span></button>
+        </div>
+        <p class="selection-note" aria-live="polite"><span id="palette-family">Pearl-nebula</span> · <span id="palette-mode">dark</span></p>
+      </aside>
+      <p class="desktop-hint">Use arrow keys or swipe the story rail.</p>
+    </section>
+
+    <section class="phone-stage" aria-label="Interactive Chatmo app preview">
+      <div class="phone">
+        <header class="identity">
+          <div class="app-bar">
+            <div class="brand-lockup">
+              <a class="wordmark" href="#story-1" aria-label="Chatmo, go to first story">chatmo<svg class="sparkles" viewBox="0 0 24 12" aria-hidden="true"><path d="M8 0c.3 4.1 3.9 7.7 8 8-4.1.3-7.7 3.9-8 4-.3-4.1-3.9-7.7-8-8 4.1-.3 7.7-3.9 8-4Z"/><path d="M20 1c.1 2.2 1.8 3.9 4 4-2.2.1-3.9 1.8-4 4-.1-2.2-1.8-3.9-4-4 2.2-.1 3.9-1.8 4-4Z"/></svg></a>
+              <span class="brand-meta">stories for your circle</span>
+            </div>
+            <button class="profile-chip" type="button" aria-label="Your profile, Yuna">Y</button>
+          </div>
+          <div class="status-row" role="group" aria-label="Story status"><span><i aria-hidden="true"></i>unseen</span><span>7 stories</span></div>
+        </header>
+
+        <div class="carousel-shell">
+          <button class="arrow arrow--prev" type="button" aria-label="Show previous story"><span aria-hidden="true">←</span></button>
+          <div class="story-rail" role="region" aria-label="Stories carousel" tabindex="0">
+            <article class="story" id="story-1" data-handle="@maya.bsky.social" data-comments="3" data-author="maya" data-title="golden hour walk" aria-label="Story 1 of 7: golden hour walk by maya">
+              <div class="scene scene--one" aria-hidden="true"><span class="sun"></span><span class="monolith"></span><span class="hill hill--back"></span><span class="hill hill--front"></span><span class="star star--one"></span><span class="star star--two"></span></div>
+              <span class="time-pill">3h</span><span class="scrim" aria-hidden="true"></span>
+              <div class="author"><span class="avatar">M</span><span class="story-copy"><strong>maya</strong><span>golden hour walk</span></span></div>
+            </article>
+            <article class="story" id="story-2" data-handle="@sol.bsky.social" data-comments="5" data-author="sol" data-title="last light, first train" aria-label="Story 2 of 7: last light, first train by sol">
+              <div class="scene scene--two" aria-hidden="true"><span class="orb orb--ring"></span><span class="tower"></span><span class="cloud cloud--one"></span><span class="cloud cloud--two"></span></div>
+              <span class="time-pill">4h</span><span class="scrim" aria-hidden="true"></span>
+              <div class="author"><span class="avatar">S</span><span class="story-copy"><strong>sol</strong><span>last light, first train</span></span></div>
+            </article>
+            <article class="story" id="story-3" data-handle="@noor.bsky.social" data-comments="2" data-author="noor" data-title="tiny greenhouse bloom" aria-label="Story 3 of 7: tiny greenhouse bloom by noor">
+              <div class="scene scene--three" aria-hidden="true"><span class="moon"></span><span class="stem stem--one"></span><span class="stem stem--two"></span><span class="leaf leaf--one"></span><span class="leaf leaf--two"></span><span class="spark sparkle--one"></span></div>
+              <span class="time-pill">6h</span><span class="scrim" aria-hidden="true"></span>
+              <div class="author"><span class="avatar">N</span><span class="story-copy"><strong>noor</strong><span>tiny greenhouse bloom</span></span></div>
+            </article>
+            <article class="story" id="story-4" data-handle="@kit.bsky.social" data-comments="8" data-author="kit" data-title="blue hour, red roof" aria-label="Story 4 of 7: blue hour, red roof by kit">
+              <div class="scene scene--four" aria-hidden="true"><span class="planet"></span><span class="roof"></span><span class="window window--one"></span><span class="window window--two"></span><span class="star star--one"></span></div>
+              <span class="time-pill">8h</span><span class="scrim" aria-hidden="true"></span>
+              <div class="author"><span class="avatar">K</span><span class="story-copy"><strong>kit</strong><span>blue hour, red roof</span></span></div>
+            </article>
+            <article class="story" id="story-5" data-handle="@ren.bsky.social" data-comments="4" data-author="ren" data-title="sea glass morning" aria-label="Story 5 of 7: sea glass morning by ren">
+              <div class="scene scene--five" aria-hidden="true"><span class="horizon"></span><span class="wave wave--one"></span><span class="wave wave--two"></span><span class="buoy"></span><span class="sun sun--low"></span></div>
+              <span class="time-pill">10h</span><span class="scrim" aria-hidden="true"></span>
+              <div class="author"><span class="avatar">R</span><span class="story-copy"><strong>ren</strong><span>sea glass morning</span></span></div>
+            </article>
+            <article class="story" id="story-6" data-handle="@leo.bsky.social" data-comments="1" data-author="leo" data-title="radio tower weather" aria-label="Story 6 of 7: radio tower weather by leo">
+              <div class="scene scene--six" aria-hidden="true"><span class="signal signal--one"></span><span class="signal signal--two"></span><span class="antenna"></span><span class="ground"></span></div>
+              <span class="time-pill">12h</span><span class="scrim" aria-hidden="true"></span>
+              <div class="author"><span class="avatar">L</span><span class="story-copy"><strong>leo</strong><span>radio tower weather</span></span></div>
+            </article>
+            <article class="story" id="story-7" data-handle="@aya.bsky.social" data-comments="6" data-author="aya" data-title="market flowers" aria-label="Story 7 of 7: market flowers by aya">
+              <div class="scene scene--seven" aria-hidden="true"><span class="awning"></span><span class="vase"></span><span class="flower flower--one"></span><span class="flower flower--two"></span><span class="flower flower--three"></span></div>
+              <span class="time-pill">14h</span><span class="scrim" aria-hidden="true"></span>
+              <div class="author"><span class="avatar">A</span><span class="story-copy"><strong>aya</strong><span>market flowers</span></span></div>
+            </article>
+          </div>
+          <button class="arrow arrow--next" type="button" aria-label="Show next story"><span aria-hidden="true">→</span></button>
+        </div>
+
+        <div class="meta-row"><span id="active-handle">@maya.bsky.social</span><a id="active-comments" href="#story-1">3 comments</a></div>
+        <nav class="indicator" aria-label="Choose a story">
+          <button type="button" class="indicator-dot" aria-current="true" aria-label="Show story 1, golden hour walk"></button>
+          <button type="button" class="indicator-dot" aria-label="Show story 2, last light, first train"></button>
+          <button type="button" class="indicator-dot" aria-label="Show story 3, tiny greenhouse bloom"></button>
+          <button type="button" class="indicator-dot" aria-label="Show story 4, blue hour, red roof"></button>
+          <button type="button" class="indicator-dot" aria-label="Show story 5, sea glass morning"></button>
+          <button type="button" class="indicator-dot" aria-label="Show story 6, radio tower weather"></button>
+          <button type="button" class="indicator-dot" aria-label="Show story 7, market flowers"></button>
+        </nav>
+        <nav class="dock" aria-label="Main menu">
+          <a class="tab tab--active" href="#story-1">stories<i aria-hidden="true"></i></a>
+          <button class="camera" type="button" aria-label="Share a story"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 8.5h2.2l1.3-2h8l1.3 2h2.2a1.5 1.5 0 0 1 1.5 1.5v8a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18v-8a1.5 1.5 0 0 1 1.5-1.5Z"/><circle cx="12" cy="14" r="3.2"/></svg></button>
+          <a class="tab" href="#active-comments">messages<i aria-hidden="true"></i></a>
+        </nav>
+      </div>
+      <p class="story-position" id="story-position" aria-live="polite">story 1 / 7</p>
+    </section>
+  </main>
+  <script src="./app.js"></script>
+</body>
+</html>
