@@ -318,6 +318,19 @@ describe('SQLite OAuth stores', () => {
     expect(await reopenedSessions.get(DID)).toBeUndefined();
   });
 
+  it('enumerates OAuth session subjects without decrypting session values', async () => {
+    const sessions = new SqliteSessionStore({
+      cipher: undefined as never,
+    });
+    getDatabase().prepare('INSERT INTO oauth_session (sub, value) VALUES (?, ?)').run(DID, 'not-read');
+    getDatabase().prepare('INSERT INTO oauth_session (sub, value) VALUES (?, ?)').run(
+      'did:plc:other-session-owner',
+      'also-not-read',
+    );
+
+    expect(sessions.keys()).toEqual([DID, 'did:plc:other-session-owner'].sort());
+  });
+
   it('stores OAuth sessions only as authenticated envelopes', async () => {
     const cipher = sessionCipher();
     const sessions = new SqliteSessionStore({ cipher });

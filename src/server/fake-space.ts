@@ -555,6 +555,10 @@ function fakeSortStories(items: StoryItem[]): StoryItem[] {
 }
 
 export const fakeSpaceView: SpaceView = {
+  async cleanupExpiredFor() {
+    const zero = { deleted: 0, failed: 0, errors: [] };
+    return { stories: { ...zero }, comments: { ...zero } };
+  },
   async listFeed(_did, opts = {}) {
     const authors = authorMap();
     const timeline = mergeTimeline<TimelineEntry>(

@@ -52,9 +52,11 @@ Precedent: `blue.flashes.story.post` (image blob + `expiresInMinutes`, default
    their own personal space.
 2. Read: list the member's story repo, keep `expiresAt > now`, `getBlob` the
    images. A viewer sees their own stories plus their accepted mutuals'.
-3. Expire: filter on read; the author's own expired records are deleted
-   best-effort with the author's session when it is next available, else they
-   are left and keep being filtered out.
+3. Expire: filter on read; the web BFF also runs a bounded, non-overlapping
+   best-effort sweep of active signed-in subjects (by default every 30 minutes)
+   to delete their expired own stories and comments. Opportunistic cleanup on
+   view remains, so records are still filtered immediately even if a sweep or
+   PDS operation fails.
 4. Moderate: still open - there is no community authority to write a
    `!takedown` label; each account moderates only its own space.
 

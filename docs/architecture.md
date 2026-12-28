@@ -245,10 +245,12 @@ rolled back on cancel/expire.
   in the owner's space (`createStoryComment`, `src/server/space.ts`). Comments are hidden once
   expired or when their author is no longer a mutual.
 - **Expiry:** app-level, not protocol-level. Reads filter expired stories and
-  comments; the author's own expired stories and commenters' own expired
-  comments are deleted best-effort when their session is available
-  (`src/server/story-cleanup.ts`). Deleted records may persist in PDS or sync
-  infrastructure.
+  comments and retain opportunistic deletion. The web BFF also starts a
+  non-overlapping, concurrency-bounded sweep (30 minutes by default, configurable
+  with `CHATMO_EXPIRY_SWEEP_MS`) over active OAuth session subjects, deleting each
+  author's own expired stories and comments best-effort
+  (`src/server/expiry-worker.ts`, `src/server/story-cleanup.ts`). Deleted records
+  may persist in PDS or sync infrastructure.
 - **Blobs:** the browser only requests `/media/{repo}/{cid}`. The route
   requires a signed-in viewer, fetches the blob through the viewer's space
   credential from the author's personal space, serves images only, and sets

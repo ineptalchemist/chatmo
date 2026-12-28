@@ -50,6 +50,7 @@ import {
   deleteExpiredStories,
   isExpiredStory,
   type ExpirableStoryEntry,
+  type StoryCleanupResult,
 } from './story-cleanup';
 import {
   collectPerRepo,
@@ -2151,6 +2152,96 @@ export function createSpaceService(
     }
   }
 
+  async function cleanupExpiredFor(
+    did: string,
+  ): Promise<{ stories: StoryCleanupResult; comments: StoryCleanupResult }> {
+    const empty = (): StoryCleanupResult => ({ deleted: 0, failed: 0, errors: [] });
+    const result = { stories: empty(), comments: empty() };
+    let restored: Awaited<ReturnType<typeof restoreSessionFor>>;
+    try {
+      restored = await restoreSessionFor(did);
+    } catch (error) {
+      console.warn(`chatmo: expiry cleanup session unavailable (${blobErrorTag(error)})`);
+      return result;
+    }
+    if (!restored) return result;
+
+    let space: SpaceClient<typeof communitySpace> | undefined;
+    try {
+      const own = selectOwnCommunitySpace(
+        (await restored.lexClient.call(listSpaces, { spaceType: communitySpace.spaceType })).spaces,
+        did,
+        communitySpace.spaceType,
+      );
+      if (!own) return result;
+      space = SpaceClient.openSpace(communitySpace, own, {
+        agent: restored.lexClient.agent,
+        didResolver: getDidResolver(),
+        credentialProvider: credentialProviderFor(restored.lexClient.agent),
+      });
+      await space.authorize();
+    } catch (error) {
+      if (!isMembershipNotReadyError(error) && !isSpaceMissingError(error)) {
+        console.warn(`chatmo: expiry cleanup space unavailable (${blobErrorTag(error)})`);
+      }
+      return result;
+    }
+
+    const now = new Date(clock()).toISOString();
+    const storyEntries: ExpirableStoryEntry[] = [];
+    try {
+      for await (const record of space.listAll(story.$type, { repo: did as Did })) {
+        if (record.valid && isExpiredStory(record.value.expiresAt, now)) {
+          storyEntries.push({ repo: did, rkey: record.rkey, expiresAt: record.value.expiresAt });
+        }
+      }
+    } catch (error) {
+      if (!isMembershipNotReadyError(error) && !isSpaceMissingError(error)) {
+        console.warn(`chatmo: expiry cleanup story list failed (${blobErrorTag(error)})`);
+      }
+    }
+    result.stories = await deleteExpiredStories({
+      entries: storyEntries,
+      viewerDid: did,
+      now,
+      concurrency: SPACE_READ_CONCURRENCY,
+      deleteRecord: ({ rkey }) => space!.delete(story.$type, { rkey }),
+      warn: () => console.warn('chatmo: expiry cleanup story delete failed'),
+    });
+
+    const commentEntries: ExpirableStoryEntry[] = [];
+    try {
+      for await (const record of space.listAll(storyComment.$type, { repo: did as Did })) {
+        if (record.valid && isExpiredStory(record.value.expiresAt, now)) {
+          commentEntries.push({
+        repo: did,
+        rkey: record.rkey,
+        expiresAt: record.value.expiresAt,
+      });
+        }
+      }
+    } catch (error) {
+      if (!isMembershipNotReadyError(error) && !isSpaceMissingError(error)) {
+        console.warn(`chatmo: expiry cleanup comment list failed (${blobErrorTag(error)})`);
+      }
+    }
+    result.comments = await deleteExpiredStories({
+      entries: commentEntries,
+      viewerDid: did,
+      now,
+      concurrency: SPACE_READ_CONCURRENCY,
+      deleteRecord: ({ rkey }) => space!.delete(storyComment.$type, { rkey }),
+      warn: () => console.warn('chatmo: expiry cleanup comment delete failed'),
+    });
+
+    if (result.stories.deleted > 0 || result.comments.deleted > 0) {
+      commentsEpoch += 1;
+      invalidateViewerReadCaches(did);
+      invalidateSubjectCaches(did, true);
+    }
+    return result;
+  }
+
   async function createOwnStory(
     did: string,
     image: Uint8Array,
@@ -3909,6 +4000,7 @@ export function createSpaceService(
   return {
     clearViewerCaches,
     clearInviteViewCaches,
+    cleanupExpiredFor,
     listFeed,
     createPost,
     createReply,

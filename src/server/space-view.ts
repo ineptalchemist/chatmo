@@ -14,6 +14,7 @@ import { ACCEPTED_MEDIA_MIME_TYPES, detectImageMimeType } from './image-type';
 import { destroyAppSession, resolveAppSession } from './session';
 import { sessionStore } from './stores';
 import { perfCounter, perfSpan } from './perf-trace';
+import type { StoryCleanupResult } from './story-cleanup';
 
 export type Did = `did:${string}:${string}`;
 
@@ -297,6 +298,11 @@ export type ReplyTarget = StrongRef | string;
 
 export interface SpaceView {
   clearInviteViewCaches?(did: string): void;
+  cleanupExpiredFor(did: string): Promise<{
+    stories: StoryCleanupResult;
+    comments: StoryCleanupResult;
+  }>;
+
   listFeed(did: string, opts?: ListOptions): Promise<ListResult<TimelineEntry>>;
   createPost(did: string, text: string): Promise<SpaceWriteOutput>;
   createReply(did: string, text: string, target: ReplyTarget): Promise<SpaceWriteOutput>;

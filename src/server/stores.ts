@@ -169,6 +169,13 @@ export class SqliteSessionStore implements Store<NodeSavedSession> {
   async del(key: string): Promise<void> {
     this.#database().prepare('DELETE FROM oauth_session WHERE sub = ?').run(key);
   }
+
+  keys(): string[] {
+    const rows = this.#database()
+      .prepare('SELECT sub FROM oauth_session ORDER BY sub')
+      .all() as { sub: string }[];
+    return rows.map((row) => row.sub);
+  }
 }
 
 export function createSqliteStateStore(options: SqliteStoreOptions = {}): SqliteStateStore {

@@ -300,6 +300,94 @@ describe('fake SpaceView members and allowlist', () => {
 });
 
 
+describe('scheduled expiry cleanup', () => {
+  it('deletes expired own stories and comments and reports separate counts', async () => {
+    const now = Date.UTC(2026, 11, 28, 5);
+    const deleted: string[] = [];
+    vi.spyOn(SpaceClient, 'openSpace').mockImplementation(() => ({
+      async authorize() {},
+      async *listAll(collection: string) {
+        if (collection === 'space.chatmo.story') {
+          yield {
+            valid: true,
+            rkey: 'old-story',
+            value: { expiresAt: new Date(now - 1).toISOString() },
+          };
+          yield {
+            valid: true,
+            rkey: 'live-story',
+            value: { expiresAt: new Date(now + 1).toISOString() },
+          };
+        } else if (collection === 'space.chatmo.storyComment') {
+          yield { valid: true, rkey: 'old-comment', value: { expiresAt: new Date(now).toISOString() } };
+          yield { valid: false, rkey: 'invalid-comment', value: {} };
+        }
+      },
+      async delete(collection: string, options: { rkey: string }) {
+        deleted.push(`${collection}/${options.rkey}`);
+      },
+    }) as never);
+    const agent = fakeAgentSession(alice);
+    agent.fetchHandler = async () => new Response(JSON.stringify({
+      spaces: [{ space: `at:space/${alice}/space.chatmo.community/self` }],
+    }), { headers: { 'content-type': 'application/json' } });
+    const service = createSpaceService({
+      now: () => now,
+      getOAuthClient: async () => ({ restore: async () => agent }) as never,
+    });
+
+    const result = await service.cleanupExpiredFor(alice);
+    expect(result).toEqual({
+      stories: { deleted: 1, failed: 0, errors: [] },
+      comments: { deleted: 1, failed: 0, errors: [] },
+    });
+    expect(deleted).toEqual([
+      'space.chatmo.story/old-story',
+      'space.chatmo.storyComment/old-comment',
+    ]);
+  });
+
+  it('returns zero counts when no session or own space is available', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const noSession = createSpaceService({
+      getOAuthClient: async () => ({
+      restore: async () => { throw { error: 'RevokedToken' }; },
+    }) as never,
+    });
+    await expect(noSession.cleanupExpiredFor(alice)).resolves.toEqual({
+      stories: { deleted: 0, failed: 0, errors: [] },
+      comments: { deleted: 0, failed: 0, errors: [] },
+    });
+
+    const noSpace = createSpaceService({
+      getOAuthClient: async () => ({ restore: async () => fakeAgentSession(alice) }) as never,
+    });
+    await expect(noSpace.cleanupExpiredFor(alice)).resolves.toEqual({
+      stories: { deleted: 0, failed: 0, errors: [] },
+      comments: { deleted: 0, failed: 0, errors: [] },
+    });
+  });
+
+  it('isolates PDS failures and sanitizes cleanup logs', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const service = createSpaceService({
+      getOAuthClient: async () => ({
+        restore: async () => ({
+          ...fakeAgentSession(alice),
+          fetchHandler: async () => { throw new Error(`token=secret ${alice}`); },
+        }),
+      }) as never,
+    });
+    await expect(service.cleanupExpiredFor(alice)).resolves.toEqual({
+      stories: { deleted: 0, failed: 0, errors: [] },
+      comments: { deleted: 0, failed: 0, errors: [] },
+    });
+    const logs = JSON.stringify(warn.mock.calls);
+    expect(logs).not.toContain('token=secret');
+    expect(logs).not.toContain(alice);
+  });
+});
+
 describe('bounded personal-space reads', () => {
   it('bounds commenters, per-repo comments, and total story comments', async () => {
     const owner = 'did:plc:boundowner111111111111111111';

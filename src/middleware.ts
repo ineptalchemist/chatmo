@@ -17,6 +17,21 @@ import { NATIVE_CLIENT_ID_PATH, nativeClientMetadataResponse } from './server/na
 import { withPerfRequest } from './server/perf-trace';
 import { runWithRequestContext } from './server/request-context';
 import { isEnhancedMutationRequest, mutationJson } from './server/mutation-http';
+import { startExpiryWorker, type ExpiryWorker, type ExpiryWorkerOptions } from './server/expiry-worker';
+
+
+let expiryWorkerStarted = false;
+function ensureExpiryWorkerStarted(): void {
+  if (expiryWorkerStarted || import.meta.env.DEV) return;
+  expiryWorkerStarted = true;
+  const raw = process.env.CHATMO_EXPIRY_SWEEP_MS;
+  const parsed = raw === undefined ? Number.NaN : Number(raw);
+  const intervalMs = Number.isFinite(parsed) ? Math.max(0, parsed) : undefined;
+  const worker = startExpiryWorker(intervalMs === undefined ? {} : { intervalMs });
+  const stop = () => worker.stop();
+  process.once('SIGINT', stop);
+  process.once('SIGTERM', stop);
+}
 
 const PERF_TRACE_ENABLED = import.meta.env.DEV && Boolean(process.env.CHATMO_PERF_TRACE);
 function payloadTooLarge(request: Request): Response {
@@ -40,6 +55,7 @@ function payloadTooLarge(request: Request): Response {
 // assets out of public/: @astrojs/node serves public files statically before
 // this middleware.
 export const onRequest = defineMiddleware(async (context, next) => {
+  ensureExpiryWorkerStarted();
   const run = async (): Promise<Response> => {
     const { pathname } = context.url;
     if (pathname === '/.well-known/did.json') {
