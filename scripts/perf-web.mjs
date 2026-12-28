@@ -61,11 +61,23 @@ function statePathForA(env = process.env) {
   return join(configHome, 'chatmo', 'live-state-a.json');
 }
 
+async function developmentCa(env = process.env) {
+  const path = env.CHATMO_DEV_CA || env.NODE_EXTRA_CA_CERTS;
+  if (!path) {
+    throw new Error('local mode requires CHATMO_DEV_CA or NODE_EXTRA_CA_CERTS to point to the mkcert root CA');
+  }
+  try {
+    return { path, contents: await readFile(path) };
+  } catch (error) {
+    throw new Error(`local mode could not read the mkcert root CA at ${path}: ${safeFailure(error)}`);
+  }
+}
+
 function browserLaunchOptions() {
   return {
     headless: true,
     ...(process.env.CHROMIUM_BIN ? { executablePath: process.env.CHROMIUM_BIN } : {}),
-    args: ['--ignore-certificate-errors', '--no-sandbox', '--disable-dev-shm-usage'],
+    args: ['--no-sandbox', '--disable-dev-shm-usage'],
   };
 }
 
@@ -110,13 +122,14 @@ function stopChild(child) {
 async function waitForHttp(url, secure = false) {
   const deadline = Date.now() + START_TIMEOUT_MS;
   const target = new URL(url);
+  const ca = secure ? (await developmentCa()).contents : undefined;
   while (Date.now() < deadline) {
     try {
       if (secure) {
         await new Promise((resolve, reject) => {
           const request = httpsGet(
             target,
-            { rejectUnauthorized: false, servername: target.hostname },
+            { ca: ca, servername: target.hostname },
             (response) => {
               response.resume();
               response.once('end', resolve);
@@ -187,15 +200,15 @@ async function startAstro({ mode, origin, port, fixture, traceFile, dataDir }) {
   delete env.CHATMO_DEV_PLC_URL;
   delete env.CHATMO_DEV_CERT_DIR;
   delete env.CHATMO_DEV_CA;
+  delete env.NODE_EXTRA_CA_CERTS;
   if (mode === 'fake') {
     env.CHATMO_DATA = 'fake';
   } else {
+    const caPath = (await developmentCa()).path;
     env.CHATMO_DEV_PLC_URL = fixture.plc;
     env.CHATMO_DEV_CERT_DIR = process.env.CHATMO_DEV_CERT_DIR;
-    if (process.env.CHATMO_DEV_CA) {
-      env.CHATMO_DEV_CA = process.env.CHATMO_DEV_CA;
-      env.NODE_EXTRA_CA_CERTS = process.env.CHATMO_DEV_CA;
-    }
+    env.CHATMO_DEV_CA = caPath;
+    env.NODE_EXTRA_CA_CERTS = caPath;
   }
   env.CHATMO_ORIGIN = origin;
   env.CHATMO_DATA_DIR = dataDir;
@@ -545,7 +558,6 @@ async function runRouteMatrix({ browser, baseURL, storageState, fixtureLabel, fi
       if (run.warmup && run.warmupScope === 'separate-browser-context') {
         const warmupContext = await browser.newContext({
           baseURL,
-          ignoreHTTPSErrors: true,
           ...(storageState ? { storageState } : {}),
         });
         const warmupPage = await warmupContext.newPage();
@@ -571,7 +583,6 @@ async function runRouteMatrix({ browser, baseURL, storageState, fixtureLabel, fi
       };
       const context = await browser.newContext({
         baseURL,
-        ignoreHTTPSErrors: true,
         ...(storageState ? { storageState } : {}),
       });
       const page = await context.newPage();
@@ -752,6 +763,8 @@ async function runFake({ browser, samples, traceFile, runId }) {
 }
 
 async function runLocal({ browser, samples, traceFile, runId }) {
+  const caPath = (await developmentCa()).path;
+  if (!process.env.CHATMO_DEV_CERT_DIR) throw new Error('local mode requires the mkcert dev certificate');
   if (!process.env.CHATMO_PERF_IN_NETNS) {
     const argv = ['--perf', '--mode', 'local', '--samples', String(samples)];
     const child = spawn('scripts/dev-netns.sh', argv, {
@@ -766,14 +779,13 @@ async function runLocal({ browser, samples, traceFile, runId }) {
     if (code !== 0) throw new Error(`local netns harness exited (${code ?? 'signal'})`);
     return null;
   }
-  if (!process.env.CHATMO_DEV_CERT_DIR) throw new Error('local mode requires the mkcert dev certificate');
   const dataDir = join(OUTPUT_ROOT, `${runId}-local-data`);
   const pds = spawnChild(
     process.env.CHATMO_PDS_NODE ?? process.execPath,
     ['scripts/local-pds.mjs'],
     {
       ...process.env,
-      ...(process.env.CHATMO_DEV_CA ? { NODE_EXTRA_CA_CERTS: process.env.CHATMO_DEV_CA } : {}),
+      NODE_EXTRA_CA_CERTS: caPath,
     },
   );
   let astro = null;
@@ -790,7 +802,7 @@ async function runLocal({ browser, samples, traceFile, runId }) {
     const mutations = [];
     const states = {};
     for (const name of ['alice', 'dave']) {
-      const setupContext = await browser.newContext({ baseURL: origin, ignoreHTTPSErrors: true });
+      const setupContext = await browser.newContext({ baseURL: origin });
       const page = await setupContext.newPage();
       try {
         await signIn(page, members[name]);
@@ -865,7 +877,6 @@ async function runLocal({ browser, samples, traceFile, runId }) {
       if (name === 'alice') {
         const context = await browser.newContext({
           baseURL: origin,
-          ignoreHTTPSErrors: true,
           storageState: states.alice,
         });
         const page = await context.newPage();
@@ -889,7 +900,7 @@ async function runLive({ browser, samples }) {
   }
   const origin = process.env.CHATMO_LIVE_ORIGIN ?? 'https://chatmo.space';
   const baseURL = process.env.CHATMO_LIVE_BASE_URL ?? origin;
-  const context = await browser.newContext({ baseURL, ignoreHTTPSErrors: true, storageState: statePath });
+  const context = await browser.newContext({ baseURL, storageState: statePath });
   const page = await context.newPage();
   page.setDefaultTimeout(TIMEOUT_MS);
   try {

@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 // Node-only harness helpers are JavaScript so the production Astro bundle never
 // includes the runner. Keep their behavioral contract in Vitest.
@@ -170,5 +171,22 @@ describe('performance harness core', () => {
         mutationMs: 2,
       }),
     ).toEqual({ category: 'external-pds-space', totalMs: 80 });
+  });
+});
+
+describe('web responsiveness harness TLS', () => {
+  const source = readFileSync(new URL('../../scripts/perf-web.mjs', import.meta.url), 'utf8');
+
+  it('keeps Node and Chromium certificate validation enabled', () => {
+    expect(source).not.toMatch(/\brejectUnauthorized\s*:/);
+    expect(source).not.toContain('--ignore-certificate-errors');
+    expect(source).not.toMatch(/ignoreHTTPSErrors\s*:\s*true/);
+    expect(source).not.toContain('NODE_TLS_REJECT_UNAUTHORIZED');
+  });
+
+  it('configures the mkcert development CA for local TLS requests', () => {
+    expect(source).toMatch(/\bCHATMO_DEV_CA\b/);
+    expect(source).toMatch(/\bNODE_EXTRA_CA_CERTS\b/);
+    expect(source).toMatch(/\bca\s*:/);
   });
 });
