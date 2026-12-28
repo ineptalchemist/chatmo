@@ -1,0 +1,556 @@
+<!-- Responsive Chatmo web blueprints. Stories, Messages, Profile and Settings share the app shell and wiring contract. -->
+<!doctype html>
+<html lang="en" data-palette="pearl-dark" data-blueprint="stories">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="dark light">
+  <meta name="theme-color" content="#292333">
+  <title>Chatmo — stories blueprint</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./styles.css">
+  <link rel="stylesheet" href="./scenes.css">
+  <link rel="stylesheet" href="./story-expanded.css">
+  <link rel="stylesheet" href="./messages.css">
+  <link rel="stylesheet" href="./profile.css">
+  <link rel="stylesheet" href="./settings.css">
+</head>
+<body>
+  <a class="skip-link" id="skip-link" href="#story-page">Skip to stories</a>
+
+  <div class="app-shell" data-surface="app">
+    <header class="app-header" data-component="AppTopBar">
+      <div class="app-bar">
+        <div class="brand-lockup" data-component="BrandLockup">
+          <a class="wordmark" href="#stories" aria-label="Chatmo, go to stories" data-wire="stories.home">
+            <span>chatmo</span>
+            <svg class="wordmark-sparkles" viewBox="0 0 19 20" aria-hidden="true" focusable="false">
+              <path class="wordmark-sparkle--main" d="M5.5 1C5.68335 4.025 7.975 6.31667 11 6.5C7.975 6.68333 5.68335 8.97501 5.5 12C5.31665 8.97501 3.025 6.68333 0 6.5C3.025 6.31667 5.31665 4.025 5.5 1Z"/>
+              <path class="wordmark-sparkle--small" d="M16 5C16.1 6.65 17.35 7.9 19 8C17.35 8.1 16.1 9.35 16 11C15.9 9.35 14.65 8.1 13 8C14.65 7.9 15.9 6.65 16 5Z"/>
+              <path class="wordmark-sparkle--third" d="M11 12C11.1 13.65 12.35 14.9 14 15C12.35 15.1 11.1 16.35 11 18C10.9 16.35 9.65 15.1 8 15C9.65 14.9 10.9 13.65 11 12Z"/>
+            </svg>
+          </a>
+          <span class="brand-meta">for atmosphere</span>
+        </div>
+
+        <button class="profile-chip" type="button" aria-label="Your profile, Yuna" data-component="ProfileButton" data-wire="profile.open" data-profile-id="viewer-yuna">
+          <span class="profile-avatar" aria-hidden="true">Y</span>
+          <svg class="profile-sparkles" viewBox="0 0 44 44" aria-hidden="true" focusable="false">
+            <path class="profile-sparkle--large" d="M8 4C8.26666 8.4 11.59998 11.73334 16 12C11.59998 12.26666 8.26666 15.60001 8 20C7.73334 15.60001 4.40002 12.26666 0 12C4.40002 11.73334 7.73334 8.39999 8 4Z"/>
+            <path class="profile-sparkle--medium" d="M34.5 8C34.65002 10.47501 36.52502 12.35001 39 12.5C36.52502 12.64999 34.65002 14.52499 34.5 17C34.34998 14.52499 32.47498 12.64999 30 12.5C32.47498 12.35001 34.34998 10.47501 34.5 8Z"/>
+            <path class="profile-sparkle--small" d="M30.5 32C30.61664 33.92501 32.075 35.38335 34 35.5C32.075 35.61669 30.61664 37.07503 30.5 39C30.38336 37.07503 28.92511 35.61669 27 35.5C28.92511 35.38335 30.38336 33.92501 30.5 32Z"/>
+          </svg>
+        </button>
+        <button class="settings-button" type="button" aria-label="Open app settings" aria-controls="settings-page" data-route="/settings" data-component="SettingsButton" data-wire="settings.open" hidden>
+          <span class="settings-button__surface" aria-hidden="true">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h2M10 12h10M4 18h9M17 18h3"/><circle cx="16" cy="6" r="2"/><circle cx="8" cy="12" r="2"/><circle cx="15" cy="18" r="2"/></svg>
+          </span>
+        </button>
+        <button class="settings-back-button" type="button" aria-label="Back to profile" aria-controls="profile-page" data-route="/profile" data-component="SettingsBackButton" data-wire="settings.back" hidden>
+          <span aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m14.5 5.5-6.5 6.5 6.5 6.5"/></svg></span>
+        </button>
+      </div>
+
+      <div class="status-row" id="page-status" role="status" aria-label="Story status" data-component="PageStatus">
+        <span id="page-status-primary"><i aria-hidden="true"></i><span id="page-status-primary-text">unseen</span></span>
+        <span><strong id="page-status-count">7</strong> <span id="page-status-label">stories</span></span>
+      </div>
+    </header>
+
+    <main class="app-page stories-page" id="story-page" data-route="/stories" data-view="stories" tabindex="-1">
+      <h1 class="visually-hidden">Chatmo stories</h1>
+
+      <section class="story-stage" aria-labelledby="stories-heading">
+        <h2 class="visually-hidden" id="stories-heading">Stories from your circle</h2>
+        <div class="carousel-shell">
+          <button class="story-arrow story-arrow--previous" type="button" aria-label="Show previous story" data-component="StoryArrowPrevious" data-wire="stories.previous">
+            <span class="story-arrow__face"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg></span>
+          </button>
+
+          <div class="story-rail" role="region" aria-roledescription="carousel" aria-label="Stories carousel" tabindex="0" data-component="StoryRail">
+            <a class="story" id="story-1" href="#story-1" data-story-index="0" data-handle="@maya.bsky.social" data-comments="3" data-author="maya" data-title="golden hour walk" aria-label="Story 1 of 7: golden hour walk by maya" data-component="StoryCard" data-wire="story.open" aria-haspopup="dialog" aria-controls="story-viewer">
+              <span class="scene scene--one" aria-hidden="true"><span class="sun"></span><span class="monolith"></span><span class="hill hill--back"></span><span class="hill hill--front"></span><span class="star star--one"></span><span class="star star--two"></span></span>
+              <span class="time-pill">3h</span><span class="scrim" aria-hidden="true"></span>
+              <span class="author"><span class="avatar">M</span><span class="story-copy"><strong>maya</strong><span>golden hour walk</span></span></span>
+            </a>
+
+            <a class="story" id="story-2" href="#story-2" data-story-index="1" data-handle="@sol.bsky.social" data-comments="5" data-author="sol" data-title="last light, first train" aria-label="Story 2 of 7: last light, first train by sol" data-component="StoryCard" data-wire="story.open" aria-haspopup="dialog" aria-controls="story-viewer">
+              <span class="scene scene--two" aria-hidden="true"><span class="orb orb--ring"></span><span class="tower"></span><span class="cloud cloud--one"></span><span class="cloud cloud--two"></span></span>
+              <span class="time-pill">4h</span><span class="scrim" aria-hidden="true"></span>
+              <span class="author"><span class="avatar">S</span><span class="story-copy"><strong>sol</strong><span>last light, first train</span></span></span>
+            </a>
+
+            <a class="story" id="story-3" href="#story-3" data-story-index="2" data-handle="@noor.bsky.social" data-comments="2" data-author="noor" data-title="tiny greenhouse bloom" aria-label="Story 3 of 7: tiny greenhouse bloom by noor" data-component="StoryCard" data-wire="story.open" aria-haspopup="dialog" aria-controls="story-viewer">
+              <span class="scene scene--three" aria-hidden="true"><span class="moon"></span><span class="stem stem--one"></span><span class="stem stem--two"></span><span class="leaf leaf--one"></span><span class="leaf leaf--two"></span><span class="spark sparkle--one"></span></span>
+              <span class="time-pill">6h</span><span class="scrim" aria-hidden="true"></span>
+              <span class="author"><span class="avatar">N</span><span class="story-copy"><strong>noor</strong><span>tiny greenhouse bloom</span></span></span>
+            </a>
+
+            <a class="story" id="story-4" href="#story-4" data-story-index="3" data-handle="@kit.bsky.social" data-comments="8" data-author="kit" data-title="twin-moon tide" aria-label="Story 4 of 7: twin-moon tide by kit" data-component="StoryCard" data-wire="story.open" aria-haspopup="dialog" aria-controls="story-viewer">
+              <span class="scene scene--four" aria-hidden="true"><span class="tide-moon tide-moon--large"></span><span class="tide-moon tide-moon--small"></span><span class="orbital-craft"></span><span class="craft-trail"></span><span class="tide-horizon"></span><span class="tide-water"></span><span class="tide-band tide-band--one"></span><span class="tide-band tide-band--two"></span><span class="tide-band tide-band--three"></span><span class="tide-reflection tide-reflection--wide"></span><span class="tide-reflection tide-reflection--narrow"></span><span class="star star--one"></span></span>
+              <span class="time-pill">8h</span><span class="scrim" aria-hidden="true"></span>
+              <span class="author"><span class="avatar">K</span><span class="story-copy"><strong>kit</strong><span>twin-moon tide</span></span></span>
+            </a>
+
+            <a class="story" id="story-5" href="#story-5" data-story-index="4" data-handle="@ren.bsky.social" data-comments="4" data-author="ren" data-title="sea glass morning" aria-label="Story 5 of 7: sea glass morning by ren" data-component="StoryCard" data-wire="story.open" aria-haspopup="dialog" aria-controls="story-viewer">
+              <span class="scene scene--five" aria-hidden="true"><span class="horizon"></span><span class="wave wave--one"></span><span class="wave wave--two"></span><span class="buoy"></span><span class="sun sun--low"></span></span>
+              <span class="time-pill">10h</span><span class="scrim" aria-hidden="true"></span>
+              <span class="author"><span class="avatar">R</span><span class="story-copy"><strong>ren</strong><span>sea glass morning</span></span></span>
+            </a>
+
+            <a class="story" id="story-6" href="#story-6" data-story-index="5" data-handle="@leo.bsky.social" data-comments="1" data-author="leo" data-title="radio tower weather" aria-label="Story 6 of 7: radio tower weather by leo" data-component="StoryCard" data-wire="story.open" aria-haspopup="dialog" aria-controls="story-viewer">
+              <span class="scene scene--six" aria-hidden="true"><span class="signal signal--one"></span><span class="signal signal--two"></span><span class="antenna"></span><span class="ground"></span></span>
+              <span class="time-pill">12h</span><span class="scrim" aria-hidden="true"></span>
+              <span class="author"><span class="avatar">L</span><span class="story-copy"><strong>leo</strong><span>radio tower weather</span></span></span>
+            </a>
+
+            <a class="story" id="story-7" href="#story-7" data-story-index="6" data-handle="@aya.bsky.social" data-comments="6" data-author="aya" data-title="through the rift" aria-label="Story 7 of 7: through the rift by aya" data-component="StoryCard" data-wire="story.open" aria-haspopup="dialog" aria-controls="story-viewer">
+              <span class="scene scene--seven" aria-hidden="true"><span class="rift-nebula rift-nebula--one"></span><span class="rift-nebula rift-nebula--two"></span><span class="rift-halo"></span><span class="rift-gate"></span><span class="rift-core"></span><span class="rift-arc rift-arc--one"></span><span class="rift-arc rift-arc--two"></span><span class="rift-shard rift-shard--one"></span><span class="rift-shard rift-shard--two"></span><span class="rift-shard rift-shard--three"></span><span class="rift-shard rift-shard--four"></span><span class="rift-craft"></span><span class="star star--one"></span><span class="star star--two"></span></span>
+              <span class="time-pill">14h</span><span class="scrim" aria-hidden="true"></span>
+              <span class="author"><span class="avatar">A</span><span class="story-copy"><strong>aya</strong><span>through the rift</span></span></span>
+            </a>
+          </div>
+
+          <button class="story-arrow story-arrow--next" type="button" aria-label="Show next story" data-component="StoryArrowNext" data-wire="stories.next">
+            <span class="story-arrow__face"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9.5 5.5 6.5 6.5-6.5 6.5"/></svg></span>
+          </button>
+        </div>
+
+        <div class="story-context" data-component="StoryMetadata">
+          <div class="meta-row">
+            <span id="active-handle" data-slot="story.handle">@maya.bsky.social</span>
+            <a id="active-comments" href="#story-1" data-slot="story.comments" data-wire="story.comments">3 comments</a>
+          </div>
+          <nav class="indicator" aria-label="Choose a story" data-component="StoryIndicator">
+            <button type="button" class="indicator-dot" aria-current="true" aria-label="Show story 1, golden hour walk"></button>
+            <button type="button" class="indicator-dot" aria-label="Show story 2, last light, first train"></button>
+            <button type="button" class="indicator-dot" aria-label="Show story 3, tiny greenhouse bloom"></button>
+            <button type="button" class="indicator-dot" aria-label="Show story 4, twin-moon tide"></button>
+            <button type="button" class="indicator-dot" aria-label="Show story 5, sea glass morning"></button>
+            <button type="button" class="indicator-dot" aria-label="Show story 6, radio tower weather"></button>
+            <button type="button" class="indicator-dot" aria-label="Show story 7, through the rift"></button>
+          </nav>
+        </div>
+      </section>
+    </main>
+
+    <main class="app-page messages-page" id="messages-page" data-route="/messages" data-view="messages" tabindex="-1" hidden>
+      <h1 class="visually-hidden">Chatmo messages</h1>
+      <section class="messages-stage" aria-labelledby="messages-heading">
+        <div class="messages-heading-row">
+          <h2 class="messages-title" id="messages-heading">friends</h2>
+          <button class="friend-actions" type="button" aria-label="Add or manage friends" aria-haspopup="menu" data-component="FriendActionButton" data-wire="friends.actions">
+            <span class="friend-actions__surface" aria-hidden="true">
+              <svg class="friend-actions__plus" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12"/></svg>
+            </span>
+          </button>
+        </div>
+        <div class="messages-status" role="status" aria-label="Unread messages" data-component="MessageStatus">
+          <span><i aria-hidden="true"></i>unread</span>
+          <span><strong id="message-unread-count">5</strong> messages</span>
+        </div>
+
+        <div class="friend-rail" role="region" aria-roledescription="carousel" aria-label="Friends and message previews" tabindex="0" data-component="FriendCarousel">
+          <a class="friend-card friend-card--maya" href="#thread-maya" data-unread="true" data-profile-id="maya" data-handle="@maya.bsky.social" data-wire="message.open" data-component="FriendProfileCard" aria-label="Open conversation with Maya. Unread message: same little walk next week?">
+            <span class="friend-avatar" aria-hidden="true"><span>M</span><i class="avatar-spark avatar-spark--large"></i><i class="avatar-spark avatar-spark--small"></i></span>
+            <span class="friend-copy"><span class="friend-identity"><strong>maya</strong><span>@maya.bsky.social</span></span><span class="friend-preview"><i class="soft-dot" aria-hidden="true"></i>same little walk next week?</span></span>
+            <span class="visually-hidden">Unread message</span>
+          </a>
+
+          <a class="friend-card friend-card--sol" href="#thread-sol" data-unread="false" data-profile-id="sol" data-handle="@sol.bsky.social" data-wire="message.open" data-component="FriendProfileCard" aria-label="Open conversation with Sol. Last message: train's leaving at six ten">
+            <span class="friend-avatar" aria-hidden="true"><span>S</span><i class="avatar-spark avatar-spark--large"></i><i class="avatar-spark avatar-spark--small"></i></span>
+            <span class="friend-copy"><span class="friend-identity"><strong>sol</strong><span>@sol.bsky.social</span></span><span class="friend-preview">train's leaving at 6:10</span></span>
+          </a>
+
+          <a class="friend-card friend-card--noor" href="#thread-noor" data-unread="true" data-profile-id="noor" data-handle="@noor.bsky.social" data-wire="message.open" data-component="FriendProfileCard" aria-label="Open conversation with Noor. Unread message: it bloomed this morning">
+            <span class="friend-avatar" aria-hidden="true"><span>N</span><i class="avatar-spark avatar-spark--large"></i><i class="avatar-spark avatar-spark--small"></i></span>
+            <span class="friend-copy"><span class="friend-identity"><strong>noor</strong><span>@noor.bsky.social</span></span><span class="friend-preview"><i class="soft-dot" aria-hidden="true"></i>it bloomed this morning</span></span>
+            <span class="visually-hidden">Unread message</span>
+          </a>
+
+          <a class="friend-card friend-card--kit" href="#thread-kit" data-unread="false" data-profile-id="kit" data-handle="@kit.bsky.social" data-wire="message.open" data-component="FriendProfileCard" aria-label="Open conversation with Kit. Last message: sending you the tide photos later">
+            <span class="friend-avatar" aria-hidden="true"><span>K</span><i class="avatar-spark avatar-spark--large"></i><i class="avatar-spark avatar-spark--small"></i></span>
+            <span class="friend-copy"><span class="friend-identity"><strong>kit</strong><span>@kit.bsky.social</span></span><span class="friend-preview">sending you the tide photos later</span></span>
+          </a>
+
+          <a class="friend-card friend-card--ren" href="#thread-ren" data-unread="false" data-profile-id="ren" data-handle="@ren.bsky.social" data-wire="message.open" data-component="FriendProfileCard" aria-label="Open conversation with Ren. Last message: coffee then a sea walk?">
+            <span class="friend-avatar" aria-hidden="true"><span>R</span><i class="avatar-spark avatar-spark--large"></i><i class="avatar-spark avatar-spark--small"></i></span>
+            <span class="friend-copy"><span class="friend-identity"><strong>ren</strong><span>@ren.bsky.social</span></span><span class="friend-preview">coffee then a sea walk?</span></span>
+          </a>
+
+          <a class="friend-card friend-card--leo" href="#thread-leo" data-unread="false" data-profile-id="leo" data-handle="@leo.bsky.social" data-wire="message.open" data-component="FriendProfileCard" aria-label="Open conversation with Leo. Last message: caught that signal you sent">
+            <span class="friend-avatar" aria-hidden="true"><span>L</span><i class="avatar-spark avatar-spark--large"></i><i class="avatar-spark avatar-spark--small"></i></span>
+            <span class="friend-copy"><span class="friend-identity"><strong>leo</strong><span>@leo.bsky.social</span></span><span class="friend-preview">caught that signal you sent</span></span>
+          </a>
+
+          <a class="friend-card friend-card--aya" href="#thread-aya" data-unread="true" data-profile-id="aya" data-handle="@aya.bsky.social" data-wire="message.open" data-component="FriendProfileCard" aria-label="Open conversation with Aya. Unread message: meet me after sunset">
+            <span class="friend-avatar" aria-hidden="true"><span>A</span><i class="avatar-spark avatar-spark--large"></i><i class="avatar-spark avatar-spark--small"></i></span>
+            <span class="friend-copy"><span class="friend-identity"><strong>aya</strong><span>@aya.bsky.social</span></span><span class="friend-preview"><i class="soft-dot" aria-hidden="true"></i>meet me after sunset</span></span>
+            <span class="visually-hidden">Unread message</span>
+          </a>
+
+          <a class="friend-card friend-card--jules" href="#thread-jules" data-unread="false" data-profile-id="jules" data-handle="@jules.bsky.social" data-wire="message.open" data-component="FriendProfileCard" aria-label="Open conversation with Jules. Last message: saved you a seat">
+            <span class="friend-avatar" aria-hidden="true"><span>J</span><i class="avatar-spark avatar-spark--large"></i><i class="avatar-spark avatar-spark--small"></i></span>
+            <span class="friend-copy"><span class="friend-identity"><strong>jules</strong><span>@jules.bsky.social</span></span><span class="friend-preview">saved you a seat</span></span>
+          </a>
+
+          <a class="friend-card friend-card--priya" href="#thread-priya" data-unread="false" data-profile-id="priya" data-handle="@priya.bsky.social" data-wire="message.open" data-component="FriendProfileCard" aria-label="Open conversation with Priya. Last message: the seedlings finally made it">
+            <span class="friend-avatar" aria-hidden="true"><span>P</span><i class="avatar-spark avatar-spark--large"></i><i class="avatar-spark avatar-spark--small"></i></span>
+            <span class="friend-copy"><span class="friend-identity"><strong>priya</strong><span>@priya.bsky.social</span></span><span class="friend-preview">the seedlings finally made it</span></span>
+          </a>
+
+          <a class="friend-card friend-card--omar" href="#thread-omar" data-unread="false" data-profile-id="omar" data-handle="@omar.bsky.social" data-wire="message.open" data-component="FriendProfileCard" aria-label="Open conversation with Omar. Last message: ferry window at dusk">
+            <span class="friend-avatar" aria-hidden="true"><span>O</span><i class="avatar-spark avatar-spark--large"></i><i class="avatar-spark avatar-spark--small"></i></span>
+            <span class="friend-copy"><span class="friend-identity"><strong>omar</strong><span>@omar.bsky.social</span></span><span class="friend-preview">ferry window at dusk</span></span>
+          </a>
+
+          <a class="friend-card friend-card--theo" href="#thread-theo" data-unread="true" data-profile-id="theo" data-handle="@theo.bsky.social" data-wire="message.open" data-component="FriendProfileCard" aria-label="Open conversation with Theo. Unread message: the water was still warm">
+            <span class="friend-avatar" aria-hidden="true"><span>T</span><i class="avatar-spark avatar-spark--large"></i><i class="avatar-spark avatar-spark--small"></i></span>
+            <span class="friend-copy"><span class="friend-identity"><strong>theo</strong><span>@theo.bsky.social</span></span><span class="friend-preview"><i class="soft-dot" aria-hidden="true"></i>the water was still warm</span></span>
+            <span class="visually-hidden">Unread message</span>
+          </a>
+
+          <a class="friend-card friend-card--fin" href="#thread-fin" data-unread="true" data-profile-id="fin" data-handle="@fin.bsky.social" data-wire="message.open" data-component="FriendProfileCard" aria-label="Open conversation with Fin. Unread message: found that little record shop">
+            <span class="friend-avatar" aria-hidden="true"><span>F</span><i class="avatar-spark avatar-spark--large"></i><i class="avatar-spark avatar-spark--small"></i></span>
+            <span class="friend-copy"><span class="friend-identity"><strong>fin</strong><span>@fin.bsky.social</span></span><span class="friend-preview"><i class="soft-dot" aria-hidden="true"></i>found that little record shop</span></span>
+            <span class="visually-hidden">Unread message</span>
+          </a>
+
+          <a class="friend-card friend-card--gia" href="#thread-gia" data-unread="false" data-profile-id="gia" data-handle="@gia.bsky.social" data-wire="message.open" data-component="FriendProfileCard" aria-label="Open conversation with Gia. Last message: next orbit same place">
+            <span class="friend-avatar" aria-hidden="true"><span>G</span><i class="avatar-spark avatar-spark--large"></i><i class="avatar-spark avatar-spark--small"></i></span>
+            <span class="friend-copy"><span class="friend-identity"><strong>gia</strong><span>@gia.bsky.social</span></span><span class="friend-preview">next orbit, same place</span></span>
+          </a>
+        </div>
+      </section>
+    </main>
+
+    <main class="app-page profile-page" id="profile-page" data-route="/profile" data-view="profile" tabindex="-1" hidden>
+      <h1 class="visually-hidden">Chatmo profile</h1>
+      <section class="profile-stage" aria-labelledby="profile-heading">
+        <div class="profile-heading-row">
+          <div>
+            <p class="profile-eyebrow">your space</p>
+            <h2 id="profile-heading">profile</h2>
+          </div>
+          <button class="profile-preview-link" type="button" data-wire="profile.home.view">view page <span aria-hidden="true">↗</span></button>
+        </div>
+
+        <div class="profile-layout">
+          <section class="profile-identity-card" aria-labelledby="profile-name" data-component="ProfileIdentityCard">
+            <div class="profile-hero-avatar" aria-hidden="true">
+              <span>Y</span>
+              <svg viewBox="0 0 44 44" aria-hidden="true" focusable="false">
+                <path class="profile-sparkle--large" d="M8 4C8.26666 8.4 11.59998 11.73334 16 12C11.59998 12.26666 8.26666 15.60001 8 20C7.73334 15.60001 4.40002 12.26666 0 12C4.40002 11.73334 7.73334 8.39999 8 4Z"/>
+                <path class="profile-sparkle--medium" d="M34.5 8C34.65002 10.47501 36.52502 12.35001 39 12.5C36.52502 12.64999 34.65002 14.52499 34.5 17C34.34998 14.52499 32.47498 12.64999 30 12.5C32.47498 12.35001 34.34998 10.47501 34.5 8Z"/>
+                <path class="profile-sparkle--small" d="M30.5 32C30.61664 33.92501 32.075 35.38335 34 35.5C32.075 35.61669 30.61664 37.07503 30.5 39C30.38336 37.07503 28.92511 35.61669 27 35.5C28.92511 35.38335 30.38336 33.92501 30.5 32Z"/>
+              </svg>
+            </div>
+            <div class="profile-identity-copy">
+              <h3 id="profile-name" data-slot="profile.displayName">yuna</h3>
+              <p data-slot="profile.handle">@yuna.bsky.social</p>
+              <span>collecting soft skies, slow walks, and small transmissions.</span>
+            </div>
+            <div class="profile-identity-actions">
+              <button type="button" class="profile-primary-action" data-wire="profile.edit.identity">edit profile</button>
+              <span class="profile-visibility"><i aria-hidden="true"></i>your circle</span>
+            </div>
+          </section>
+
+          <section class="profile-builder" aria-labelledby="profile-builder-heading" data-component="ProfileBuilderOptions">
+            <header class="profile-builder__head">
+              <p>make it yours</p>
+              <h3 id="profile-builder-heading">build your page</h3>
+            </header>
+
+            <div class="profile-builder-list">
+              <button class="profile-option" type="button" data-wire="profile.edit.identity">
+                <span class="profile-option__icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.25"/><path d="M5.5 20c.5-4 2.7-6 6.5-6s6 2 6.5 6"/></svg>
+                </span>
+                <span class="profile-option__copy"><strong>name, bio &amp; avatar</strong><small>the way friends recognize you</small></span>
+                <span class="profile-option__arrow" aria-hidden="true">→</span>
+              </button>
+
+              <button class="profile-option" type="button" data-wire="profile.edit.home">
+                <span class="profile-option__icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24"><path d="M4 9.5 12 4l8 5.5V20H4V9.5Z"/><path d="M9 20v-6h6v6"/></svg>
+                </span>
+                <span class="profile-option__copy"><strong>home page</strong><small>headline, links &amp; photos</small></span>
+                <span class="profile-option__arrow" aria-hidden="true">→</span>
+              </button>
+            </div>
+
+            <article class="home-preview-card" data-component="ProfileHomePreview">
+              <div class="home-preview-card__art" aria-hidden="true">
+                <span class="home-preview-card__orb"></span>
+                <span class="home-preview-card__hill home-preview-card__hill--back"></span>
+                <span class="home-preview-card__hill home-preview-card__hill--front"></span>
+              </div>
+              <div class="home-preview-card__copy">
+                <p>small dispatches from here</p>
+                <span>sounds, walks, and whatever glows</span>
+              </div>
+              <button type="button" aria-label="Edit home page preview" data-wire="profile.edit.home">↗</button>
+            </article>
+          </section>
+        </div>
+      </section>
+    </main>
+
+    <main class="app-page settings-page" id="settings-page" data-route="/settings" data-view="settings" tabindex="-1" hidden>
+      <h1 class="visually-hidden">Chatmo app settings</h1>
+      <section class="settings-stage" aria-labelledby="settings-heading">
+        <header class="settings-heading">
+          <div>
+            <p>your app</p>
+            <h2 id="settings-heading">settings</h2>
+          </div>
+          <span>quiet controls</span>
+        </header>
+
+        <div class="settings-grid">
+          <section class="settings-group settings-group--appearance" aria-labelledby="appearance-heading" data-component="SettingsAppearance">
+            <header class="settings-group__head">
+              <div>
+                <p>appearance</p>
+                <h3 id="appearance-heading">make it feel right</h3>
+              </div>
+              <span class="settings-group__mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3v3M12 18v3M4.2 7.5l2.6 1.5M17.2 15l2.6 1.5M4.2 16.5 6.8 15M17.2 9l2.6-1.5"/><circle cx="12" cy="12" r="4"/></svg></span>
+            </header>
+
+            <div class="settings-palette-panel">
+              <div class="settings-palette-copy">
+                <span>palette</span>
+                <strong id="settings-palette-label">Pearl-nebula · dark</strong>
+              </div>
+              <div class="settings-palette-options" role="group" aria-label="Choose app palette and mode">
+                <button class="palette-button settings-palette-choice" type="button" data-palette="pearl-dark" aria-pressed="true" aria-label="Pearl-nebula dark"><span class="swatch swatch--pearl-dark" aria-hidden="true"></span></button>
+                <button class="palette-button settings-palette-choice" type="button" data-palette="pearl-light" aria-pressed="false" aria-label="Pearl-nebula light"><span class="swatch swatch--pearl-light" aria-hidden="true"></span></button>
+                <button class="palette-button settings-palette-choice" type="button" data-palette="sunfade-dark" aria-pressed="false" aria-label="Sunfade dark"><span class="swatch swatch--sunfade-dark" aria-hidden="true"></span></button>
+                <button class="palette-button settings-palette-choice" type="button" data-palette="sunfade-light" aria-pressed="false" aria-label="Sunfade light"><span class="swatch swatch--sunfade-light" aria-hidden="true"></span></button>
+              </div>
+            </div>
+
+            <div class="setting-row setting-row--toggle">
+              <div class="setting-row__copy">
+                <strong>gentle motion</strong>
+                <span>soft transitions and scroll</span>
+              </div>
+              <button class="setting-switch" type="button" role="switch" aria-checked="true" aria-label="Use gentle motion" data-wire="settings.motion"><span aria-hidden="true"></span></button>
+            </div>
+          </section>
+
+          <section class="settings-group settings-group--account" aria-labelledby="account-heading" data-component="SettingsAccount">
+            <header class="settings-group__head">
+              <div>
+                <p>account</p>
+                <h3 id="account-heading">access &amp; sessions</h3>
+              </div>
+              <span class="settings-group__mark" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="10" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/><circle cx="12" cy="15" r="1.2"/></svg></span>
+            </header>
+
+            <button class="setting-row setting-row--link" type="button" data-wire="settings.sessions">
+              <span class="setting-row__icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="12" rx="2"/><path d="M8 20h8M12 16.5V20"/></svg></span>
+              <span class="setting-row__copy"><strong>active sessions</strong><span>this browser is current</span></span>
+              <span class="setting-row__value">1</span>
+              <span class="setting-row__arrow" aria-hidden="true">→</span>
+            </button>
+
+            <button class="setting-row setting-row--link" type="button" data-wire="settings.signout">
+              <span class="setting-row__icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9 4H5.5A1.5 1.5 0 0 0 4 5.5v13A1.5 1.5 0 0 0 5.5 20H9M13 8l4 4-4 4M17 12H9"/></svg></span>
+              <span class="setting-row__copy"><strong>sign out</strong><span>end this browser session</span></span>
+              <span class="setting-row__arrow" aria-hidden="true">→</span>
+            </button>
+          </section>
+
+          <section class="settings-group settings-group--about" aria-labelledby="about-heading" data-component="SettingsAbout">
+            <header class="settings-group__head">
+              <div>
+                <p>chatmo</p>
+                <h3 id="about-heading">good to know</h3>
+              </div>
+              <span class="settings-group__mark" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 10v6M12 7.2v.2"/></svg></span>
+            </header>
+
+            <button class="setting-row setting-row--link" type="button" data-wire="settings.about">
+              <span class="setting-row__icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 4h10a2 2 0 0 1 2 2v14H7a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z"/><path d="M5 16h14M9 8h6M9 12h5"/></svg></span>
+              <span class="setting-row__copy"><strong>about chatmo</strong><span>members-only stories &amp; messages</span></span>
+              <span class="setting-row__version">v0.3</span>
+              <span class="setting-row__arrow" aria-hidden="true">→</span>
+            </button>
+          </section>
+        </div>
+      </section>
+    </main>
+
+    <footer class="dock-row">
+      <div class="story-dock" data-component="AppDock">
+        <div class="share-chooser" id="share-chooser" popover data-dock-popover="camera">
+          <p class="share-chooser__eyebrow">Share a story</p>
+          <label class="share-choice">
+            <input type="file" accept="image/jpeg,image/png,image/webp" capture="environment" data-source="camera">
+            <span>take a photo</span>
+          </label>
+          <label class="share-choice">
+            <input type="file" accept="image/jpeg,image/png,image/webp" data-source="gallery">
+            <span>choose from gallery</span>
+          </label>
+        </div>
+
+        <nav class="dock" aria-label="Main menu">
+          <a class="dock-tab dock-tab--active" href="#stories" aria-current="page" data-route="/stories" data-wire="nav.stories"><span>stories</span><i aria-hidden="true"></i></a>
+          <button class="camera-button" id="dock-centre" type="button" aria-label="Share a story" aria-haspopup="dialog" popovertarget="share-chooser" data-wire="dock.centre" data-centre-mode="story">
+            <svg class="centre-icon centre-icon--camera" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 8.5h2.2l1.3-2h8l1.3 2h2.2a1.5 1.5 0 0 1 1.5 1.5v8a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18v-8a1.5 1.5 0 0 1 1.5-1.5Z"/><circle cx="12" cy="14" r="3.2"/></svg>
+            <svg class="centre-icon centre-icon--compose" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l4.2-1 10.4-10.4a1.6 1.6 0 0 0 0-2.2l-1-1a1.6 1.6 0 0 0-2.2 0L5 15.8 4 20Z"/><path d="M13.8 6.8l3.4 3.4"/></svg>
+          </button>
+          <a class="dock-tab" href="#messages" data-route="/messages" data-wire="nav.messages"><span>messages</span><i aria-hidden="true"></i></a>
+        </nav>
+      </div>
+    </footer>
+  </div>
+
+  <dialog class="story-viewer" id="story-viewer" aria-labelledby="expanded-story-title" aria-describedby="expanded-story-caption expanded-story-gestures" data-component="StoryExpandedViewer">
+    <p class="visually-hidden" id="expanded-story-gestures">Swipe left or right, scroll horizontally, or use Shift plus the mouse wheel to browse stories. Swipe up or scroll down over the image to reveal story chat; swipe down or scroll up to hide it. Arrow keys and buttons provide the same navigation.</p>
+    <div class="story-viewer__frame">
+      <header class="story-viewer__header">
+        <div class="story-viewer__position">
+          <span>story</span>
+          <strong id="expanded-story-position" aria-live="polite" aria-atomic="true">1 / 7</strong>
+        </div>
+        <button class="story-viewer__close" type="button" aria-label="Close expanded story" data-viewer-close data-wire="story.collapse">
+          <span aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m7 7 10 10M17 7 7 17"/></svg></span>
+        </button>
+      </header>
+
+      <div class="story-viewer__stage">
+        <button class="story-viewer__arrow story-viewer__arrow--previous" type="button" aria-label="Previous expanded story" aria-controls="expanded-story-card" data-viewer-direction="-1" data-wire="story.expand.previous">
+          <span aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m14.5 5.5-6.5 6.5 6.5 6.5"/></svg></span>
+        </button>
+
+        <div class="story-viewer__deck" id="expanded-story-deck" data-chat-open="false" data-component="StoryExpandedDeck">
+          <div class="story-viewer__viewport">
+            <section class="story-viewer__chat" id="expanded-story-chat" aria-labelledby="expanded-chat-heading" aria-hidden="true" inert data-component="StoryChatPanel">
+              <header class="story-viewer__chat-header">
+                <button class="story-viewer__chat-close" type="button" aria-label="Hide story chat" aria-controls="expanded-story-chat" data-wire="story.chat.close">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6.5 9 5.5 5.5L17.5 9"/></svg>
+                </button>
+                <div>
+                  <p>story chat</p>
+                  <h3 id="expanded-chat-heading">3 comments</h3>
+                </div>
+                <span id="expanded-chat-author">maya</span>
+              </header>
+              <ol class="story-viewer__chat-list" id="expanded-story-chat-list" tabindex="0" aria-label="Story comments" data-slot="story.chat"></ol>
+              <form class="story-viewer__chat-composer" id="expanded-story-chat-form">
+                <label class="visually-hidden" for="expanded-story-reply">Reply to this story</label>
+                <input id="expanded-story-reply" name="reply" type="text" maxlength="300" autocomplete="off" placeholder="add a reply…">
+                <button type="submit" aria-label="Send story reply" data-wire="story.comment.submit">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 12 16-7-6.5 16-2.8-7.2L4 12Z"/><path d="m10.7 13.8 4.1-4.1"/></svg>
+                </button>
+              </form>
+            </section>
+
+            <article class="story-viewer__card" id="expanded-story-card" aria-label="Expanded story" data-component="StoryExpandedCard">
+              <div class="story-viewer__scene" id="expanded-story-scene" aria-hidden="true" data-slot="story.scene"></div>
+              <span class="story-viewer__time time-pill" id="expanded-story-time" data-slot="story.time">3h</span>
+              <span class="story-viewer__scrim" aria-hidden="true"></span>
+              <div class="story-viewer__author">
+                <span class="story-viewer__avatar" id="expanded-story-avatar" aria-hidden="true">M</span>
+                <div class="story-viewer__copy">
+                  <h2 id="expanded-story-title" data-slot="story.author">maya</h2>
+                  <p id="expanded-story-handle" data-slot="story.handle">@maya.bsky.social</p>
+                  <span id="expanded-story-caption" data-slot="story.caption">golden hour walk</span>
+                </div>
+              </div>
+              <button class="story-viewer__chat-hint" type="button" aria-controls="expanded-story-chat" aria-expanded="false" data-wire="story.comments">
+                <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 13V3M4.5 6.5 8 3l3.5 3.5"/></svg>
+                <span id="expanded-chat-hint-label">scroll or swipe for chat</span>
+              </button>
+            </article>
+          </div>
+        </div>
+
+        <button class="story-viewer__arrow story-viewer__arrow--next" type="button" aria-label="Next expanded story" aria-controls="expanded-story-card" data-viewer-direction="1" data-wire="story.expand.next">
+          <span aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m9.5 5.5 6.5 6.5-6.5 6.5"/></svg></span>
+        </button>
+      </div>
+
+      <footer class="story-viewer__footer">
+        <button class="story-viewer__comments" type="button" id="expanded-story-comments" aria-controls="expanded-story-chat" aria-expanded="false" data-wire="story.comments">3 comments</button>
+        <div class="story-viewer__progress" role="group" aria-label="Choose expanded story">
+          <button type="button" class="story-viewer__dot" data-expanded-index="0" data-wire="story.expand.select" aria-label="Show expanded story 1" aria-current="true"></button>
+          <button type="button" class="story-viewer__dot" data-expanded-index="1" data-wire="story.expand.select" aria-label="Show expanded story 2"></button>
+          <button type="button" class="story-viewer__dot" data-expanded-index="2" data-wire="story.expand.select" aria-label="Show expanded story 3"></button>
+          <button type="button" class="story-viewer__dot" data-expanded-index="3" data-wire="story.expand.select" aria-label="Show expanded story 4"></button>
+          <button type="button" class="story-viewer__dot" data-expanded-index="4" data-wire="story.expand.select" aria-label="Show expanded story 5"></button>
+          <button type="button" class="story-viewer__dot" data-expanded-index="5" data-wire="story.expand.select" aria-label="Show expanded story 6"></button>
+          <button type="button" class="story-viewer__dot" data-expanded-index="6" data-wire="story.expand.select" aria-label="Show expanded story 7"></button>
+        </div>
+      </footer>
+    </div>
+  </dialog>
+
+  <section class="blueprint-map" id="blueprint-map" aria-labelledby="blueprint-heading">
+    <div class="blueprint-map__head">
+      <div>
+        <p class="eyebrow">Chatmo / UI demo</p>
+        <h2 id="blueprint-heading">Live UI reference</h2>
+        <p>Interactive reference for Stories, Messages, Profile, and Settings, paired with the standalone sign-in page in <code>landing.html</code>. Shared palettes, grain, and surface primitives live in <code>styles.css</code>, aesthetic principles in <code>DESIGN_NOTES.md</code>, and the wordmark, profile icons, and sparkles stay anchored to Penpot.</p>
+      </div>
+      <div class="blueprint-map__actions">
+        <a class="back-to-app" href="./landing.html">Landing page →</a>
+        <a class="back-to-app" href="#stories">View stories ↑</a>
+      </div>
+    </div>
+
+    <div class="blueprint-grid">
+      <aside class="palette-panel" aria-labelledby="palette-heading">
+        <h3 id="palette-heading">Themes</h3>
+        <div class="palette-buttons" role="group" aria-label="Choose app palette and mode">
+          <button class="palette-button" type="button" data-palette="pearl-dark" aria-pressed="true"><span class="swatch swatch--pearl-dark" aria-hidden="true"></span><span><strong>Pearl-nebula</strong><small>dark</small></span></button>
+          <button class="palette-button" type="button" data-palette="pearl-light" aria-pressed="false"><span class="swatch swatch--pearl-light" aria-hidden="true"></span><span><strong>Pearl-nebula</strong><small>light</small></span></button>
+          <button class="palette-button" type="button" data-palette="sunfade-dark" aria-pressed="false"><span class="swatch swatch--sunfade-dark" aria-hidden="true"></span><span><strong>Sunfade</strong><small>dark</small></span></button>
+          <button class="palette-button" type="button" data-palette="sunfade-light" aria-pressed="false"><span class="swatch swatch--sunfade-light" aria-hidden="true"></span><span><strong>Sunfade</strong><small>light</small></span></button>
+        </div>
+        <p class="selection-note" aria-live="polite"><span id="palette-family">Pearl-nebula</span> · <span id="palette-mode">dark</span></p>
+      </aside>
+
+      <section class="contract-card" aria-labelledby="contract-heading">
+        <p class="contract-kicker">Reference</p>
+        <h3 id="contract-heading">Shared primitives &amp; layout</h3>
+        <dl class="contract-list">
+          <div><dt>Tokens &amp; grain</dt><dd>styles.css (:root)</dd></div>
+          <div><dt>Story card</dt><dd>240–350px, 306:480</dd></div>
+          <div><dt>Underlay chat</dt><dd>--viewer-chat-reveal: 42%</dd></div>
+          <div><dt>Glass cards</dt><dd>--glass-surface-*</dd></div>
+          <div><dt>Icon controls</dt><dd>34px face / 44px hit</dd></div>
+          <div><dt>Penpot fixed</dt><dd>wordmark, avatars, sparkles</dd></div>
+          <div><dt>Landing page</dt><dd>landing.html</dd></div>
+          <div><dt>Design notes</dt><dd>DESIGN_NOTES.md</dd></div>
+        </dl>
+      </section>
+
+      <section class="wiring-card" aria-labelledby="wiring-heading">
+        <p class="contract-kicker">DOM contract</p>
+        <h3 id="wiring-heading">Integration hooks</h3>
+        <p><code>data-component</code> marks UI boundaries, <code>data-slot</code> marks replaceable content, and <code>data-wire</code> dispatches <code>chatmo:blueprint-action</code> events.</p>
+        <ul>
+          <li><code>story.open</code> · expand card into viewer</li>
+          <li><code>story.chat.open</code> · reveal underlay chat</li>
+          <li><code>story.comment.submit</code> · submit story reply</li>
+          <li><code>story.collapse</code> · close viewer &amp; restore focus</li>
+          <li><code>nav.messages</code> · switch to Messages</li>
+          <li><code>message.open</code> · open friend thread</li>
+          <li><code>profile.edit.home</code> · open home builder</li>
+          <li><code>settings.open</code> · open Settings hub</li>
+          <li><code>settings.motion</code> · toggle gentle motion</li>
+          <li><code>friend.unread</code> · <span id="unread-count">5</span></li>
+        </ul>
+      </section>
+    </div>
+  </section>
+
+  <div class="blueprint-toast" id="blueprint-toast" role="status" aria-live="polite" hidden></div>
+  <script src="./app.js"></script>
+</body>
+</html>

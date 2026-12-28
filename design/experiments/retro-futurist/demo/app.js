@@ -128,6 +128,7 @@
   }
 
   function setView(name, options = {}) {
+    if (storyViewer?.open) closeExpandedStoryImmediate();
     const { updateHistory = true, announce = false, focus = false } = options;
     const nextView = name === 'messages' || name === 'profile' || name === 'settings' ? name : 'stories';
     const nextRoute = routeFor(nextView);
@@ -563,6 +564,14 @@
     expandedDeck.classList.remove('is-gesturing');
   }
 
+  function viewerChatRevealRatio() {
+    const raw = getComputedStyle(expandedDeck).getPropertyValue('--viewer-chat-reveal').trim();
+    if (!raw) return .42;
+    const value = Number.parseFloat(raw);
+    if (!Number.isFinite(value) || value <= 0) return .42;
+    return raw.endsWith('%') ? value / 100 : value;
+  }
+
   function beginViewerGesture(event) {
     if (!storyViewer.open || viewerClosing || viewerGesture || !event.isPrimary) return;
     if (event.pointerType !== 'touch' && event.pointerType !== 'pen') return;
@@ -576,7 +585,7 @@
 
     const width = expandedDeck.getBoundingClientRect().width;
     const height = expandedDeck.getBoundingClientRect().height;
-    const reveal = height * .42;
+    const reveal = height * viewerChatRevealRatio();
     viewerGesture = {
       pointerId: event.pointerId,
       startX: event.clientX,
@@ -720,8 +729,9 @@
     viewerGesture = null;
   }
 
-  function openExpandedStory(index, source = stories[index]) {
+  function openExpandedStory(index, source = stories[index], options = {}) {
     if (storyViewer.open || viewerClosing) return;
+    const { openChat = false } = options;
     const targetIndex = Math.max(0, Math.min(stories.length - 1, index));
     const target = stories[targetIndex];
     const sourceRect = target.getBoundingClientRect();
@@ -732,7 +742,8 @@
     closeShareChooser();
     if (typeof storyViewer.showModal === 'function') storyViewer.showModal();
     else storyViewer.setAttribute('open', '');
-    viewerClose.focus({ preventScroll: true });
+    if (openChat) setStoryChatOpen(true, { focus: true, source: 'control' });
+    else viewerClose.focus({ preventScroll: true });
     requestAnimationFrame(() => {
       if (storyViewer.open && !viewerClosing) animateExpandedFromSource(sourceRect);
     });
@@ -775,6 +786,22 @@
     });
   }
 
+  function closeExpandedStoryImmediate() {
+    if (!storyViewer?.open && !viewerClosing) return;
+    const target = stories[expandedIndex];
+    cancelViewerAnimation();
+    cancelViewerGesture();
+    setStoryChatOpen(false, { emitChange: false, immediate: true });
+    expandedCard.getAnimations().forEach((animation) => animation.cancel());
+    if (typeof storyViewer.close === 'function') storyViewer.close();
+    else storyViewer.removeAttribute('open');
+    document.body.classList.remove('story-viewer-open');
+    storyViewer.classList.remove('is-closing');
+    viewerClosing = false;
+    storyViewerOpener = null;
+    if (target) emit('story.collapse', { storyId: target.id, index: expandedIndex });
+  }
+
   async function closeExpandedStory({ returnFocus = true } = {}) {
     if (!storyViewer.open || viewerClosing) return;
     viewerClosing = true;
@@ -785,6 +812,7 @@
     const target = stories[expandedIndex];
     goTo(expandedIndex, { behavior: 'auto' });
     await nextFrame();
+    if (!storyViewer.open) return;
 
     const startRect = expandedDeck.getBoundingClientRect();
     const startOpacity = Number.parseFloat(getComputedStyle(expandedDeck).opacity) || 1;
@@ -1017,7 +1045,11 @@
     } else if (action === 'story.comments') {
       event.preventDefault();
       const story = storyViewer.open ? stories[expandedIndex] : stories[activeIndex];
-      if (storyViewer.open) setStoryChatOpen(!viewerChatOpen, { focus: true, source: 'control' });
+      if (storyViewer.open) {
+        setStoryChatOpen(!viewerChatOpen, { focus: true, source: 'control' });
+      } else {
+        openExpandedStory(activeIndex, target, { openChat: true });
+      }
       emit('story.comments', {
         storyId: story.id,
         comments: Number(story.dataset.comments),

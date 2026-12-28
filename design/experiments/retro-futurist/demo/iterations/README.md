@@ -141,4 +141,12 @@ The live demo files remain in the parent `demo/` directory. Each folder below is
 - Mouse click-drag remains disabled; arrow, dot and keyboard paths remain first-class.
 - Immutable handoff baseline for the final Neon visual-polish pass.
 
-Before the next reviewed visual pass, copy the live `index.html`, `styles.css`, `scenes.css`, `story-expanded.css`, `messages.css`, `profile.css`, `settings.css`, `app.js` and `README.md` files into a new immutable numbered folder. Never overwrite an existing checkpoint.
+## 18 — neon final cohesion & landing blueprint
+
+`18-neon-final/`
+
+- Consolidates shared CSS tokens and surface/icon primitives (`styles.css`), elevates visual & tactile polish across Stories, Messages, Profile, Settings, and the expanded story viewer, and records aesthetic principles in `DESIGN_NOTES.md`.
+- Cleans up viewer/navigation interaction seams (`--viewer-chat-reveal` single source of truth, `#active-comments` opening straight to chat, `setView` modal cleanup, and focusable `<main>` targets).
+- Adds the standalone `landing.html` + `landing.css` sign-in and interactive story/under-story chat preview blueprint sharing the same tokens, scenes, and Penpot-anchored wordmark.
+
+Before the next reviewed visual pass, copy the live `index.html`, `landing.html`, `styles.css`, `scenes.css`, `story-expanded.css`, `messages.css`, `profile.css`, `settings.css`, `landing.css`, `app.js`, `DESIGN_NOTES.md` and `README.md` files into a new immutable numbered folder. Never overwrite an existing checkpoint.

@@ -43,26 +43,14 @@
   padding: 0;
   border: 0;
   border-radius: 14px;
-  color: #191724;
+  color: var(--ink-on-accent);
   background: transparent;
   cursor: pointer;
 }
 
 .friend-actions__surface {
   position: relative;
-  display: grid;
-  place-items: center;
-  width: 34px;
-  height: 34px;
-  border: 1px solid color-mix(in srgb, var(--ink) 18%, transparent);
-  border-radius: 11px;
-  background:
-    linear-gradient(145deg, color-mix(in srgb, var(--ink) 12%, transparent), transparent 58%),
-    color-mix(in srgb, var(--shell) 68%, transparent);
-  box-shadow: 0 8px 20px -12px var(--action-shadow), inset 0 1px rgba(255, 248, 237, .25);
   color: var(--ink);
-  backdrop-filter: blur(16px);
-  transition: transform .16s ease, filter .16s ease, border-color .16s ease;
 }
 
 .friend-actions__plus {
@@ -74,8 +62,8 @@
   stroke-linecap: round;
 }
 
-.friend-actions:focus-visible { outline: 3px solid #fff0a8; outline-offset: 2px; }
-.friend-actions:active .friend-actions__surface { transform: scale(.96); }
+.friend-actions:focus-visible { outline-offset: 2px; }
+.friend-actions:active .friend-actions__surface { transform: scale(.93); }
 
 .messages-status {
   display: flex;
@@ -131,6 +119,8 @@
 .friend-card {
   --friend-a: var(--accent);
   --friend-b: var(--brand-spark-two);
+  --friend-a-mix: color-mix(in srgb, var(--friend-a) 72%, var(--accent));
+  --friend-b-mix: color-mix(in srgb, var(--friend-b) 72%, var(--chip));
   position: relative;
   display: grid;
   grid-template-columns: 44px minmax(0, 1fr);
@@ -140,19 +130,25 @@
   min-height: 88px;
   width: var(--friend-card-width);
   padding: 11px 13px;
-  border: 1px solid color-mix(in srgb, var(--line) 82%, var(--friend-a));
+  border-color: color-mix(in srgb, var(--line) 58%, var(--friend-a-mix));
   border-radius: 15px;
   color: var(--ink);
-  background:
-    linear-gradient(125deg, color-mix(in srgb, var(--friend-a) 17%, transparent), transparent 48%),
-    linear-gradient(305deg, color-mix(in srgb, var(--friend-b) 11%, transparent), transparent 56%),
-    color-mix(in srgb, var(--shell) 82%, transparent);
-  box-shadow: 0 9px 24px -18px var(--action-shadow), inset 0 1px rgba(255, 248, 239, .08);
+  background-color: color-mix(in srgb, var(--shell) 82%, transparent);
+  background-image:
+    var(--grain),
+    linear-gradient(125deg in oklab,
+      color-mix(in srgb, var(--friend-a-mix) 15%, transparent) 0%,
+      color-mix(in srgb, var(--friend-a-mix) 7%, transparent) 38%,
+      color-mix(in srgb, var(--friend-b-mix) 9%, transparent) 72%,
+      color-mix(in srgb, var(--friend-b-mix) 13%, transparent) 100%);
+  background-blend-mode: soft-light, normal;
+  background-size: 56px, auto;
+  box-shadow: 0 9px 24px -18px var(--action-shadow), var(--glass-surface-inset);
   text-decoration: none;
   scroll-snap-align: center;
   backdrop-filter: blur(14px);
   transform: translateY(0);
-  transition: transform .16s ease, border-color .16s ease, box-shadow .16s ease, background-color .16s ease;
+  transition: transform 90ms cubic-bezier(.2, .8, .2, 1), border-color .16s ease, box-shadow .16s ease, background-color .16s ease, filter 120ms ease;
 }
 
 .friend-card::after {
@@ -165,12 +161,12 @@
 }
 
 .friend-card[data-unread="true"] {
-  border-color: color-mix(in srgb, var(--friend-a) 38%, var(--line));
+  border-color: color-mix(in srgb, var(--friend-a-mix) 38%, var(--line));
   box-shadow: 0 12px 28px -18px var(--action-shadow), inset 0 1px rgba(255, 248, 239, .12);
 }
 
 .friend-card[data-snap-active="true"] {
-  border-color: color-mix(in srgb, var(--friend-a) 48%, var(--line));
+  border-color: color-mix(in srgb, var(--friend-a-mix) 48%, var(--line));
   box-shadow: 0 14px 30px -18px var(--action-shadow), inset 0 1px rgba(255, 248, 239, .14);
 }
 
@@ -197,7 +193,7 @@
   width: 44px;
   height: 44px;
   overflow: visible;
-  color: #191724;
+  color: var(--ink-on-accent);
 }
 
 .friend-avatar > span {
@@ -209,7 +205,7 @@
   height: 32px;
   border: 1px solid color-mix(in srgb, var(--brand-spark-two) 35%, transparent);
   border-radius: 50%;
-  background: color-mix(in srgb, var(--friend-a) 76%, var(--shell));
+  background: color-mix(in srgb, var(--friend-a-mix) 76%, var(--shell));
   font-size: 13px;
   font-weight: 500;
   line-height: 1;
@@ -303,17 +299,12 @@
   box-shadow: 0 0 8px color-mix(in srgb, var(--accent) 72%, transparent);
 }
 
-.friend-card:focus-visible {
-  outline: 3px solid #fff0a8;
-  outline-offset: 3px;
-}
-
-.friend-card:active { transform: scale(.992); }
+.friend-card:active { transform: translateY(1px) scale(.992); }
 
 @media (hover: hover) and (pointer: fine) {
   .friend-card:hover {
     transform: translateY(-2px);
-    border-color: color-mix(in srgb, var(--friend-a) 42%, var(--line));
+    border-color: color-mix(in srgb, var(--friend-a-mix) 42%, var(--line));
     box-shadow: 0 14px 28px -16px var(--action-shadow), inset 0 1px rgba(255, 248, 239, .13);
   }
 

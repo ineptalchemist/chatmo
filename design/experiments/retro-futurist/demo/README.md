@@ -1,14 +1,14 @@
 # Chatmo web blueprints
 
-Standalone responsive blueprints for the new Chatmo web app: Stories, Messages, Profile and Settings. They are based on the recovered Penpot final direction and are intended to be wired into the web app, not used as production data or route code.
+Standalone responsive blueprints for the new Chatmo web app: Stories, Messages, Profile, Settings, and the Landing / sign-in page (`landing.html`). They are based on the recovered Penpot final direction and `DESIGN_NOTES.md`, and are intended to be wired into the web app rather than used as production data or route code.
 
 ## Run
 
 From the repository root, serve the project with a static file server and open:
 
-`http://localhost:PORT/design/experiments/retro-futurist/demo/`
-
-Open `#messages`, `#profile` or `#settings` to land directly on those blueprints.
+- App shell blueprint: `http://localhost:PORT/design/experiments/retro-futurist/demo/` (`index.html`)
+  - Open `#messages`, `#profile` or `#settings` to land directly on those blueprints.
+- Landing & sign-in blueprint: `http://localhost:PORT/design/experiments/retro-futurist/demo/landing.html`
 
 ## Stories
 
@@ -51,9 +51,10 @@ Open `#messages`, `#profile` or `#settings` to land directly on those blueprints
 ## Shared design
 
 - Matched Pearl-nebula and Sunfade dark/light modes; selection persists locally when storage is available.
-- Full-surface shell atmosphere using clipped linear gradients, with no decorative background circles.
+- Full-surface shell atmosphere using subtle multi-radial gradients layered with `--grain-fine`, plus shared CSS tokens and primitives in `styles.css` (`--grain`, `--glass-surface-*`, `--icon-surface-*`, `--ink-on-*`, `--focus-ring*`, `--scrim-*`, and unified tactile press states).
 - Shared top bar across Stories, Messages, Profile and Settings; the dock remains shared by Stories and Messages only.
 - Semantic component and data seams: `data-component`, `data-wire`, `data-slot` and `data-unread`.
+- Standalone sign-in & landing blueprint (`landing.html` + `landing.css`) reusing `styles.css`, `scenes.css`, the Penpot-anchored sparkle wordmark, all four palettes, and an interactive under-story chat preview.
 
 ## Wiring contract
 
@@ -85,9 +86,12 @@ These are blueprint interactions only. Messages do not render a real conversatio
 - `iterations/15-settings-wired-profile/` preserves the completed Settings round trip immediately before expanded stories were added.
 - `iterations/16-expanded-story-viewer/` preserves the completed modal viewer before swipe carousel and underneath-image chat gestures.
 - `iterations/17-swipe-underlay-chat/` preserves the touchpad/touch-compatible viewer and underlay chat immediately before the final Neon polish pass.
+- `iterations/18-neon-final/` preserves the completed Neon cohesion, shared CSS primitives, visual/tactile polish, interaction seam cleanups, and `landing.html` sign-in blueprint.
 
-## Handoff
+## Design notes & handoff
 
+- `DESIGN_NOTES.md` records the aesthetic principles, retrofuturist-meets-sleek balance, and fixed Penpot anchors.
+- `styles.css` hosts the shared palette tokens, grain layers, glassy surface/icon primitives, and reduced-motion rules consumed by both `index.html` and `landing.html`.
 - `HANDOFF_NEON.md` is the copy-paste brief for the final visual-polish agent.
 - `PENPOT.md` identifies both Penpot authorities and the canonical active file UUID.
 - `verification/` contains portable browser checks for the expanded viewer and gesture compatibility.

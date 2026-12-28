@@ -57,7 +57,7 @@
       </div>
     </header>
 
-    <main class="app-page stories-page" id="story-page" data-route="/stories" data-view="stories">
+    <main class="app-page stories-page" id="story-page" data-route="/stories" data-view="stories" tabindex="-1">
       <h1 class="visually-hidden">Chatmo stories</h1>
 
       <section class="story-stage" aria-labelledby="stories-heading">
@@ -134,7 +134,7 @@
       </section>
     </main>
 
-    <main class="app-page messages-page" id="messages-page" data-route="/messages" data-view="messages" hidden>
+    <main class="app-page messages-page" id="messages-page" data-route="/messages" data-view="messages" tabindex="-1" hidden>
       <h1 class="visually-hidden">Chatmo messages</h1>
       <section class="messages-stage" aria-labelledby="messages-heading">
         <div class="messages-heading-row">
@@ -493,58 +493,57 @@
   <section class="blueprint-map" id="blueprint-map" aria-labelledby="blueprint-heading">
     <div class="blueprint-map__head">
       <div>
-        <p class="eyebrow">Chatmo / web blueprint 04</p>
-        <h2 id="blueprint-heading">Stories + messages + profile + settings</h2>
-        <p>The shared shell now includes a calm settings hub and an elegant expanded-story viewer. Swipe through stories, then lift the image to reveal chat from underneath it; artwork remains swappable while motion, focus and responsive geometry stay outside that layer.</p>
+        <p class="eyebrow">Chatmo / UI demo</p>
+        <h2 id="blueprint-heading">Live UI reference</h2>
+        <p>Interactive reference for Stories, Messages, Profile, and Settings, paired with the standalone sign-in page in <code>landing.html</code>. Shared palettes, grain, and surface primitives live in <code>styles.css</code>, aesthetic principles in <code>DESIGN_NOTES.md</code>, and the wordmark, profile icons, and sparkles stay anchored to Penpot.</p>
       </div>
-      <a class="back-to-app" href="#stories">View stories ↑</a>
+      <div class="blueprint-map__actions">
+        <a class="back-to-app" href="./landing.html">Landing page →</a>
+        <a class="back-to-app" href="#stories">View stories ↑</a>
+      </div>
     </div>
 
     <div class="blueprint-grid">
       <aside class="palette-panel" aria-labelledby="palette-heading">
-        <h3 id="palette-heading">Matched modes</h3>
+        <h3 id="palette-heading">Themes</h3>
         <div class="palette-buttons" role="group" aria-label="Choose app palette and mode">
-          <button class="palette-button" type="button" data-palette="pearl-dark" aria-pressed="true"><span class="swatch swatch--pearl-dark" aria-hidden="true"></span><span><strong>Pearl-nebula</strong><small>dark / Signal Garden</small></span></button>
-          <button class="palette-button" type="button" data-palette="pearl-light" aria-pressed="false"><span class="swatch swatch--pearl-light" aria-hidden="true"></span><span><strong>Pearl-nebula</strong><small>light / Pearl Prism</small></span></button>
-          <button class="palette-button" type="button" data-palette="sunfade-dark" aria-pressed="false"><span class="swatch swatch--sunfade-dark" aria-hidden="true"></span><span><strong>Sunfade</strong><small>dark / Night Print</small></span></button>
-          <button class="palette-button" type="button" data-palette="sunfade-light" aria-pressed="false"><span class="swatch swatch--sunfade-light" aria-hidden="true"></span><span><strong>Sunfade</strong><small>light / Sun Print</small></span></button>
+          <button class="palette-button" type="button" data-palette="pearl-dark" aria-pressed="true"><span class="swatch swatch--pearl-dark" aria-hidden="true"></span><span><strong>Pearl-nebula</strong><small>dark</small></span></button>
+          <button class="palette-button" type="button" data-palette="pearl-light" aria-pressed="false"><span class="swatch swatch--pearl-light" aria-hidden="true"></span><span><strong>Pearl-nebula</strong><small>light</small></span></button>
+          <button class="palette-button" type="button" data-palette="sunfade-dark" aria-pressed="false"><span class="swatch swatch--sunfade-dark" aria-hidden="true"></span><span><strong>Sunfade</strong><small>dark</small></span></button>
+          <button class="palette-button" type="button" data-palette="sunfade-light" aria-pressed="false"><span class="swatch swatch--sunfade-light" aria-hidden="true"></span><span><strong>Sunfade</strong><small>light</small></span></button>
         </div>
         <p class="selection-note" aria-live="polite"><span id="palette-family">Pearl-nebula</span> · <span id="palette-mode">dark</span></p>
       </aside>
 
       <section class="contract-card" aria-labelledby="contract-heading">
-        <p class="contract-kicker">Responsive contract</p>
-        <h3 id="contract-heading">One shell, four destinations</h3>
+        <p class="contract-kicker">Reference</p>
+        <h3 id="contract-heading">Shared primitives &amp; layout</h3>
         <dl class="contract-list">
-          <div><dt>Shell inset</dt><dd>20px</dd></div>
-          <div><dt>Story card</dt><dd>280–350px, 306:480</dd></div>
-          <div><dt>Friend card</dt><dd>280–430px</dd></div>
-          <div><dt>Dock</dt><dd>248px max</dd></div>
-          <div><dt>Friend rail</dt><dd>vertical scroll snap</dd></div>
-          <div><dt>Profile</dt><dd>1/2-column builder</dd></div>
-          <div><dt>Settings</dt><dd>compact row groups</dd></div>
-          <div><dt>Story viewer</dt><dd>swipe + underlay chat</dd></div>
-          <div><dt>Unread</dt><dd>soft dot + status</dd></div>
+          <div><dt>Tokens &amp; grain</dt><dd>styles.css (:root)</dd></div>
+          <div><dt>Story card</dt><dd>240–350px, 306:480</dd></div>
+          <div><dt>Underlay chat</dt><dd>--viewer-chat-reveal: 42%</dd></div>
+          <div><dt>Glass cards</dt><dd>--glass-surface-*</dd></div>
+          <div><dt>Icon controls</dt><dd>34px face / 44px hit</dd></div>
+          <div><dt>Penpot fixed</dt><dd>wordmark, avatars, sparkles</dd></div>
+          <div><dt>Landing page</dt><dd>landing.html</dd></div>
+          <div><dt>Design notes</dt><dd>DESIGN_NOTES.md</dd></div>
         </dl>
       </section>
 
       <section class="wiring-card" aria-labelledby="wiring-heading">
-        <p class="contract-kicker">Wiring map</p>
-        <h3 id="wiring-heading">Replace slots, not layout</h3>
-        <p><code>data-component</code> marks component boundaries. <code>data-wire</code> dispatches <code>chatmo:blueprint-action</code>. Each friend card carries only profile, handle, preview and unread state.</p>
+        <p class="contract-kicker">DOM contract</p>
+        <h3 id="wiring-heading">Integration hooks</h3>
+        <p><code>data-component</code> marks UI boundaries, <code>data-slot</code> marks replaceable content, and <code>data-wire</code> dispatches <code>chatmo:blueprint-action</code> events.</p>
         <ul>
-          <li><code>story.expand.swipe</code> · drag stories</li>
-          <li><code>story.chat.open</code> · lift image / reveal chat</li>
-          <li><code>story.comment.submit</code> · reply seam</li>
-          <li><code>story.collapse</code> · restore card focus</li>
-          <li><code>nav.messages</code> · switch tab</li>
-          <li><code>message.open</code> · open conversation</li>
-          <li><code>message.compose</code> · dock centre</li>
-          <li><code>friends.actions</code> · add / manage</li>
-          <li><code>profile.edit.home</code> · builder seam</li>
-          <li><code>settings.open</code> · app settings</li>
-          <li><code>settings.sessions</code> · session access</li>
-          <li><code>settings.motion</code> · motion switch</li>
+          <li><code>story.open</code> · expand card into viewer</li>
+          <li><code>story.chat.open</code> · reveal underlay chat</li>
+          <li><code>story.comment.submit</code> · submit story reply</li>
+          <li><code>story.collapse</code> · close viewer &amp; restore focus</li>
+          <li><code>nav.messages</code> · switch to Messages</li>
+          <li><code>message.open</code> · open friend thread</li>
+          <li><code>profile.edit.home</code> · open home builder</li>
+          <li><code>settings.open</code> · open Settings hub</li>
+          <li><code>settings.motion</code> · toggle gentle motion</li>
           <li><code>friend.unread</code> · <span id="unread-count">5</span></li>
         </ul>
       </section>

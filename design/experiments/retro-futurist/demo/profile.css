@@ -15,21 +15,6 @@
   cursor: pointer;
 }
 
-.settings-button__surface {
-  display: grid;
-  place-items: center;
-  width: 34px;
-  height: 34px;
-  border: 1px solid color-mix(in srgb, var(--ink) 18%, transparent);
-  border-radius: 11px;
-  background:
-    linear-gradient(145deg, color-mix(in srgb, var(--ink) 11%, transparent), transparent 58%),
-    color-mix(in srgb, var(--shell) 68%, transparent);
-  box-shadow: 0 8px 20px -12px var(--action-shadow), inset 0 1px rgba(255, 248, 237, .24);
-  backdrop-filter: blur(16px);
-  transition: transform .16s ease, border-color .16s ease, filter .16s ease;
-}
-
 .settings-button svg {
   width: 18px;
   height: 18px;
@@ -40,8 +25,8 @@
   stroke-linejoin: round;
 }
 
-.settings-button:focus-visible { outline: 3px solid #fff0a8; outline-offset: 2px; }
-.settings-button:active .settings-button__surface { transform: scale(.96); }
+.settings-button:focus-visible { outline-offset: 2px; }
+.settings-button:active .settings-button__surface { transform: scale(.93); }
 
 .profile-page {
   overflow: hidden;
@@ -110,10 +95,7 @@
 
 .profile-identity-card,
 .profile-builder {
-  border: 1px solid color-mix(in srgb, var(--line) 82%, var(--accent));
   border-radius: 20px;
-  box-shadow: 0 12px 32px -22px var(--action-shadow), inset 0 1px rgba(255, 248, 239, .08);
-  backdrop-filter: blur(16px);
 }
 
 .profile-identity-card {
@@ -123,10 +105,13 @@
   min-width: 0;
   padding: 24px 18px 16px;
   text-align: center;
-  background:
-    linear-gradient(135deg, color-mix(in srgb, var(--accent) 15%, transparent), transparent 46%),
-    linear-gradient(310deg, color-mix(in srgb, var(--brand-spark-two) 12%, transparent), transparent 52%),
-    color-mix(in srgb, var(--shell) 84%, transparent);
+  background-color: color-mix(in srgb, var(--shell) 84%, transparent);
+  background-image:
+    var(--grain),
+    linear-gradient(135deg, color-mix(in srgb, var(--accent) 10%, transparent), transparent 48%),
+    linear-gradient(310deg, color-mix(in srgb, var(--brand-spark-two) 8%, transparent), transparent 54%);
+  background-blend-mode: soft-light, normal, normal;
+  background-size: 56px, auto, auto;
 }
 
 .profile-hero-avatar {
@@ -135,7 +120,7 @@
   place-items: center;
   width: 80px;
   height: 80px;
-  color: #191724;
+  color: var(--ink-on-accent);
 }
 
 .profile-hero-avatar > span {
@@ -196,7 +181,7 @@
   gap: 12px;
   margin-top: 20px;
   padding-top: 14px;
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--glass-surface-border);
 }
 
 .profile-primary-action {
@@ -207,13 +192,19 @@
   padding: 0 16px;
   border: 0;
   border-radius: 999px;
-  color: #191724;
-  background: linear-gradient(135deg, var(--action-a), var(--action-b));
+  color: var(--ink-on-accent);
+  background-color: var(--action-b);
+  background-image: var(--grain), linear-gradient(135deg, var(--action-a), var(--action-b));
+  background-blend-mode: soft-light, normal;
+  background-size: 44px, auto;
   box-shadow: 0 8px 20px -10px var(--action-shadow), inset 0 1px rgba(255, 248, 237, .32);
   font-size: 10px;
   font-weight: 500;
   cursor: pointer;
+  transition: transform 90ms cubic-bezier(.2, .8, .2, 1), filter 120ms ease;
 }
+
+.profile-primary-action:active { transform: scale(.96); }
 
 .profile-visibility {
   display: inline-flex;
@@ -233,10 +224,13 @@
 
 .profile-builder {
   padding: 16px;
-  background:
-    linear-gradient(125deg, color-mix(in srgb, var(--brand-spark-two) 12%, transparent), transparent 46%),
-    linear-gradient(305deg, color-mix(in srgb, var(--brand-spark-three) 8%, transparent), transparent 54%),
-    color-mix(in srgb, var(--shell) 82%, transparent);
+  background-color: color-mix(in srgb, var(--shell) 82%, transparent);
+  background-image:
+    var(--grain),
+    linear-gradient(125deg, color-mix(in srgb, var(--brand-spark-two) 9%, transparent), transparent 48%),
+    linear-gradient(305deg, color-mix(in srgb, var(--brand-spark-three) 7%, transparent), transparent 56%);
+  background-blend-mode: soft-light, normal, normal;
+  background-size: 56px, auto, auto;
 }
 
 .profile-builder__head p {
@@ -269,14 +263,16 @@
   width: 100%;
   min-height: 68px;
   padding: 9px 10px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--glass-surface-border);
   border-radius: 14px;
   color: var(--ink);
   background: color-mix(in srgb, var(--shell) 70%, transparent);
   text-align: left;
   cursor: pointer;
-  transition: transform .16s ease, border-color .16s ease, background-color .16s ease;
+  transition: transform 90ms cubic-bezier(.2, .8, .2, 1), border-color .16s ease, background-color .16s ease;
 }
+
+.profile-option:active { transform: translateY(1px) scale(.992); }
 
 .profile-option__icon {
   display: grid;
@@ -336,7 +332,7 @@
   margin-top: 14px;
   padding: 10px;
   overflow: hidden;
-  border: 1px solid var(--line);
+  border: 1px solid var(--glass-surface-border);
   border-radius: 14px;
   color: var(--ink);
   background: color-mix(in srgb, var(--shell) 70%, transparent);
@@ -405,17 +401,14 @@
   cursor: pointer;
 }
 
-.profile-option:focus-visible,
-.profile-primary-action:focus-visible,
-.profile-preview-link:focus-visible,
-.home-preview-card > button:focus-visible { outline: 3px solid #fff0a8; outline-offset: 3px; }
-
 @media (hover: hover) and (pointer: fine) {
   .settings-button:hover .settings-button__surface {
     border-color: color-mix(in srgb, var(--ink) 32%, transparent);
     filter: brightness(1.05);
     transform: translateY(-1px);
   }
+
+  .profile-primary-action:hover { filter: brightness(1.05); }
 
   .profile-option:hover {
     transform: translateY(-1px);
