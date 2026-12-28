@@ -5,13 +5,26 @@ const JSON_HEADERS = {
   'cache-control': 'private, no-store',
 };
 
-export function isSameOrigin(request: Request): boolean {
+import { loadConfig } from './config';
+
+function configuredOrigin(): string | null {
+  try {
+    return loadConfig().origin;
+  } catch {
+    return null;
+  }
+}
+
+export function isSameOrigin(request: Request, expectedOrigin?: string): boolean {
   const fetchSite = request.headers.get('sec-fetch-site');
   if (fetchSite && fetchSite !== 'same-origin' && fetchSite !== 'none') return false;
   const origin = request.headers.get('origin');
   if (!origin) return true;
   try {
-    return new URL(origin).origin === new URL(request.url).origin;
+    const parsedOrigin = new URL(origin).origin;
+    if (parsedOrigin === new URL(request.url).origin) return true;
+    const configured = expectedOrigin ?? configuredOrigin();
+    return configured !== null && parsedOrigin === configured;
   } catch {
     return false;
   }

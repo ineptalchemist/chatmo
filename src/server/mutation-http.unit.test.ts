@@ -40,6 +40,24 @@ describe('D44 mutation HTTP negotiation', () => {
     expect(isSameOrigin(request({ origin: 'not a url' }))).toBe(false);
     expect(isSameOrigin(request({ 'sec-fetch-site': 'cross-site' }))).toBe(false);
     expect(isSameOrigin(request({ 'sec-fetch-site': 'same-site' }))).toBe(false);
+    expect(
+      isSameOrigin(
+        new Request('http://127.0.0.1:8080/messages/did:plc:peer', {
+          method: 'POST',
+          headers: { origin: 'https://chatmo.space', 'sec-fetch-site': 'same-origin' },
+        }),
+        'https://chatmo.space',
+      ),
+    ).toBe(true);
+    expect(
+      isSameOrigin(
+        new Request('http://127.0.0.1:8080/messages/did:plc:peer', {
+          method: 'POST',
+          headers: { origin: 'https://evil.example', 'sec-fetch-site': 'same-origin' },
+        }),
+        'https://chatmo.space',
+      ),
+    ).toBe(false);
   });
 
   it('requires both JSON accept negotiation and the mutation header', () => {
