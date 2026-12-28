@@ -44,43 +44,45 @@ const viewer = view.viewer;
   ) : null}
 
   <div class="thread-head">
-    <a class="back-link" href="/messages">
-      <span aria-hidden="true">←</span>
-      messages
-    </a>
-    {view.kind !== 'error' && (
-      <a
-        class="d45-glass-card peer-card"
-        href={`/home/${view.peer.did}`}
-        aria-label={`Open ${view.peer.name}'s home`}
-      >
-        <span class="d45-avatar-spark" aria-hidden="true">
-          <span class="d45-avatar-spark__circle">
-            {view.peer.hasAvatar ? (
-              <img
-                class="d45-avatar-spark__img"
-                src={avatarUrl(view.peer.did)}
-                alt=""
-                width="32"
-                height="32"
-              />
-            ) : (
-              view.peer.initial
-            )}
-          </span>
-          <i class="d45-avatar-spark__star d45-avatar-spark__star--large"></i>
-          <i class="d45-avatar-spark__star d45-avatar-spark__star--small"></i>
-        </span>
-        <div class="peer-copy">
-          <p class="peer-eyebrow">
-            <span class="d45-status-dot" aria-hidden="true"></span>
-            direct messages
-          </p>
-          <h1 class="peer-name" id="thread-page-heading">{view.peer.name}</h1>
-          <p class="peer-meta" title={view.peer.did}>{view.peer.meta}</p>
-        </div>
+    <div class="thread-inner">
+      <a class="back-link" href="/messages">
+        <span aria-hidden="true">←</span>
+        messages
       </a>
-    )}
+      {view.kind !== 'error' && (
+        <a
+          class="d45-glass-card peer-card"
+          href={`/home/${view.peer.did}`}
+          aria-label={`Open ${view.peer.name}'s home`}
+        >
+          <span class="d45-avatar-spark" aria-hidden="true">
+            <span class="d45-avatar-spark__circle">
+              {view.peer.hasAvatar ? (
+                <img
+                  class="d45-avatar-spark__img"
+                  src={avatarUrl(view.peer.did)}
+                  alt=""
+                  width="32"
+                  height="32"
+                />
+              ) : (
+                view.peer.initial
+              )}
+            </span>
+            <i class="d45-avatar-spark__star d45-avatar-spark__star--large"></i>
+            <i class="d45-avatar-spark__star d45-avatar-spark__star--small"></i>
+          </span>
+          <div class="peer-copy">
+            <p class="peer-eyebrow">
+              <span class="d45-status-dot" aria-hidden="true"></span>
+              direct messages
+            </p>
+            <h1 class="peer-name" id="thread-page-heading">{view.peer.name}</h1>
+            <p class="peer-meta" title={view.peer.did}>{view.peer.meta}</p>
+          </div>
+        </a>
+      )}
+    </div>
   </div>
 
   {view.kind === 'error' ? (
@@ -328,7 +330,7 @@ const viewer = view.viewer;
     flex-direction: column;
     gap: var(--size-messages-list-gap);
     margin: 0;
-    padding: 0;
+    padding: 4px 0 8px;
     list-style: none;
   }
 
