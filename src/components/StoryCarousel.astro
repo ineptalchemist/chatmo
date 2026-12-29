@@ -696,6 +696,13 @@ const submissionId = newStorySubmissionId();
     will-change: transform;
   }
 
+  /* Expanded track height follows the active card, not the taller rail
+     siblings/ghosts; on short viewports those would center the active card
+     downward over the footer controls and dock. */
+  .story-carousel[data-state='expanded'] .story-carousel__slot {
+    height: var(--sc-expanded-h);
+  }
+
   .story-carousel__slot[hidden] {
     display: none;
   }
