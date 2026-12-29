@@ -202,8 +202,6 @@ const submissionId = newStorySubmissionId();
                 </span>
               </header>
 
-              <p class="story-viewer__chat-error" role="alert" hidden></p>
-
               <ol
                 class="story-viewer__chat-list"
                 id="expanded-story-chat-list"
@@ -246,36 +244,6 @@ const submissionId = newStorySubmissionId();
                   ))
                 )}
               </ol>
-
-              <form
-                class="story-viewer__chat-composer"
-                id="expanded-story-chat-form"
-                method="post"
-                action={active.commentAction}
-              >
-                <input type="hidden" name="intent" value="comment" />
-                <input type="hidden" name="storyUri" value={active.uri} />
-                <input type="hidden" name="storyCid" value={active.cid} />
-                <input type="hidden" name="submissionId" value={submissionId} />
-                <label class="visually-hidden" for="expanded-story-reply">
-                  Reply to this story
-                </label>
-                <input
-                  id="expanded-story-reply"
-                  name="text"
-                  type="text"
-                  maxlength="300"
-                  autocomplete="off"
-                  placeholder="add a reply…"
-                  required
-                />
-                <button type="submit" aria-label="Send story reply">
-                  <svg viewBox="0 0 24 24" aria-hidden="true">
-                    <path d="m4 12 16-7-6.5 16-2.8-7.2L4 12Z" />
-                    <path d="m10.7 13.8 4.1-4.1" />
-                  </svg>
-                </button>
-              </form>
             </section>
 
             <article
@@ -358,26 +326,60 @@ const submissionId = newStorySubmissionId();
       </div>
 
       <footer class="story-viewer__footer">
-        <button
-          class="story-viewer__comments"
-          type="button"
-          id="expanded-story-comments"
-          aria-controls={active.chatAnchorId}
-          aria-expanded={initialChatOpen ? 'true' : 'false'}
-        >
-          {countLabel}
-        </button>
-        <div class="story-viewer__progress" role="group" aria-label="Choose expanded story">
-          {serializedSlides.map((s, idx) => (
-            <button
-              type="button"
-              class="story-viewer__dot"
-              data-expanded-index={idx}
-              data-comments-loaded={s.commentsLoaded ? 'true' : 'false'}
-              aria-label={`Show expanded story ${idx + 1}: ${s.authorName}`}
-              aria-current={idx === safeSelected ? 'true' : undefined}
-            ></button>
-          ))}
+        <div class="story-viewer__footer-row">
+          <button
+            class="story-viewer__comments"
+            type="button"
+            id="expanded-story-comments"
+            aria-controls={active.chatAnchorId}
+            aria-expanded={initialChatOpen ? 'true' : 'false'}
+          >
+            {countLabel}
+          </button>
+          <div class="story-viewer__progress" role="group" aria-label="Choose expanded story">
+            {serializedSlides.map((s, idx) => (
+              <button
+                type="button"
+                class="story-viewer__dot"
+                data-expanded-index={idx}
+                data-comments-loaded={s.commentsLoaded ? 'true' : 'false'}
+                aria-label={`Show expanded story ${idx + 1}: ${s.authorName}`}
+                aria-current={idx === safeSelected ? 'true' : undefined}
+              ></button>
+            ))}
+          </div>
+        </div>
+        <div class="story-viewer__footer-composer">
+          <p class="story-viewer__chat-error" role="alert" hidden></p>
+          <form
+            class="story-viewer__chat-composer"
+            id="expanded-story-chat-form"
+            method="post"
+            action={active.commentAction}
+          >
+            <input type="hidden" name="intent" value="comment" />
+            <input type="hidden" name="storyUri" value={active.uri} />
+            <input type="hidden" name="storyCid" value={active.cid} />
+            <input type="hidden" name="submissionId" value={submissionId} />
+            <label class="visually-hidden" for="expanded-story-reply">
+              Reply to this story
+            </label>
+            <input
+              id="expanded-story-reply"
+              name="text"
+              type="text"
+              maxlength="300"
+              autocomplete="off"
+              placeholder="add a reply…"
+              required
+            />
+            <button type="submit" aria-label="Send story reply">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="m4 12 16-7-6.5 16-2.8-7.2L4 12Z" />
+                <path d="m10.7 13.8 4.1-4.1" />
+              </svg>
+            </button>
+          </form>
         </div>
       </footer>
     </div>
@@ -466,7 +468,7 @@ const submissionId = newStorySubmissionId();
     position: relative;
     z-index: 1;
     display: grid;
-    grid-template-rows: minmax(0, 1fr) 44px;
+    grid-template-rows: minmax(0, 1fr) auto;
     width: 100%;
     height: 100%;
     padding: max(12px, var(--safe-top)) 10px max(8px, calc(var(--safe-bottom) + 4px));
@@ -476,12 +478,24 @@ const submissionId = newStorySubmissionId();
   .story-viewer__footer {
     position: relative;
     z-index: 3;
+    display: grid;
+    gap: 3px;
+    width: var(--viewer-card-width);
+    max-width: 100%;
+    margin-inline: auto;
+    padding-inline: 10px;
+  }
+
+  .story-viewer__footer-row {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    width: min(1180px, 100%);
+    min-height: 44px;
+  }
+
+  .story-viewer__footer-composer {
+    width: min(500px, 100%);
     margin-inline: auto;
-    padding-inline: 10px;
   }
 
   .story-viewer__close {
@@ -639,7 +653,7 @@ const submissionId = newStorySubmissionId();
     bottom: 0;
     left: 0;
     display: grid;
-    grid-template-rows: 48px auto minmax(0, 1fr) 48px;
+    grid-template-rows: 48px auto minmax(0, 1fr);
     height: var(--viewer-chat-reveal);
     min-height: 0;
     padding: 4px 12px 10px;
@@ -704,7 +718,7 @@ const submissionId = newStorySubmissionId();
   }
 
   .story-viewer__chat-error {
-    margin: 4px 0 0;
+    margin: 0 0 6px;
     padding: 4px 8px;
     font-size: 9px;
   }
@@ -868,8 +882,9 @@ const submissionId = newStorySubmissionId();
     display: flex;
     align-items: center;
     gap: 6px;
+    width: calc(100% + 8px);
     height: 42px;
-    margin-top: 6px;
+    margin-inline: -4px;
     padding: 3px 4px 3px 14px;
     border: 1px solid var(--glass-surface-border);
     border-radius: 999px;
@@ -1103,11 +1118,6 @@ const submissionId = newStorySubmissionId();
     opacity: 0.24;
   }
 
-  .story-viewer__footer {
-    align-self: end;
-    min-height: 44px;
-  }
-
   .story-viewer__comments {
     min-height: 44px;
     padding: 0;
@@ -1257,7 +1267,7 @@ const submissionId = newStorySubmissionId();
     }
 
     .story-viewer__frame {
-      grid-template-rows: minmax(0, 1fr) 38px;
+      grid-template-rows: minmax(0, 1fr) auto;
       padding-block: 10px;
     }
 
