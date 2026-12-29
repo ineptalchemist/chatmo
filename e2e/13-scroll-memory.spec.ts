@@ -121,8 +121,8 @@ test('profile .page restores a clamped saved offset; fresh tabs stay at the top'
       }
     }
   }, { key, top: 5000 });
-  await page.goto('/profile');
-  await expect(page.getByRole('heading', { name: 'your circle', level: 2 })).toBeVisible();
+  await page.goto('/profile?tab=friends');
+  await expect(page.locator('#profile-panel-friends')).toBeVisible();
 
   // The restore clamps to the scroller's current max (5000 is way past it).
   const expected = await page.evaluate(() => {
@@ -139,42 +139,45 @@ test('profile .page restores a clamped saved offset; fresh tabs stay at the top'
 
   // A fresh tab has no seeded entry and starts at the top.
   const fresh = await context.newPage();
-  await fresh.goto('/profile');
-  await expect(fresh.getByRole('heading', { name: 'your circle', level: 2 })).toBeVisible();
+  await fresh.goto('/profile?tab=friends');
+  await expect(fresh.locator('#profile-panel-friends')).toBeVisible();
   expect(await fresh.locator('.page').evaluate((el) => el.scrollTop)).toBe(0);
   await fresh.close();
 });
 
-test('rail horizontal offset is saved and restored across navigation', async ({ page }) => {
+test('story carousel returns to its circular rail after navigating to messages and back', async ({
+  page,
+}) => {
   test.setTimeout(240_000);
   await signIn(page, 'carol');
   await page.goto('/stories');
-  const rail = page.getByRole('region', { name: 'Active stories' });
-  await expect(rail).toBeVisible();
+  const carousel = page.locator('.story-carousel');
+  await expect(carousel).toHaveAttribute('data-state', 'collapsed');
+  await expect(carousel.locator('.story-carousel__card[data-current="true"]')).toBeVisible();
 
-  // Carol sees Bob's story plus her own: two cards overflow the track.
-  const saved = await page.evaluate(async () => {
-    const track = document.querySelector<HTMLElement>('.rail-track');
-    if (!track) throw new Error('.rail-track missing');
-    track.scrollLeft = track.scrollWidth;
-    await new Promise((resolve) => setTimeout(resolve, 300));
-    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-    return track.scrollLeft;
-  });
-  expect(saved).toBeGreaterThan(0);
-
+  // Expand in place, collapse back to the rail, then swap to messages via
+  // the persisted dock.
+  await carousel.locator('.story-carousel__card[data-current="true"] .story-carousel__open').click();
+  await expect(page).toHaveURL(/\/stories\?story=.*&carousel=1#story-slide-/);
+  await expect(carousel).toHaveAttribute('data-state', 'expanded');
+  await page.locator('.story-carousel__card[data-active="true"] [data-carousel-close]').click();
+  await expect(page).toHaveURL(`${ORIGIN}/stories`);
   await page
     .getByRole('navigation', { name: 'Main menu' })
     .getByRole('link', { name: 'messages' })
     .click();
   await expect(page).toHaveURL(`${ORIGIN}/messages`);
+  await expect(page.locator('[data-messages-stage]')).toBeVisible();
+
+  // Back restores the story route as a fresh collapsed rail without leaking
+  // the in-place expanded card state.
   await page.goBack();
-  await expect(page.locator('.rail-track')).toBeVisible();
-  await expect
-    .poll(() =>
-      page.evaluate(() => document.querySelector<HTMLElement>('.rail-track')?.scrollLeft ?? -1),
-    )
-    .toBeGreaterThanOrEqual(saved - 2);
+  await expect(page).toHaveURL(`${ORIGIN}/stories`);
+  await expect(page.locator('[data-stories-stage="feed"]')).toBeVisible();
+  await expect(page.locator('.story-carousel')).toHaveAttribute('data-state', 'collapsed');
+  await expect(
+    page.locator('.story-carousel__card[data-current="true"]'),
+  ).toBeVisible();
 });
 
 test('no-JS visits are unaffected', async ({ browser }) => {

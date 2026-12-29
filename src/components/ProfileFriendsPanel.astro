@@ -1,0 +1,844 @@
+---
+// D46 prototype friend-management surface: minimal single-column layout with
+// a quiet invite pill, optional invite-link creator, and grouped lists for
+// incoming invitations, pending invites and mutuals. Keeps the native
+// POST /profile forms, data hooks and mutation runtime contract so the
+// existing progressive enhancement keeps working.
+// Props: view (ProfileView). Fixtures: /dev/profile-prototype.
+import Avatar from './Avatar.astro';
+import SparkleGroup from './SparkleGroup.astro';
+import { avatarUrl } from '../server/space-view';
+import type { ProfileView } from '../server/views/profile-view';
+
+interface Props {
+  view: ProfileView;
+}
+
+const { view } = Astro.props;
+const incoming = view.kind === 'ready' ? view.incoming : [];
+const outgoing = view.kind === 'ready' ? view.outgoing : [];
+const mutuals = view.kind === 'ready' ? view.mutuals : [];
+const showEmpty = view.kind === 'ready' && view.showEmpty;
+---
+
+<div class="friends-panel friends-layout" data-profile-friend-actions>
+  <form class="invite-form invite-bar" method="post" action="/profile">
+    <input type="hidden" name="intent" value="invite" />
+    <label class="visually-hidden" for="invite-handle">Invite by handle or DID</label>
+    <input
+      class="invite-bar__input"
+      id="invite-handle"
+      name="handle"
+      type="text"
+      placeholder="invite by handle or DID"
+      autocomplete="off"
+      autocapitalize="none"
+      autocorrect="off"
+      spellcheck="false"
+      enterkeyhint="send"
+      required
+    />
+    <button class="invite-bar__submit d46-action-button" type="submit" aria-label="Send invite">
+      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+        <path d="M5 12h13M12.5 5.5 19 12l-6.5 6.5"></path>
+      </svg>
+    </button>
+  </form>
+
+  <div class="invite-link-row">
+    <button class="invite-link-button" type="button" data-create-invite-link>
+      create invite link
+    </button>
+    <div class="invite-link-result" data-invite-link-result hidden>
+      <label class="visually-hidden" for="invite-link-url">Invite link</label>
+      <input id="invite-link-url" data-invite-link-url readonly value="" />
+      <button type="button" data-copy-invite-link>copy</button>
+    </div>
+    <p class="invite-link-status" data-invite-link-status role="status" aria-live="polite"></p>
+  </div>
+
+  <div class="circle-lists">
+    {incoming.length > 0 && (
+      <section class="group" aria-labelledby="incoming-heading">
+        <div class="group__head">
+          <h2 class="d45-eyebrow group__title" id="incoming-heading">invitations</h2>
+          <span class="group__count">{incoming.length}</span>
+        </div>
+        <ul class="friend-list d46-list-card">
+          {incoming.map((invite) => (
+            <li class="friend-row" data-profile-row data-profile-kind="incoming">
+              <Avatar
+                hasAvatar={invite.hasAvatar}
+                src={avatarUrl(invite.did)}
+                initial={invite.initial}
+                tint={invite.tint}
+                class="friend-avatar"
+                imageClass="friend-avatar--img"
+                tintClass={`friend-avatar--${invite.tint}`}
+                size={36}
+              />
+              <div class="friend-body friend-body--static">
+                <div class="friend-copy">
+                  <p class="friend-name">{invite.name}</p>
+                  <p class="friend-meta">
+                    <span title={invite.did}>{invite.meta}</span>
+                    <span class="friend-date"> · invited {invite.invitedLabel}</span>
+                    {invite.accepting && <span class="friend-date"> · accepting…</span>}
+                  </p>
+                </div>
+                <div class="friend-actions">
+                  <form method="post" action="/profile" data-profile-mutation>
+                    <input type="hidden" name="intent" value="accept" />
+                    <input type="hidden" name="did" value={invite.did} />
+                    {invite.id && <input type="hidden" name="id" value={invite.id} />}
+                    <button class="friend-accept d45-pill-btn d45-pill-btn--primary" type="submit">
+                      {invite.acceptLabel}
+                    </button>
+                  </form>
+                  <form method="post" action="/profile" data-profile-mutation>
+                    <input type="hidden" name="intent" value="decline" />
+                    <input type="hidden" name="did" value={invite.did} />
+                    {invite.id && <input type="hidden" name="id" value={invite.id} />}
+                    <button class="friend-text-btn" type="submit">decline</button>
+                  </form>
+                </div>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </section>
+    )}
+
+    {outgoing.length > 0 && (
+      <section class="group" aria-labelledby="pending-heading">
+        <div class="group__head">
+          <h2 class="d45-eyebrow group__title" id="pending-heading">pending</h2>
+          <span class="group__count">{outgoing.length}</span>
+        </div>
+        <ul class="friend-list d46-list-card">
+          {outgoing.map((invite) => (
+            <li class="friend-row" data-profile-row data-profile-kind="outgoing">
+              {invite.isOpenLink ? (
+                <span class="friend-avatar friend-avatar--link" aria-hidden="true">↗</span>
+              ) : (
+                <Avatar
+                  hasAvatar={invite.hasAvatar}
+                  src={avatarUrl(invite.did)}
+                  initial={invite.initial}
+                  tint={invite.tint}
+                  class="friend-avatar"
+                  imageClass="friend-avatar--img"
+                  tintClass={`friend-avatar--${invite.tint}`}
+                  size={36}
+                />
+              )}
+              <div class="friend-body friend-body--static">
+                <div class="friend-copy">
+                  <p class="friend-name">{invite.name}</p>
+                  <p class="friend-meta">
+                    {!invite.isOpenLink && <span title={invite.did}>{invite.meta}</span>}
+                    {invite.isOpenLink && <span>open link</span>}
+                    <span class="friend-date"> · sent {invite.sentLabel}</span>
+                    {invite.accepting && <span class="friend-date"> · accepting…</span>}
+                    {invite.declined && <span class="friend-date"> · declined</span>}
+                  </p>
+                </div>
+                <div class="friend-actions">
+                  {invite.canCancel && (
+                    <form method="post" action="/profile" data-profile-mutation>
+                      <input type="hidden" name="intent" value="cancel" />
+                      <input type="hidden" name="did" value={invite.did} />
+                      {invite.id && <input type="hidden" name="id" value={invite.id} />}
+                      <button class="friend-text-btn" type="submit">cancel</button>
+                    </form>
+                  )}
+                  {invite.canDismiss && (
+                    <form method="post" action="/profile" data-profile-mutation>
+                      <input type="hidden" name="intent" value="cancel" />
+                      <input type="hidden" name="did" value={invite.did} />
+                      {invite.id && <input type="hidden" name="id" value={invite.id} />}
+                      <button class="friend-text-btn" type="submit">dismiss</button>
+                    </form>
+                  )}
+                </div>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </section>
+    )}
+
+    {mutuals.length > 0 && (
+      <section class="group" aria-labelledby="friends-heading">
+        <div class="group__head">
+          <h2 class="d45-eyebrow group__title" id="friends-heading">friends</h2>
+          <span class="group__count">{mutuals.length}</span>
+        </div>
+        <ul class="friend-list d46-list-card">
+          {mutuals.map((friend) => (
+            <li class="friend-row" data-profile-row data-profile-kind="mutual">
+              <a
+                class="friend-body"
+                href={`/home/${friend.did}`}
+                aria-label={`Open ${friend.name}'s home`}
+              >
+                <Avatar
+                  hasAvatar={friend.hasAvatar}
+                  src={avatarUrl(friend.did)}
+                  initial={friend.initial}
+                  tint={friend.tint}
+                  class="friend-avatar"
+                  imageClass="friend-avatar--img"
+                  tintClass={`friend-avatar--${friend.tint}`}
+                  size={36}
+                />
+                <span class="friend-copy">
+                  <span class="friend-name">{friend.name}</span>
+                  <span class="friend-meta" title={friend.did}>{friend.meta}</span>
+                </span>
+              </a>
+              <div class="friend-actions">
+                <a
+                  class="friend-icon-btn friend-icon-btn--message"
+                  href={friend.messageHref}
+                  aria-label={`Message ${friend.name}`}
+                  title={`message ${friend.name}`}
+                >
+                  <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                    <path d="M4 20l4.2-1 10.4-10.4a1.6 1.6 0 0 0 0-2.2l-1-1a1.6 1.6 0 0 0-2.2 0L5 15.8 4 20Z"></path>
+                    <path d="M13.8 6.8l3.4 3.4"></path>
+                  </svg>
+                </a>
+                <form method="post" action="/profile" data-profile-mutation>
+                  <input type="hidden" name="intent" value="unfriend" />
+                  <input type="hidden" name="did" value={friend.did} />
+                  <button
+                    class="friend-icon-btn friend-icon-btn--remove"
+                    type="submit"
+                    aria-label={`Remove ${friend.name}`}
+                    title={`remove ${friend.name}`}
+                  >
+                    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                      <circle cx="9" cy="8" r="3.2"></circle>
+                      <path d="M3.5 19c.4-3.6 2.4-5.4 5.5-5.4 1.2 0 2.2.2 3 .7"></path>
+                      <path d="M16 15.5h5"></path>
+                    </svg>
+                  </button>
+                </form>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </section>
+    )}
+
+    {showEmpty && (
+      <section class="empty-card d45-glass-card" aria-labelledby="friends-empty-heading">
+        <SparkleGroup variant="empty" tone="rose" />
+        <h2 id="friends-empty-heading">no friends yet</h2>
+        <p class="empty-copy">invite someone by handle or DID. once they accept, they're in your circle.</p>
+        <a class="d45-pill-btn d45-pill-btn--primary empty-cta" href="#invite-handle">
+          invite a friend
+        </a>
+      </section>
+    )}
+  </div>
+</div>
+
+<script>
+  import { initProfileMutations } from './profile-mutation';
+
+  initProfileMutations();
+</script>
+
+<style>
+  /* D46 ProfileFriendsPanel design handles — invite pill, invite-link flow,
+     grouped friend lists, icon-only remove action and empty card. Shared
+     list-card + action-button handles live in d46.css. */
+  .friends-panel {
+    --friends-panel-max-w: var(--size-profile-column-w);
+    --friends-panel-wide-max-w: var(--size-messages-column-w);
+    --friends-invite-height: 54px;
+    --friends-invite-wide-height: 56px;
+    --friends-invite-pad: 5px;
+    --friends-invite-border: 1px solid var(--glass-surface-border);
+    --friends-invite-radius: var(--radius-pill);
+    --friends-invite-bg: color-mix(in srgb, var(--shell) 78%, transparent);
+    --friends-invite-grain-blend: soft-light;
+    --friends-invite-grain-size: var(--grain-tile);
+    --friends-invite-shadow: 0 12px 32px -22px var(--action-shadow), var(--glass-surface-inset);
+    --friends-invite-blur: blur(var(--blur-glass));
+    --friends-invite-motion: border-color 0.16s ease, box-shadow 0.16s ease;
+    --friends-invite-focus-border: color-mix(in srgb, var(--accent) 55%, var(--line));
+    --friends-invite-focus-shadow:
+      0 0 0 1px color-mix(in srgb, var(--accent) 26%, transparent),
+      var(--glass-surface-inset);
+    --friends-invite-input-pad: 0 10px 0 16px;
+    --friends-invite-input-pad-wide: 0 10px 0 20px;
+    --friends-invite-input-color: var(--ink);
+    --friends-invite-input-size: var(--typography-size-input);
+    --friends-invite-input-leading: 1.2;
+    --friends-invite-placeholder-opacity: 1;
+    --friends-invite-submit-border: 1px solid var(--glass-scrim-overlay-hairline);
+    --friends-invite-submit-shadow: 0 10px 24px -14px var(--action-shadow);
+    --friends-invite-submit-grain-size: 48px, auto;
+    --friends-invite-submit-icon-size: 16px;
+    --friends-invite-submit-icon-stroke: 2;
+    --friends-invite-submit-hover-filter: brightness(1.04);
+    --friends-link-row-gap: 8px;
+    --friends-link-row-mt: 6px;
+    --friends-link-button-min-h: 32px;
+    --friends-link-button-pad: 0 10px;
+    --friends-link-button-color: var(--muted);
+    --friends-link-button-size: 10px;
+    --friends-link-button-weight: 500;
+    --friends-link-button-leading: 1.2;
+    --friends-link-button-tracking: 0.03em;
+    --friends-link-result-gap: 6px;
+    --friends-link-result-pad: 0 4px;
+    --friends-link-input-h: 40px;
+    --friends-link-input-pad: 0 12px;
+    --friends-link-input-border: 1px solid var(--glass-surface-border);
+    --friends-link-input-radius: var(--radius-pill);
+    --friends-link-input-bg: color-mix(in srgb, var(--shell) 78%, transparent);
+    --friends-link-input-color: var(--ink);
+    --friends-link-input-size: 11px;
+    --friends-link-copy-min-h: 40px;
+    --friends-link-copy-pad: 0 14px;
+    --friends-link-copy-border: 1px solid var(--glass-surface-border);
+    --friends-link-copy-radius: var(--radius-pill);
+    --friends-link-copy-bg: color-mix(in srgb, var(--shell) 78%, transparent);
+    --friends-link-copy-color: var(--accent);
+    --friends-link-copy-size: 11px;
+    --friends-link-copy-weight: 500;
+    --friends-link-status-color: var(--muted);
+    --friends-link-status-size: 10px;
+    --friends-link-status-leading: 1.3;
+    --friends-lists-gap: 22px;
+    --friends-lists-wide-gap: 26px;
+    --friends-lists-mt: 20px;
+    --friends-lists-wide-mt: 24px;
+    --friends-group-head-gap: 12px;
+    --friends-group-head-pad: 0 4px;
+    --friends-group-head-mb: 8px;
+    --friends-group-title-color: var(--accent);
+    --friends-group-title-size: 9px;
+    --friends-group-title-weight: 500;
+    --friends-group-title-leading: 1.2;
+    --friends-group-title-tracking: 0.11em;
+    --friends-group-count-color: var(--muted);
+    --friends-group-count-size: 9px;
+    --friends-group-count-leading: 1.2;
+    --friends-group-count-tracking: 0.03em;
+    --friends-row-gap: 10px;
+    --friends-row-wide-gap: 12px;
+    --friends-row-pad: 10px 10px 10px 12px;
+    --friends-row-wide-pad: 10px 14px 10px 16px;
+    --friends-body-gap: 10px;
+    --friends-body-radius: 12px;
+    --friends-copy-gap: 3px;
+    --friends-name-color: var(--ink);
+    --friends-name-size: 14px;
+    --friends-name-wide-size: 15px;
+    --friends-name-weight: 500;
+    --friends-name-leading: 1.2;
+    --friends-meta-color: var(--muted);
+    --friends-meta-size: 10.5px;
+    --friends-meta-wide-size: 11px;
+    --friends-meta-leading: 1.25;
+    --friends-actions-gap: 2px;
+    --friends-accept-min-h: 44px;
+    --friends-accept-pad: 0 14px;
+    --friends-accept-size: 11px;
+    --friends-text-btn-min-w: 44px;
+    --friends-text-btn-min-h: 44px;
+    --friends-text-btn-pad: 0 8px;
+    --friends-text-btn-color: var(--muted);
+    --friends-text-btn-size: 11px;
+    --friends-text-btn-weight: 500;
+    --friends-text-btn-leading: 1.2;
+    --friends-text-btn-active-color: var(--ink);
+    --friends-text-btn-active-filter: brightness(0.95);
+    --friends-icon-btn-size: 44px;
+    --friends-icon-btn-border: 1px solid var(--glass-surface-border);
+    --friends-icon-btn-radius: 50%;
+    --friends-icon-btn-bg: color-mix(in srgb, var(--shell) 62%, transparent);
+    --friends-icon-btn-color: var(--muted);
+    --friends-icon-btn-icon-size: 17px;
+    --friends-icon-btn-icon-stroke: 1.6;
+    --friends-icon-btn-active-scale: 0.95;
+    --friends-icon-btn-hover-border: color-mix(in srgb, var(--ink) 28%, transparent);
+    --friends-icon-btn-hover-bg: color-mix(in srgb, var(--ink) 6%, transparent);
+    --friends-avatar-size: 36px;
+    --friends-avatar-radius: 50%;
+    --friends-avatar-bg: var(--chip);
+    --friends-avatar-color: var(--ink-on-accent);
+    --friends-avatar-font-size: 13px;
+    --friends-avatar-font-weight: 500;
+    --friends-avatar-gold: var(--brand-spark-three);
+    --friends-avatar-foam: var(--chip);
+    --friends-avatar-rose: var(--brand-spark-one);
+    --friends-avatar-iris: var(--brand-spark-two);
+    --friends-avatar-link-border: 1px solid var(--glass-surface-border);
+    --friends-avatar-link-bg: color-mix(in srgb, var(--shell) 62%, transparent);
+    --friends-avatar-link-color: var(--accent);
+    --friends-avatar-link-size: 15px;
+    --friends-focus-ring: 2px solid var(--focus-ring-shell);
+    --friends-focus-offset: 2px;
+    --friends-hover-text-color: var(--ink);
+    --friends-empty-gap: 8px;
+    --friends-empty-pad: 26px 20px;
+    --friends-empty-title-mt: 2px;
+    --friends-empty-title-color: var(--ink);
+    --friends-empty-title-size: 17px;
+    --friends-empty-title-weight: 700;
+    --friends-empty-title-leading: 1.15;
+    --friends-empty-title-tracking: -0.02em;
+    --friends-empty-copy-max-w: 28ch;
+    --friends-empty-copy-color: var(--muted);
+    --friends-empty-copy-size: 11px;
+    --friends-empty-copy-leading: 1.45;
+    --friends-empty-cta-mt: 6px;
+    --friends-empty-cta-size: 11px;
+    width: 100%;
+    max-width: var(--friends-panel-max-w);
+    margin: 0 auto;
+  }
+
+  /* Quiet invite pill: one field + arrow submit, no card wrapper. */
+  .invite-form {
+    position: relative;
+  }
+
+  .invite-bar {
+    display: flex;
+    align-items: center;
+    height: var(--friends-invite-height);
+    padding: var(--friends-invite-pad);
+    border: var(--friends-invite-border);
+    border-radius: var(--friends-invite-radius);
+    background-color: var(--friends-invite-bg);
+    background-image: var(--grain);
+    background-blend-mode: var(--friends-invite-grain-blend);
+    background-size: var(--friends-invite-grain-size);
+    box-shadow: var(--friends-invite-shadow);
+    backdrop-filter: var(--friends-invite-blur);
+    transition: var(--friends-invite-motion);
+  }
+
+  .invite-bar:focus-within {
+    border-color: var(--friends-invite-focus-border);
+    box-shadow: var(--friends-invite-focus-shadow);
+  }
+
+  .invite-bar__input {
+    flex: 1 1 auto;
+    min-width: 0;
+    height: 100%;
+    padding: var(--friends-invite-input-pad);
+    border: 0;
+    background: transparent;
+    color: var(--friends-invite-input-color);
+    font-family: var(--font-ui);
+    font-size: var(--friends-invite-input-size);
+    line-height: var(--friends-invite-input-leading);
+  }
+
+  .invite-bar__input::placeholder {
+    color: var(--muted);
+    opacity: var(--friends-invite-placeholder-opacity);
+  }
+
+  .invite-bar__input:focus {
+    outline: none;
+  }
+
+  /* Invite submit reuses the shared .d46-action-button surface (gradient,
+     grain, press scale); these handles tune it to the invite pill. */
+  .invite-bar__submit {
+    --d46-action-border: var(--friends-invite-submit-border);
+    --d46-action-grain-size: var(--friends-invite-submit-grain-size);
+    --d46-action-shadow: var(--friends-invite-submit-shadow);
+    --d46-action-icon-size: var(--friends-invite-submit-icon-size);
+    --d46-action-icon-stroke: var(--friends-invite-submit-icon-stroke);
+    --d46-action-hover-filter: var(--friends-invite-submit-hover-filter);
+  }
+
+  .invite-bar__submit:focus-visible,
+  .invite-link-button:focus-visible,
+  .invite-link-result button:focus-visible,
+  .friend-accept:focus-visible,
+  .friend-text-btn:focus-visible,
+  .friend-icon-btn:focus-visible,
+  .friend-body:focus-visible,
+  .empty-cta:focus-visible {
+    outline: var(--friends-focus-ring);
+    outline-offset: var(--friends-focus-offset);
+  }
+
+  .invite-link-row {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--friends-link-row-gap);
+    margin-top: var(--friends-link-row-mt);
+  }
+
+  .invite-link-button {
+    min-height: var(--friends-link-button-min-h);
+    padding: var(--friends-link-button-pad);
+    border: 0;
+    background: transparent;
+    color: var(--friends-link-button-color);
+    font-family: var(--font-ui);
+    font-size: var(--friends-link-button-size);
+    font-weight: var(--friends-link-button-weight);
+    line-height: var(--friends-link-button-leading);
+    letter-spacing: var(--friends-link-button-tracking);
+    cursor: pointer;
+  }
+
+  .invite-link-result {
+    display: flex;
+    gap: var(--friends-link-result-gap);
+    width: 100%;
+    padding: var(--friends-link-result-pad);
+  }
+
+  .invite-link-result[hidden] {
+    display: none;
+  }
+
+  .invite-link-result input {
+    flex: 1 1 auto;
+    min-width: 0;
+    height: var(--friends-link-input-h);
+    padding: var(--friends-link-input-pad);
+    border: var(--friends-link-input-border);
+    border-radius: var(--friends-link-input-radius);
+    background: var(--friends-link-input-bg);
+    color: var(--friends-link-input-color);
+    font-family: var(--font-ui);
+    font-size: var(--friends-link-input-size);
+  }
+
+  .invite-link-result button {
+    flex: none;
+    min-height: var(--friends-link-copy-min-h);
+    padding: var(--friends-link-copy-pad);
+    border: var(--friends-link-copy-border);
+    border-radius: var(--friends-link-copy-radius);
+    background: var(--friends-link-copy-bg);
+    color: var(--friends-link-copy-color);
+    font-family: var(--font-ui);
+    font-size: var(--friends-link-copy-size);
+    font-weight: var(--friends-link-copy-weight);
+    cursor: pointer;
+  }
+
+  .invite-link-status {
+    margin: 0;
+    color: var(--friends-link-status-color);
+    font-family: var(--font-ui);
+    font-size: var(--friends-link-status-size);
+    line-height: var(--friends-link-status-leading);
+    text-align: center;
+  }
+
+  .invite-link-status:empty {
+    display: none;
+  }
+
+  .circle-lists {
+    display: flex;
+    flex-direction: column;
+    gap: var(--friends-lists-gap);
+    margin-top: var(--friends-lists-mt);
+  }
+
+  .group {
+    min-width: 0;
+  }
+
+  .group__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--friends-group-head-gap);
+    padding: var(--friends-group-head-pad);
+    margin-bottom: var(--friends-group-head-mb);
+  }
+
+  .group__title {
+    margin: 0;
+    color: var(--friends-group-title-color);
+    font-family: var(--font-ui);
+    font-size: var(--friends-group-title-size);
+    font-weight: var(--friends-group-title-weight);
+    line-height: var(--friends-group-title-leading);
+    letter-spacing: var(--friends-group-title-tracking);
+    text-transform: uppercase;
+  }
+
+  .group__count {
+    color: var(--friends-group-count-color);
+    font-family: var(--font-ui);
+    font-size: var(--friends-group-count-size);
+    line-height: var(--friends-group-count-leading);
+    letter-spacing: var(--friends-group-count-tracking);
+  }
+
+  .friend-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .friend-row {
+    display: flex;
+    align-items: center;
+    gap: var(--friends-row-gap);
+    min-width: 0;
+    padding: var(--friends-row-pad);
+  }
+
+  .friend-row form {
+    margin: 0;
+  }
+
+  .friend-body {
+    display: flex;
+    align-items: center;
+    flex: 1 1 auto;
+    gap: var(--friends-body-gap);
+    min-width: 0;
+    color: inherit;
+    text-decoration: none;
+    border-radius: var(--friends-body-radius);
+  }
+
+  .friend-copy {
+    display: flex;
+    flex-direction: column;
+    gap: var(--friends-copy-gap);
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .friend-name {
+    margin: 0;
+    overflow: hidden;
+    color: var(--friends-name-color);
+    font-family: var(--font-ui);
+    font-size: var(--friends-name-size);
+    font-weight: var(--friends-name-weight);
+    line-height: var(--friends-name-leading);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .friend-meta {
+    margin: 0;
+    overflow: hidden;
+    color: var(--friends-meta-color);
+    font-family: var(--font-ui);
+    font-size: var(--friends-meta-size);
+    line-height: var(--friends-meta-leading);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .friend-date {
+    display: none;
+  }
+
+  .friend-actions {
+    display: flex;
+    align-items: center;
+    flex: none;
+    gap: var(--friends-actions-gap);
+  }
+
+  .friend-accept {
+    min-height: var(--friends-accept-min-h);
+    padding: var(--friends-accept-pad);
+    font-size: var(--friends-accept-size);
+  }
+
+  .friend-text-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: var(--friends-text-btn-min-w);
+    min-height: var(--friends-text-btn-min-h);
+    padding: var(--friends-text-btn-pad);
+    border: 0;
+    background: transparent;
+    color: var(--friends-text-btn-color);
+    font-family: var(--font-ui);
+    font-size: var(--friends-text-btn-size);
+    font-weight: var(--friends-text-btn-weight);
+    line-height: var(--friends-text-btn-leading);
+    cursor: pointer;
+  }
+
+  .friend-text-btn:active {
+    color: var(--friends-text-btn-active-color);
+    filter: var(--friends-text-btn-active-filter);
+  }
+
+  .friend-icon-btn {
+    display: grid;
+    place-items: center;
+    width: var(--friends-icon-btn-size);
+    height: var(--friends-icon-btn-size);
+    padding: 0;
+    border: var(--friends-icon-btn-border);
+    border-radius: var(--friends-icon-btn-radius);
+    background: var(--friends-icon-btn-bg);
+    color: var(--friends-icon-btn-color);
+    text-decoration: none;
+    cursor: pointer;
+  }
+
+  .friend-icon-btn svg {
+    width: var(--friends-icon-btn-icon-size);
+    height: var(--friends-icon-btn-icon-size);
+    fill: none;
+    stroke: currentColor;
+    stroke-width: var(--friends-icon-btn-icon-stroke);
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .friend-icon-btn:active {
+    transform: scale(var(--friends-icon-btn-active-scale));
+  }
+
+  :global(.friend-avatar) {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: var(--friends-avatar-size);
+    height: var(--friends-avatar-size);
+    overflow: hidden;
+    border-radius: var(--friends-avatar-radius);
+    color: var(--friends-avatar-color);
+    background: var(--friends-avatar-bg);
+    font-family: var(--font-ui);
+    font-size: var(--friends-avatar-font-size);
+    font-weight: var(--friends-avatar-font-weight);
+    line-height: 1;
+  }
+
+  :global(.friend-avatar--img) {
+    display: block;
+    object-fit: cover;
+  }
+
+  :global(.friend-avatar--gold) {
+    background: var(--friends-avatar-gold);
+  }
+
+  :global(.friend-avatar--foam) {
+    background: var(--friends-avatar-foam);
+  }
+
+  :global(.friend-avatar--rose) {
+    background: var(--friends-avatar-rose);
+  }
+
+  :global(.friend-avatar--iris) {
+    background: var(--friends-avatar-iris);
+  }
+
+  .friend-avatar--link {
+    border: var(--friends-avatar-link-border);
+    background: var(--friends-avatar-link-bg);
+    color: var(--friends-avatar-link-color);
+    font-size: var(--friends-avatar-link-size);
+  }
+
+  .empty-card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--friends-empty-gap);
+    margin: 0;
+    padding: var(--friends-empty-pad);
+    text-align: center;
+  }
+
+  .empty-card h2 {
+    margin: var(--friends-empty-title-mt) 0 0;
+    color: var(--friends-empty-title-color);
+    font-family: var(--font-wordmark);
+    font-size: var(--friends-empty-title-size);
+    font-weight: var(--friends-empty-title-weight);
+    line-height: var(--friends-empty-title-leading);
+    letter-spacing: var(--friends-empty-title-tracking);
+  }
+
+  .empty-copy {
+    max-width: var(--friends-empty-copy-max-w);
+    margin: 0;
+    color: var(--friends-empty-copy-color);
+    font-family: var(--font-ui);
+    font-size: var(--friends-empty-copy-size);
+    line-height: var(--friends-empty-copy-leading);
+  }
+
+  .empty-cta {
+    margin-top: var(--friends-empty-cta-mt);
+    font-size: var(--friends-empty-cta-size);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .invite-link-button:hover,
+    .friend-text-btn:hover {
+      color: var(--friends-hover-text-color);
+    }
+
+    .friend-icon-btn:hover {
+      border-color: var(--friends-icon-btn-hover-border);
+      background: var(--friends-icon-btn-hover-bg);
+    }
+  }
+
+  @media (min-width: 1100px) {
+    .friends-panel {
+      max-width: var(--friends-panel-wide-max-w);
+    }
+
+    .invite-bar {
+      height: var(--friends-invite-wide-height);
+      padding: var(--friends-invite-pad);
+    }
+
+    .invite-bar__input {
+      padding: var(--friends-invite-input-pad-wide);
+    }
+
+    .friend-row {
+      gap: var(--friends-row-wide-gap);
+      padding: var(--friends-row-wide-pad);
+    }
+
+    .friend-name {
+      font-size: var(--friends-name-wide-size);
+    }
+
+    .friend-meta {
+      font-size: var(--friends-meta-wide-size);
+    }
+
+    .friend-date {
+      display: inline;
+    }
+
+    .circle-lists {
+      gap: var(--friends-lists-wide-gap);
+      margin-top: var(--friends-lists-wide-mt);
+    }
+  }
+</style>

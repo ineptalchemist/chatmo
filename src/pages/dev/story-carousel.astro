@@ -1,0 +1,612 @@
+---
+// Development-only interactive preview of the D46 single-component StoryCarousel.
+// Deterministic fixture cast (same stories/scenes as /dev/stories), no network.
+// Click a card to expand it in place, swipe/drag or use arrows/dots to move,
+// swipe up / scroll down or use the comments button to reveal the underlay chat,
+// Escape or the close button to collapse. Never wire production content here.
+import '../../styles/tokens.css';
+import '../../styles/theme.css';
+import '../../styles/primitives.css';
+import '../../styles/global.css';
+import '../../styles/d46.css';
+import DevThemeToolbar from '../../components/DevThemeToolbar.astro';
+import StoriesTopBar from '../../components/StoriesTopBar.astro';
+import StoryCarousel from '../../components/StoryCarousel.astro';
+import StoryDock from '../../components/StoryDock.astro';
+import MorphComposer from '../../components/MorphComposer.astro';
+import {
+  storyRecordUri,
+  type StoryCommentItem,
+  type StoryItem,
+} from '../../server/space-view';
+import { orderCarouselStories } from '../../server/story-carousel-order';
+
+const NOW = '2026-12-21T18:00:00.000Z';
+
+const MAYA_REPO = 'did:plc:mayamayamayamayamayamaya';
+const THEO_REPO = 'did:plc:theotheotheotheotheotheo';
+const INES_REPO = 'did:plc:inesinesinesinesinesinec';
+const JULES_REPO = 'did:plc:julesjulesjulesjulesjules';
+const NOOR_REPO = 'did:plc:noornoornoornoornoornoorno';
+const OMAR_REPO = 'did:plc:omaromaromaromaromaromar';
+const PRIYA_REPO = 'did:plc:priyapriyapriyapriyapriya';
+const YOU_REPO = 'did:plc:youyouyouyouyouyouyouyou';
+
+const previewViewer = {
+  did: YOU_REPO,
+  profile: { displayName: 'you', handle: 'you.bsky.social' },
+};
+
+const BLOB = {
+  cid: 'bafkreihdwdcefgh4dqkjv67uzcmw7ojee6xedzdetojuzjevtenxquvyku',
+  mimeType: 'image/png',
+  size: 11054,
+};
+
+interface FixtureStoryInput {
+  repo: string;
+  rkey: string;
+  text: string;
+  createdAt: string;
+  expiresAt: string;
+  authorName: string;
+  handle?: string;
+}
+
+function makeStory(input: FixtureStoryInput): StoryItem {
+  return {
+    repo: input.repo,
+    rkey: input.rkey,
+    text: input.text,
+    image: { ...BLOB },
+    createdAt: input.createdAt,
+    expiresAt: input.expiresAt,
+    cid: BLOB.cid,
+    uri: storyRecordUri(input.repo, input.rkey),
+    author: {
+      displayName: input.authorName,
+      handle: input.handle ?? `${input.authorName}.bsky.social`,
+    },
+  };
+}
+
+const mayaStory = makeStory({
+  repo: MAYA_REPO,
+  rkey: 'maya-dusk',
+  text: 'golden hour walk',
+  createdAt: '2026-12-21T17:05:00.000Z',
+  expiresAt: '2026-12-21T21:00:00.000Z',
+  authorName: 'maya',
+});
+const theoStory = makeStory({
+  repo: THEO_REPO,
+  rkey: 'theo-sea',
+  text: 'night swim',
+  createdAt: '2026-12-21T16:40:00.000Z',
+  expiresAt: '2026-12-21T23:00:00.000Z',
+  authorName: 'theo',
+});
+const inesStory = makeStory({
+  repo: INES_REPO,
+  rkey: 'ines-garden',
+  text: 'tomatoes are ripe',
+  createdAt: '2026-12-21T16:10:00.000Z',
+  expiresAt: '2026-12-21T19:00:00.000Z',
+  authorName: 'ines',
+});
+const julesStory = makeStory({
+  repo: JULES_REPO,
+  rkey: 'jules-lanterns',
+  text: 'lantern picnic',
+  createdAt: '2026-12-21T16:30:00.000Z',
+  expiresAt: '2026-12-22T04:00:00.000Z',
+  authorName: 'jules',
+});
+const noorStory = makeStory({
+  repo: NOOR_REPO,
+  rkey: 'noor-garden',
+  text: 'library haul',
+  createdAt: '2026-12-21T16:25:00.000Z',
+  expiresAt: '2026-12-21T22:00:00.000Z',
+  authorName: 'noor',
+});
+const omarStory = makeStory({
+  repo: OMAR_REPO,
+  rkey: 'omar-sea',
+  text: 'ferry at dusk',
+  createdAt: '2026-12-21T16:35:00.000Z',
+  expiresAt: '2026-12-22T02:00:00.000Z',
+  authorName: 'omar',
+});
+const priyaStory = makeStory({
+  repo: PRIYA_REPO,
+  rkey: 'priya-rooftop',
+  text: 'rooftop seedlings',
+  createdAt: '2026-12-21T16:05:00.000Z',
+  expiresAt: '2026-12-22T00:30:00.000Z',
+  authorName: 'priya',
+});
+// Extra fixture stories to exercise D46 ordering: one per story record,
+// oldest -> newest after the pinned viewer story, multiple stories per author.
+const mayaEarlyStory = makeStory({
+  repo: MAYA_REPO,
+  rkey: 'maya-lunch',
+  text: 'lunch in the park',
+  createdAt: '2026-12-21T15:40:00.000Z',
+  expiresAt: '2026-12-22T15:40:00.000Z',
+  authorName: 'maya',
+});
+const ownOlderStory = makeStory({
+  repo: YOU_REPO,
+  rkey: 'you-morning',
+  text: 'morning coffee',
+  createdAt: '2026-12-21T15:10:00.000Z',
+  expiresAt: '2026-12-22T15:10:00.000Z',
+  authorName: 'you',
+});
+const ownLatestStory = makeStory({
+  repo: YOU_REPO,
+  rkey: 'you-evening',
+  text: 'evening swim',
+  createdAt: '2026-12-21T16:50:00.000Z',
+  expiresAt: '2026-12-22T16:50:00.000Z',
+  authorName: 'you',
+});
+
+const DUSK = { src: '/dev/story-scenes/dusk.png', alt: 'violet-rose dusk hills with a low sun' };
+const SEA = { src: '/dev/story-scenes/sea.png', alt: 'night-blue sea under a pale moon' };
+const GARDEN = {
+  src: '/dev/story-scenes/garden.png',
+  alt: 'green morning garden with a warm sun',
+};
+const scenes: Record<string, { src: string; alt: string }> = {
+  'maya-dusk': DUSK,
+  'maya-lunch': GARDEN,
+  'theo-sea': SEA,
+  'ines-garden': GARDEN,
+  'jules-lanterns': DUSK,
+  'noor-garden': GARDEN,
+  'omar-sea': SEA,
+  'priya-rooftop': DUSK,
+  'you-morning': GARDEN,
+  'you-evening': SEA,
+};
+
+const ownStories = [ownOlderStory, ownLatestStory];
+const mutualStories = [
+  mayaEarlyStory,
+  mayaStory,
+  theoStory,
+  inesStory,
+  julesStory,
+  noorStory,
+  omarStory,
+  priyaStory,
+];
+const ordered = orderCarouselStories(
+  { own: ownStories, mutuals: mutualStories },
+  NOW,
+  { viewerDid: YOU_REPO },
+);
+const activeMutuals = ordered.activeMutualCount;
+
+const mayaUri = storyRecordUri(MAYA_REPO, mayaStory.rkey);
+const theoUri = storyRecordUri(THEO_REPO, theoStory.rkey);
+
+function makeComment(
+  repo: string,
+  rkey: string,
+  storyUri: string,
+  authorName: string,
+  text: string,
+  createdAt: string,
+): StoryCommentItem {
+  return {
+    repo,
+    rkey,
+    storyUri,
+    text,
+    createdAt,
+    expiresAt: '2026-12-22T18:00:00.000Z',
+    cid: BLOB.cid,
+    author: { displayName: authorName, handle: `${authorName}.bsky.social` },
+  };
+}
+
+const mayaComments: StoryCommentItem[] = [
+  makeComment(NOOR_REPO, 'c-noor-1', mayaUri, 'noor', 'saving this walk for saturday', '2026-12-21T17:44:00.000Z'),
+  makeComment(NOOR_REPO, 'c-noor-2', mayaUri, 'noor', 'the ridge turned violet right at the end', '2026-12-21T17:46:00.000Z'),
+  makeComment(JULES_REPO, 'c-jules', mayaUri, 'jules', 'that sky is unreal', '2026-12-21T17:51:00.000Z'),
+  makeComment(MAYA_REPO, 'c-maya', mayaUri, 'maya', 'thank you all — it really lasted a moment', '2026-12-21T17:52:00.000Z'),
+  makeComment(INES_REPO, 'c-ines', mayaUri, 'ines', 'the way the hills went dark first and then violet — perfect timing with the walk home.', '2026-12-21T17:56:00.000Z'),
+  makeComment(THEO_REPO, 'c-theo', mayaUri, 'theo', 'golden hour indeed', '2026-12-21T17:58:00.000Z'),
+  makeComment(OMAR_REPO, 'c-omar', mayaUri, 'omar', 'those hills!', '2026-12-21T17:59:00.000Z'),
+];
+const theoComments: StoryCommentItem[] = [
+  makeComment(MAYA_REPO, 'c-maya-theo-1', theoUri, 'maya', 'the water looks so calm', '2026-12-21T17:50:00.000Z'),
+  makeComment(INES_REPO, 'c-ines-theo-1', theoUri, 'ines', 'night swim season!', '2026-12-21T17:55:00.000Z'),
+];
+
+const commentsByKey: Record<string, StoryCommentItem[]> = {
+  'maya-dusk': mayaComments,
+  'theo-sea': theoComments,
+};
+
+const slides = ordered.slides.map((entry) => {
+  const scene = scenes[entry.story.rkey];
+  return {
+    story: entry.story,
+    own: entry.own,
+    comments: commentsByKey[entry.story.rkey] ?? [],
+    imageSrc: scene?.src,
+    imageAlt: scene?.alt,
+  };
+});
+
+type ScreenKey =
+  | 'mobile'
+  | 'desktop'
+  | 'mobile-expanded'
+  | 'desktop-expanded'
+  | 'mobile-expanded-chat'
+  | 'desktop-expanded-chat';
+
+interface ScreenDef {
+  key: ScreenKey;
+  frame: 'mobile' | 'desktop';
+  title: string;
+  note: string;
+  expanded?: boolean;
+  chatOpen?: boolean;
+}
+
+const ALL_SCREENS: ScreenDef[] = [
+  {
+    key: 'mobile',
+    frame: 'mobile',
+    title: 'Mobile · single carousel (rail)',
+    note: '390×844 · 10 active stories: your latest pinned first, the rest oldest→newest · circular swipe/arrows wrap both ways · click a card to grow it upward while the story dock morphs into the reply bar; scroll or swipe up for chat; Escape, close, or double tap collapses to the centered slot',
+  },
+  {
+    key: 'desktop',
+    frame: 'desktop',
+    title: 'Desktop · single carousel (rail)',
+    note: '1440×900 · one card per story in circular order; swipe/arrows/dots hand expansion around the ring; expanded card covers the top bar and the dock morphs into the reply bar',
+  },
+  {
+    key: 'mobile-expanded',
+    frame: 'mobile',
+    title: 'Mobile · expanded card',
+    note: '390×844 · first card expands upward over the top bar; siblings slid out; underlay chat closed',
+    expanded: true,
+  },
+  {
+    key: 'desktop-expanded',
+    frame: 'desktop',
+    title: 'Desktop · expanded card',
+    note: '1440×900 · first card expands upward over the top bar; adjacent cards dimmed at the sides; underlay chat closed',
+    expanded: true,
+  },
+  {
+    key: 'mobile-expanded-chat',
+    frame: 'mobile',
+    title: 'Mobile · expanded card + underlay chat',
+    note: '390×844 · vertical lift reveals the 42% underlay chat with story comments and composer',
+    expanded: true,
+    chatOpen: true,
+  },
+  {
+    key: 'desktop-expanded-chat',
+    frame: 'desktop',
+    title: 'Desktop · expanded card + underlay chat',
+    note: '1440×900 · vertical lift reveals the 42% underlay chat with story comments and composer',
+    expanded: true,
+    chatOpen: true,
+  },
+];
+
+const DEFAULT_KEYS = new Set<ScreenKey>(['mobile', 'desktop']);
+const selectedKey = Astro.url.searchParams.get('screen');
+const selected = ALL_SCREENS.find((screen) => screen.key === selectedKey) ?? null;
+const solo = selected !== null;
+const shownScreens = selected ? [selected] : ALL_SCREENS.filter((screen) => DEFAULT_KEYS.has(screen.key));
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" href="data:," />
+    <title>chatmo - story carousel preview</title>
+    <link rel="preload" href="/fonts/SpaceMono-Bold.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/DMMono-Regular.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/DMMono-Medium.woff2" as="font" type="font/woff2" crossorigin />
+  </head>
+  <body class:list={['preview', { 'preview--solo': solo }]}>
+    {!solo && <DevThemeToolbar active="carousel" />}
+    {!solo && (
+      <header class="preview-head">
+        <p class="preview-kicker">Development preview · single-component story carousel</p>
+        <h1>Story carousel · grow in place prototype</h1>
+        <p class="preview-intro">
+          One DOM node per story card, one card per active story record: the viewer's latest story
+          is pinned first, and every other story (including the viewer's older stories) follows
+          oldest-posted to newest-posted. The rail is circular: prev/swipe right from the pinned
+          first card wraps to the newest story at the end, and next/swipe left wraps back to the
+          pinned card. Click a card to grow it upward in place over the top bar while siblings slide
+          aside; the selected card hands off to neighbors with swipe/drag, arrows, dots, or horizontal
+          wheel/Shift+wheel; scroll down or swipe up to reveal the 42% underlay chat; Escape, the close
+          button, or double click / double tap on the card collapses it back to its slot, re-centered.
+          Expanding also morphs the story dock into the reply bar at the bottom; sending opens chat
+          and appends a local comment. The scroll indicator bar lives inside the component with the
+          cards and footer controls.
+        </p>
+        <p class="preview-links">
+          Single screens:
+          {ALL_SCREENS.map((screen, index) => (
+            <>
+              {index > 0 && <span aria-hidden="true"> · </span>}
+              <a href={`/dev/story-carousel?screen=${screen.key}`}>{screen.key}</a>
+            </>
+          ))}
+        </p>
+      </header>
+    )}
+
+    <div class="screens">
+      {shownScreens.map((screen) => (
+        <section
+          class:list={['screen-block', `screen-block--${screen.frame}`]}
+          id={`screen-${screen.key}`}
+          aria-label={screen.title}
+        >
+          {!solo && (
+            <h2 class="screen-label">
+              {screen.title}
+              <span class="screen-note">{screen.note}</span>
+            </h2>
+          )}
+          <div
+            class:list={['frame', `frame--${screen.frame}`, { 'frame--solo': solo }]}
+            data-frame={screen.frame}
+          >
+            <div class="screen">
+              <StoriesTopBar activeCount={activeMutuals} viewer={previewViewer} />
+              <div class="carousel-body">
+                <StoryCarousel
+                  slides={slides}
+                  now={NOW}
+                  initialExpandedIndex={screen.expanded ? 0 : null}
+                  initialChatOpen={screen.chatOpen ?? false}
+                  viewerDid={YOU_REPO}
+                  idPrefix={`${screen.key}-`}
+                  showComposer={false}
+                />
+              </div>
+              <div class="screen-dock">
+                <div class="morph-dock d46-dock-surface" data-morph-dock>
+                  <div class="morph-dock__reply d46-morph-panel">
+                    <MorphComposer
+                      kind="reply"
+                      inputId={`${screen.key}-morph-reply`}
+                      label="Reply to this story"
+                      placeholder="add a reply…"
+                      sendLabel="Send story reply"
+                      maxlength={300}
+                    />
+                  </div>
+                  <StoryDock idPrefix={`${screen.key}-`} active="stories" />
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+      ))}
+    </div>
+
+    <script>
+      // Preview-only glue: the morphing dock's reply form forwards its text to
+      // the carousel as a local comment event, closes open dock popovers when
+      // the card expands, and clears drafts on collapse.
+      function setupMorphDocks(): void {
+        for (const screen of document.querySelectorAll<HTMLElement>('.screen')) {
+          const carousel = screen.querySelector<HTMLElement>('.story-carousel');
+          const form = screen.querySelector<HTMLFormElement>('[data-morph-reply]');
+          const input = form?.querySelector<HTMLInputElement>('input[name="text"]') ?? null;
+          if (!carousel || !form || !input) continue;
+
+          form.addEventListener('submit', (event) => {
+            event.preventDefault();
+            const text = input.value.trim();
+            if (!text) return;
+            carousel.dispatchEvent(
+              new CustomEvent('story-carousel:reply', { detail: { text }, bubbles: true }),
+            );
+            input.value = '';
+          });
+
+          let lastState = carousel.dataset.state;
+          const sync = (): void => {
+            const state = carousel.dataset.state;
+            if (state === lastState) return;
+            lastState = state;
+            if (state === 'expanded') {
+              for (const popover of screen.querySelectorAll<
+                HTMLElement & { hidePopover?: () => void }
+              >('[data-dock-popover][popover]')) {
+                if (popover.matches(':popover-open')) popover.hidePopover?.();
+              }
+            } else {
+              input.blur();
+              input.value = '';
+            }
+          };
+          new MutationObserver(sync).observe(carousel, {
+            attributes: true,
+            attributeFilter: ['data-state'],
+          });
+        }
+      }
+      setupMorphDocks();
+    </script>
+  </body>
+</html>
+
+<style>
+  :global(html) {
+    background: var(--color-bg);
+  }
+
+  /* D46 story-carousel preview page handles. Shared chrome/primitives live in
+     d46.css; carousel handles live in StoryCarousel.astro. */
+  .preview {
+    --story-dock-bottom: max(clamp(28px, 4.5dvh, 40px), calc(var(--safe-bottom) + 20px));
+    --story-morph-duration: 380ms;
+    --story-morph-ease: var(--motion-ease-out);
+    --story-morph-open-w: min(
+      460px,
+      calc(100% - 20px),
+      calc((var(--sc-viewport-h, 100dvh) - 260px) * 306 / 480)
+    );
+    --story-morph-tab-motion: 220ms var(--motion-ease-out);
+    --story-morph-reply-motion: 280ms var(--motion-ease-out);
+  }
+
+  .frame--mobile {
+    --story-card-width: 306px;
+    --sc-viewport-h: var(--d46-preview-mobile-h);
+  }
+
+  .frame--desktop {
+    --story-card-width: 350px;
+    --sc-viewport-h: var(--d46-preview-desktop-h);
+  }
+
+  .screen {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+    background-color: var(--shell);
+    background-image:
+      var(--grain-fine),
+      radial-gradient(circle at 86% 18%, var(--shell-atmosphere-b) 0%, transparent 56%),
+      radial-gradient(circle at 18% 82%, color-mix(in srgb, var(--shell-atmosphere-a) 62%, transparent) 0%, transparent 46%),
+      radial-gradient(circle at 52% 48%, color-mix(in srgb, var(--shell-2) 72%, var(--shell)) 0%, var(--shell) 78%);
+    background-blend-mode: soft-light, normal, normal, normal;
+    background-size: 88px, auto, auto, auto;
+  }
+
+  .carousel-body {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    align-items: stretch;
+    min-height: 0;
+    padding-top: 12px;
+  }
+
+  .screen :global(.topbar) {
+    transition: opacity 0.16s ease;
+  }
+
+  .screen-dock {
+    position: relative;
+    z-index: 13;
+    display: flex;
+    flex: none;
+    justify-content: center;
+    width: 100%;
+    margin-top: auto;
+    padding-bottom: var(--story-dock-bottom);
+  }
+
+  .screen:has(:global(.story-carousel[data-state='expanded'])) :global(.topbar) {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+  }
+
+  /* Story dock <-> reply bar morph: one shared pill surface whose width
+     grows while the dock tabs/camera fade out and the reply input fades in. */
+  .morph-dock {
+    position: relative;
+    display: flex;
+    align-items: stretch;
+    width: var(--size-dock-w);
+    height: var(--size-dock-h);
+    margin-inline: auto;
+    transition:
+      width var(--story-morph-duration) var(--story-morph-ease),
+      border-color 0.16s ease,
+      box-shadow 0.2s ease;
+  }
+
+  .screen:has(:global(.story-carousel[data-state='expanded'])) .morph-dock {
+    width: var(--story-morph-open-w);
+    border: var(--d46-dock-border-open);
+  }
+
+  .morph-dock :global(.story-dock) {
+    position: absolute;
+    z-index: 1;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+
+  .morph-dock :global(.story-dock .dock) {
+    width: 100%;
+    height: 100%;
+    border: 0;
+    border-radius: inherit;
+    background: transparent;
+    box-shadow: none;
+    backdrop-filter: none;
+  }
+
+  .morph-dock :global(.story-dock .dock-tab),
+  .morph-dock :global(.story-dock .dock-camera) {
+    visibility: visible;
+    transition:
+      opacity 160ms ease,
+      transform var(--story-morph-tab-motion),
+      visibility 0s linear 0s;
+  }
+
+  .screen:has(:global(.story-carousel[data-state='expanded']))
+    .morph-dock
+    :global(.story-dock .dock-tab),
+  .screen:has(:global(.story-carousel[data-state='expanded']))
+    .morph-dock
+    :global(.story-dock .dock-camera) {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transform: scale(0.9);
+    transition:
+      opacity 140ms ease,
+      transform var(--story-morph-tab-motion),
+      visibility 0s linear 140ms;
+  }
+
+  .morph-dock__reply {
+    transition:
+      opacity 160ms ease,
+      transform var(--story-morph-tab-motion),
+      visibility 0s linear 180ms;
+  }
+
+  .screen:has(:global(.story-carousel[data-state='expanded'])) .morph-dock__reply {
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+    transform: translateY(0);
+    transition:
+      opacity 220ms ease 40ms,
+      transform var(--story-morph-reply-motion) 20ms,
+      visibility 0s linear 0s;
+  }
+</style>

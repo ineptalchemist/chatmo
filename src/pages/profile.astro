@@ -1,19 +1,17 @@
 ---
-// D35/D37/D40 profile hub at /profile: session guard, friends POST boundary and
-// the pure view model live here; identity, friends intro, circle lists, the
-// D42 "Your home" card and settings render from focused components. /profile
-// renders no dock (D40). D41 S3: the top bar is the shared persisted
-// AppTopBar (variant="profile", current profile button). Signed-out visitors
+// D46 live profile hub at /profile: session guard, friends POST boundary and
+// the pure view models live here; ProfileHub renders the three-tab surface
+// (public HomePage / minimal friends / minimal settings) inside the shared
+// persisted AppTopBar, which swaps its profile button for ProfileTabs on this
+// route. `?tab=friends|settings` selects the tab; native friends POSTs return
+// to the friends tab. /profile renders no dock (D40). Signed-out visitors
 // redirect to `/`; every friends action is a native POST back to /profile.
-// Tests: profile-hub/home-builder units; e2e/04-profile, 11-friends-handshake, 18-persist-topbar.
+// Tests: profile-hub/home-builder/profile-hub-tabs units; e2e/04-profile, 11-friends-handshake, 18-persist-topbar.
 import '../styles/profile.css';
 import Base from '../layouts/Base.astro';
+import '../styles/d46.css';
 import AppTopBar from '../components/AppTopBar.astro';
-import ProfileIdentity from '../components/ProfileIdentity.astro';
-import ProfileFriendsIntro from '../components/ProfileFriendsIntro.astro';
-import ProfileCircleLists from '../components/ProfileCircleLists.astro';
-import ProfileHomeCard from '../components/ProfileHomeCard.astro';
-import ProfileSettings from '../components/ProfileSettings.astro';
+import ProfileHub from '../components/ProfileHub.astro';
 import {
   resolveViewer,
   type FriendsState,
@@ -31,6 +29,7 @@ import {
   parseProfilePostForm,
 } from '../server/views/profile-view';
 import { buildHomeView } from '../server/views/home-view';
+import { buildSettingsView } from '../server/views/settings-view';
 import {
   isEnhancedMutationRequest,
   isSameOrigin,
@@ -57,6 +56,13 @@ if (enhancedMutation) {
   if (!session) return Astro.redirect('/');
 }
 const { did, view } = session;
+
+type ProfileTab = 'profile' | 'friends' | 'settings';
+const PROFILE_TABS: ProfileTab[] = ['profile', 'friends', 'settings'];
+function profileTabParam(value: string | null): ProfileTab {
+  return PROFILE_TABS.includes(value as ProfileTab) ? (value as ProfileTab) : 'profile';
+}
+let activeTab = profileTabParam(Astro.url.searchParams.get('tab'));
 let error: string | null = null;
 
 if (Astro.request.method === 'POST') {
@@ -102,7 +108,7 @@ if (Astro.request.method === 'POST') {
         ...(parsed.intent === 'invite' ? {} : { did: parsed.did }),
       });
     }
-    return Astro.redirect('/profile');
+    return Astro.redirect('/profile?tab=friends');
   } catch (cause) {
     logServerError('could not apply a friends action', cause);
     if (enhancedMutation) {
@@ -111,6 +117,7 @@ if (Astro.request.method === 'POST') {
         message: friendsActionErrorMessage(cause),
       });
     }
+    activeTab = 'friends';
     error = friendsActionErrorMessage(cause);
   }
 }
@@ -145,75 +152,29 @@ const profileView = buildProfileView({
   actionError: error,
   loadError,
 });
+const settingsView = buildSettingsView();
 ---
 
 <Base title="chatmo — profile">
   <div class="app-shell">
     <div class="page">
-    <AppTopBar
-      variant="profile"
-      viewer={{ did, profile: viewerProfile }}
-      current
-    />
-
-    <div class="profile-heading-row">
-      <div>
-        <p class="d45-eyebrow">your space</p>
-        <p class="d45-display-title profile-heading-title">profile</p>
-      </div>
-      <div class="profile-heading-actions">
-        <a class="profile-preview-link" href={`/home/${did}`}>
-          view page <span aria-hidden="true">↗</span>
-        </a>
-        <a class="profile-settings-btn" href="/settings" aria-label="App settings">
-          <span class="d45-icon-surface profile-settings-btn__surface" aria-hidden="true">
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <circle cx="12" cy="12" r="3.2"></circle>
-              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"></path>
-            </svg>
-          </span>
-        </a>
-      </div>
+      <AppTopBar
+        variant="profile"
+        viewer={{ did, profile: viewerProfile }}
+        current
+        profileTab={activeTab}
+      />
+      <ProfileHub
+        view={profileView}
+        homeView={homeView}
+        settingsView={settingsView}
+        defaultTab={activeTab}
+        showHeader={false}
+        syncUrl
+      />
     </div>
-
-    {profileView.alerts.length > 0 && (
-      <div class="friends-alerts">
-        {profileView.alerts.map((message) => (
-          <p class="friends-alert" role="alert">
-            {message}
-          </p>
-        ))}
-      </div>
-    )}
-
-    <div class="friends-layout" data-profile-friend-actions>
-      <div class="intro-col">
-        <ProfileIdentity identity={profileView.identity} />
-        <div id="invite">
-          <ProfileFriendsIntro mutualLabel={profileView.mutualLabel} />
-        </div>
-      </div>
-
-      <div class="circle-lists" id="circle">
-        <span id="invitations"></span>
-        {profileView.kind === 'ready' && (
-          <ProfileCircleLists
-            incoming={profileView.incoming}
-            outgoing={profileView.outgoing}
-            mutuals={profileView.mutuals}
-            showEmpty={profileView.showEmpty}
-          />
-        )}
-      </div>
-    </div>
-
-    <ProfileHomeCard view={homeView} />
-
-    <ProfileSettings />
-  </div>
   </div>
 </Base>
-
 
 <style>
   .page {
@@ -230,146 +191,10 @@ const profileView = buildProfileView({
     font-family: var(--typography-family-ui);
   }
 
-  /* Alerts in the new look (role="alert" stays for assistive tech) */
-  .friends-alerts {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-2);
-    width: 100%;
-    max-width: var(--size-profile-column-w);
-    margin: 12px auto 0;
-  }
-
-  .friends-alerts .friends-alert {
-    margin: 0;
-    padding: var(--space-3) var(--space-4);
-    border: var(--border-width) solid var(--color-danger);
-    border-radius: var(--radius-control);
-    background: var(--color-danger-bg);
-    color: var(--color-danger);
-    font-size: var(--typography-size-body);
-    line-height: var(--typography-line-height-body);
-  }
-
-  /* D45 profile heading row */
-  .profile-heading-row {
-    display: flex;
-    align-items: flex-end;
-    justify-content: space-between;
-    gap: 16px;
-    width: 100%;
-    max-width: var(--size-profile-column-w);
-    margin: 22px auto 0;
-  }
-
-  .profile-heading-title {
-    font-size: clamp(28px, 5vw, 40px);
-    line-height: 1;
-    letter-spacing: -0.055em;
-  }
-
-  .profile-heading-actions {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-  }
-
-  .profile-preview-link {
-    display: inline-flex;
-    align-items: center;
-    min-height: 44px;
-    padding: 0 4px 0 10px;
-    color: var(--muted);
-    font-size: 10px;
-    font-weight: 500;
-    text-decoration: none;
-  }
-
-  .profile-preview-link span {
-    margin-left: 5px;
-    color: var(--accent);
-    font-size: 13px;
-  }
-
-  .profile-settings-btn {
-    display: grid;
-    place-items: center;
-    flex: none;
-    width: 44px;
-    height: 44px;
-    margin-right: -3px;
-    border-radius: 14px;
-    color: var(--ink);
-    text-decoration: none;
-  }
-
-  .profile-settings-btn svg {
-    width: 18px;
-    height: 18px;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 1.55;
-    stroke-linecap: round;
-    stroke-linejoin: round;
-  }
-
-  .profile-settings-btn:focus-visible,
-  .profile-preview-link:focus-visible {
-    outline: 2px solid var(--focus-ring-shell);
-    outline-offset: 2px;
-  }
-
-  @media (hover: hover) and (pointer: fine) {
-    .profile-preview-link:hover {
-      color: var(--ink);
-    }
-
-    .profile-settings-btn:hover .profile-settings-btn__surface {
-      border-color: color-mix(in srgb, var(--ink) 32%, transparent);
-      filter: brightness(1.06);
-      transform: translateY(-1px);
-    }
-  }
-
-  /* Page body */
-  .friends-layout {
-    width: 100%;
-    max-width: var(--size-profile-column-w);
-    margin: 18px auto 0;
-  }
-
-  .intro-col {
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
-  }
-
-  /* D40: /profile renders no dock; the .page scroll fills the shell and its
-     safe-area padding keeps content clear of the home indicator. */
-
   @media (min-width: 1100px) {
     .page {
       padding: calc(var(--space-8) + var(--safe-top)) var(--size-gutter-desktop)
         calc(var(--space-12) + var(--safe-bottom));
-    }
-
-    .profile-heading-row {
-      max-width: var(--size-profile-layout-w);
-      margin: 34px 0 0;
-    }
-
-    .friends-alerts {
-      max-width: var(--size-profile-layout-w);
-      margin: var(--space-4) 0 0;
-    }
-
-    .friends-layout {
-      display: grid;
-      grid-template-columns: minmax(0, 384fr) minmax(0, 760fr);
-      column-gap: var(--size-profile-column-gap);
-      align-items: start;
-      max-width: var(--size-profile-layout-w);
-      margin: 24px 0 0;
     }
   }
 </style>

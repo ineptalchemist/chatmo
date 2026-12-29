@@ -81,9 +81,10 @@ describe('D45 story chat comments/chat-room mode toggle', () => {
     expect(html).toContain('right side reply');
   });
 
-  it('passes the signed-in viewer DID from /stories into the unified viewer', async () => {
+  it('passes the signed-in viewer DID from /stories into the live carousel', async () => {
     const stories = await read('src/pages/stories.astro');
-    expect(stories).toMatch(/<StoryViewerDialog[\s\S]*viewerDid=\{did\}/);
+    expect(stories).toMatch(/<StoryCarousel[\s\S]*viewerDid=\{did\}/);
+    expect(stories).toMatch(/<StoryCarousel[\s\S]*live/);
   });
 
   it('styles room mode as a left/right speaker chat while keeping comments mode as the default list', async () => {

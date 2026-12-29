@@ -2,7 +2,14 @@
 // message, non-mutual denied, and unfriend hiding the thread on both sides.
 // Runs after the friend handshake; tears down the seeded Alice-Bob edge last.
 import { test, expect } from '@playwright/test';
-import { ORIGIN, fixtureMembers, signIn, signOut } from './helpers';
+import {
+  ORIGIN,
+  fixtureMembers,
+  openProfileFriends,
+  profileFriendRow,
+  signIn,
+  signOut,
+} from './helpers';
 
 const SEED_TEXTS = [
   'Are you going to the Saturday market?',
@@ -401,10 +408,8 @@ test('direct messages: safe send/reply/delete, non-mutual denial and unfriend hi
   // seeded two-outbox thread is merged oldest-first; only Alice's own rows
   // carry the delete form.
   await signIn(page, 'alice');
-  await page.goto('/profile');
-  const aliceBobRow = page
-    .locator('.person-row--mutual')
-    .filter({ has: page.locator(`.person__handle[title="${bobDid}"]`) });
+  await openProfileFriends(page);
+  const aliceBobRow = profileFriendRow(page, 'mutual', bobDid);
   await expect(aliceBobRow).toBeVisible();
   const messageLink = aliceBobRow.getByRole('link', { name: 'Message Bob' });
   await expect(messageLink).toHaveAttribute('href', `/messages/${bobDid}`);
@@ -429,22 +434,27 @@ test('direct messages: safe send/reply/delete, non-mutual denial and unfriend hi
   await signIn(page, 'bob');
   await page.goto('/messages');
   await expect(page.locator('[data-messages-stage="ready"]')).toBeVisible();
-  await expect(page.locator('a.thread-row')).toHaveCount(1);
-  const bobAliceRow = page.locator(`a.thread-row[href="/messages/${aliceDid}"]`);
+  await expect(page.locator('a[data-card-open]')).toHaveCount(1);
+  const bobAliceRow = page.locator(`a[data-card-open][href="/messages/${aliceDid}"]`);
   await expect(bobAliceRow).toBeVisible();
-  await expect(bobAliceRow).toContainText('Alice');
-  await expect(bobAliceRow).toContainText(aliceText);
+  await expect(bobAliceRow.locator('xpath=ancestor::article[1]')).toContainText('Alice');
+  await expect(bobAliceRow.locator('xpath=ancestor::article[1]')).toContainText(aliceText);
   await bobAliceRow.click();
-  await expect(page).toHaveURL(`${ORIGIN}/messages/${aliceDid}`);
-  await expect(page.locator('[data-thread-stage="thread"]')).toBeVisible();
-  await expect(page.locator('.message-row').filter({ hasText: aliceText })).toBeVisible();
+  // D46: the card expands in place; the dock morphs into the composer.
+  await expect(page).toHaveURL(`${ORIGIN}/messages`);
+  await expect(page.locator('.messages-hub[data-state="expanded"]')).toBeVisible();
+  await expect(page.locator('.friend-item[data-active="true"]')).toContainText('Alice');
+  await expect(
+    page.locator('.friend-item[data-active="true"] .chat-msg').filter({ hasText: aliceText }),
+  ).toBeVisible();
   const bobReply = `bob reply e2e ${Date.now()}`;
-  await page.locator('#message-text').fill(bobReply);
+  const morphInput = page.locator('#morph-message');
+  await morphInput.fill(bobReply);
   await page.getByRole('button', { name: 'Send message' }).click();
-  await expect(page.locator('.message-row').filter({ hasText: bobReply })).toBeVisible();
-  await expect(page.locator('.message-row').filter({ hasText: bobReply })).toHaveClass(
-    /message-row--own/,
-  );
+  const bobReplyRow = page.locator('.chat-msg').filter({ hasText: bobReply });
+  await expect(bobReplyRow).toBeVisible();
+  await expect(bobReplyRow).toHaveClass(/chat-msg--own/);
+  await expect(morphInput).toHaveValue('');
   await signOut(page);
 
   // Carol has mutuals but no messages yet: the empty inbox links to the circle
@@ -487,11 +497,12 @@ test('direct messages: safe send/reply/delete, non-mutual denial and unfriend hi
   await signIn(page, 'alice');
   await page.goto('/messages');
   await expect(page.locator('[data-messages-stage="ready"]')).toBeVisible();
-  const aliceBobThreadRow = page.locator(`a.thread-row[href="/messages/${bobDid}"]`);
+  const aliceBobThreadRow = page.locator(`a[data-card-open][href="/messages/${bobDid}"]`);
   await expect(aliceBobThreadRow).toBeVisible();
-  await expect(aliceBobThreadRow).toContainText('Bob');
-  await expect(aliceBobThreadRow).toContainText(bobReply);
-  await expect(page.locator('a.thread-row')).toHaveCount(1);
+  const aliceBobCard = aliceBobThreadRow.locator('xpath=ancestor::article[1]');
+  await expect(aliceBobCard).toContainText('Bob');
+  await expect(aliceBobCard).toContainText(bobReply);
+  await expect(page.locator('a[data-card-open]')).toHaveCount(1);
   // D40: the inbox carries the shared main-menu dock with messages active.
   const inboxDock = page.getByRole('navigation', { name: 'Main menu' });
   await expect(inboxDock).toBeVisible();
@@ -511,9 +522,9 @@ test('direct messages: safe send/reply/delete, non-mutual denial and unfriend hi
     'aria-current',
     /.*/,
   );
-  // D43: the inbox centre is New message and opens the recipient popover;
-  // choosing Bob lands in the thread with the composer focused and the
-  // compose marker stripped from the URL.
+  // D43/D46: the inbox centre is New message and opens the searchable
+  // recipient popover; choosing Bob for an existing thread expands that card
+  // in place, focuses the morph composer and stays on /messages.
   const inboxComposeButton = inboxDock.getByRole('button', { name: 'New message' });
   await expect(inboxComposeButton).toHaveAttribute('popovertarget', 'compose-chooser');
   await expect(
@@ -522,21 +533,22 @@ test('direct messages: safe send/reply/delete, non-mutual denial and unfriend hi
   await inboxComposeButton.click();
   const inboxCompose = page.locator('#compose-chooser');
   await expect(inboxCompose).toBeVisible();
+  await inboxCompose.locator('[data-recipient-search-input]').fill('bob');
   await inboxCompose
     .locator(`a.recipient-row[href="/messages/${bobDid}?compose=1"]`)
     .click();
-  await expect(page).toHaveURL(`${ORIGIN}/messages/${bobDid}`);
-  await expect(page.locator('[data-thread-stage="thread"]')).toBeVisible();
-  await expect(page.locator('#message-text')).toBeFocused();
-  // D40: a /messages/<peer> thread renders no dock (it keeps its composer).
-  await expect(page.getByRole('navigation', { name: 'Main menu' })).toHaveCount(0);
+  await expect(page).toHaveURL(`${ORIGIN}/messages`);
+  await expect(page.locator('.messages-hub[data-state="expanded"]')).toBeVisible();
+  await expect(page.locator('.friend-item[data-active="true"]')).toContainText('Bob');
+  await expect(page.locator('#morph-message')).toBeFocused();
   await expect(page.locator('.story-composer')).toHaveCount(0);
-  await expect(page.locator('.message-row').filter({ hasText: bobReply })).toBeVisible();
-  const ownRow = page.locator('.message-row').filter({ hasText: aliceText });
+  const activeChat = page.locator('.friend-item[data-active="true"]');
+  await expect(activeChat.locator('.chat-msg').filter({ hasText: bobReply })).toBeVisible();
+  const ownRow = activeChat.locator('.chat-msg').filter({ hasText: aliceText });
   await ownRow.getByRole('button', { name: /^Delete message:/ }).click();
-  await expect(page.locator('.message-row').filter({ hasText: aliceText })).toHaveCount(0);
-  await expect(page).toHaveURL(`${ORIGIN}/messages/${bobDid}`);
-  await expect(page.locator('.message-row').filter({ hasText: bobReply })).toBeVisible();
+  await expect(activeChat.locator('.chat-msg').filter({ hasText: aliceText })).toHaveCount(0);
+  await expect(page).toHaveURL(`${ORIGIN}/messages`);
+  await expect(activeChat.locator('.chat-msg').filter({ hasText: bobReply })).toBeVisible();
   await signOut(page);
 
   // The deleted record is gone on Bob's side too (his reply remains).
@@ -550,19 +562,15 @@ test('direct messages: safe send/reply/delete, non-mutual denial and unfriend hi
   // Alice unfriends Bob: the thread disappears immediately from her inbox and
   // direct URL, and Bob's next visit hides Alice under the mutual check.
   await signIn(page, 'alice');
-  await page.goto('/profile');
-  const daveFreeBobRow = page
-    .locator('.person-row--mutual')
-    .filter({ has: page.locator(`.person__handle[title="${bobDid}"]`) });
+  await openProfileFriends(page);
+  const daveFreeBobRow = profileFriendRow(page, 'mutual', bobDid);
   await expect(daveFreeBobRow).toBeVisible();
-  await daveFreeBobRow.getByRole('button', { name: 'remove' }).click();
-  await expect(page).toHaveURL(`${ORIGIN}/profile`);
-  await expect(
-    page.locator('.person-row--mutual').filter({ has: page.locator(`.person__handle[title="${bobDid}"]`) }),
-  ).toHaveCount(0);
+  await daveFreeBobRow.getByRole('button', { name: 'Remove Bob' }).click();
+  await expect(page).toHaveURL(`${ORIGIN}/profile?tab=friends`);
+  await expect(profileFriendRow(page, 'mutual', bobDid)).toHaveCount(0);
   await page.goto('/messages');
   await expect(page.locator('[data-messages-stage="empty"]')).toBeVisible();
-  await expect(page.locator(`a.thread-row[href="/messages/${bobDid}"]`)).toHaveCount(0);
+  await expect(page.locator(`a[data-card-open][href="/messages/${bobDid}"]`)).toHaveCount(0);
   await page.goto(`/messages/${bobDid}?compose=1`);
   await expect(page).toHaveURL(`${ORIGIN}/messages/${bobDid}?compose=1`);
   await expect(page.locator('[data-thread-stage="error"]')).toBeVisible();
@@ -575,16 +583,12 @@ test('direct messages: safe send/reply/delete, non-mutual denial and unfriend hi
   await signOut(page);
 
   await signIn(page, 'bob');
-  await page.goto('/profile');
-  await expect(
-    page.locator('.person-row--mutual').filter({ has: page.locator(`.person__handle[title="${aliceDid}"]`) }),
-  ).toHaveCount(0);
-  await expect(
-    page.locator('.person-row--mutual').filter({ has: page.locator(`.person__handle[title="${members.carol.did}"]`) }),
-  ).toBeVisible();
+  await openProfileFriends(page);
+  await expect(profileFriendRow(page, 'mutual', aliceDid)).toHaveCount(0);
+  await expect(profileFriendRow(page, 'mutual', members.carol.did)).toBeVisible();
   await page.goto('/messages');
   await expect(page.locator('[data-messages-stage="empty"]')).toBeVisible();
-  await expect(page.locator(`a.thread-row[href="/messages/${aliceDid}"]`)).toHaveCount(0);
+  await expect(page.locator(`a[data-card-open][href="/messages/${aliceDid}"]`)).toHaveCount(0);
   await page.goto(`/messages/${aliceDid}?compose=1`);
   await expect(page).toHaveURL(`${ORIGIN}/messages/${aliceDid}?compose=1`);
   await expect(page.locator('[data-thread-stage="error"]')).toBeVisible();
@@ -610,9 +614,9 @@ test('D39 /dev/messages previews render deterministic inbox and thread frames', 
     expect(Math.round(box.width)).toBe(390);
     expect(Math.round(box.height)).toBe(844);
   }
-  await expect(page.getByRole('heading', { name: 'direct messages', level: 1 })).toBeVisible();
-  await expect(page.locator('.inbox-count')).toHaveText('2 conversations');
-  await expect(page.locator('a.thread-row .thread-name')).toHaveText(['Bob', 'Carol']);
+  await expect(page.getByRole('heading', { name: 'messages', level: 1 })).toBeVisible();
+  await expect(page.locator('.messages-status')).toContainText('2 conversations');
+  await expect(page.locator('.friend-rail .friend-identity strong')).toHaveText(['Bob', 'Carol']);
   await expect(page.locator('.messages-topbar .profile-button')).toBeVisible();
   await expect(page.locator('.frame img')).toHaveCount(0);
   expect(await page.locator('body').innerText()).not.toMatch(/private|encrypted/i);

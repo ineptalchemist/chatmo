@@ -12,7 +12,7 @@ export const MESSAGE_MUTATION_TIMEOUT_MS = 12_000;
 const THREAD_SELECTOR = '[data-messages-thread]';
 const SEND_FAILED_COPY = "Couldn't send your message. Try again.";
 const DELETE_FAILED_COPY = "Couldn't delete that message. Try again.";
-interface MessageItem {
+export interface MessageItem {
   repo: string;
   rkey: string;
   text: string;
@@ -21,14 +21,14 @@ interface MessageItem {
   cid?: string;
 }
 
-interface SendResult {
+export interface SendResult {
   kind: 'message-send';
   replayed: boolean;
   item: MessageItem;
   nextSubmissionId: string;
 }
 
-interface DeleteResult {
+export interface DeleteResult {
   kind: 'message-delete';
   deleted: true;
   rkey?: string;
@@ -60,7 +60,7 @@ export function shouldGroupMessages(
   );
 }
 
-function isMessageItem(value: unknown): value is MessageItem {
+export function isMessageItem(value: unknown): value is MessageItem {
   if (!value || typeof value !== 'object') return false;
   const item = value as Partial<MessageItem>;
   return (
@@ -71,7 +71,7 @@ function isMessageItem(value: unknown): value is MessageItem {
   );
 }
 
-function isSendResult(value: unknown): value is SendResult {
+export function isSendResult(value: unknown): value is SendResult {
   if (!value || typeof value !== 'object') return false;
   const result = value as Partial<SendResult>;
   return (
@@ -82,7 +82,7 @@ function isSendResult(value: unknown): value is SendResult {
   );
 }
 
-function isDeleteResult(value: unknown): value is DeleteResult {
+export function isDeleteResult(value: unknown): value is DeleteResult {
   if (!value || typeof value !== 'object') return false;
   const result = value as Partial<DeleteResult>;
   return result.kind === 'message-delete' && result.deleted === true;

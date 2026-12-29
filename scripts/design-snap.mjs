@@ -44,13 +44,35 @@ const TARGETS = [
     desktopPath: '/dev/landing?screen=desktop-landing',
   },
   { name: 'stories', mobilePath: '/stories', desktopPath: '/stories' },
+  {
+    name: 'carousel',
+    mobilePath: '/dev/story-carousel?screen=mobile',
+    desktopPath: '/dev/story-carousel?screen=desktop',
+  },
+  {
+    name: 'carousel-expanded',
+    mobilePath: '/dev/story-carousel?screen=mobile-expanded-chat',
+    desktopPath: '/dev/story-carousel?screen=desktop-expanded-chat',
+  },
   { name: 'messages', mobilePath: '/messages', desktopPath: '/messages' },
+  {
+    name: 'messages-proto',
+    mobilePath: '/dev/messages-prototype?screen=mobile',
+    desktopPath: '/dev/messages-prototype?screen=desktop',
+  },
   {
     name: 'thread',
     mobilePath: '/messages/did:plc:k72mqx4v5tz2b3n7w6r4yf2a',
     desktopPath: '/messages/did:plc:k72mqx4v5tz2b3n7w6r4yf2a',
   },
   { name: 'profile', mobilePath: '/profile', desktopPath: '/profile' },
+  {
+    name: 'profile-proto',
+    mobilePath: '/dev/profile-prototype?screen=mobile-populated',
+    desktopPath: '/dev/profile-prototype?screen=desktop-populated',
+  },
+  { name: 'home', mobilePath: '/home/alice.test', desktopPath: '/home/alice.test' },
+  { name: 'builder', mobilePath: '/profile/home', desktopPath: '/profile/home' },
   { name: 'settings', mobilePath: '/settings', desktopPath: '/settings' },
   { name: 'primitives', mobilePath: '/dev/primitives', desktopPath: '/dev/primitives' },
 ];
@@ -112,6 +134,7 @@ async function main() {
           const regions = document.querySelectorAll('.app-shell, .app-shell > *, #main, #main > *');
           for (const el of regions) {
             if (!(el instanceof HTMLElement)) continue;
+            if (el.matches('.visually-hidden, .sr-only')) continue;
             const style = getComputedStyle(el);
             if (style.display === 'none' || style.visibility === 'hidden') continue;
             if (style.overflowX === 'auto' || style.overflowX === 'scroll') continue;

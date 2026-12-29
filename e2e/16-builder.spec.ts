@@ -18,15 +18,15 @@ test('home builder: hub entry, save, uploads, validation and reset', async ({ pa
 
   await signIn(page, 'dave');
 
-  // /profile hub shows the Your home card with the default copy and both links.
+  // /profile hub renders the public HomePage (default identity view) plus the
+  // owner entry links to the profile/home builder and public page.
   await page.goto('/profile');
-  const card = page.locator('.profile-home');
-  await expect(card).toBeVisible();
-  await expect(card.getByRole('heading', { name: 'Your home', level: 2 })).toBeVisible();
-  await expect(page.locator('[data-profile-home="default"]')).toBeVisible();
-  await expect(card.locator('.profile-home-card__default')).toContainText('no home page yet');
-  const editLink = card.getByRole('link', { name: 'Edit home' });
-  const viewLink = card.getByRole('link', { name: 'View' });
+  const homeView = page.locator('.home-view');
+  await expect(homeView).toBeVisible();
+  await expect(homeView).toHaveAttribute('data-home-kind', 'default');
+  await expect(homeView.locator('.home-default-note')).toContainText('no home page yet');
+  const editLink = page.getByRole('link', { name: 'edit home' });
+  const viewLink = page.getByRole('link', { name: /view page/i });
   await expect(editLink).toHaveAttribute('href', '/profile/home');
   await expect(viewLink).toHaveAttribute('href', `/home/${daveDid}`);
 
@@ -70,9 +70,10 @@ test('home builder: hub entry, save, uploads, validation and reset', async ({ pa
   await page.locator('#home-link-url-2').fill('https://example.org/garden');
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page).toHaveURL(`${ORIGIN}/profile`);
-  await expect(page.locator('[data-profile-home="home"]')).toBeVisible();
-  await expect(page.locator('.profile-home-card__headline')).toHaveText('Dave at the stove');
-  await expect(page.locator('.profile-home-card__status')).toHaveText('Soup on Saturdays');
+  await expect(page.locator('.home-view')).toBeVisible();
+  await expect(page.locator('.home-view')).toHaveAttribute('data-home-kind', 'home');
+  await expect(page.locator('.home-headline')).toHaveText('Dave at the stove');
+  await expect(page.locator('.home-status')).toHaveText('Soup on Saturdays');
 
   // /home/<did> shows the saved home content.
   await page.goto(`/home/${daveDid}`);
@@ -187,8 +188,8 @@ test('home builder: hub entry, save, uploads, validation and reset', async ({ pa
   // Reset home removes the record and returns to the default identity view.
   await page.getByRole('button', { name: 'Reset home' }).click();
   await expect(page).toHaveURL(`${ORIGIN}/profile`);
-  await expect(page.locator('[data-profile-home="default"]')).toBeVisible();
-  await expect(page.locator('.profile-home-card__default')).toContainText('no home page yet');
+  await expect(page.locator('.home-view')).toHaveAttribute('data-home-kind', 'default');
+  await expect(page.locator('.home-default-note')).toContainText('no home page yet');
   await page.goto(`/home/${daveDid}`);
   await expect(page.locator('.home-view')).toHaveAttribute('data-home-kind', 'default');
   await expect(page.locator('.home-default-note')).toHaveText(

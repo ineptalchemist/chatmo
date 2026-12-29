@@ -21,6 +21,7 @@ describe('scroll-memory keys (#138, S0)', () => {
 
   it('covers the documented shell scrollers, horizontal ones marked', () => {
     expect(SCROLL_SELECTORS).toContain('.messages-page');
+    expect(SCROLL_SELECTORS).toContain('.messages-hub__rail');
     expect(SCROLL_SELECTORS).toContain('.thread-scroll');
     expect(SCROLL_SELECTORS).toContain('.rail-body');
     expect(SCROLL_SELECTORS).toContain('.stories-empty-wrap');

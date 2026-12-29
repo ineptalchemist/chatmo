@@ -45,7 +45,7 @@ test.describe('D40 main-menu dock and camera chooser (mobile touch)', () => {
 
     // D40 rem/fluid geometry: 248x64 pill centered at 390 (min(15.5rem,
     // 100vw - 2rem) at a 16px root).
-    const dockBox = await page.locator('.dock').boundingBox();
+    const dockBox = await page.locator('.morph-dock').boundingBox();
     expect(dockBox).not.toBeNull();
     if (dockBox) {
       expect(Math.round(dockBox.width)).toBe(248);
@@ -229,7 +229,7 @@ test('no-JS fallback opens the composer popup form and posts a story natively', 
   await noJsPage.getByRole('button', { name: 'Post story' }).click();
   await expect(noJsPage).toHaveURL(/\/stories\?story=.*&carousel=1#story-slide-/);
   await expect(
-    noJsPage.locator('.expanded-slide--selected .story-card--expanded'),
+    noJsPage.locator('.story-carousel__card[data-active="true"]'),
   ).toContainText(caption);
   await noJsContext.close();
 });

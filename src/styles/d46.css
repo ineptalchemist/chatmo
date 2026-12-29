@@ -1,0 +1,416 @@
+/* D46 shared UI layer: design handles + reused primitives for the messages,
+   story-carousel and profile-hub surfaces (live /messages, /stories, /profile
+   and their /dev prototypes). Edit the :root handles here to restyle all
+   surfaces together; component-specific handles live at the top of each
+   component's <style> block (MessagesHub, StoryCarousel, ComposeRecipientList,
+   StoryDock, MorphComposer, SparkledAvatar, ProfileHub, ProfileFriendsPanel,
+   ProfileSettingsPanel).
+   Index: docs/design-handles.md section 6. Specimen: /dev/primitives. */
+
+:root {
+  /* --- Borders --------------------------------------------------------- */
+  --d46-border-card: 1px solid color-mix(in srgb, var(--line) 68%, transparent);
+  --d46-border-accent: 1px solid color-mix(in srgb, var(--line) 45%, var(--accent));
+  --d46-border-popover: 1px solid var(--line);
+  --d46-border-soft: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
+
+  /* --- Floating dock / pill surface (StoryDock + morph dock) ----------- */
+  --d46-dock-bg: color-mix(in srgb, var(--shell) 78%, transparent);
+  --d46-dock-border: 1px solid var(--line);
+  --d46-dock-border-open: 1px solid color-mix(in srgb, var(--line) 58%, var(--accent));
+  --d46-dock-radius: var(--radius-dock);
+  --d46-dock-shadow: var(--shadow-dock), inset 0 1px rgba(255, 244, 232, 0.2);
+  --d46-dock-blur: blur(var(--blur-glass-strong));
+  --d46-dock-grain-size: var(--grain-tile);
+
+  /* --- Popover cards (dock recipient chooser) -------------------------- */
+  --d46-panel-bg: color-mix(in srgb, var(--shell) 92%, transparent);
+  --d46-panel-border: 1px solid var(--line);
+  --d46-panel-radius: var(--radius-card-md);
+  --d46-panel-shadow: var(--shadow-dock);
+  --d46-panel-blur: blur(var(--blur-glass-strong));
+
+  /* --- Search field (MessagesHub top search + dock compose search) ----- */
+  --d46-search-height: 38px;
+  --d46-search-input-height: 34px;
+  --d46-search-padding: 0 4px 0 11px;
+  --d46-search-gap: 8px;
+  --d46-search-radius: var(--radius-pill);
+  --d46-search-bg: color-mix(in srgb, var(--ink) 6%, transparent);
+  --d46-search-bg-focus: color-mix(in srgb, var(--ink) 4%, transparent);
+  --d46-search-bg-hover: color-mix(in srgb, var(--ink) 8%, transparent);
+  --d46-search-border: 1px solid transparent;
+  --d46-search-border-focus: 1px solid color-mix(in srgb, var(--line) 45%, var(--accent));
+  --d46-search-focus-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 12%, transparent);
+  --d46-search-icon-size: 14px;
+  --d46-search-icon-stroke: 1.5;
+  --d46-search-icon-color: var(--muted);
+  --d46-search-icon-hover: var(--ink);
+  --d46-search-input-size: 12px;
+  --d46-search-input-line-height: 1.2;
+  --d46-search-placeholder-opacity: 0.7;
+  --d46-search-clear-size: 24px;
+  --d46-search-clear-icon: 11px;
+  --d46-search-clear-radius: 50%;
+  --d46-search-motion: var(--motion-hover) var(--motion-ease-out);
+
+  /* --- Floating send / action button ----------------------------------- */
+  --d46-action-size: 44px;
+  --d46-action-radius: 50%;
+  --d46-action-border: 0;
+  --d46-action-bg: var(--grain), linear-gradient(135deg, var(--action-a), var(--action-b));
+  --d46-action-bg-blend: soft-light, normal;
+  --d46-action-grain-size: var(--grain-tile), auto;
+  --d46-action-shadow: 0 8px 18px -8px var(--action-shadow);
+  --d46-action-icon-size: 17px;
+  --d46-action-icon-stroke: 2;
+  --d46-action-press-scale: 0.95;
+  --d46-action-hover-filter: brightness(1.06);
+
+  /* --- List cards (profile friends lists + settings cards) ------------- */
+  --d46-list-radius: var(--radius-card-md);
+  --d46-list-radius-wide: var(--radius-card-lg);
+  --d46-list-divider: 1px solid color-mix(in srgb, var(--line) 72%, transparent);
+
+  /* --- Dev preview frame & morph dock panel ---------------------------- */
+  --d46-frame-ring-width: var(--border-width);
+  --d46-frame-ring-color: var(--line);
+  --d46-preview-mobile-w: 390px;
+  --d46-preview-mobile-h: 844px;
+  --d46-preview-desktop-h: 900px;
+  --d46-preview-intro-max: 56rem;
+  --d46-morph-panel-padding: 6px 8px 6px 18px;
+  --d46-morph-panel-offset: 6px;
+}
+
+/* Shared floating dock surface (both morph docks). */
+.d46-dock-surface {
+  border: var(--d46-dock-border);
+  border-radius: var(--d46-dock-radius);
+  background-color: var(--d46-dock-bg);
+  background-image: var(--grain);
+  background-blend-mode: soft-light;
+  background-size: var(--d46-dock-grain-size);
+  box-shadow: var(--d46-dock-shadow);
+  backdrop-filter: var(--d46-dock-blur);
+}
+
+/* Shared morph-dock overlay panel geometry (composer + reply). */
+.d46-morph-panel {
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  padding: var(--d46-morph-panel-padding);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateY(var(--d46-morph-panel-offset));
+}
+
+/* Shared search field: fill, border, radius, focus ring, input, icon, clear. */
+.d46-search-field {
+  display: flex;
+  align-items: center;
+  gap: var(--d46-search-gap);
+  height: var(--d46-search-height);
+  padding: var(--d46-search-padding);
+  border: var(--d46-search-border);
+  border-radius: var(--d46-search-radius);
+  background: var(--d46-search-bg);
+  transition:
+    border-color var(--d46-search-motion),
+    background var(--d46-search-motion),
+    box-shadow var(--d46-search-motion);
+}
+
+.d46-search-field:focus-within {
+  border: var(--d46-search-border-focus);
+  background: var(--d46-search-bg-focus);
+  box-shadow: var(--d46-search-focus-shadow);
+}
+
+.d46-search-icon {
+  flex: none;
+  width: var(--d46-search-icon-size);
+  height: var(--d46-search-icon-size);
+  fill: none;
+  stroke: var(--d46-search-icon-color);
+  stroke-width: var(--d46-search-icon-stroke);
+  stroke-linecap: round;
+}
+
+.d46-search-input {
+  flex: 1 1 0;
+  width: 0;
+  min-width: 0;
+  height: var(--d46-search-input-height);
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--d46-search-input-size);
+  line-height: var(--d46-search-input-line-height);
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.d46-search-input::placeholder {
+  color: var(--muted);
+  opacity: var(--d46-search-placeholder-opacity);
+}
+
+.d46-search-input::-webkit-search-cancel-button,
+.d46-search-input::-webkit-search-decoration {
+  display: none;
+  -webkit-appearance: none;
+}
+
+.d46-search-input:focus-visible {
+  outline: none;
+}
+
+/* 16px floor on phones so focusing a search field never triggers iOS zoom. */
+[data-frame='mobile'] .d46-search-input {
+  font-size: var(--typography-size-input);
+}
+
+@media (max-width: 1023px), (hover: none) {
+  .d46-search-input {
+    font-size: var(--typography-size-input);
+  }
+}
+
+.d46-search-clear {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: var(--d46-search-clear-size);
+  height: var(--d46-search-clear-size);
+  padding: 0;
+  border: 0;
+  border-radius: var(--d46-search-clear-radius);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  transition:
+    background var(--d46-search-motion),
+    color var(--d46-search-motion);
+}
+
+.d46-search-clear[hidden] {
+  display: none;
+}
+
+.d46-search-clear svg {
+  width: var(--d46-search-clear-icon);
+  height: var(--d46-search-clear-icon);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+}
+
+.d46-search-clear:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .d46-search-clear:hover {
+    background: var(--d46-search-bg-hover);
+    color: var(--d46-search-icon-hover);
+  }
+}
+
+/* Shared gradient send button (morph composer + story chat composer). */
+.d46-action-button {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: var(--d46-action-size);
+  height: var(--d46-action-size);
+  min-height: var(--d46-action-size);
+  padding: 0;
+  border: var(--d46-action-border);
+  border-radius: var(--d46-action-radius);
+  color: var(--ink-on-accent);
+  background-image: var(--d46-action-bg);
+  background-blend-mode: var(--d46-action-bg-blend);
+  background-size: var(--d46-action-grain-size);
+  box-shadow: var(--d46-action-shadow);
+  cursor: pointer;
+  transition:
+    transform 90ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    filter 120ms ease;
+}
+
+.d46-action-button:active {
+  transform: scale(var(--d46-action-press-scale));
+}
+
+.d46-action-button svg {
+  width: var(--d46-action-icon-size);
+  height: var(--d46-action-icon-size);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: var(--d46-action-icon-stroke);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .d46-action-button:hover {
+    filter: var(--d46-action-hover-filter);
+  }
+}
+
+/* Shared list card with hairline dividers (profile friend lists + settings). */
+.d46-list-card {
+  overflow: hidden;
+  border-radius: var(--d46-list-radius);
+}
+
+.d46-list-card > * + * {
+  border-top: var(--d46-list-divider);
+}
+
+@media (min-width: 1100px) {
+  .d46-list-card {
+    border-radius: var(--d46-list-radius-wide);
+  }
+}
+
+/* Shared /dev preview chrome (messages + story-carousel prototype routes). */
+.preview {
+  min-height: 100vh;
+  background: var(--shell);
+  color: var(--ink);
+  font-family: var(--font-ui);
+}
+
+.preview-head {
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: var(--space-8) var(--space-6) var(--space-6);
+}
+
+.preview-kicker {
+  margin: 0 0 var(--space-2);
+  color: var(--accent);
+  font-size: var(--typography-size-meta);
+  font-weight: var(--typography-weight-bold);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.preview-head h1 {
+  margin: 0 0 var(--space-2);
+  font-family: var(--typography-family-wordmark);
+  font-size: var(--typography-size-wordmark);
+  line-height: var(--typography-line-height-tight);
+}
+
+.preview-intro {
+  max-width: var(--d46-preview-intro-max);
+  margin: 0 0 var(--space-3);
+  color: var(--muted);
+  font-size: var(--typography-size-body);
+  line-height: var(--typography-line-height-body);
+}
+
+.preview-intro code {
+  color: var(--ink);
+}
+
+.preview-links {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--typography-size-caption);
+  line-height: var(--typography-line-height-body);
+}
+
+.screens {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-8);
+}
+
+.screen-block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.screen-block--mobile {
+  flex: 0 0 auto;
+}
+
+.screen-block--desktop {
+  flex: 0 0 100%;
+  max-width: 1440px;
+}
+
+.screen-label {
+  margin: 0;
+  padding: 0 var(--space-6);
+  color: var(--ink);
+  font-size: var(--typography-size-body);
+  font-weight: var(--typography-weight-bold);
+  line-height: var(--typography-line-height-tight);
+}
+
+.screen-note {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: var(--typography-size-caption);
+  font-weight: var(--typography-weight-regular);
+  line-height: var(--typography-line-height-body);
+}
+
+.frame {
+  position: relative;
+  overflow: hidden;
+  border: 0;
+  background: var(--shell);
+  box-shadow: 0 0 0 var(--d46-frame-ring-width) var(--d46-frame-ring-color);
+}
+
+.frame--mobile {
+  width: var(--d46-preview-mobile-w);
+  height: var(--d46-preview-mobile-h);
+}
+
+.frame--desktop {
+  width: min(1440px, 100%);
+  height: var(--d46-preview-desktop-h);
+}
+
+.frame--solo {
+  box-shadow: none;
+}
+
+.frame--desktop.frame--solo {
+  width: 100%;
+  height: 100vh;
+}
+
+.frame--mobile.frame--solo {
+  width: var(--d46-preview-mobile-w);
+  max-width: 100%;
+  margin-inline: auto;
+}
+
+@media (min-width: 1100px) {
+  .preview-head {
+    padding-inline: var(--size-gutter-desktop);
+  }
+}

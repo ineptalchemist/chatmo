@@ -90,7 +90,7 @@ test('mobile app shell locks the document and tracks the viewport on every route
     await expectLocked(`stories ${viewport.width}x${viewport.height}`);
     await page.goto(`/stories?story=${encodeURIComponent(bobKey)}`);
     await expect(page).toHaveURL(/\/stories\?story=.*&carousel=1#story-slide-/);
-    await expect(page.locator('.expanded-slide--selected')).toBeVisible();
+    await expect(page.locator('.story-carousel__card[data-active="true"]')).toBeVisible();
     await expectLocked(`expanded ${viewport.width}x${viewport.height}`);
     await page.goto('/stories');
     await chooseStoryFile(page);
@@ -126,9 +126,9 @@ test('mobile touch polish exposes manipulation, selection and reduced-motion con
             fontSize: style('#handle')?.fontSize,
           }
         : null,
-      submitTouchAction: style('.sign-in__submit')?.touchAction,
+      submitTouchAction: style('.signin-submit')?.touchAction,
       brandTouchAction: style('.brand')?.touchAction,
-      topbarUserSelect: style('.topbar')?.userSelect,
+      topbarUserSelect: style('.landing-header')?.userSelect,
       page: style('.page')
         ? {
             overflowY: style('.page')?.overflowY,
@@ -207,7 +207,7 @@ test('mobile touch polish exposes manipulation, selection and reduced-motion con
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/');
   const reduced = await page.evaluate(() => {
-    const raw = getComputedStyle(document.querySelector('.sign-in__submit') as HTMLElement)
+    const raw = getComputedStyle(document.querySelector('.signin-submit') as HTMLElement)
       .transitionDuration.split(',')
       .map((value) => value.trim());
     const durationsMs = raw.map((value) => {
@@ -263,14 +263,17 @@ test('an unknown path renders the styled 404 with a way back in both states', as
 
 test('decorative sparkles render as groups, never a lone sparkle', async ({ page }) => {
   await page.goto('/');
-  await expect(page.getByRole('link', { name: 'chatmo home' }).locator('svg')).toHaveCount(2);
-  await expect(page.locator('.topbar__sparkles svg')).toHaveCount(2);
-  await expect(page.locator('.sign-in__sparkles svg')).toHaveCount(2);
-  await expect(page.locator('.sign-in__eyebrow svg')).toHaveCount(2);
+  const brand = page.getByRole('link', { name: 'chatmo home' });
+  await expect(brand.locator('svg')).toHaveCount(1);
+  await expect(brand.locator('svg path')).toHaveCount(3);
+  await expect(page.locator('.signin-card__sparkle svg')).toHaveCount(2);
+  await expect(page.locator('.signin-card__sparkle svg path')).toHaveCount(2);
   await page.goto('/this-page-does-not-exist');
-  await expect(page.locator('.error-topbar .wordmark svg')).toHaveCount(2);
+  await expect(page.locator('.error-topbar .wordmark svg')).toHaveCount(1);
+  await expect(page.locator('.error-topbar .wordmark svg path')).toHaveCount(3);
   await expect(page.locator('.error-sparkles svg')).toHaveCount(3);
   await page.goto('/dev/stories?screen=empty');
-  await expect(page.locator('.topbar .wordmark svg')).toHaveCount(2);
+  await expect(page.locator('.topbar .wordmark svg')).toHaveCount(1);
+  await expect(page.locator('.topbar .wordmark svg path')).toHaveCount(3);
   await expect(page.locator('.stories-empty svg')).toHaveCount(3);
 });

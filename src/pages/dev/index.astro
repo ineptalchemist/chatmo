@@ -27,7 +27,7 @@ const PAGES: PreviewPageLink[] = [
     name: 'Primitives & tokens',
     href: '/dev/primitives',
     description:
-      'Live specimen of every D45 Design Knob, palette token swatch, and shared .d45-* primitive class.',
+      'Live specimen of every D45 Design Knob, palette token swatch, shared .d45-* primitive class and the shared D46 handles/classes used by live /stories, /messages and /profile.',
     screens: [],
   },
   {
@@ -65,6 +65,21 @@ const PAGES: PreviewPageLink[] = [
     ],
   },
   {
+    slug: 'story-carousel',
+    name: 'Story carousel prototype',
+    href: '/dev/story-carousel',
+    description:
+      'Interactive single-component story carousel: click a card to grow it in place on the rail while siblings slide aside, hand expansion card-to-card with swipe/drag/arrows/dots, reveal the 42% underlay chat, and collapse back to the centered slot.',
+    screens: [
+      { key: 'mobile', title: 'Mobile · single carousel (rail)' },
+      { key: 'desktop', title: 'Desktop · single carousel (rail)' },
+      { key: 'mobile-expanded', title: 'Mobile · expanded card' },
+      { key: 'desktop-expanded', title: 'Desktop · expanded card' },
+      { key: 'mobile-expanded-chat', title: 'Mobile · expanded card + underlay chat' },
+      { key: 'desktop-expanded-chat', title: 'Desktop · expanded card + underlay chat' },
+    ],
+  },
+  {
     slug: 'messages',
     name: 'Direct messages',
     href: '/dev/messages',
@@ -78,6 +93,21 @@ const PAGES: PreviewPageLink[] = [
     ],
   },
   {
+    slug: 'messages-prototype',
+    name: 'Messages prototype',
+    href: '/dev/messages-prototype',
+    description:
+      'D46 messages prototype: bare conversation list filling the shell from the shared top nav bar down to the dock — no messages title row, no + friend-actions button, no status row.',
+    screens: [
+      { key: 'mobile', title: 'Mobile · bare conversations list' },
+      { key: 'desktop', title: 'Desktop · bare conversations list' },
+      { key: 'mobile-empty', title: 'Mobile · empty' },
+      { key: 'desktop-empty', title: 'Desktop · empty' },
+      { key: 'mobile-no-mutuals', title: 'Mobile · no mutuals' },
+      { key: 'desktop-no-mutuals', title: 'Desktop · no mutuals' },
+    ],
+  },
+  {
     slug: 'profile',
     name: 'Profile hub',
     href: '/dev/profile',
@@ -88,6 +118,19 @@ const PAGES: PreviewPageLink[] = [
       { key: 'mobile-empty', title: 'Mobile · empty circle' },
       { key: 'desktop-populated', title: 'Desktop · populated circle' },
       { key: 'desktop-empty', title: 'Desktop · empty circle' },
+    ],
+  },
+  {
+    slug: 'profile-prototype',
+    name: 'Profile prototype',
+    href: '/dev/profile-prototype',
+    description:
+      'D46 profile prototype: 3-tab profile hub with icon tabs in the top bar, public HomePage in the profile tab, minimal invite/friends management, and minimal appearance/account settings; deterministic fixture data; /dev/profile stays the reference.',
+    screens: [
+      { key: 'mobile-populated', title: 'Mobile · populated profile' },
+      { key: 'mobile-empty', title: 'Mobile · empty profile' },
+      { key: 'desktop-populated', title: 'Desktop · populated profile' },
+      { key: 'desktop-empty', title: 'Desktop · empty profile' },
     ],
   },
   {

@@ -1,14 +1,14 @@
 ---
-// /stories (D37): streaming shell + StoriesView switch + validated POST boundary. Flushes Base/top bar/skeleton/dock/composer before slow PDS reads, then streams rail/carousel/empty/expired/error, count and profile. D41 S3: normal top bar is the shared persisted AppTopBar (profile button streamed inside it); expanded story keeps the native close-link bar without a persist key.
-// Data: resolveViewer, getStoryFeed, parseStoriesPostForm. Covered by stories-view/stories-streaming/stories-rail/stories-dock-composer/story-expanded-carousel units and e2e/05, 06, 07, 09, 10, 11, 18.
+// /stories (D46): streaming shell + StoriesView switch + validated POST boundary. Flushes Base/top bar/skeleton/dock/composer before slow PDS reads, then streams the D46 StoryCarousel (one card per active story, in-place expansion, comments), empty/expired/error states, count and profile. D41 S3: normal top bar is the shared persisted AppTopBar (profile button streamed inside it).
+// Data: resolveViewer, getStoryFeed, parseStoriesPostForm. Covered by stories-view/stories-streaming/story-carousel/stories-dock-composer units and e2e/05, 06, 07, 09, 10, 11, 18.
+import '../styles/d46.css';
 import Base from '../layouts/Base.astro';
 import Alert from '../components/Alert.astro';
 import StoriesTopBar from '../components/StoriesTopBar.astro';
 import StoriesRailSkeleton from '../components/StoriesRailSkeleton.astro';
-import StoryRail from '../components/StoryRail.astro';
-import StoryIndicator from '../components/StoryIndicator.astro';
+import StoryCarousel from '../components/StoryCarousel.astro';
+import MorphComposer from '../components/MorphComposer.astro';
 import StoryDock from '../components/StoryDock.astro';
-import StoryViewerDialog from '../components/StoryViewerDialog.astro';
 import StoryComposer from '../components/StoryComposer.astro';
 import StoriesEmptyState from '../components/StoriesEmptyState.astro';
 import {
@@ -217,7 +217,6 @@ if (Astro.request.method === 'GET' && storyTarget !== null && !carouselRequested
 const now = Date.now();
 const composeAction = '/stories';
 const composerCancelHref = '/stories';
-const closeHref = storyTarget !== null ? '/stories' : undefined;
 
 // D37 streaming boundary: the slow PDS reads start here but are not awaited in
 // frontmatter. The Base shell, top bar, dock and rail skeleton flush first;
@@ -313,11 +312,38 @@ const viewPromise: Promise<StoriesView> = (async () => {
         </div>
       </noscript>
     )}
+    <noscript>
+      <style is:inline>
+        .stories-screen .story-carousel[data-carousel-live='true'] .story-carousel__composer-wrap {
+          display: block !important;
+        }
+        .stories-screen
+          .story-carousel[data-carousel-live='true'][data-state='expanded']
+          .story-carousel__controls {
+          grid-template-areas: 'comments progress' 'composer composer' !important;
+        }
+        .stories-screen:has(.story-carousel[data-state='expanded']) .morph-dock {
+          display: none !important;
+        }
+      </style>
+    </noscript>
 
     <StoriesRailSkeleton />
 
     <div class="stories-dock">
-      <StoryDock active="stories" />
+      <div class="morph-dock d46-dock-surface" data-morph-dock>
+        <div class="morph-dock__reply d46-morph-panel">
+          <MorphComposer
+            kind="reply"
+            inputId="morph-reply"
+            label="Reply to this story"
+            placeholder="add a reply…"
+            sendLabel="Send story reply"
+            maxlength={300}
+          />
+        </div>
+        <StoryDock active="stories" />
+      </div>
     </div>
 
     <StoryComposer
@@ -333,7 +359,6 @@ const viewPromise: Promise<StoriesView> = (async () => {
         keeps the top bar visually first. */}
     <StoriesTopBar
       activeCount={null}
-      closeHref={closeHref}
       viewerDid={did}
       viewerProfile={viewerProfilePromise}
     />
@@ -353,39 +378,26 @@ const viewPromise: Promise<StoriesView> = (async () => {
             ))}
           </div>
         )}
-        {view.kind === 'feed' && (() => {
-          const first = view.cards[0];
-          const firstHandle = first?.story.author?.handle?.trim()
-            ? `@${first.story.author.handle.trim()}`
-            : first?.repo.replace(/^did:(plc|web):/, '').slice(0, 12) ?? '';
-          const firstCommentsHref = first
-            ? storyChatExpandedHref(first.repo, first.story.rkey)
-            : '/stories';
-          return (
-            <div class="rail-body" data-stories-stage="feed">
-              <StoryRail items={view.cards} now={now} />
-              <div class="story-context">
-                <div class="meta-row">
-                  <span id="active-handle" data-slot="story.handle">{firstHandle}</span>
-                  <a id="active-comments" href={firstCommentsHref} data-slot="story.comments">
-                    open chat
-                  </a>
-                </div>
-                <div class="stories-indicator">
-                  <StoryIndicator count={view.cards.length} active={0} />
-                </div>
-              </div>
-            </div>
-          );
-        })()}
+        {view.kind === 'feed' && (
+          <div class="rail-body" data-stories-stage="feed">
+            <StoryCarousel
+              slides={view.slides}
+              now={now}
+              viewerDid={did}
+              live
+            />
+          </div>
+        )}
         {view.kind === 'expanded' && (
-          <StoryViewerDialog
-            slides={view.slides}
-            now={now}
-            selectedIndex={view.selectedIndex}
-            closeHref={closeHref}
-            viewerDid={did}
-          />
+          <div class="rail-body" data-stories-stage="expanded">
+            <StoryCarousel
+              slides={view.slides}
+              now={now}
+              initialExpandedIndex={view.selectedIndex}
+              viewerDid={did}
+              live
+            />
+          </div>
         )}
         {view.kind === 'expired' && (
           <div class="stories-empty-wrap" data-stories-stage="expired">
@@ -428,13 +440,36 @@ const viewPromise: Promise<StoriesView> = (async () => {
   </div>
 </Base>
 
+<script>
+  import { initStoriesLive } from '../components/stories-live';
+
+  initStoriesLive();
+</script>
+
 <style>
   .stories-screen {
+    /* D46 live stories shell handles. Shared dock/search/action primitives
+       live in d46.css; carousel handles live in StoryCarousel.astro. */
+    --stories-dock-bottom: max(clamp(28px, 4.5dvh, 40px), calc(var(--safe-bottom) + 20px));
+    --stories-dock-bottom-keyboard: max(8px, calc(var(--safe-bottom) + 4px));
+    --story-morph-duration: 380ms;
+    --story-morph-ease: var(--motion-ease-out);
+    --story-morph-open-w: min(
+      460px,
+      calc(100% - 20px),
+      calc((var(--shell-height, var(--app-height, 100dvh)) - 260px) * 306 / 480)
+    );
+    --story-morph-tab-motion: 220ms var(--motion-ease-out);
+    --story-morph-reply-motion: 280ms var(--motion-ease-out);
     display: flex;
     flex-direction: column;
     min-height: 0;
     width: 100%;
     font-family: var(--font-ui, var(--typography-family-ui));
+  }
+
+  .stories-screen :global(.story-carousel) {
+    --sc-viewport-h: var(--shell-height, var(--app-height, 100dvh));
   }
 
   /* D37 streaming response order: the synchronous shell (top bar, skeleton,
@@ -443,6 +478,15 @@ const viewPromise: Promise<StoriesView> = (async () => {
      in the middle, dock at the bottom) without waiting for the PDS reads. */
   .stories-screen > :global(.topbar) {
     order: 1;
+    transition: opacity 0.16s ease;
+  }
+
+  .stories-screen:has(:global(.story-carousel[data-state='expanded'])) > :global(.topbar),
+  .stories-screen:has(:global(.story-carousel[data-state='expanded']))
+    > :where(.stories-active-count) {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
   }
 
   .stories-screen > :where(.stories-alerts) {
@@ -454,8 +498,7 @@ const viewPromise: Promise<StoriesView> = (async () => {
   }
 
   .stories-screen > .rail-body,
-  .stories-screen > .stories-empty-wrap,
-  .stories-screen > :global(.story-viewer) {
+  .stories-screen > .stories-empty-wrap {
     order: 4;
   }
 
@@ -478,14 +521,8 @@ const viewPromise: Promise<StoriesView> = (async () => {
     white-space: nowrap;
   }
 
-  /* Once streamed stage content is in the DOM the shell skeleton is hidden;
-     the unified viewer dialog has no stage marker, so it is named separately. */
-  .stories-screen:has([data-stories-stage]) :global(.stories-skeleton),
-  .stories-screen:has(:global(.story-viewer)) :global(.stories-skeleton) {
-    display: none;
-  }
-
-  .stories-screen:has(:global(.story-viewer)) > :where(.stories-dock) {
+  /* Once streamed stage content is in the DOM the shell skeleton is hidden. */
+  .stories-screen:has([data-stories-stage]) :global(.stories-skeleton) {
     display: none;
   }
 
@@ -499,60 +536,111 @@ const viewPromise: Promise<StoriesView> = (async () => {
     padding-inline: var(--space-5);
   }
 
-  /* D45 story-stage: fluid height container matching 18-neon-final/styles.css */
+  /* D46 story carousel fills the shell row between the top bar and dock. */
   .rail-body {
     flex: 1 1 auto;
     min-height: 0;
     display: flex;
     flex-direction: column;
+    align-items: stretch;
     justify-content: flex-start;
-    padding-top: 10px;
-  }
-
-  .story-context {
-    flex: none;
-    width: var(--story-card-width);
-    margin: 14px auto 0;
-    padding-inline: 4px;
-  }
-
-  .meta-row {
-    position: relative;
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 12px;
-    min-height: 14px;
-    margin-top: 0;
-    color: var(--muted, var(--color-muted));
-    font-size: 9.5px;
-    letter-spacing: 0.025em;
-  }
-
-  .meta-row span {
-    overflow: hidden;
-    min-width: 0;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .meta-row a {
-    flex: none;
-    color: var(--accent, var(--color-berry));
-    font-weight: 500;
-    text-decoration: none;
-  }
-
-  .stories-indicator {
-    flex: none;
-    width: 100%;
-    margin-top: 4px;
+    padding-top: 12px;
   }
 
   .stories-dock {
+    position: relative;
+    z-index: 13;
     flex: none;
+    display: flex;
+    justify-content: center;
+    width: 100%;
     margin-top: auto;
-    padding: 10px 0 max(22px, calc(var(--safe-bottom) + 12px));
+    padding: 0 0 var(--stories-dock-bottom);
+  }
+
+  .stories-screen[data-keyboard-open='true'] .stories-dock {
+    padding-bottom: var(--stories-dock-bottom-keyboard);
+  }
+
+  /* Story dock <-> reply bar morph: one shared pill surface whose width grows
+     while the dock tabs/camera fade out and the reply input fades in. */
+  .morph-dock {
+    position: relative;
+    display: flex;
+    align-items: stretch;
+    width: var(--size-dock-w);
+    height: var(--size-dock-h);
+    margin-inline: auto;
+    transition:
+      width var(--story-morph-duration) var(--story-morph-ease),
+      border-color 0.16s ease,
+      box-shadow 0.2s ease;
+  }
+
+  .stories-screen:has(:global(.story-carousel[data-state='expanded'])) .morph-dock {
+    width: var(--story-morph-open-w);
+    border: var(--d46-dock-border-open);
+  }
+
+  .morph-dock :global(.story-dock) {
+    position: absolute;
+    z-index: 1;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+
+  .morph-dock :global(.story-dock .dock) {
+    width: 100%;
+    height: 100%;
+    border: 0;
+    border-radius: inherit;
+    background: transparent;
+    box-shadow: none;
+    backdrop-filter: none;
+  }
+
+  .morph-dock :global(.story-dock .dock-tab),
+  .morph-dock :global(.story-dock .dock-camera) {
+    visibility: visible;
+    transition:
+      opacity 160ms ease,
+      transform var(--story-morph-tab-motion),
+      visibility 0s linear 0s;
+  }
+
+  .stories-screen:has(:global(.story-carousel[data-state='expanded']))
+    .morph-dock
+    :global(.story-dock .dock-tab),
+  .stories-screen:has(:global(.story-carousel[data-state='expanded']))
+    .morph-dock
+    :global(.story-dock .dock-camera) {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transform: scale(0.9);
+    transition:
+      opacity 140ms ease,
+      transform var(--story-morph-tab-motion),
+      visibility 0s linear 140ms;
+  }
+
+  .morph-dock__reply {
+    transition:
+      opacity 160ms ease,
+      transform var(--story-morph-tab-motion),
+      visibility 0s linear 180ms;
+  }
+
+  .stories-screen:has(:global(.story-carousel[data-state='expanded'])) .morph-dock__reply {
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+    transform: translateY(0);
+    transition:
+      opacity 220ms ease 40ms,
+      transform var(--story-morph-reply-motion) 20ms,
+      visibility 0s linear 0s;
   }
 
   .stories-empty-wrap {
@@ -608,7 +696,7 @@ const viewPromise: Promise<StoriesView> = (async () => {
 
   @media (min-width: 1024px) {
     .stories-dock {
-      padding: 12px 0 max(28px, calc(var(--safe-bottom) + 12px));
+      padding-bottom: var(--stories-dock-bottom);
     }
   }
 </style>

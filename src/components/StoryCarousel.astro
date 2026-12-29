@@ -1,0 +1,1880 @@
+---
+// D46 experimental single-component StoryCarousel: one set of story cards that
+// grows in place on the rail, slides siblings aside, hands expansion card-to-card,
+// and collapses with the selected slot re-centered. Carries the 42% underlay chat
+// and composer; runtime in story-carousel.ts.
+// Props: slides, now, initialExpandedIndex, initialChatOpen, viewerDid, idPrefix.
+import Avatar from './Avatar.astro';
+import type { ListError, StoryCommentItem, StoryItem } from '../server/space-view';
+import { avatarUrl, blobUrl } from '../server/space-view';
+import {
+  avatarToneFor,
+  storyChatAnchorId,
+  storyInitial,
+  storySlideAnchorId,
+  timeLeftLabel,
+  type TimeInput,
+} from '../server/story-cards';
+import { STORY_CHAT_COPY } from '../server/story-chat';
+import { newStorySubmissionId } from '../server/story-submission';
+import type { CarouselCommentData, CarouselSlideData } from './story-carousel';
+
+export interface StoryCarouselSlide {
+  story: StoryItem;
+  own?: boolean;
+  comments?: StoryCommentItem[];
+  commentErrors?: ListError[];
+  /** False for unopened live slides; the runtime fetches /api/stories/comments. */
+  commentsLoaded?: boolean;
+  imageSrc?: string;
+  imageAlt?: string;
+}
+
+interface Props {
+  slides: StoryCarouselSlide[];
+  now: TimeInput;
+  initialExpandedIndex?: number | null;
+  initialChatOpen?: boolean;
+  /** Signed-in viewer DID, used to mark their own comments on the right in room mode. */
+  viewerDid?: string;
+  idPrefix?: string;
+  /** Render the inline composer inside the carousel controls (default true). */
+  showComposer?: boolean;
+  /** Live /stories: lazy comments, JSON comment mutations, URL state. */
+  live?: boolean;
+  /** No-JS close target for the expanded story card. */
+  closeHref?: string;
+}
+
+const {
+  slides,
+  now,
+  initialExpandedIndex = null,
+  initialChatOpen = false,
+  viewerDid = '',
+  idPrefix = '',
+  showComposer = true,
+  live = false,
+  closeHref = '/stories',
+} = Astro.props;
+
+const safeSelected =
+  slides.length > 0 &&
+  initialExpandedIndex !== null &&
+  Number.isFinite(initialExpandedIndex)
+    ? Math.min(Math.max(Math.floor(initialExpandedIndex), 0), slides.length - 1)
+    : 0;
+const initialState: 'expanded' | 'collapsed' =
+  initialExpandedIndex !== null && initialExpandedIndex !== undefined && slides.length > 0
+    ? 'expanded'
+    : 'collapsed';
+const initialActiveChatOpen = initialState === 'expanded' && initialChatOpen;
+
+function shortRepo(repo: string): string {
+  const tail = repo.replace(/^did:(plc|web):/, '') || repo;
+  return tail.length > 14 ? `${tail.slice(0, 10)}…${tail.slice(-3)}` : tail;
+}
+
+function authorNameFor(slide: StoryCarouselSlide): string {
+  if (slide.own) return 'your story';
+  const displayName = slide.story.author?.displayName?.trim();
+  if (displayName) return displayName;
+  const handle = slide.story.author?.handle?.trim();
+  if (handle) return `@${handle}`;
+  return shortRepo(slide.story.repo);
+}
+
+function authorHandleFor(slide: StoryCarouselSlide): string {
+  const displayName = slide.story.author?.displayName?.trim();
+  const handle = slide.story.author?.handle?.trim();
+  if (slide.own) return handle ? `@${handle}` : shortRepo(slide.story.repo);
+  if (displayName && handle) return `@${handle}`;
+  return handle ? `@${handle}` : shortRepo(slide.story.repo);
+}
+
+function commentTime(createdAt: string, refNow: TimeInput): string {
+  const nowMs =
+    typeof refNow === 'number'
+      ? refNow
+      : refNow instanceof Date
+        ? refNow.getTime()
+        : Date.parse(refNow);
+  const createdMs = Date.parse(createdAt);
+  if (!Number.isFinite(nowMs) || !Number.isFinite(createdMs)) return 'now';
+  const diffMin = Math.max(0, Math.floor((nowMs - createdMs) / 60_000));
+  if (diffMin < 1) return 'now';
+  if (diffMin < 60) return `${diffMin}m`;
+  return `${Math.floor(diffMin / 60)}h`;
+}
+
+const serializedSlides: CarouselSlideData[] = slides.map((slide) => {
+  const key = `${slide.story.repo}/${slide.story.rkey}`;
+  const time = timeLeftLabel(slide.story.expiresAt, now);
+  const name = authorNameFor(slide);
+  const caption = slide.story.text?.trim() ?? '';
+  const initial = storyInitial(
+    slide.story.author?.displayName?.trim() ||
+      slide.story.author?.handle?.trim() ||
+      shortRepo(slide.story.repo),
+  );
+  const comments: CarouselCommentData[] = (slide.comments ?? []).map((c, cIdx) => {
+    const cName =
+      c.author?.displayName?.trim() ||
+      (c.author?.handle ? `@${c.author.handle}` : shortRepo(c.repo));
+    return {
+      id: c.rkey || `c-${cIdx}`,
+      repo: c.repo,
+      authorName: cName,
+      authorHandle: c.author?.handle ? `@${c.author.handle}` : undefined,
+      authorHref: c.repo ? `/home/${c.repo}` : undefined,
+      initial: storyInitial(cName),
+      avatarSrc: c.author?.avatar ? avatarUrl(c.repo) : undefined,
+      tone: avatarToneFor(c.repo),
+      timeLabel: commentTime(c.createdAt, now),
+      text: c.text,
+      own: Boolean(viewerDid && c.repo === viewerDid),
+    };
+  });
+  return {
+    key,
+    uri: slide.story.uri ?? '',
+    cid: slide.story.cid ?? '',
+    imageSrc: slide.imageSrc ?? blobUrl(slide.story.repo, slide.story.image.cid),
+    imageAlt: slide.imageAlt ?? (caption || 'Story image'),
+    timeLabel: time.label,
+    urgent: time.urgent,
+    authorName: name,
+    authorHandle: authorHandleFor(slide),
+    authorHref: slide.own ? undefined : `/home/${slide.story.repo}`,
+    initial,
+    avatarSrc: slide.story.author?.avatar ? avatarUrl(slide.story.repo) : undefined,
+    tone: avatarToneFor(slide.story.repo),
+    caption,
+    own: Boolean(slide.own),
+    comments,
+    commentsLoaded: slide.commentsLoaded ?? true,
+    commentError: slide.commentErrors && slide.commentErrors.length > 0
+      ? STORY_CHAT_COPY.loadError
+      : undefined,
+    commentAction: `/stories?story=${encodeURIComponent(key)}`,
+    chatAnchorId: storyChatAnchorId(slide.story.repo, slide.story.rkey, idPrefix),
+    slideAnchorId: storySlideAnchorId(slide.story.repo, slide.story.rkey, idPrefix),
+  };
+});
+
+function commentCountLabelFor(count: number): string {
+  return count === 1 ? '1 comment' : `${count} comments`;
+}
+
+const active = serializedSlides[safeSelected];
+const activeCommentsLabel = active ? commentCountLabelFor(active.comments.length) : '0 comments';
+const submissionId = newStorySubmissionId();
+---
+
+{active && (
+  <section
+    class:list={['story-carousel', { 'story-carousel--no-composer': !showComposer }]}
+    data-state={initialState}
+    data-selected-index={safeSelected}
+    data-chat-open={initialActiveChatOpen ? 'true' : 'false'}
+    data-chat-mode="comments"
+    data-viewer-did={viewerDid}
+    data-id-prefix={idPrefix}
+    data-carousel-live={live ? 'true' : undefined}
+    data-close-href={closeHref}
+    aria-roledescription="carousel"
+    aria-label="Stories"
+  >
+    <div class="story-carousel__stage">
+      <button
+        class="story-carousel__arrow story-carousel__arrow--previous"
+        type="button"
+        aria-label="Previous story"
+      >
+        <span class="story-carousel__arrow-face" aria-hidden="true">
+          <svg viewBox="0 0 24 24">
+            <path d="M14.5 5.5 8 12l6.5 6.5" />
+          </svg>
+        </span>
+      </button>
+
+      <div class="story-carousel__viewport">
+        <ul class="story-carousel__track">
+          {serializedSlides.map((slide, index) => {
+            const isCurrent = index === safeSelected;
+            const isActive = initialState === 'expanded' && isCurrent;
+            const slideLabel = commentCountLabelFor(slide.comments.length);
+            const slideInitial = storyInitial(slide.authorName);
+            const AuthorTag = slide.authorHref ? 'a' : 'div';
+            return (
+              <li
+                class="story-carousel__slot"
+                id={slide.slideAnchorId}
+                data-index={index}
+                data-story-key={slide.key}
+                data-comments-loaded={slide.commentsLoaded ? 'true' : 'false'}
+              >
+                <article
+                  class="story-carousel__card"
+                  id={`${slide.slideAnchorId}-card`}
+                  data-current={isCurrent ? 'true' : undefined}
+                  data-active={isActive ? 'true' : undefined}
+                  tabindex="-1"
+                  aria-roledescription="slide"
+                  aria-label={`Story ${index + 1} of ${serializedSlides.length}: ${slide.authorName}`}
+                >
+                  <section
+                    class="story-carousel__chat"
+                    id={slide.chatAnchorId}
+                    data-chat-mode="comments"
+                    aria-labelledby={`${idPrefix}chat-heading-${index}`}
+                  >
+                    <header class="story-carousel__chat-header">
+                      <a
+                        class="story-carousel__chat-close"
+                        href={`#${slide.slideAnchorId}`}
+                        aria-label="Hide story chat"
+                        aria-controls={slide.chatAnchorId}
+                        data-carousel-chat-close
+                      >
+                        <span class="d45-icon-surface story-carousel__chat-close-surface" aria-hidden="true">
+                          <svg viewBox="0 0 24 24">
+                            <path d="m6.5 9 5.5 5.5L17.5 9" />
+                          </svg>
+                        </span>
+                      </a>
+                      <div class="story-carousel__chat-title">
+                        <p class="story-carousel__chat-eyebrow">
+                          <i class="d45-status-dot" aria-hidden="true"></i>
+                          <span>story chat</span>
+                        </p>
+                        <h3 id={`${idPrefix}chat-heading-${index}`}>{slideLabel}</h3>
+                      </div>
+                      <button
+                        class="story-carousel__chat-mode"
+                        type="button"
+                        aria-label="Chat room view"
+                        aria-controls={`${idPrefix}chat-list-${index}`}
+                        aria-pressed="false"
+                        title="Switch to chat room"
+                        hidden
+                      >
+                        <span class="d45-icon-surface story-carousel__chat-mode-surface" aria-hidden="true">
+                          <svg class="story-carousel__chat-mode-icon story-carousel__chat-mode-icon--room" viewBox="0 0 24 24">
+                            <path d="M5 5.5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H11l-4.5 3v-3H5a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2Z" />
+                            <path d="M8 10.5h.01M12 10.5h.01M16 10.5h.01" />
+                          </svg>
+                          <svg class="story-carousel__chat-mode-icon story-carousel__chat-mode-icon--comments" viewBox="0 0 24 24">
+                            <path d="M8 7h11M8 12h11M8 17h7" />
+                            <path d="M4.5 7h.01M4.5 12h.01M4.5 17h.01" />
+                          </svg>
+                        </span>
+                      </button>
+                    </header>
+
+                    <p
+                      class="story-carousel__chat-alert"
+                      data-carousel-chat-alert
+                      role="alert"
+                      hidden={!slide.commentError}
+                    >
+                      {slide.commentError ?? ''}
+                    </p>
+                    <ol
+                      class="story-carousel__chat-list"
+                      id={`${idPrefix}chat-list-${index}`}
+                      role="log"
+                      aria-live="polite"
+                      aria-relevant="additions"
+                      tabindex="0"
+                      aria-label="Story comments"
+                    >
+                      {slide.comments.length === 0 ? (
+                        <li class="story-carousel__chat-empty">no replies yet — say hi.</li>
+                      ) : (
+                        slide.comments.map((c) => (
+                          <li
+                            class="story-carousel__chat-item"
+                            data-own={c.own ? 'true' : 'false'}
+                            data-comment-repo={c.repo ?? ''}
+                            data-comment-rkey={c.id}
+                          >
+                            {c.authorHref ? (
+                              <a
+                                class="story-carousel__chat-avatar-link"
+                                href={c.authorHref}
+                                aria-label={`Open ${c.authorName}'s home`}
+                              >
+                                <span class="story-carousel__chat-avatar" data-tone={c.tone} aria-hidden="true">
+                                  {c.avatarSrc ? (
+                                    <img
+                                      src={c.avatarSrc}
+                                      alt=""
+                                      width="28"
+                                      height="28"
+                                      class="story-carousel__chat-avatar-img"
+                                    />
+                                  ) : (
+                                    c.initial
+                                  )}
+                                </span>
+                              </a>
+                            ) : (
+                              <span class="story-carousel__chat-avatar" data-tone={c.tone} aria-hidden="true">
+                                {c.avatarSrc ? (
+                                  <img
+                                    src={c.avatarSrc}
+                                    alt=""
+                                    width="28"
+                                    height="28"
+                                    class="story-carousel__chat-avatar-img"
+                                  />
+                                ) : (
+                                  c.initial
+                                )}
+                              </span>
+                            )}
+                            <div class="story-carousel__chat-item-copy">
+                              <div class="story-carousel__chat-item-head">
+                                {c.authorHref ? (
+                                  <a
+                                    class="story-carousel__chat-author"
+                                    href={c.authorHref}
+                                    aria-label={`Open ${c.authorName}'s home`}
+                                  >
+                                    <strong>{c.authorName}</strong>
+                                  </a>
+                                ) : (
+                                  <strong>{c.authorName}</strong>
+                                )}
+                                <time>{c.timeLabel}</time>
+                              </div>
+                              <p>{c.text}</p>
+                            </div>
+                          </li>
+                        ))
+                      )}
+                    </ol>
+                  </section>
+
+                  <div class="story-carousel__card-surface">
+                    <span class="story-carousel__placeholder" aria-hidden="true">
+                      <span class="story-carousel__placeholder-star story-carousel__placeholder-star--one"></span>
+                      <span class="story-carousel__placeholder-star story-carousel__placeholder-star--two"></span>
+                      <span class="story-carousel__placeholder-planet"></span>
+                      <span class="story-carousel__placeholder-hill story-carousel__placeholder-hill--back"></span>
+                      <span class="story-carousel__placeholder-hill story-carousel__placeholder-hill--front"></span>
+                    </span>
+                    <img
+                      class="story-carousel__image"
+                      src={slide.imageSrc}
+                      alt={slide.imageAlt}
+                      draggable="false"
+                    />
+                    <span
+                      class="story-carousel__time-pill"
+                      data-urgent={slide.urgent ? 'true' : 'false'}
+                    >
+                      {slide.timeLabel}
+                    </span>
+                    <a
+                      class="story-carousel__open"
+                      href={`?story=${encodeURIComponent(slide.key)}`}
+                      aria-label={`Open story from ${slide.authorName}`}
+                      data-carousel-open
+                      draggable="false"
+                    >
+                      <span class="visually-hidden">Open story</span>
+                    </a>
+                    <a
+                      class="story-carousel__close"
+                      href={closeHref}
+                      data-carousel-close
+                      aria-label="Collapse story"
+                    >
+                      <span class="d45-icon-surface story-carousel__close-surface" aria-hidden="true">
+                        <svg viewBox="0 0 24 24">
+                          <path d="m7 7 10 10M17 7 7 17" />
+                        </svg>
+                      </span>
+                    </a>
+                    <span class="story-carousel__scrim" aria-hidden="true"></span>
+                    <span class="story-carousel__scrim story-carousel__scrim--top" aria-hidden="true"></span>
+                    <AuthorTag
+                      class:list={['story-carousel__author', { 'story-carousel__author--link': Boolean(slide.authorHref) }]}
+                      href={slide.authorHref}
+                      aria-label={slide.authorHref ? `Open ${slide.authorName}'s home` : undefined}
+                    >
+                      <Avatar
+                        hasAvatar={Boolean(slide.avatarSrc)}
+                        src={slide.avatarSrc ?? avatarUrl(slide.key.split('/')[0] ?? '')}
+                        initial={slideInitial}
+                        tint={slide.tone}
+                        class="story-carousel__avatar"
+                        imageClass="story-carousel__avatar-img"
+                        tintClass={`story-carousel__avatar--${slide.tone}`}
+                        size={36}
+                      />
+                      <div class="story-carousel__author-text">
+                        <span class="story-carousel__author-name">{slide.authorName}</span>
+                        <span class="story-carousel__author-handle">{slide.authorHandle}</span>
+                      </div>
+                    </AuthorTag>
+                    {slide.caption && <p class="story-carousel__caption">{slide.caption}</p>}
+                  </div>
+                </article>
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+
+      <button
+        class="story-carousel__arrow story-carousel__arrow--next"
+        type="button"
+        aria-label="Next story"
+      >
+        <span class="story-carousel__arrow-face" aria-hidden="true">
+          <svg viewBox="0 0 24 24">
+            <path d="m9.5 5.5 6.5 6.5-6.5 6.5" />
+          </svg>
+        </span>
+      </button>
+    </div>
+
+    <div class="story-carousel__controls">
+      <div class="story-carousel__meta">
+        <span class="story-carousel__active-handle" data-carousel-handle>{active.authorHandle}</span>
+        <button class="story-carousel__open-chat" type="button" data-carousel-open-chat>
+          open chat
+        </button>
+      </div>
+      <button
+        class="story-carousel__comments-toggle"
+        type="button"
+        data-carousel-chat-toggle
+        aria-controls={active.chatAnchorId}
+        aria-expanded={initialActiveChatOpen ? 'true' : 'false'}
+      >
+        {activeCommentsLabel}
+      </button>
+      <div
+        class="story-carousel__progress"
+        role="group"
+        aria-label={`Story ${safeSelected + 1} of ${serializedSlides.length}`}
+      >
+        {serializedSlides.map((slide, index) => (
+          <button
+            type="button"
+            class="story-carousel__pip"
+            data-carousel-index={index}
+            aria-label={`Show story ${index + 1} of ${serializedSlides.length}: ${slide.authorName}`}
+            aria-current={index === safeSelected ? 'true' : undefined}
+          ></button>
+        ))}
+      </div>
+      {showComposer && (
+        <div class="story-carousel__composer-wrap">
+          <p class="story-carousel__chat-error" role="alert" hidden></p>
+          <form
+            class="story-carousel__chat-composer"
+            method="post"
+            action={active.commentAction}
+          >
+            <input type="hidden" name="intent" value="comment" />
+            <input type="hidden" name="storyUri" value={active.uri} />
+            <input type="hidden" name="storyCid" value={active.cid} />
+            <input type="hidden" name="submissionId" value={submissionId} />
+            <label class="visually-hidden" for={`${idPrefix}story-reply`}>
+              Reply to this story
+            </label>
+            <input
+              id={`${idPrefix}story-reply`}
+              name="text"
+              type="text"
+              maxlength="300"
+              autocomplete="off"
+              autocapitalize="sentences"
+              enterkeyhint="send"
+              placeholder="add a reply…"
+              required
+            />
+            <button
+              class="story-carousel__chat-send d46-action-button"
+              type="submit"
+              aria-label="Send story reply"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="m4 12 16-7-6.5 16-2.8-7.2L4 12Z" />
+                <path d="m10.7 13.8 4.1-4.1" />
+              </svg>
+            </button>
+          </form>
+        </div>
+      )}
+    </div>
+
+    <script
+      is:inline
+      type="application/json"
+      data-carousel-slides
+      set:html={JSON.stringify(serializedSlides).replace(/</g, '\\u003c')}
+    />
+  </section>
+)}
+
+<script>
+  import { initStoryCarousels } from './story-carousel';
+  initStoryCarousels();
+</script>
+
+<style>
+  .story-carousel {
+    /* D46 StoryCarousel design handles — edit these first when iterating on
+       the story carousel prototype. Shared primitives live in d46.css. */
+    container-type: inline-size;
+    --sc-viewport-h: 100dvh;
+    --sc-rail-w: var(
+      --story-card-width,
+      min(
+        calc(100cqw - 40px),
+        clamp(240px, calc(var(--sc-viewport-h) * 0.6375 - 165.75px), 350px)
+      )
+    );
+    --sc-rail-h: calc(var(--sc-rail-w) * 480 / 306);
+    --sc-expanded-w: min(
+      460px,
+      calc(100cqw - 20px),
+      calc((var(--sc-viewport-h) - 260px) * 306 / 480)
+    );
+    --sc-expanded-h: calc(var(--sc-expanded-w) * 480 / 306);
+    --sc-gap: 12px;
+    --sc-gap-wide: 18px;
+    --sc-chat-reveal: 42%;
+    --sc-duration: 460ms;
+    --sc-ease: cubic-bezier(0.22, 1, 0.36, 1);
+    --sc-active-w: var(--sc-rail-w);
+    --sc-expanded-top: 8px;
+
+    /* Card borders, radii and shadows */
+    --sc-card-border: 1px solid color-mix(in srgb, var(--line) 68%, transparent);
+    --sc-card-border-current: color-mix(in srgb, var(--accent) 30%, var(--line));
+    --sc-card-border-active: color-mix(in srgb, var(--line) 58%, var(--accent));
+    --sc-card-radius: 27px;
+    --sc-card-radius-active: 30px;
+    --sc-card-radius-wide: 32px;
+    --sc-card-shadow: var(--shadow-card), inset 0 1px rgba(255, 244, 230, 0.25);
+    --sc-card-shadow-active:
+      0 30px 70px -22px color-mix(in srgb, var(--shell) 82%, #000),
+      inset 0 1px rgba(255, 244, 230, 0.28);
+
+    /* Pill / icon overlay borders and shadows */
+    --sc-pill-border: 1px solid rgba(255, 250, 243, 0.22);
+    --sc-pill-radius: 999px;
+    --sc-icon-border: 1px solid var(--icon-surface-border);
+    --sc-icon-bg: var(--icon-surface-bg);
+    --sc-close-surface-border: var(--sc-pill-border);
+    --sc-close-surface-bg: var(--pill-scrim);
+
+    /* Underlay chat cards, avatars and bubbles */
+    --sc-chat-divider: 1px solid color-mix(in srgb, var(--line) 62%, transparent);
+    --sc-chat-empty-border: 1px dashed color-mix(in srgb, var(--line) 72%, transparent);
+    --sc-chat-empty-radius: var(--radius-card-sm);
+    --sc-chat-empty-bg: color-mix(in srgb, var(--ink) 3%, transparent);
+    --sc-chat-avatar-border: 1px solid color-mix(in srgb, var(--accent) 36%, var(--line));
+    --sc-chat-avatar-radius: 50%;
+    --sc-chat-avatar-bg: color-mix(in srgb, var(--brand-spark-one) 78%, var(--shell));
+    --sc-chat-avatar-shadow: inset 0 1px rgba(255, 250, 243, 0.24);
+    --sc-chat-bubble-border: 1px solid var(--glass-surface-border);
+    --sc-chat-bubble-radius: 5px 14px 14px 14px;
+    --sc-chat-bubble-bg: var(--glass-surface-bg);
+    --sc-chat-bubble-shadow: var(--glass-surface-inset);
+    --sc-room-bubble-radius: 16px 16px 16px 5px;
+    --sc-room-own-border: color-mix(in srgb, var(--accent) 44%, var(--line));
+    --sc-room-own-radius: 16px 16px 5px 16px;
+    --sc-room-own-bg: color-mix(in srgb, var(--shell) 76%, transparent);
+    --sc-room-own-glow: linear-gradient(
+      135deg in oklab,
+      color-mix(in srgb, var(--action-a) 22%, transparent) 0%,
+      color-mix(in srgb, var(--action-b) 16%, transparent) 100%
+    );
+
+    /* Inline composer + send button */
+    --sc-composer-border: 1px solid var(--glass-surface-border);
+    --sc-composer-border-focus: color-mix(in srgb, var(--accent) 68%, var(--line));
+    --sc-composer-radius: var(--sc-pill-radius);
+    --sc-composer-bg: color-mix(in srgb, var(--shell) 76%, transparent);
+    --sc-composer-glow: linear-gradient(
+      155deg,
+      color-mix(in srgb, var(--ink) 5%, transparent),
+      transparent 58%
+    );
+    --sc-composer-shadow: var(--glass-surface-inset);
+    --sc-composer-focus-shadow:
+      0 0 0 2px color-mix(in srgb, var(--accent) 18%, transparent),
+      var(--glass-surface-inset);
+    --sc-composer-height: 42px;
+    --sc-composer-pad: 3px 4px 3px 14px;
+    --sc-composer-input-size: 11px;
+    --sc-send-size: 34px;
+    --sc-send-icon-size: 15px;
+    --sc-send-icon-stroke: 1.7;
+    --sc-send-shadow: 0 6px 14px -7px var(--action-shadow);
+
+    /* Arrows, focus and pips */
+    --sc-arrow-border: 1px solid var(--line);
+    --sc-arrow-bg: color-mix(in srgb, var(--shell) 82%, transparent);
+    --sc-arrow-shadow: var(--shadow-control);
+    --sc-arrow-blur: blur(12px);
+    --sc-focus-outline: 3px solid var(--focus-ring-shell);
+    --sc-focus-offset: 3px;
+    --sc-pip-line: color-mix(in srgb, var(--line) 55%, transparent);
+    --sc-pip-idle: color-mix(in srgb, var(--ink) 24%, var(--shell));
+    --sc-pip-active-shadow:
+      0 0 8px color-mix(in srgb, var(--accent) 68%, transparent),
+      0 0 2px color-mix(in srgb, var(--ink) 45%, transparent);
+
+    position: relative;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    width: 100%;
+    min-height: 0;
+    font-family: var(--font-ui, var(--typography-family-ui));
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  .story-carousel[data-state='expanded'] {
+    z-index: 12;
+    margin-top: calc(var(--sc-expanded-lift, 0px) * -1);
+    --sc-active-w: var(--sc-expanded-w);
+  }
+
+  .story-carousel__stage {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    min-height: 0;
+  }
+
+  .story-carousel__viewport {
+    position: relative;
+    width: 100%;
+    overflow-x: clip;
+    overflow-y: visible;
+  }
+
+  /* D46 circular ring: every card occupies the same centered grid cell and
+     is placed on the ring with a JS-computed --sc-offset-x (active 0, next
+     right, previous left, wrapping at both ends). The track transform is only
+     used for live drag previews. */
+  .story-carousel__track {
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: end;
+    justify-items: center;
+    column-gap: var(--sc-gap);
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    will-change: transform;
+  }
+
+  .story-carousel__slot {
+    position: relative;
+    display: flex;
+    grid-area: 1 / 1;
+    align-items: flex-end;
+    justify-content: center;
+    transform: translate3d(var(--sc-offset-x, 0px), 0, 0);
+    will-change: transform;
+  }
+
+  .story-carousel__slot[hidden] {
+    display: none;
+  }
+
+  .story-carousel__card,
+  .story-carousel__ghost {
+    position: relative;
+    isolation: isolate;
+    width: var(--sc-rail-w);
+    height: var(--sc-rail-h);
+    overflow: hidden;
+    border: var(--sc-card-border);
+    border-radius: var(--sc-card-radius);
+    background-color: color-mix(in srgb, var(--shell) 94%, var(--shell-2));
+    background-image:
+      var(--grain),
+      radial-gradient(
+        circle at 12% 68%,
+        color-mix(in srgb, var(--shell-atmosphere-a) 72%, transparent) 0%,
+        transparent 56%
+      ),
+      radial-gradient(
+        circle at 88% 92%,
+        color-mix(in srgb, var(--shell-atmosphere-b) 70%, transparent) 0%,
+        transparent 58%
+      );
+    background-blend-mode: soft-light, normal, normal;
+    background-size: var(--grain-tile), auto, auto;
+    box-shadow: var(--sc-card-shadow);
+    color: var(--ink-on-scene, var(--color-text));
+    transform-origin: top left;
+    touch-action: pan-y;
+    transition:
+      border-color 0.18s ease,
+      box-shadow 0.28s ease,
+      opacity 0.24s ease,
+      filter 0.24s ease;
+  }
+
+  .story-carousel__card[data-current='true']:not([data-active='true']) {
+    border-color: var(--sc-card-border-current);
+  }
+
+  .story-carousel[data-state='expanded'] .story-carousel__card:not([data-active='true']),
+  .story-carousel[data-state='expanded'] .story-carousel__ghost {
+    opacity: 0.52;
+    filter: saturate(0.82) brightness(0.9);
+  }
+
+  .story-carousel__card[data-active='true'] {
+    z-index: 3;
+    width: var(--sc-expanded-w);
+    height: var(--sc-expanded-h);
+    border-color: var(--sc-card-border-active);
+    border-radius: var(--sc-card-radius-active);
+    box-shadow: var(--sc-card-shadow-active);
+    touch-action: none;
+  }
+
+  .story-carousel__card-surface {
+    position: absolute;
+    z-index: 2;
+    inset: 0;
+    overflow: hidden;
+    border-radius: inherit;
+    transform: translate3d(0, var(--sc-chat-y, 0%), 0);
+    transition: transform 390ms cubic-bezier(0.2, 0.78, 0.24, 1);
+    will-change: transform;
+  }
+
+  .story-carousel__card[data-active='true'] {
+    --sc-chat-y: 0%;
+    --sc-chat-drag: 0px;
+  }
+
+  .story-carousel[data-chat-open='true'] .story-carousel__card[data-active='true'] {
+    --sc-chat-y: calc(var(--sc-chat-reveal) * -1);
+  }
+
+  .story-carousel__card[data-active='true'] .story-carousel__card-surface {
+    transform: translate3d(0, calc(var(--sc-chat-y, 0%) + var(--sc-chat-drag, 0px)), 0);
+  }
+
+  .story-carousel[data-chat-open='true'] .story-carousel__card[data-active='true'] .story-carousel__card-surface {
+    transform: translate3d(0, calc(var(--sc-chat-y, 0%) + var(--sc-chat-drag, 0px)), 0);
+  }
+
+  .story-carousel__card.is-gesturing .story-carousel__card-surface,
+  .story-carousel.is-gesturing .story-carousel__card-surface {
+    transition: none;
+  }
+
+  .story-carousel__placeholder {
+    position: absolute;
+    z-index: 0;
+    inset: 0;
+    overflow: hidden;
+    background-image:
+      var(--grain),
+      radial-gradient(
+        circle at 75% 20%,
+        color-mix(in srgb, var(--scene-d) 40%, transparent),
+        transparent 25%
+      ),
+      radial-gradient(
+        circle at 22% 56%,
+        color-mix(in srgb, var(--scene-c) 38%, transparent),
+        transparent 30%
+      ),
+      linear-gradient(
+        154deg,
+        var(--scene-a),
+        var(--scene-b) 29%,
+        var(--scene-c) 58%,
+        var(--scene-d)
+      );
+    background-blend-mode: soft-light, screen, screen, normal;
+    background-size: var(--grain-tile), auto, auto, auto;
+    pointer-events: none;
+  }
+
+  .story-carousel__placeholder-star {
+    position: absolute;
+    width: 14px;
+    height: 14px;
+    background: rgba(255, 248, 232, 0.88);
+    clip-path: polygon(50% 0, 60% 40%, 100% 50%, 60% 60%, 50% 100%, 40% 60%, 0 50%, 40% 40%);
+  }
+
+  .story-carousel__placeholder-star--one {
+    top: 16%;
+    left: 19%;
+  }
+
+  .story-carousel__placeholder-star--two {
+    top: 24%;
+    right: 19%;
+    width: 8px;
+    height: 8px;
+  }
+
+  .story-carousel__placeholder-planet {
+    position: absolute;
+    top: 22%;
+    left: 50%;
+    width: 31%;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: var(--glow);
+    box-shadow:
+      0 0 0 24px color-mix(in srgb, var(--glow) 10%, transparent),
+      0 0 70px color-mix(in srgb, var(--glow) 34%, transparent);
+    transform: translateX(-50%);
+  }
+
+  .story-carousel__placeholder-hill {
+    position: absolute;
+    right: -20%;
+    bottom: -24%;
+    left: -20%;
+    border-radius: 50% 50% 0 0 / 44% 44% 0 0;
+  }
+
+  .story-carousel__placeholder-hill--back {
+    bottom: -23%;
+    height: 48%;
+    background: var(--land-back);
+  }
+
+  .story-carousel__placeholder-hill--front {
+    bottom: -32%;
+    height: 43%;
+    background: var(--land-front);
+    transform: rotate(2deg);
+  }
+
+  .story-carousel__image {
+    position: absolute;
+    z-index: 1;
+    inset: 0;
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    opacity: 1;
+    transition: opacity 0.24s ease;
+    -webkit-user-drag: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  .story-carousel__image.is-image-loading {
+    opacity: 0;
+  }
+
+  .story-carousel__image.is-image-error {
+    display: none;
+  }
+
+  .story-carousel__time-pill {
+    position: absolute;
+    top: 16px;
+    right: 12px;
+    z-index: 5;
+    display: grid;
+    place-items: center;
+    min-width: 40px;
+    height: 28px;
+    padding-inline: 9px;
+    border: var(--sc-pill-border);
+    border-radius: var(--sc-pill-radius);
+    background: var(--pill-scrim, var(--glass-pill-time));
+    background-image: var(--grain);
+    background-blend-mode: soft-light;
+    background-size: 48px;
+    color: var(--ink-on-scene, var(--color-text));
+    font-size: 10px;
+    font-weight: 500;
+    line-height: 1;
+    white-space: nowrap;
+    backdrop-filter: blur(8px);
+  }
+
+  .story-carousel__time-pill[data-urgent='true'] {
+    background: var(--glass-pill-time-urgent);
+    background-image: var(--grain);
+    background-blend-mode: soft-light;
+    background-size: 48px;
+  }
+
+  .story-carousel__card[data-active='true'] .story-carousel__time-pill {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+  }
+
+  .story-carousel__ghost {
+    cursor: pointer;
+  }
+
+  .story-carousel__open {
+    position: absolute;
+    z-index: 5;
+    inset: 0;
+    display: block;
+    color: transparent;
+    text-decoration: none;
+  }
+
+  .story-carousel__card[data-active='true'] .story-carousel__open {
+    pointer-events: none;
+    visibility: hidden;
+  }
+
+  .story-carousel__close {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    z-index: 6;
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 0;
+    border-radius: 999px;
+    color: var(--ink-on-scene, var(--color-text));
+    background: transparent;
+    text-decoration: none;
+    cursor: pointer;
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+  }
+
+  .story-carousel__card[data-active='true'] .story-carousel__close {
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+  }
+
+  .story-carousel__close-surface,
+  .story-carousel__chat-close-surface,
+  .story-carousel__chat-mode-surface {
+    width: 32px;
+    height: 32px;
+    border: var(--sc-close-surface-border);
+    border-radius: var(--sc-pill-radius);
+    background: var(--sc-close-surface-bg);
+    background-image: var(--grain);
+    background-blend-mode: soft-light;
+    background-size: 48px;
+    box-shadow: none;
+    color: var(--ink-on-scene, var(--color-text));
+  }
+
+  .story-carousel__close svg,
+  .story-carousel__chat-close svg,
+  .story-carousel__chat-mode svg,
+  .story-carousel__arrow svg {
+    width: 16px;
+    height: 16px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.7;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .story-carousel__close:active > span,
+  .story-carousel__chat-close:active > span,
+  .story-carousel__chat-mode:active > span,
+  .story-carousel__arrow:not(:disabled):active > span {
+    transform: scale(0.93);
+  }
+
+  .story-carousel__scrim {
+    position: absolute;
+    z-index: 3;
+    inset: auto 0 0;
+    height: 38%;
+    background: linear-gradient(transparent, var(--scrim-mid) 50%, var(--scrim-deep));
+    pointer-events: none;
+  }
+
+  .story-carousel__scrim--top {
+    inset: 0 0 auto;
+    height: 32%;
+    background: linear-gradient(to bottom, var(--scrim-mid), transparent);
+  }
+
+  .story-carousel__author {
+    position: absolute;
+    top: 16px;
+    right: 64px;
+    left: 16px;
+    z-index: 4;
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    min-width: 0;
+    color: inherit;
+    text-decoration: none;
+    pointer-events: none;
+  }
+
+  .story-carousel__author--link:focus-visible {
+    border-radius: var(--radius-control);
+  }
+
+  .story-carousel__card[data-active='true'] .story-carousel__author {
+    top: 12px;
+    right: 60px;
+    left: 16px;
+    gap: 13px;
+    pointer-events: auto;
+  }
+
+  .story-carousel__card :global(.story-carousel__avatar),
+  .story-carousel__ghost :global(.story-carousel__avatar) {
+    display: grid;
+    place-items: center;
+    flex: 0 0 36px;
+    width: 36px;
+    height: 36px;
+    overflow: hidden;
+    border-radius: 50%;
+    background: var(--accent);
+    background-image: var(--grain);
+    background-blend-mode: soft-light;
+    background-size: 42px;
+    color: var(--ink-on-accent);
+    font-size: 14px;
+    font-weight: 500;
+    line-height: 1;
+    box-shadow: inset 0 1px rgba(255, 255, 255, 0.35);
+  }
+
+  .story-carousel__card :global(.story-carousel__avatar--rose),
+  .story-carousel__ghost :global(.story-carousel__avatar--rose) {
+    background-color: var(--color-rose);
+  }
+
+  .story-carousel__card :global(.story-carousel__avatar--iris),
+  .story-carousel__ghost :global(.story-carousel__avatar--iris) {
+    background-color: var(--color-iris);
+  }
+
+  .story-carousel__card :global(.story-carousel__avatar--foam),
+  .story-carousel__ghost :global(.story-carousel__avatar--foam) {
+    background-color: var(--color-foam);
+  }
+
+  .story-carousel__card :global(.story-carousel__avatar-img),
+  .story-carousel__ghost :global(.story-carousel__avatar-img) {
+    display: block;
+    object-fit: cover;
+  }
+
+  .story-carousel__card[data-active='true'] :global(.story-carousel__avatar) {
+    flex-basis: 42px;
+    width: 42px;
+    height: 42px;
+    font-size: 16px;
+  }
+
+  .story-carousel__author-text {
+    display: grid;
+    flex: 1;
+    gap: 2px;
+    min-width: 0;
+    max-width: 100%;
+    line-height: 1.2;
+  }
+
+  .story-carousel__author-name {
+    overflow: hidden;
+    color: var(--ink-on-scene);
+    font-size: 15px;
+    font-weight: 500;
+    line-height: 1.2;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .story-carousel__author-handle {
+    display: none;
+    overflow: hidden;
+    color: rgba(255, 250, 243, 0.82);
+    font-size: 9.5px;
+    line-height: 1.2;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .story-carousel__card[data-active='true'] .story-carousel__author-name {
+    font-size: 18px;
+  }
+
+  .story-carousel__card[data-active='true'] .story-carousel__author-handle {
+    display: block;
+  }
+
+  .story-carousel__caption {
+    position: absolute;
+    right: 16px;
+    bottom: 16px;
+    left: 16px;
+    z-index: 4;
+    display: -webkit-box;
+    overflow: hidden;
+    margin: 0;
+    padding-left: 9px;
+    border-left: 2px solid var(--color-rose);
+    color: var(--ink-on-scene);
+    font-family: var(--font-ui, var(--typography-family-ui));
+    font-size: 12.5px;
+    font-weight: 500;
+    line-height: 1.38;
+    text-overflow: ellipsis;
+    text-wrap: pretty;
+    white-space: normal;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+
+  .story-carousel__card[data-active='true'] .story-carousel__caption {
+    display: block;
+    overflow: visible;
+    padding-left: 10px;
+    overflow-wrap: anywhere;
+    text-overflow: clip;
+    white-space: pre-wrap;
+    font-size: 13px;
+    line-height: 1.4;
+    -webkit-line-clamp: unset;
+  }
+
+  .story-carousel__caption,
+  .story-carousel__chat-item p {
+    -webkit-user-select: text;
+    user-select: text;
+  }
+
+  /* Underlay chat */
+  .story-carousel__chat {
+    position: absolute;
+    z-index: 1;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    display: grid;
+    grid-template-rows: 48px auto minmax(0, 1fr);
+    height: var(--sc-chat-reveal);
+    min-height: 0;
+    padding: 4px 12px 10px;
+    color: var(--ink);
+    background: transparent;
+    overscroll-behavior: contain;
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition: opacity 160ms ease;
+  }
+
+  .story-carousel[data-chat-open='true']
+    .story-carousel__card[data-active='true']
+    .story-carousel__chat,
+  .story-carousel__card[data-active='true'] .story-carousel__chat:target {
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+  }
+
+  .story-carousel:has(.story-carousel__card[data-active='true'] .story-carousel__chat:target)
+    .story-carousel__card[data-active='true'] {
+    --sc-chat-y: calc(var(--sc-chat-reveal) * -1);
+  }
+
+  .story-carousel__chat-header {
+    display: grid;
+    grid-template-columns: 40px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 8px;
+    padding-bottom: 4px;
+    border-bottom: var(--sc-chat-divider);
+  }
+
+  .story-carousel__chat-title {
+    display: grid;
+    min-width: 0;
+    gap: 2px;
+  }
+
+  .story-carousel__chat-eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    margin: 0;
+    color: var(--accent);
+    font-size: 8.5px;
+    font-weight: 500;
+    line-height: 1.1;
+    letter-spacing: 0.11em;
+    text-transform: uppercase;
+  }
+
+  .story-carousel__chat-header h3 {
+    margin: 0;
+    overflow: hidden;
+    color: var(--ink);
+    font-size: 11.5px;
+    font-weight: 500;
+    line-height: 1.2;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .story-carousel__chat-close,
+  .story-carousel__chat-mode {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    min-height: 44px;
+    padding: 0;
+    border: 0;
+    border-radius: 12px;
+    color: var(--ink);
+    background: transparent;
+    text-decoration: none;
+    cursor: pointer;
+  }
+
+  .story-carousel__chat-close {
+    margin-left: -4px;
+  }
+
+  .story-carousel__chat-mode {
+    margin-right: -7px;
+  }
+
+  .story-carousel__chat-close-surface,
+  .story-carousel__chat-mode-surface {
+    width: 30px;
+    height: 30px;
+    border: var(--sc-icon-border);
+    background: var(--sc-icon-bg);
+    color: var(--ink);
+  }
+
+  .story-carousel__chat-mode[hidden] {
+    display: none;
+  }
+
+  .story-carousel__chat-mode-icon {
+    width: 15px;
+    height: 15px;
+  }
+
+  .story-carousel__chat-mode-icon--comments {
+    display: none;
+  }
+
+  .story-carousel__chat[data-chat-mode='room'] .story-carousel__chat-mode-surface {
+    border-color: color-mix(in srgb, var(--accent) 54%, var(--icon-surface-border));
+    color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 15%, var(--icon-surface-bg));
+  }
+
+  .story-carousel__chat[data-chat-mode='room'] .story-carousel__chat-mode-icon--room {
+    display: none;
+  }
+
+  .story-carousel__chat[data-chat-mode='room'] .story-carousel__chat-mode-icon--comments {
+    display: block;
+  }
+
+  .story-carousel__chat-alert {
+    margin: 8px 2px 0;
+    padding: 6px 9px;
+    border: 1px solid color-mix(in srgb, var(--accent) 36%, var(--line));
+    border-radius: var(--sc-chat-empty-radius);
+    background: var(--sc-chat-empty-bg);
+    color: var(--ink);
+    font-size: 9.5px;
+    line-height: 1.35;
+  }
+
+  .story-carousel__chat-alert[hidden] {
+    display: none;
+  }
+
+  .story-carousel__chat-list {
+    display: grid;
+    align-content: start;
+    gap: 8px;
+    min-height: 0;
+    margin: 0;
+    padding: 10px 2px 8px 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+    list-style: none;
+    scrollbar-color: color-mix(in srgb, var(--ink) 20%, transparent) transparent;
+    scrollbar-width: thin;
+    overscroll-behavior: contain;
+    scroll-padding-bottom: 8px;
+    touch-action: pan-y;
+  }
+
+  .story-carousel__chat-list :global(.story-carousel__chat-empty) {
+    margin: 4px 0;
+    padding: 12px 14px;
+    border: var(--sc-chat-empty-border);
+    border-radius: var(--sc-chat-empty-radius);
+    background: var(--sc-chat-empty-bg);
+    color: var(--muted);
+    font-size: 10.5px;
+    line-height: 1.4;
+    text-align: center;
+  }
+
+  .story-carousel__chat-list :global(.story-carousel__chat-item) {
+    display: grid;
+    grid-template-columns: 28px minmax(0, 1fr);
+    align-items: start;
+    gap: 9px;
+    min-width: 0;
+  }
+
+  .story-carousel__chat-list :global(.story-carousel__chat-avatar-link) {
+    display: grid;
+    flex: none;
+    width: 28px;
+    height: 28px;
+    margin-top: 2px;
+    border-radius: var(--sc-chat-avatar-radius);
+    text-decoration: none;
+  }
+
+  .story-carousel__chat-list :global(.story-carousel__chat-avatar) {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 28px;
+    height: 28px;
+    margin-top: 2px;
+    overflow: hidden;
+    border: var(--sc-chat-avatar-border);
+    border-radius: var(--sc-chat-avatar-radius);
+    color: var(--ink-on-accent);
+    background: var(--sc-chat-avatar-bg);
+    box-shadow: var(--sc-chat-avatar-shadow);
+    font-size: 11px;
+    font-weight: 500;
+    line-height: 1;
+  }
+
+  .story-carousel__chat-list :global(.story-carousel__chat-avatar-link .story-carousel__chat-avatar) {
+    margin-top: 0;
+  }
+
+  .story-carousel__chat-list :global(.story-carousel__chat-avatar[data-tone='iris']) {
+    border-color: color-mix(in srgb, var(--brand-spark-two) 42%, var(--line));
+    background: color-mix(in srgb, var(--brand-spark-two) 78%, var(--shell));
+  }
+
+  .story-carousel__chat-list :global(.story-carousel__chat-avatar[data-tone='foam']) {
+    border-color: color-mix(in srgb, var(--brand-spark-three) 42%, var(--line));
+    background: color-mix(in srgb, var(--brand-spark-three) 78%, var(--shell));
+  }
+
+  .story-carousel__chat-list :global(.story-carousel__chat-avatar[data-tone='gold']) {
+    border-color: color-mix(in srgb, var(--chip) 42%, var(--line));
+    background: color-mix(in srgb, var(--chip) 78%, var(--shell));
+  }
+
+  .story-carousel__chat-list :global(.story-carousel__chat-avatar-img) {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .story-carousel__chat-list :global(.story-carousel__chat-item-copy) {
+    min-width: 0;
+    padding: 7px 11px 8px;
+    border: var(--sc-chat-bubble-border);
+    border-radius: var(--sc-chat-bubble-radius);
+    background: var(--sc-chat-bubble-bg);
+    box-shadow: var(--sc-chat-bubble-shadow);
+  }
+
+  .story-carousel__chat-list :global(.story-carousel__chat-item-head) {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 2px;
+  }
+
+  .story-carousel__chat-list :global(.story-carousel__chat-item-head strong) {
+    display: block;
+    overflow: hidden;
+    color: var(--ink);
+    font-size: 10.5px;
+    font-weight: 500;
+    line-height: 1.2;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .story-carousel__chat-list :global(.story-carousel__chat-author) {
+    min-width: 0;
+    color: inherit;
+    text-decoration: none;
+  }
+
+  .story-carousel__chat-list :global(.story-carousel__chat-item-head time) {
+    flex: none;
+    color: var(--muted);
+    font-size: 8.5px;
+    line-height: 1.2;
+    letter-spacing: 0.02em;
+  }
+
+  .story-carousel__chat-list :global(.story-carousel__chat-item p) {
+    margin: 0;
+    color: color-mix(in srgb, var(--ink) 88%, var(--muted));
+    font-size: 11px;
+    line-height: 1.42;
+    overflow-wrap: anywhere;
+  }
+
+  .story-carousel__chat[data-chat-mode='room'] .story-carousel__chat-list {
+    gap: 6px;
+  }
+
+  .story-carousel__chat[data-chat-mode='room'] .story-carousel__chat-list :global(.story-carousel__chat-item) {
+    display: flex;
+    align-items: flex-end;
+    justify-content: flex-start;
+    gap: 8px;
+  }
+
+  .story-carousel__chat[data-chat-mode='room'] .story-carousel__chat-list :global(.story-carousel__chat-item[data-own='true']) {
+    flex-direction: row-reverse;
+  }
+
+  .story-carousel__chat[data-chat-mode='room'] .story-carousel__chat-list :global(.story-carousel__chat-avatar) {
+    margin-top: 0;
+    margin-bottom: 2px;
+  }
+
+  .story-carousel__chat[data-chat-mode='room'] .story-carousel__chat-list :global(.story-carousel__chat-item[data-own='true'] .story-carousel__chat-avatar),
+  .story-carousel__chat[data-chat-mode='room'] .story-carousel__chat-list :global(.story-carousel__chat-item[data-own='true'] .story-carousel__chat-avatar-link) {
+    display: none;
+  }
+
+  .story-carousel__chat[data-chat-mode='room'] .story-carousel__chat-list :global(.story-carousel__chat-item-copy) {
+    flex: 0 1 auto;
+    width: fit-content;
+    max-width: 82%;
+    border-radius: var(--sc-room-bubble-radius);
+  }
+
+  .story-carousel__chat[data-chat-mode='room'] .story-carousel__chat-list :global(.story-carousel__chat-item[data-own='true'] .story-carousel__chat-item-copy) {
+    border-color: var(--sc-room-own-border);
+    border-radius: var(--sc-room-own-radius);
+    background-color: var(--sc-room-own-bg);
+    background-image: var(--grain), var(--sc-room-own-glow);
+    background-blend-mode: soft-light, normal;
+    background-size: var(--grain-tile), auto;
+  }
+
+  .story-carousel__chat[data-chat-mode='room'] .story-carousel__chat-list :global(.story-carousel__chat-item[data-own='true'] .story-carousel__chat-item-head) {
+    justify-content: flex-end;
+  }
+
+  .story-carousel__chat[data-chat-mode='room'] .story-carousel__chat-list :global(.story-carousel__chat-item[data-own='true'] .story-carousel__chat-item-head strong) {
+    display: none;
+  }
+
+  /* Controls */
+  .story-carousel__controls {
+    position: relative;
+    z-index: 4;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      'meta meta'
+      'progress progress';
+    align-items: center;
+    gap: 4px 12px;
+    width: var(--sc-rail-w);
+    max-width: 100%;
+    margin: 14px auto 0;
+    padding-inline: 0;
+    color: var(--muted, var(--color-muted));
+    font-size: 9.5px;
+    letter-spacing: 0.025em;
+  }
+
+  .story-carousel[data-state='expanded'] .story-carousel__controls {
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-areas:
+      'comments progress'
+      'composer composer';
+    width: var(--sc-expanded-w);
+    max-width: calc(100% - 20px);
+    margin-top: 8px;
+    padding-inline: 0;
+  }
+
+  .story-carousel--no-composer[data-state='expanded'] .story-carousel__controls,
+  .story-carousel[data-carousel-live='true'][data-state='expanded'] .story-carousel__controls {
+    grid-template-areas: 'comments progress';
+  }
+
+  .story-carousel[data-carousel-live='true'] .story-carousel__composer-wrap {
+    display: none;
+  }
+
+  .story-carousel__meta {
+    display: flex;
+    grid-area: meta;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 14px;
+    margin-top: 0;
+  }
+
+  .story-carousel[data-state='expanded'] .story-carousel__meta {
+    display: none;
+  }
+
+  .story-carousel__active-handle {
+    overflow: hidden;
+    min-width: 0;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .story-carousel__open-chat {
+    flex: none;
+    padding: 0;
+    border: 0;
+    color: var(--accent);
+    background: transparent;
+    font: inherit;
+    font-weight: 500;
+    cursor: pointer;
+  }
+
+  .story-carousel__comments-toggle {
+    display: none;
+    grid-area: comments;
+    align-items: center;
+    min-height: 44px;
+    padding: 0;
+    border: 0;
+    color: var(--accent);
+    background: transparent;
+    font: inherit;
+    font-size: 10px;
+    font-weight: 500;
+    cursor: pointer;
+  }
+
+  .story-carousel[data-state='expanded'] .story-carousel__comments-toggle {
+    display: inline-flex;
+    justify-self: start;
+  }
+
+  .story-carousel__progress {
+    position: relative;
+    display: grid;
+    grid-area: progress;
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
+    align-items: center;
+    width: 100%;
+    max-width: 100%;
+    margin-inline: auto;
+  }
+
+  .story-carousel[data-state='expanded'] .story-carousel__progress {
+    justify-self: end;
+    width: 100%;
+    max-width: 180px;
+    margin-inline: 0;
+  }
+
+  .story-carousel__progress::before {
+    position: absolute;
+    right: 6px;
+    left: 6px;
+    height: 1px;
+    background: var(--sc-pip-line);
+    pointer-events: none;
+    content: '';
+  }
+
+  .story-carousel__pip {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    place-items: center;
+    width: 100%;
+    height: 22px;
+    min-height: 22px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    cursor: pointer;
+  }
+
+  .story-carousel__pip::after {
+    width: 10px;
+    height: 3px;
+    border-radius: 1.5px;
+    background: var(--sc-pip-idle);
+    content: '';
+    transition:
+      background 200ms ease,
+      box-shadow 200ms ease,
+      transform 180ms ease;
+  }
+
+  .story-carousel__pip[aria-current='true']::after {
+    background: var(--accent);
+    box-shadow: var(--sc-pip-active-shadow);
+    transform: scale(1.35, 1.5);
+  }
+
+  .story-carousel__pip:active::after {
+    transform: scale(1.1, 0.9);
+  }
+
+  .story-carousel__composer-wrap {
+    display: none;
+    grid-area: composer;
+  }
+
+  .story-carousel[data-state='expanded'] .story-carousel__composer-wrap {
+    display: block;
+  }
+
+  .story-carousel[data-carousel-live='true'][data-state='expanded'] .story-carousel__composer-wrap {
+    display: none;
+  }
+
+  .story-carousel__chat-error {
+    margin: 0 0 6px;
+    padding: 4px 8px;
+    font-size: 9px;
+  }
+
+  .story-carousel__chat-composer {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+    height: var(--sc-composer-height);
+    padding: var(--sc-composer-pad);
+    border: var(--sc-composer-border);
+    border-radius: var(--sc-composer-radius);
+    background-color: var(--sc-composer-bg);
+    background-image: var(--grain), var(--sc-composer-glow);
+    background-blend-mode: soft-light, normal;
+    background-size: var(--grain-tile), auto;
+    box-shadow: var(--sc-composer-shadow);
+    transition: border-color 0.16s ease, box-shadow 0.16s ease;
+  }
+
+  .story-carousel__chat-composer:focus-within {
+    border-color: var(--sc-composer-border-focus);
+    box-shadow: var(--sc-composer-focus-shadow);
+  }
+
+  .story-carousel__chat-composer input {
+    flex: 1 1 auto;
+    width: 100%;
+    min-width: 0;
+    height: 100%;
+    padding: 0;
+    border: 0;
+    border-radius: var(--sc-composer-radius);
+    outline: 0;
+    color: var(--ink);
+    background: transparent;
+    font: inherit;
+    font-size: var(--sc-composer-input-size);
+    line-height: 1.3;
+    box-shadow: none;
+  }
+
+  .story-carousel__chat-composer input::placeholder {
+    color: var(--muted);
+    opacity: 0.82;
+  }
+
+  .story-carousel__chat-composer input:focus-visible {
+    outline: none;
+  }
+
+  .story-carousel__chat-send {
+    --d46-action-size: var(--sc-send-size);
+    --d46-action-icon-size: var(--sc-send-icon-size);
+    --d46-action-icon-stroke: var(--sc-send-icon-stroke);
+    --d46-action-shadow: var(--sc-send-shadow);
+  }
+
+  /* Arrows */
+  .story-carousel__arrow {
+    position: absolute;
+    top: 50%;
+    z-index: 8;
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--ink);
+    transform: translateY(-50%);
+    cursor: pointer;
+  }
+
+  .story-carousel__arrow-face {
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    border: var(--sc-arrow-border);
+    border-radius: 50%;
+    background: var(--sc-arrow-bg);
+    box-shadow: var(--sc-arrow-shadow);
+    backdrop-filter: var(--sc-arrow-blur);
+    transition:
+      opacity 0.15s ease,
+      transform 90ms cubic-bezier(0.2, 0.8, 0.2, 1),
+      filter 120ms ease;
+  }
+
+  .story-carousel__arrow--previous {
+    left: max(0px, calc(50% - var(--sc-active-w) / 2 - 22px));
+  }
+
+  .story-carousel__arrow--next {
+    right: max(0px, calc(50% - var(--sc-active-w) / 2 - 22px));
+  }
+
+  .story-carousel__arrow:disabled {
+    cursor: default;
+  }
+
+  .story-carousel__arrow:disabled .story-carousel__arrow-face {
+    opacity: 0.28;
+  }
+
+  .story-carousel :focus-visible {
+    outline: var(--sc-focus-outline);
+    outline-offset: var(--sc-focus-offset);
+  }
+
+  .story-carousel__card:focus {
+    outline: none;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .story-carousel__arrow:not(:disabled):hover .story-carousel__arrow-face {
+      filter: brightness(1.04);
+      transform: scale(1.04);
+    }
+
+    .story-carousel__card:not([data-active='true']):hover,
+    .story-carousel__ghost:hover {
+      border-color: color-mix(in srgb, var(--accent) 46%, var(--line));
+    }
+
+    .story-carousel__close:hover > span,
+    .story-carousel__chat-close:hover > span,
+    .story-carousel__chat-mode:hover > span {
+      border-color: color-mix(in srgb, var(--ink) 34%, transparent);
+      transform: translateY(-1px);
+    }
+
+    .story-carousel__chat-composer button:hover {
+      filter: brightness(1.06);
+    }
+
+    .story-carousel__pip:not([aria-current='true']):hover::after {
+      background: color-mix(in srgb, var(--ink) 52%, transparent);
+      transform: scale(1.15, 1.25);
+    }
+
+    .story-carousel__open-chat:hover,
+    .story-carousel__comments-toggle:hover {
+      text-decoration: underline;
+    }
+  }
+
+  @media (max-width: 1023px), (hover: none) {
+    .story-carousel__chat-composer input {
+      font-size: var(--typography-size-input);
+    }
+  }
+
+  @media (min-width: 1024px) {
+    .story-carousel {
+      --sc-gap: var(--sc-gap-wide);
+    }
+
+    .story-carousel__card[data-active='true'] {
+      border-radius: var(--sc-card-radius-wide);
+    }
+
+    .story-carousel__card[data-active='true'] .story-carousel__author {
+      top: 14px;
+      left: 20px;
+      gap: 13px;
+    }
+
+    .story-carousel__card[data-active='true'] .story-carousel__caption {
+      right: 20px;
+      bottom: 18px;
+      left: 20px;
+    }
+
+    .story-carousel__chat {
+      padding-inline: 14px;
+    }
+
+    .story-carousel__arrow-face {
+      width: 34px;
+      height: 34px;
+    }
+  }
+</style>

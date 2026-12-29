@@ -10,11 +10,11 @@ import type {
 } from '../space-view';
 import {
   groupStoryCards,
-  storySlides,
   type StoryCardItem,
   type StorySlideRef,
   type TimeInput,
 } from '../story-cards';
+import { orderCarouselStories } from '../story-carousel-order';
 import { ERROR_COPY } from '../user-errors';
 import { MAX_MEDIA_BLOB_BYTES } from '../media-limits';
 import { detectImageMimeType } from '../image-type';
@@ -32,7 +32,10 @@ export interface StoriesExpandedSlide {
   own: boolean;
   comments: StoryCommentItem[];
   commentErrors: ListError[];
+  commentsLoaded: boolean;
 }
+
+export type StoriesCarouselSlide = StoriesExpandedSlide;
 
 export interface StoriesViewBase {
   // Mutuals with at least one active story (never own); drives the top-bar
@@ -44,10 +47,14 @@ export interface StoriesViewBase {
 }
 
 export type StoriesView =
-  | (StoriesViewBase & { kind: 'feed'; cards: StoryCardItem[] })
+  | (StoriesViewBase & {
+      kind: 'feed';
+      cards: StoryCardItem[];
+      slides: StoriesCarouselSlide[];
+    })
   | (StoriesViewBase & {
       kind: 'expanded';
-      slides: StoriesExpandedSlide[];
+      slides: StoriesCarouselSlide[];
       selectedIndex: number;
     })
   | (StoriesViewBase & { kind: 'empty' })
@@ -106,7 +113,16 @@ export function selectStories(
     now,
     options.viewerDid ? { viewerDid: options.viewerDid } : {},
   );
-  const slides = storySlides(grouped.cards);
+  // Live /stories mounts the D46 single-component StoryCarousel: one slide
+  // per active story record (viewer's latest pinned first, everything else
+  // oldest -> newest). The legacy grouped cards stay available for the
+  // deterministic /dev/stories reference and the pure view model tests.
+  const ordered = orderCarouselStories(
+    { own: feed.own, mutuals: feed.mutuals },
+    now,
+    options.viewerDid ? { viewerDid: options.viewerDid } : {},
+  );
+  const slides = ordered.slides;
   const target = options.storyTarget ?? null;
   const selectedIndex =
     target === null
@@ -114,7 +130,7 @@ export function selectStories(
       : slides.findIndex((item) => storyKey(item.story) === target);
   return {
     cards: grouped.cards,
-    activeMutualCount: grouped.activeMutualCount,
+    activeMutualCount: ordered.activeMutualCount,
     slides,
     selectedIndex,
     selected: selectedIndex >= 0 ? slides[selectedIndex] : undefined,
@@ -164,6 +180,7 @@ export function buildStoriesView(input: BuildStoriesViewInput): StoriesView {
           own: item.own,
           comments: entry?.comments ?? [],
           commentErrors: entry?.errors ?? [],
+          commentsLoaded: entry !== undefined,
         };
       });
       return {
@@ -181,12 +198,19 @@ export function buildStoriesView(input: BuildStoriesViewInput): StoriesView {
     };
   }
 
-  if (selection.cards.length > 0) {
+  if (selection.slides.length > 0) {
     return {
       kind: 'feed',
       activeMutualCount: selection.activeMutualCount,
       alerts,
       cards: selection.cards,
+      slides: selection.slides.map((item) => ({
+        story: item.story,
+        own: item.own,
+        comments: [],
+        commentErrors: [],
+        commentsLoaded: false,
+      })),
     };
   }
 

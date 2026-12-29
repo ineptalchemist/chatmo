@@ -1,18 +1,27 @@
 ---
-import Avatar from './Avatar.astro';
 // D43 recipient popover content: verified-mutual recipient rows (existing
 // threads first, then remaining mutuals by name) or the no-mutuals card with
 // `invite friends`. Renders only the pure ComposeRecipientsView; rows are one
 // link each to `/messages/<did>?compose=1` with the inbox row language.
-// Props: view. Tests: messages-view unit, stories-dock-composer unit; e2e/12, 21, messages.spec.ts screenshots.
+// Optional `searchable` adds a compact search field + client-side contact
+// filter (D46 prototype); default stays the untouched live /messages popover.
+// Props: view, searchable, idPrefix. Tests: messages-view unit,
+// stories-dock-composer unit, compose-recipient-search unit; e2e/12, 21.
+import { registerPageRuntime } from '../layouts/page-runtime';
+import { setupComposeRecipientSearches } from './compose-recipient-search';
 import { avatarUrl } from '../server/space-view';
 import type { ComposeRecipientsView } from '../server/views/messages-view';
+import Avatar from './Avatar.astro';
 
 interface Props {
   view: ComposeRecipientsView;
+  searchable?: boolean;
+  idPrefix?: string;
 }
 
-const { view } = Astro.props;
+const { view, searchable = false, idPrefix = '' } = Astro.props;
+const searchInputId = `${idPrefix}recipient-search`;
+const listId = `${idPrefix}recipient-list`;
 ---
 
 {view.kind === 'no-mutuals' ? (
@@ -22,35 +31,161 @@ const { view } = Astro.props;
     <a class="recipients-empty__cta" href="/profile">invite friends</a>
   </div>
 ) : (
-  <ul class="recipient-list">
-    {view.recipients.map((row) => (
-      <li class="recipient-item">
-        <a class="recipient-row" href={row.href}>
-          <Avatar
-            hasAvatar={row.hasAvatar}
-            src={avatarUrl(row.peerDid)}
-            initial={row.initial}
-            tint={row.tint}
-            class="recipient-avatar"
-            imageClass="recipient-avatar--img"
-            tintClass={`recipient-avatar--${row.tint}`}
-            size={40}
-          />
-          <span class="recipient-main">
-            <span class="recipient-name">{row.name}</span>
-            <span class="recipient-meta" title={row.peerDid}>{row.meta}</span>
-          </span>
-        </a>
-      </li>
-    ))}
-  </ul>
+  <div
+    class:list={['recipient-panel', { 'recipient-panel--searchable': searchable }]}
+    data-recipient-search-panel={searchable ? 'true' : undefined}
+    data-recipient-filter={searchable ? 'idle' : undefined}
+  >
+    {searchable && (
+      <div class="recipient-search d46-search-field" data-recipient-search>
+        <svg class="recipient-search__icon d46-search-icon" viewBox="0 0 16 16" aria-hidden="true">
+          <circle cx="7" cy="7" r="4.1" />
+          <path d="m10.1 10.1 3.1 3.1" />
+        </svg>
+        <input
+          id={searchInputId}
+          class="recipient-search__input d46-search-input"
+          type="search"
+          inputmode="search"
+          enterkeyhint="search"
+          autocomplete="off"
+          autocorrect="off"
+          autocapitalize="none"
+          spellcheck="false"
+          placeholder="contacts"
+          aria-label="Search contacts"
+          aria-controls={listId}
+          data-recipient-search-input
+        />
+        <button
+          type="button"
+          class="recipient-search__clear d46-search-clear"
+          aria-label="Clear search"
+          data-recipient-search-clear
+          hidden
+        >
+          <svg viewBox="0 0 16 16" aria-hidden="true">
+            <path d="m4 4 8 8M12 4l-8 8" />
+          </svg>
+        </button>
+      </div>
+    )}
+    <div class="recipient-scroll" data-recipient-scroll>
+      <ul class="recipient-list" id={listId} aria-label="Contacts">
+        {view.recipients.map((row) => (
+          <li
+            class="recipient-item"
+            data-recipient-row
+            data-recipient-search={`${row.name} ${row.meta} ${row.peerDid}`}
+          >
+            <a class="recipient-row" href={row.href} data-recipient-did={row.peerDid}>
+              <Avatar
+                hasAvatar={row.hasAvatar}
+                src={avatarUrl(row.peerDid)}
+                initial={row.initial}
+                tint={row.tint}
+                class="recipient-avatar"
+                imageClass="recipient-avatar--img"
+                tintClass={`recipient-avatar--${row.tint}`}
+                size={40}
+              />
+              <span class="recipient-main">
+                <span class="recipient-name">{row.name}</span>
+                <span class="recipient-meta" title={row.peerDid}>{row.meta}</span>
+              </span>
+            </a>
+          </li>
+        ))}
+      </ul>
+      {searchable && (
+        <p class="recipient-empty" data-recipient-empty hidden>no matching contacts</p>
+      )}
+    </div>
+    {searchable && (
+      <p class="visually-hidden" role="status" aria-live="polite" data-recipient-status></p>
+    )}
+  </div>
 )}
 
+<script>
+  import { registerPageRuntime } from '../layouts/page-runtime';
+  import { setupComposeRecipientSearches } from './compose-recipient-search';
+
+  registerPageRuntime('compose-recipient-search', (doc) => {
+    doc.addEventListener('astro:page-load', () => setupComposeRecipientSearches(doc));
+  });
+  setupComposeRecipientSearches();
+</script>
+
 <style>
+  /* Compose recipient popover design handles. The search field itself uses
+     the shared .d46-search-* primitive + handles from d46.css. */
+  .recipient-panel {
+    --recipient-panel-gap: 6px;
+    --recipient-scroll-pad: 6px;
+    --recipient-empty-pad: 14px 10px;
+    --recipient-row-cols: var(--size-friend-avatar) minmax(0, 1fr);
+    --recipient-row-gap: 10px;
+    --recipient-row-pad: 4px var(--space-2);
+    --recipient-row-radius: var(--radius-control);
+    --recipient-row-hover-bg: var(--color-bg);
+    --recipient-row-hover-color: var(--color-berry);
+    --recipient-avatar-size: var(--size-friend-avatar);
+    --recipient-avatar-radius: var(--radius-pill);
+    --recipient-list-gap: 2px;
+    --recipient-empty-gap: var(--space-2);
+    --recipient-empty-card-pad: var(--space-3) var(--space-2);
+    --recipient-empty-cta-bg: var(--color-berry);
+    --recipient-empty-cta-color: var(--color-accent-ink);
+    --recipient-empty-cta-radius: var(--radius-pill);
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  .recipient-panel--searchable {
+    flex: 1 1 auto;
+    gap: var(--recipient-panel-gap);
+    min-height: 0;
+  }
+
+  .recipient-scroll {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  .recipient-panel--searchable .recipient-scroll {
+    flex: 1 1 auto;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+    scroll-padding-block: var(--recipient-scroll-pad);
+    scrollbar-width: thin;
+  }
+
+  .recipient-search {
+    flex: none;
+    margin: 0 2px;
+  }
+
+  .recipient-empty {
+    margin: 0;
+    padding: var(--recipient-empty-pad);
+    color: var(--muted);
+    font-size: 11.5px;
+    line-height: 1.4;
+    text-align: center;
+  }
+
+  .recipient-empty[hidden] {
+    display: none;
+  }
+
   .recipient-list {
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: var(--recipient-list-gap);
     margin: 0;
     padding: 0;
     list-style: none;
@@ -60,15 +195,19 @@ const { view } = Astro.props;
     display: flex;
   }
 
+  .recipient-item[hidden] {
+    display: none;
+  }
+
   .recipient-row {
     display: grid;
-    grid-template-columns: var(--size-friend-avatar) minmax(0, 1fr);
+    grid-template-columns: var(--recipient-row-cols);
     align-items: center;
-    gap: 10px;
+    gap: var(--recipient-row-gap);
     flex: 1;
     min-height: var(--size-hit-target);
-    padding: 4px var(--space-2);
-    border-radius: var(--radius-control);
+    padding: var(--recipient-row-pad);
+    border-radius: var(--recipient-row-radius);
     color: var(--color-text);
     text-decoration: none;
     transition: background var(--motion-hover) var(--motion-ease-out);
@@ -82,11 +221,11 @@ const { view } = Astro.props;
 
   @media (hover: hover) and (pointer: fine) {
     .recipient-row:hover {
-      background: var(--color-bg);
+      background: var(--recipient-row-hover-bg);
     }
 
     .recipient-row:hover .recipient-name {
-      color: var(--color-berry);
+      color: var(--recipient-row-hover-color);
     }
 
     .recipients-empty__cta:hover {
@@ -98,10 +237,10 @@ const { view } = Astro.props;
     display: grid;
     place-items: center;
     flex: none;
-    width: var(--size-friend-avatar);
-    height: var(--size-friend-avatar);
+    width: var(--recipient-avatar-size);
+    height: var(--recipient-avatar-size);
     overflow: hidden;
-    border-radius: var(--radius-pill);
+    border-radius: var(--recipient-avatar-radius);
     color: var(--palette-light-ink);
     font-size: 15px;
     font-weight: 500;
@@ -160,8 +299,8 @@ const { view } = Astro.props;
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: var(--space-2);
-    padding: var(--space-3) var(--space-2);
+    gap: var(--recipient-empty-gap);
+    padding: var(--recipient-empty-card-pad);
     text-align: center;
   }
 
@@ -189,9 +328,9 @@ const { view } = Astro.props;
     min-height: var(--size-hit-target);
     margin-top: var(--space-1);
     padding: 0 var(--space-5);
-    border-radius: var(--radius-pill);
-    background: var(--color-berry);
-    color: var(--color-accent-ink);
+    border-radius: var(--recipient-empty-cta-radius);
+    background: var(--recipient-empty-cta-bg);
+    color: var(--recipient-empty-cta-color);
     font-size: var(--typography-size-body);
     font-weight: var(--typography-weight-bold);
     line-height: var(--typography-line-height-tight);

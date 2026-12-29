@@ -173,7 +173,7 @@ test('security headers cover pages, redirects, errors and keep media caching', a
   const members = fixtureMembers();
   await page.goto(`/stories?story=${encodeURIComponent(`${members.bob.did}/3n4tvsdxz2222`)}`);
   await expect(page).toHaveURL(/\/stories\?story=.*&carousel=1#story-slide-/);
-  const image = page.locator('.expanded-slide--selected img.story-image');
+  const image = page.locator('.story-carousel__card[data-active="true"] .story-carousel__image');
   await expect(image).toBeVisible();
   const src = await image.getAttribute('src');
   expect(src).toMatch(/^\/media\/did:plc:[^/]+\/bafkrei[a-z0-9]+$/);
@@ -242,7 +242,7 @@ test('blob route refuses missing sessions, malformed requests and non-mutual rep
   // personal-space path.
   await page.goto(`/stories?story=${encodeURIComponent(`${members.bob.did}/3n4tvsdxz2222`)}`);
   await expect(page).toHaveURL(/\/stories\?story=.*&carousel=1#story-slide-/);
-  const storyImage = page.locator('.expanded-slide--selected img.story-image');
+  const storyImage = page.locator('.story-carousel__card[data-active="true"] .story-carousel__image');
   await expect(storyImage).toBeVisible();
   const bobBlob = await storyImage.getAttribute('src');
   expect(bobBlob).toMatch(/^\/media\/did:plc:[^/]+\/bafkrei[a-z0-9]+$/);

@@ -6,10 +6,14 @@
 // per-page metrics via the `variant` modifier and a window-guarded runtime
 // that re-syncs variant classes + aria-current from location.pathname on
 // initial load and astro:page-load (dev previews keep server markup).
-// Props: variant, viewer, viewerDid, viewerProfile, current, wordmarkHref.
+// Props: variant, viewer, viewerDid, viewerProfile, current, wordmarkHref,
+// profileTab, showProfileTabs. D46: the persisted bar also carries the profile
+// icon tabs and swaps them in for the profile button when the route is
+// /profile (same DOM node survives ClientRouter swaps).
 // Tests: profile-hub/view-transitions/mobile-polish units; e2e/04, 05, 12, 18.
 import SparkleGroup from './SparkleGroup.astro';
 import ProfileButton from './ProfileButton.astro';
+import ProfileTabs from './ProfileTabs.astro';
 import type { PublicProfile } from '../server/space-view';
 
 interface Props {
@@ -23,6 +27,10 @@ interface Props {
   /** D35: /profile renders the profile button with aria-current="page". */
   current?: boolean;
   wordmarkHref?: string;
+  /** D46 active profile tab for the hidden/visible ProfileTabs state. */
+  profileTab?: 'profile' | 'friends' | 'settings';
+  /** Render the profile-tabs state (disabled in multi-frame dev previews). */
+  showProfileTabs?: boolean;
 }
 
 const {
@@ -32,7 +40,11 @@ const {
   viewerProfile,
   current = false,
   wordmarkHref = '/stories',
+  profileTab = 'profile',
+  showProfileTabs = true,
 } = Astro.props;
+// Dev preview frames repeat the bar; only live routes need the persisted tabs.
+const renderProfileTabs = showProfileTabs && !Astro.url.pathname.startsWith('/dev/');
 ---
 
 <header
@@ -66,6 +78,11 @@ const {
       ))}
     </span>
   ) : null}
+  {renderProfileTabs && (
+    <div class="profile-tabs-slot" data-profile-tabs-slot>
+      <ProfileTabs activeTab={profileTab} />
+    </div>
+  )}
 </header>
 
 <script>
@@ -156,6 +173,14 @@ const {
     flex: none;
   }
 
+  /* D46: ProfileTabs rides in the persisted bar, hidden until /profile. */
+  .profile-tabs-slot {
+    display: none;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+  }
+
   /* Stories: the inner row of the stories-owned `.topbar` wrapper (wrapper
      keeps the column gap, padding and page-owned ACTIVE NOW row). */
   .app-topbar--stories {
@@ -218,7 +243,11 @@ const {
   }
 
   .app-topbar--profile .profile-slot {
-    margin-block: 0;
+    display: none;
+  }
+
+  .app-topbar--profile .profile-tabs-slot {
+    display: inline-flex;
   }
 
   @media (min-width: 1024px) {

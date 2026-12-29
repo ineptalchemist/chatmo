@@ -6,7 +6,7 @@ import { ORIGIN, fixtureMembers, signIn, signOut } from './helpers';
 test('signed-out visit redirects to /', async ({ page }) => {
   await page.goto('/stories');
   await expect(page).toHaveURL(`${ORIGIN}/`);
-  await expect(page.getByRole('heading', { name: 'come on in', level: 1 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'come on in', level: 2 })).toBeVisible();
   await expect(page.getByRole('link', { name: 'chatmo home' })).toContainText('chatmo');
   await expect(page).toHaveTitle('chatmo — sign in');
   await expect(page.getByLabel('Atmosphere handle')).toBeVisible();
@@ -18,7 +18,7 @@ test('signed-out visit redirects to /', async ({ page }) => {
   for (const path of ['/profile', '/friends']) {
     await page.goto(path);
     await expect(page).toHaveURL(`${ORIGIN}/`);
-    await expect(page.getByRole('heading', { name: 'come on in', level: 1 })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'come on in', level: 2 })).toBeVisible();
   }
 });
 
@@ -170,10 +170,10 @@ test('sign-out ends the session and an old sid cannot be replayed', async ({ pag
   // /stories renders its own full-screen shell: no Base Nav or Sign out here.
   await expect(page.getByRole('button', { name: 'Sign out' })).toHaveCount(0);
   await expect(page.getByRole('navigation', { name: 'Primary' })).toHaveCount(0);
-  // D35 hides the dock's friends label; the profile hub holds Sign out.
-  await page.goto('/profile');
-  await expect(page).toHaveURL(`${ORIGIN}/profile`);
-  await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
+  // D35 hides the dock's friends label; the profile settings tab holds Sign out.
+  await page.goto('/profile?tab=settings');
+  await expect(page).toHaveURL(`${ORIGIN}/profile?tab=settings`);
+  await expect(page.getByRole('button', { name: /^sign out$/i })).toBeVisible();
   await signOut(page);
   const cookies = await context.cookies();
   expect(cookies.find((cookie) => cookie.name === 'sid')).toBeUndefined();

@@ -6,7 +6,7 @@
 // thread show their native top bars (no matching persist key, no stale
 // profile button); returning restores the persisted bar.
 import { test, expect, type Page } from '@playwright/test';
-import { ORIGIN, fixtureMembers, signIn } from './helpers';
+import { ORIGIN, fixtureMembers, openProfileFriends, profileFriendRow, signIn } from './helpers';
 
 type MarkerWindow = Window & { __chatmoTopbarWin?: string };
 
@@ -133,7 +133,7 @@ test.describe('D41 S3 persisted top bar (mobile touch)', () => {
     await expectTopbar(page, 'stories');
   });
 
-  test('expanded story and /messages/<peer> keep their native top bars; returning restores the persisted bar', async ({
+  test('expanded story hides the persisted top bar in place; /messages/<peer> keeps its native top bar', async ({
     page,
   }) => {
     test.setTimeout(180_000);
@@ -142,29 +142,27 @@ test.describe('D41 S3 persisted top bar (mobile touch)', () => {
     await expect(page).toHaveURL(`${ORIGIN}/stories`);
     await expect(page.locator('[data-stories-stage]')).toBeVisible();
     await expectTopbar(page, 'stories');
+    await markTopbarNode(page);
 
-    // Swap into the expanded story carousel (client-side): its close-link bar
-    // has no persist key, so no stale shared/profile-button bar survives.
-    const firstCard = page
-      .getByRole('region', { name: 'Active stories' })
-      .locator('a.story-card')
-      .first();
+    // D46: clicking a story expands the carousel in place on the same page
+    // and hides the persisted bar via CSS; the topbar DOM node survives.
+    const firstCard = page.locator('.story-carousel__open').first();
     await expect(firstCard).toBeVisible();
     await firstCard.click();
     await expect(page).toHaveURL(/\/stories\?story=.*&carousel=1#story-slide-/);
-    await expect(page.locator('.expanded-slide--selected')).toBeVisible();
-    await expect(page.locator('.app-topbar')).toHaveCount(0);
-    await expect(page.locator('[data-astro-transition-persist="topbar"]')).toHaveCount(0);
-    await expect(page.locator('.topbar .profile-button')).toHaveCount(0);
+    await expect(page.locator('.story-carousel__card[data-active="true"]')).toBeVisible();
+    await expect(page.locator('.app-topbar')).toHaveCount(1);
+    await expect(page.locator('.app-topbar')).toBeHidden();
+    expect(await topbarNodeMarked(page)).toBe(true);
+    expect(await windowMarker(page)).toBe('kept');
 
-    // Returning to /stories restores the shared persisted bar with the
-    // profile button and clears aria-current again.
-    await page.goBack();
+    // Collapsing returns to the rail URL and reveals the same persisted bar.
+    await page.locator('.story-carousel__card[data-active="true"] [data-carousel-close]').click();
     await expect(page).toHaveURL(`${ORIGIN}/stories`);
-    await expect(page.locator('[data-stories-stage]')).toBeVisible();
+    await expect(page.locator('.app-topbar')).toBeVisible();
     await expectTopbar(page, 'stories');
     await expect(page.locator('.active-row')).toHaveCount(1);
-    await markTopbarNode(page);
+    expect(await topbarNodeMarked(page)).toBe(true);
 
     // The restored bar itself persists on the next swap.
     await page
@@ -186,9 +184,9 @@ test.describe('D41 S3 persisted top bar (mobile touch)', () => {
     await expectTopbar(page, 'profile');
     expect(await topbarNodeMarked(page)).toBe(true);
 
-    const carolRow = page
-      .locator('.person-row--mutual')
-      .filter({ has: page.locator(`.person__handle[title="${members.carol.did}"]`) });
+    await page.locator('[data-profile-tabs] [data-profile-tab="friends"]').click();
+    await expect(page.locator('#profile-panel-friends')).toBeVisible();
+    const carolRow = profileFriendRow(page, 'mutual', members.carol.did);
     await expect(carolRow).toBeVisible();
     await carolRow.getByRole('link', { name: 'Message Carol' }).click();
     await expect(page).toHaveURL(`${ORIGIN}/messages/${members.carol.did}`);

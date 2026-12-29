@@ -285,8 +285,11 @@ describe('messages and profile geometry tokens (#129)', () => {
       'messagesBubbleRadius',
       'messagesBubbleTailRadius',
     ]);
+    // D46 live profile hub is a single-column tabbed surface; the old
+    // two-column desktop friends grid (and its gap token) retired.
+    const d46RetiredProfile = new Set(['profileColumnGap']);
     for (const [name] of geometry) {
-      if (d45RetiredMessages.has(name)) continue;
+      if (d45RetiredMessages.has(name) || d46RetiredProfile.has(name)) continue;
       expect(source, name).toContain(`var(--size-${kebab(name)})`);
     }
   });
@@ -850,33 +853,25 @@ describe('friends page AA guards (docs/design/profile.md section 10)', () => {
       await Promise.all(
         [
           'src/pages/profile.astro',
-          'src/components/ProfileIdentity.astro',
-          'src/components/ProfileFriendsIntro.astro',
-          'src/components/ProfileCircleLists.astro',
-          'src/components/ProfileSettings.astro',
+          'src/components/ProfileHub.astro',
+          'src/components/ProfileTabs.astro',
+          'src/components/ProfileFriendsPanel.astro',
+          'src/components/ProfileSettingsPanel.astro',
           'src/styles/profile.css',
         ].map((file) => readFile(path.join(ROOT, file), 'utf8')),
       )
     ).join('\n');
     for (const token of [
-      'var(--gradient-camera)',
-      'var(--color-ink)',
-      'var(--color-muted)',
-      'var(--color-berry)',
-      'var(--color-boundary)',
-      'var(--color-focus)',
+      'var(--ink)',
+      'var(--muted)',
+      'var(--accent)',
+      'var(--line)',
+      'var(--shell)',
       'var(--color-danger)',
       'var(--color-danger-bg)',
-      'var(--glass-fill)',
-      'var(--elevation-desktop-card)',
-      'var(--elevation-login-button)',
-      'var(--elevation-friends-row)',
-      'var(--typography-size-display)',
-      'var(--typography-size-friends-title-desktop)',
       'var(--typography-size-input)',
-      'var(--size-friend-avatar)',
-      'var(--size-friend-avatar-small)',
-      'var(--size-profile-identity-avatar)',
+      'var(--focus-ring-shell)',
+      'var(--radius-card-md)',
     ]) {
       expect(page, token).toContain(token);
     }
@@ -888,14 +883,13 @@ describe('friends page AA guards (docs/design/profile.md section 10)', () => {
     expect(page).toContain('role="alert"');
     expect(page).toContain('id="invite-handle"');
     expect(page).toContain('aria-label="Send invite"');
-    expect(page).toContain('your circle');
-    expect(page).toContain('Invitations for you');
-    expect(page).toContain('Pending invites');
-    expect(page).toContain('Mutuals');
-    expect(page).toContain('Settings');
-    expect(page).toContain('identity__name');
-    expect(page).toContain('identity__did');
-    expect(page.match(/<script/g)?.length ?? 0).toBe(1);
+    expect(page).toContain('invitations');
+    expect(page).toContain('pending');
+    expect(page).toContain('friends');
+    expect(page).toContain('appearance');
+    expect(page).toContain('account');
+    expect(page).toContain('role="tablist"');
+    expect(page).toContain('ProfileFriendsPanel');
     expect(page).toContain("import { initProfileMutations } from './profile-mutation';");
     expect(page).not.toMatch(/fonts\.googleapis|fonts\.gstatic/i);
     expect(page).not.toMatch(/https?:\/\//i);

@@ -288,14 +288,51 @@ export async function expectDocumentLocked(page: Page, label: string): Promise<v
   }
 }
 
+export const PROFILE_FRIENDS_URL = '/profile?tab=friends';
+export const PROFILE_SETTINGS_URL = '/profile?tab=settings';
+
+export async function openProfileFriends(page: Page): Promise<void> {
+  await page.goto(PROFILE_FRIENDS_URL);
+  await expect(
+    page.locator('[data-profile-tabs] [data-profile-tab="friends"]'),
+  ).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('#profile-panel-friends')).toBeVisible();
+}
+
+export async function openProfileSettings(page: Page): Promise<void> {
+  await page.goto(PROFILE_SETTINGS_URL);
+  await expect(
+    page.locator('[data-profile-tabs] [data-profile-tab="settings"]'),
+  ).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('#profile-panel-settings')).toBeVisible();
+}
+
+export function profileFriendRow(
+  page: Page,
+  kind: 'incoming' | 'outgoing' | 'mutual',
+  did: string,
+): Locator {
+  const rows = page.locator(`[data-profile-kind="${kind}"]`);
+  if (kind === 'mutual') {
+    return rows.filter({ has: page.locator(`.friend-meta[title="${did}"]`) });
+  }
+  return rows.filter({ has: page.locator(`.friend-meta [title="${did}"]`) });
+}
+
 export async function signOut(page: Page) {
   // /stories has no sign-out control and D35 hides the dock's friends label;
-  // Sign out lives in the /profile settings section (#101).
+  // Sign out lives in the /profile settings tab (#101, D46).
   if (new URL(page.url()).pathname !== '/profile') {
-    await page.goto('/profile');
+    await page.goto(PROFILE_SETTINGS_URL);
+  } else {
+    const settingsTab = page.locator('[data-profile-tabs] [data-profile-tab="settings"]');
+    if ((await settingsTab.getAttribute('aria-selected')) !== 'true') await settingsTab.click();
   }
-  await expect(page.getByRole('heading', { name: 'your circle', level: 2 })).toBeVisible();
-  await page.getByRole('button', { name: 'Sign out' }).click();
+  const signOutForm = page.locator('[data-settings-panel] .settings-signout-form');
+  await expect(signOutForm).toBeVisible();
+  await expect(signOutForm).toHaveAttribute('method', /post/i);
+  await expect(signOutForm).toHaveAttribute('action', '/logout');
+  await signOutForm.getByRole('button', { name: /^sign out$/i }).click();
   await expect(page).toHaveURL(`${ORIGIN}/?signedout=1`);
   await expect(page.getByRole('heading', { name: 'come on in' })).toBeVisible();
   await expect(page.getByRole('status')).toHaveText("you've been signed out.");
@@ -306,20 +343,19 @@ function storyKeyFromHref(href: string): string | null {
 }
 
 export async function railStoryKeys(page: Page): Promise<string[]> {
-  const links = page.getByRole('region', { name: 'Active stories' }).locator('a.story-card');
+  const links = page.locator('.story-carousel .story-carousel__open');
   await expect(links.first()).toBeVisible();
   const hrefs = await links.evaluateAll((els) => els.map((el) => el.getAttribute('href') ?? ''));
   return hrefs.map(storyKeyFromHref).filter((key): key is string => Boolean(key));
 }
 
 export async function ownStoryKey(page: Page): Promise<string> {
-  const link = page
-    .getByRole('region', { name: 'Active stories' })
-    .locator('a.story-card')
+  const slot = page
+    .locator('.story-carousel__slot')
     .filter({ hasText: 'your story' })
     .first();
-  await expect(link).toBeVisible();
-  const href = await link.getAttribute('href');
+  await expect(slot).toBeVisible();
+  const href = await slot.locator('.story-carousel__open').getAttribute('href');
   const key = href ? storyKeyFromHref(href) : null;
   expect(key).toBeTruthy();
   return key ?? '';
@@ -328,6 +364,15 @@ export async function ownStoryKey(page: Page): Promise<string> {
 export async function openStory(page: Page, key: string): Promise<void> {
   await page.goto(`/stories?story=${encodeURIComponent(key)}`);
   await expect(page).toHaveURL(/\/stories\?story=.*&carousel=1#story-slide-/);
+}
+
+export async function openStoryChat(page: Page): Promise<void> {
+  const toggle = page.locator('.story-carousel__comments-toggle');
+  await expect(toggle).toBeVisible();
+  if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
+  await expect(
+    page.locator('.story-carousel__card[data-active="true"] .story-carousel__chat'),
+  ).toBeVisible();
 }
 
 export function rawRequest(

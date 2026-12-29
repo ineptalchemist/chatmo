@@ -191,11 +191,16 @@ describe('D39 /messages streaming shells', () => {
     });
 
     html = await readRest(reader!, decoder, html);
-    expect(html).toContain('direct messages');
+    expect(html).toContain('Direct messages');
+    expect(html).toContain('messages-hub');
+    expect(html).toContain('data-hub-live="true"');
+    expect(html).toContain('data-messages-conversations');
     expect(html).toContain('data-messages-stage="ready"');
     expect(html).toContain('Mutual');
     expect(html).toContain('Are you going to the market?');
     expect(html).toContain(`href="/messages/${MUTUAL_DID}"`);
+    expect(html).toContain('data-morph-message');
+    expect(html).toContain('data-recipient-searchable="true"');
     expect(html).toContain('Your profile');
     expect(html).toContain('app-topbar--messages');
     expect(html).toContain('data-astro-transition-persist="topbar"');

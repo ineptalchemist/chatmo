@@ -145,12 +145,13 @@ describe('stories view model union', () => {
       'theo-sea',
     ]);
     expect(selection.activeMutualCount).toBe(2);
+    // D46 carousel order: viewer's latest pinned first, then oldest -> newest.
     expect(selection.slides.map((slide) => storyKey(slide.story))).toEqual([
       storyKey(ownActive),
-      storyKey(mayaActive),
       storyKey(theoActive),
+      storyKey(mayaActive),
     ]);
-    expect(selection.selectedIndex).toBe(2);
+    expect(selection.selectedIndex).toBe(1);
     expect(selection.selected?.story.rkey).toBe('theo-sea');
     expect(selectStories(feed({ mutuals: [mayaActive] }), NOW).selectedIndex).toBe(-1);
   });
@@ -164,9 +165,15 @@ describe('stories view model union', () => {
       'maya-dusk',
       'theo-sea',
     ]);
+    expect(view.slides.map((slide) => slide.story.rkey)).toEqual([
+      'you-evening',
+      'theo-sea',
+      'maya-dusk',
+    ]);
+    expect(view.slides.every((slide) => slide.commentsLoaded === false)).toBe(true);
+    expect(view.slides.every((slide) => slide.comments.length === 0)).toBe(true);
     expect(view.activeMutualCount).toBe(2);
     expect(view.alerts).toEqual([]);
-    expect(JSON.stringify(view)).not.toContain('slides');
   });
 
   it('adds the partial feed alert and the comment error alert in order', () => {
@@ -224,16 +231,17 @@ describe('stories view model union', () => {
     });
     expect(view.kind).toBe('expanded');
     if (view.kind !== 'expanded') throw new Error('expected expanded');
-    expect(view.selectedIndex).toBe(1);
+    expect(view.selectedIndex).toBe(2);
     expect(view.activeMutualCount).toBe(2);
     expect(view.slides.map((slide) => slide.story.rkey)).toEqual([
       'you-evening',
-      'maya-dusk',
       'theo-sea',
+      'maya-dusk',
     ]);
     expect(view.slides.map((slide) => slide.own)).toEqual([true, false, false]);
-    expect(view.slides[1]?.comments).toEqual([comment]);
-    expect(view.slides[1]?.commentErrors).toEqual([{ message: 'partial' }]);
+    expect(view.slides.map((slide) => slide.commentsLoaded)).toEqual([false, false, true]);
+    expect(view.slides[2]?.comments).toEqual([comment]);
+    expect(view.slides[2]?.commentErrors).toEqual([{ message: 'partial' }]);
     expect(view.slides[0]?.comments).toEqual([]);
     expect(view.slides[0]?.commentErrors).toEqual([]);
   });

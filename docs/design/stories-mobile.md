@@ -5,6 +5,37 @@ posting submit lock and the main-menu dock/camera chooser/composer popup
 (§12.1, §12.2, §12.5, §12.6). Part of the [design index](../design.md); the
 full stories screen spec is [`design-stories.md`](../design-stories.md).
 
+> **D46 update (2026-12-29):** Live `/stories` now mounts the D46
+> `StoryCarousel` (`src/components/StoryCarousel.astro` +
+> `story-carousel.ts`, shell glue `stories-live.ts`, shared primitives in
+> `src/styles/d46.css`) for both the collapsed rail and the in-place expanded
+> card. It shows one card per active story ordered by `orderCarouselStories`
+> (viewer's latest pinned first, rest oldest→newest), grows in place with
+> siblings sliding aside, and uses a 42% underlay comments/chat-room sheet.
+> Comments on other slides load lazily from `/api/stories/comments`; replies
+> post through the enhanced `/stories` JSON boundary with optimistic pending
+> bubbles, submission-id retry reuse and rollback alerts. Expansion/collapse
+> replaces the URL via `history.replaceState` (`?story=<repo>/<rkey>&carousel=1#story-slide-<slug>`
+> or `/stories`); the persisted top bar stays in the DOM but is hidden by CSS
+> while expanded. The live reply input is the floating persisted
+> `StoryDock` + `MorphComposer` morph dock (`#morph-reply`); the inline
+> composer remains server-rendered for no-JS and is hidden when JS owns the
+> morph dock. When the story count is sparse for the viewport, the carousel
+> clones runtime-only `aria-hidden` ghost cards (no duplicate ids or controls)
+> to fill the peek offsets on both sides of the collapsed rail and expanded
+> sibling row, so arrow, wheel, keyboard and swipe steps translate the ring
+> continuously instead of teleporting the wrapped card across the screen.
+> Ghost copies are assigned per slide and reused across steps (no DOM/image
+> churn while scrolling). Every card carries a token-driven planet/hill scene
+> placeholder behind its image, with JS load/error hydration so pending or
+> failed images leave the scene instead of a blank card. Wheel input accumulates
+> small trackpad deltas, browses the collapsed rail with vertical wheel too,
+> and uses a short lock so rapid scrolling steps through cards easily; pointer
+> drags can interrupt in-flight steps. The
+> D45 `/dev/stories` `StoryViewerDialog` /
+> `StoryExpandedCarousel` and the detailed D18–D45 sections below remain the
+> legacy reference contract.
+
 ### 12.1 Stories rail (slice 2, #82)
 
 Implemented from handoff README §3.2 and §3.7 (D16/D17). The mobile rail is

@@ -8,7 +8,7 @@
 // still work; and no-JS navigation stays native with the served markup
 // unchanged (no router-only attribute, main remains tabindex="-1").
 import { test, expect, type BrowserContext, type Page } from '@playwright/test';
-import { ORIGIN, fixtureMembers, signIn } from './helpers';
+import { ORIGIN, fixtureMembers, openProfileFriends, profileFriendRow, signIn } from './helpers';
 
 type MarkerWindow = Window & { __chatmoSwapPolishMarker?: string };
 
@@ -120,14 +120,15 @@ test('focus lands in the new content after a non-persisted swap', async ({ page 
   test.setTimeout(180_000);
   await signIn(page, 'alice');
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto('/stories');
-  await expect(page.locator('[data-stories-stage]')).toBeVisible();
+  await page.goto('/profile');
+  await expect(page.locator('.profile-hub')).toBeVisible();
 
-  // The story-card link is not inside a persisted node, so the swap drops
-  // focus on body and the runtime lands it on the new screen's content.
-  await page.locator('a.story-card').first().click();
-  await expect(page).toHaveURL(/\/stories\?story=.*&carousel=1#story-slide-/);
-  await expect(page.locator('.expanded-carousel')).toHaveAttribute('data-enhanced', 'true');
+  // The "edit home" owner link is page content (not persisted chrome), so the
+  // ClientRouter swap drops focus on body and swap polish lands it on the new
+  // screen's #main target.
+  await page.locator('.profile-owner-links a[href="/profile/home"]').click();
+  await expect(page).toHaveURL(`${ORIGIN}/profile/home`);
+  await expect(page.locator('.home-editor-stage')).toBeVisible();
   await expect
     .poll(() => page.evaluate(() => document.activeElement?.id ?? ''))
     .toBe('main');
@@ -139,10 +140,10 @@ test('focus lands in the new content after a non-persisted swap', async ({ page 
   });
   expect(outline).toBe('none');
 
-  // Back/forward (also non-persisted) land on the restored screen too.
+  // Back (also non-persisted) lands on the restored screen too.
   await page.goBack();
-  await expect(page).toHaveURL(`${ORIGIN}/stories`);
-  await expect(page.locator('[data-stories-stage]')).toBeVisible();
+  await expect(page).toHaveURL(`${ORIGIN}/profile`);
+  await expect(page.locator('.profile-hub')).toBeVisible();
   await expect
     .poll(() => page.evaluate(() => document.activeElement?.id ?? ''))
     .toBe('main');
@@ -197,9 +198,8 @@ test('the route announcer says the new page title after client swaps', async ({ 
   await expect(page).toHaveURL(`${ORIGIN}/profile`);
   await expect(page.getByRole('heading', { name: 'Alice', level: 1 })).toBeVisible();
   const members = fixtureMembers();
-  const carolRow = page
-    .locator('.person-row--mutual')
-    .filter({ has: page.locator(`.person__handle[title="${members.carol.did}"]`) });
+  await openProfileFriends(page);
+  const carolRow = profileFriendRow(page, 'mutual', members.carol.did);
   await expect(carolRow).toBeVisible();
   await carolRow.getByRole('link', { name: 'Message Carol' }).click();
   await expect(page).toHaveURL(`${ORIGIN}/messages/${members.carol.did}`);
@@ -330,6 +330,7 @@ test('no-JS navigation stays native and the served markup stays router-free', as
     .getByRole('link', { name: 'stories' })
     .click();
   await expect(noJsPage).toHaveURL(`${ORIGIN}/stories`);
-  await expect(noJsPage.getByRole('region', { name: 'Active stories' })).toBeVisible();
+  await expect(noJsPage.locator('.story-carousel')).toBeVisible();
+  await expect(noJsPage.locator('.story-carousel__slot').first()).toBeVisible();
   await noJsContext.close();
 });

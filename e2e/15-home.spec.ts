@@ -3,7 +3,15 @@
 // unknown 404 without existence leak, and the entry links from friends rows,
 // comment authors and the message thread header.
 import { test, expect } from '@playwright/test';
-import { ORIGIN, fixtureMembers, signIn, signOut } from './helpers';
+import {
+  ORIGIN,
+  fixtureMembers,
+  openProfileFriends,
+  openStoryChat,
+  profileFriendRow,
+  signIn,
+  signOut,
+} from './helpers';
 
 test('home page: mutual and owner access, default view, 404 gating and entry links', async ({
   page,
@@ -70,10 +78,8 @@ test('home page: mutual and owner access, default view, 404 gating and entry lin
   await expect(page.locator('.home-banner, .home-photo')).toHaveCount(0);
 
   // Entry link on the friends row opens the mutual's home.
-  await page.goto('/profile');
-  const bobRow = page
-    .locator('.person-row--mutual')
-    .filter({ has: page.locator(`.person__handle[title="${bobDid}"]`) });
+  await openProfileFriends(page);
+  const bobRow = profileFriendRow(page, 'mutual', bobDid);
   const bobHomeLink = bobRow.getByRole('link', { name: "Open Bob's home" });
   await expect(bobHomeLink).toHaveAttribute('href', `/home/${bobDid}`);
   await bobHomeLink.click();
@@ -90,9 +96,9 @@ test('home page: mutual and owner access, default view, 404 gating and entry lin
   // Comment author entry link in the story chat sheet points at the author's home.
   await page.goto(`/stories?story=${encodeURIComponent(`${bobDid}/3n4tvsdxz2222`)}`);
   await expect(page).toHaveURL(/\/stories\?story=.*&carousel=1#story-slide-/);
-  const slide = page.locator('.expanded-slide--selected');
-  await expect(slide.locator('.story-card--expanded')).toBeVisible();
-  const authorHomeLink = slide.locator('.author-row--link');
+  const slide = page.locator('.story-carousel__card[data-active="true"]');
+  await expect(slide).toBeVisible();
+  const authorHomeLink = slide.locator('.story-carousel__author--link');
   await expect(authorHomeLink).toHaveAttribute('href', `/home/${bobDid}`);
   await expect(authorHomeLink).toHaveAttribute('aria-label', "Open Bob's home");
   await authorHomeLink.click();
@@ -100,9 +106,10 @@ test('home page: mutual and owner access, default view, 404 gating and entry lin
   await expect(page.getByRole('heading', { name: 'Bob', level: 1 })).toBeVisible();
   await page.goto(`/stories?story=${encodeURIComponent(`${bobDid}/3n4tvsdxz2222`)}`);
   await expect(page).toHaveURL(/\/stories\?story=.*&carousel=1#story-slide-/);
+  await openStoryChat(page);
   const aliceCommentLink = page
-    .locator('.expanded-slide--selected')
-    .locator(`a.comment-author-link[href="/home/${aliceDid}"]`)
+    .locator('.story-carousel__card[data-active="true"]')
+    .locator(`.story-carousel__chat-author[href="/home/${aliceDid}"]`)
     .first();
   await expect(aliceCommentLink).toHaveAttribute('aria-label', "Open Alice's home");
   await aliceCommentLink.click();

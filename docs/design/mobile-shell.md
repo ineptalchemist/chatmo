@@ -188,9 +188,10 @@ This supersedes the earlier "no `theme-color`" handoff notes in
   `@media (hover: hover) and (pointer: fine)` so a tapped control does not
   stay hovered on touch.
 - **Selection:** `user-select: none` only on chrome/cards (`.topbar`,
-  `.error-topbar`, `.dock`, `.story-indicator`, `.stories-indicator`,
-  `.story-card`, `.story-rail`, `.story-image`, `.sheet-head`,
-  `.chat-handle`); comments (`.stories-comments`, `.comment-text`), captions/
+  `.landing-header`, `.error-topbar`, `.dock`, `.story-indicator`,
+  `.stories-indicator`, `.story-card`, `.story-rail`, `.story-image`,
+  `.story-carousel`, `.sheet-head`, `.chat-handle`); comments
+  (`.stories-comments`, `.comment-text`), captions/
   alt text (`.story-card .caption`, `.story-card .alt-text`), error copy
   (`.error-card`) and form inputs stay explicitly `user-select: text`.
   `body` never disables selection.

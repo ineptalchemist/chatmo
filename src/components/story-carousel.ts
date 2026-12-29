@@ -1,0 +1,1877 @@
+// D46 experimental single-component StoryCarousel runtime:
+// - rail <-> expanded state machine on one set of cards (no page switch)
+// - FLIP growth in place, siblings slide aside, collapse re-centers the slot
+// - expanded swipe/arrows/dots hand the expansion card-to-card
+// - vertical lift-to-reveal underlay chat, comment mode toggle, local comment append
+// Bundled via StoryCarousel.astro; ClientRouter-safe with AbortController teardown.
+import { newSubmissionId } from '../../shared/story-submission';
+import { registerPageRuntime } from '../layouts/page-runtime';
+import { submitMutation } from './mutation-client';
+
+export interface CarouselCommentData {
+  id: string;
+  repo?: string;
+  authorName: string;
+  authorHandle?: string;
+  authorHref?: string;
+  initial: string;
+  avatarSrc?: string;
+  tone?: string;
+  timeLabel: string;
+  text: string;
+  /** True when the signed-in viewer wrote this comment (right-side speaker). */
+  own: boolean;
+  pending?: boolean;
+}
+
+export interface CarouselSlideData {
+  key: string;
+  uri: string;
+  cid: string;
+  imageSrc: string;
+  imageAlt: string;
+  timeLabel: string;
+  urgent: boolean;
+  authorName: string;
+  authorHandle: string;
+  authorHref?: string;
+  initial: string;
+  avatarSrc?: string;
+  tone: string;
+  caption: string;
+  own: boolean;
+  comments: CarouselCommentData[];
+  commentsLoaded: boolean;
+  commentError?: string;
+  commentAction: string;
+  chatAnchorId: string;
+  slideAnchorId: string;
+}
+
+interface CarouselRuntime {
+  roots: Map<HTMLElement, AbortController>;
+}
+
+interface GestureState {
+  pointerId: number;
+  startX: number;
+  startY: number;
+  lastX: number;
+  lastTime: number;
+  axis: 'pending' | 'horizontal' | 'vertical';
+  velocityX: number;
+  moved: boolean;
+}
+
+interface GhostSlotEntry {
+  el: HTMLElement;
+  index: number;
+  offset: number;
+}
+
+interface RingMetrics {
+  activeWidth: number;
+  railWidth: number;
+  gap: number;
+  step: number;
+  maxVisible: number;
+  buffer: number;
+}
+
+const AXIS_THRESHOLD = 10;
+const SETTLE_DURATION_MS = 460;
+const SETTLE_EASING = 'cubic-bezier(0.22, 1, 0.36, 1)';
+const WHEEL_LOCK_MS = 160;
+const WHEEL_STEP_DELTA = 22;
+const WHEEL_IDLE_MS = 180;
+const CHAT_WHEEL_LOCK_MS = 260;
+const CHAT_REVEAL_FRACTION = 0.42;
+const COMMENT_TONES = ['rose', 'iris', 'foam', 'gold'] as const;
+const COMMENT_TIMEOUT_MS = 12_000;
+const COMMENT_ERROR = "Couldn't add your comment. Try again.";
+const COMMENTS_LOAD_ERROR = 'Some messages could not be loaded.';
+
+interface StoryCommentItemLike {
+  repo: string;
+  rkey: string;
+  storyUri: string;
+  text: string;
+  createdAt: string;
+  expiresAt: string;
+  cid?: string;
+  author?: {
+    displayName?: string;
+    handle?: string;
+    avatar?: { cid: string; mimeType: string; size: number };
+  };
+}
+
+interface CommentMutationResult {
+  kind: 'story-comment';
+  replayed: boolean;
+  item: StoryCommentItemLike;
+  nextSubmissionId: string;
+}
+
+function isStoryComment(value: unknown): value is StoryCommentItemLike {
+  if (!value || typeof value !== 'object') return false;
+  const comment = value as Partial<StoryCommentItemLike>;
+  return (
+    typeof comment.repo === 'string' &&
+    typeof comment.rkey === 'string' &&
+    typeof comment.storyUri === 'string' &&
+    typeof comment.text === 'string' &&
+    typeof comment.createdAt === 'string' &&
+    typeof comment.expiresAt === 'string'
+  );
+}
+
+function isCommentMutationResult(value: unknown): value is CommentMutationResult {
+  if (!value || typeof value !== 'object') return false;
+  const result = value as Partial<CommentMutationResult>;
+  return (
+    result.kind === 'story-comment' &&
+    typeof result.replayed === 'boolean' &&
+    isStoryComment(result.item) &&
+    typeof result.nextSubmissionId === 'string'
+  );
+}
+
+function commentTime(createdAt: string): string {
+  const createdMs = Date.parse(createdAt);
+  if (!Number.isFinite(createdMs)) return 'now';
+  const diffMin = Math.max(0, Math.floor((Date.now() - createdMs) / 60_000));
+  if (diffMin < 1) return 'now';
+  if (diffMin < 60) return `${diffMin}m`;
+  return `${Math.floor(diffMin / 60)}h`;
+}
+
+function carouselRuntime(): CarouselRuntime {
+  const win = window as typeof window & { __chatmoCarouselRuntime?: CarouselRuntime };
+  return (win.__chatmoCarouselRuntime ??= { roots: new Map() });
+}
+
+function prefersReducedMotion(): boolean {
+  if (document.documentElement.dataset.reducedMotion === 'true') return true;
+  return Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+}
+
+function commentCountLabel(count: number): string {
+  return count === 1 ? '1 comment' : `${count} comments`;
+}
+
+function commentToneFor(seed: string): string {
+  let hash = 0;
+  for (let i = 0; i < seed.length; i += 1) {
+    hash = (hash * 31 + seed.charCodeAt(i)) | 0;
+  }
+  return COMMENT_TONES[Math.abs(hash) % COMMENT_TONES.length] ?? 'rose';
+}
+
+function renderCommentList(listEl: HTMLElement, comments: CarouselCommentData[]): void {
+  listEl.innerHTML = '';
+  if (comments.length === 0) {
+    const empty = document.createElement('li');
+    empty.className = 'story-carousel__chat-empty';
+    empty.textContent = 'no replies yet — say hi.';
+    listEl.appendChild(empty);
+    return;
+  }
+  for (const item of comments) {
+    const li = document.createElement('li');
+    li.className = `story-carousel__chat-item${item.pending ? ' story-carousel__chat-item--pending' : ''}`;
+    li.dataset.own = item.own ? 'true' : 'false';
+    if (item.repo) li.dataset.commentRepo = item.repo;
+    li.dataset.commentRkey = item.id;
+    if (item.pending) {
+      li.dataset.pendingSubmissionId = item.id;
+      li.setAttribute('aria-busy', 'true');
+    }
+
+    const avatar = document.createElement('span');
+    avatar.className = 'story-carousel__chat-avatar';
+    avatar.dataset.tone = item.tone || commentToneFor(item.authorName);
+    avatar.setAttribute('aria-hidden', 'true');
+    if (item.avatarSrc) {
+      const img = document.createElement('img');
+      img.src = item.avatarSrc;
+      img.alt = '';
+      img.width = 28;
+      img.height = 28;
+      img.className = 'story-carousel__chat-avatar-img';
+      avatar.appendChild(img);
+    } else {
+      avatar.textContent = item.initial;
+    }
+
+    if (item.authorHref) {
+      const avatarLink = document.createElement('a');
+      avatarLink.className = 'story-carousel__chat-avatar-link';
+      avatarLink.href = item.authorHref;
+      avatarLink.setAttribute('aria-label', `Open ${item.authorName}'s home`);
+      avatarLink.appendChild(avatar);
+      li.appendChild(avatarLink);
+    } else {
+      li.appendChild(avatar);
+    }
+
+    const copy = document.createElement('div');
+    copy.className = 'story-carousel__chat-item-copy';
+
+    const head = document.createElement('div');
+    head.className = 'story-carousel__chat-item-head';
+
+    const strong = document.createElement('strong');
+    strong.textContent = item.authorName;
+    if (item.authorHref) {
+      const authorLink = document.createElement('a');
+      authorLink.className = 'story-carousel__chat-author';
+      authorLink.href = item.authorHref;
+      authorLink.setAttribute('aria-label', `Open ${item.authorName}'s home`);
+      authorLink.appendChild(strong);
+      head.appendChild(authorLink);
+    } else {
+      head.appendChild(strong);
+    }
+
+    const time = document.createElement('time');
+    time.textContent = item.timeLabel;
+
+    head.appendChild(time);
+
+    const p = document.createElement('p');
+    p.textContent = item.text;
+
+    copy.appendChild(head);
+    copy.appendChild(p);
+    li.appendChild(copy);
+    listEl.appendChild(li);
+  }
+}
+
+function clampIndex(index: number, count: number): number {
+  if (count <= 0) return 0;
+  return Math.max(0, Math.min(count - 1, Math.floor(Number.isFinite(index) ? index : 0)));
+}
+
+function setupCarousel(root: HTMLElement): void {
+  const runtime = carouselRuntime();
+  if (runtime.roots.has(root)) return;
+
+  const dataScript = root.querySelector<HTMLScriptElement>('script[data-carousel-slides]');
+  if (!dataScript?.textContent) return;
+
+  let slides: CarouselSlideData[];
+  try {
+    slides = JSON.parse(dataScript.textContent) as CarouselSlideData[];
+  } catch {
+    return;
+  }
+  if (!Array.isArray(slides) || slides.length === 0) return;
+
+  const stage = root.querySelector<HTMLElement>('.story-carousel__stage');
+  const viewport = root.querySelector<HTMLElement>('.story-carousel__viewport');
+  const track = root.querySelector<HTMLElement>('.story-carousel__track');
+  const slots = Array.from(root.querySelectorAll<HTMLElement>('.story-carousel__slot'));
+  const cards = Array.from(root.querySelectorAll<HTMLElement>('.story-carousel__card'));
+  if (!stage || !viewport || !track || slots.length === 0 || cards.length === 0) return;
+
+  const controller = new AbortController();
+  const { signal } = controller;
+  runtime.roots.set(root, controller);
+
+  const triggers = cards.map((card) =>
+    card.querySelector<HTMLAnchorElement>('.story-carousel__open'),
+  );
+  const closeButtons = cards.map((card) =>
+    card.querySelector<HTMLElement>('[data-carousel-close]'),
+  );
+  const chats = cards.map((card) => card.querySelector<HTMLElement>('.story-carousel__chat'));
+  const chatLists = cards.map((card) =>
+    card.querySelector<HTMLElement>('.story-carousel__chat-list'),
+  );
+  const chatModeButtons = cards.map((card) =>
+    card.querySelector<HTMLButtonElement>('.story-carousel__chat-mode'),
+  );
+  const chatCloseButtons = cards.map((card) =>
+    card.querySelector<HTMLElement>('.story-carousel__chat-close'),
+  );
+
+  const metaHandle = root.querySelector<HTMLElement>('[data-carousel-handle]');
+  const openChatButton = root.querySelector<HTMLButtonElement>('[data-carousel-open-chat]');
+  const commentsToggle = root.querySelector<HTMLButtonElement>('[data-carousel-chat-toggle]');
+  const composer = root.querySelector<HTMLFormElement>('.story-carousel__chat-composer');
+  const composerInput = composer?.querySelector<HTMLInputElement>('input[name="text"]') ?? null;
+  const composerUriInput = composer?.querySelector<HTMLInputElement>('input[name="storyUri"]') ?? null;
+  const composerCidInput = composer?.querySelector<HTMLInputElement>('input[name="storyCid"]') ?? null;
+  const composerSubInput =
+    composer?.querySelector<HTMLInputElement>('input[name="submissionId"]') ?? null;
+  const composerError = root.querySelector<HTMLElement>('.story-carousel__chat-error');
+  const prevButton = root.querySelector<HTMLButtonElement>('.story-carousel__arrow--previous');
+  const nextButton = root.querySelector<HTMLButtonElement>('.story-carousel__arrow--next');
+  const dots = Array.from(root.querySelectorAll<HTMLButtonElement>('[data-carousel-index]'));
+
+  const live = root.dataset.carouselLive === 'true';
+  const viewerDid = root.dataset.viewerDid || '';
+  for (const slide of slides) {
+    if (typeof slide.commentsLoaded !== 'boolean') slide.commentsLoaded = true;
+  }
+
+  let state: 'collapsed' | 'expanded' =
+    root.dataset.state === 'expanded' ? 'expanded' : 'collapsed';
+  let selectedIndex = clampIndex(
+    Number(root.dataset.selectedIndex ?? 0) || 0,
+    slides.length,
+  );
+  let chatOpen =
+    state === 'expanded' && (root.dataset.chatOpen === 'true' || root.dataset.chatOpen === '');
+  let chatMode: 'comments' | 'room' =
+    root.dataset.chatMode === 'room' ? 'room' : 'comments';
+  let wheelLockedUntil = 0;
+  let wheelLastAt = 0;
+  let wheelAccumulator = 0;
+  let suppressClick = false;
+  let gesture: GestureState | null = null;
+  let animations: Animation[] = [];
+  let lastTap: { time: number; x: number; y: number } | null = null;
+  let sending = false;
+  let lastFailedComment: { slideKey: string; text: string; submissionId: string } | null = null;
+  const commentsLoads = new Map<number, Promise<void>>();
+  let initialCommentLanding = false;
+
+  if (live && state === 'expanded') {
+    const hash = window.location.hash.replace(/^#/, '');
+    const hashIndex = slides.findIndex(
+      (slide) => slide.chatAnchorId === hash || slide.slideAnchorId === hash,
+    );
+    if (hashIndex >= 0) selectedIndex = hashIndex;
+    if (slides[selectedIndex]?.chatAnchorId === hash) {
+      chatOpen = true;
+      initialCommentLanding = true;
+    }
+  }
+
+  function activeCard(): HTMLElement | undefined {
+    return cards[selectedIndex];
+  }
+
+  let ghostSlots: GhostSlotEntry[] = [];
+  let ringAnimationToken = 0;
+
+  function cancelAnimations(): void {
+    ringAnimationToken += 1;
+    for (const animation of animations) {
+      try {
+        animation.cancel();
+      } catch {
+        // Already finished.
+      }
+    }
+    animations = [];
+  }
+
+  function hasRunningAnimations(): boolean {
+    return animations.some((animation) => animation.playState === 'running');
+  }
+
+  let slotOffsets: number[] = slots.map(() => 0);
+
+  function wrapIndex(index: number, count = slides.length): number {
+    if (count <= 0) return 0;
+    return ((Math.floor(index) % count) + count) % count;
+  }
+
+  // D46 circular rail: signed cyclic offset from the active index. The active
+  // card is 0, the next card is +1 (right), the previous card is -1 (left), and
+  // the far side wraps so prev from card 0 is the last (newest) card.
+  function cyclicOffset(index: number, selected: number, count: number): number {
+    if (count <= 1) return 0;
+    let offset = (index - selected) % count;
+    if (offset < 0) offset += count;
+    if (offset > count / 2) offset -= count;
+    return offset;
+  }
+
+  // Real cards form a balanced block around the active card; ghost slots fill
+  // the rest of the visible rail so sparse rings still read as one continuous
+  // strip on wide screens.
+  function restOffsetForReal(index: number, selected: number, count: number): number {
+    if (count <= 1) return 0;
+    if (count % 2 === 1) return cyclicOffset(index, selected, count);
+    const leftCount = Math.floor((count - 1) / 2);
+    const rightCount = count - 1 - leftCount;
+    const relative = wrapIndex(index - selected, count);
+    return relative > rightCount ? relative - count : relative;
+  }
+
+  function ringMetrics(): RingMetrics {
+    const selectedSlot = slots[selectedIndex];
+    const activeWidth = cards[selectedIndex]?.offsetWidth ?? selectedSlot?.offsetWidth ?? 0;
+    const siblingCard = cards.find((_, index) => index !== selectedIndex);
+    const railWidth =
+      state === 'collapsed' ? activeWidth : (siblingCard?.offsetWidth ?? activeWidth);
+    const trackStyle = getComputedStyle(track!);
+    const gap = Number.parseFloat(trackStyle.columnGap || trackStyle.gap) || 0;
+    const step = Math.max(1, railWidth + gap);
+    const viewportWidth = viewport?.clientWidth || root.clientWidth || 0;
+    const halfReach = (viewportWidth + railWidth) / 2;
+    const base = (activeWidth + railWidth) / 2 + gap;
+    let maxVisible = 0;
+    if (slides.length > 1) {
+      for (let offset = 1; offset <= slides.length + 2; offset += 1) {
+        const distance =
+          state === 'collapsed' ? offset * step : base + (offset - 1) * step;
+        if (distance < halfReach - 0.5) maxVisible = offset;
+        else break;
+      }
+      maxVisible = Math.max(1, maxVisible);
+    }
+    return {
+      activeWidth,
+      railWidth,
+      gap,
+      step,
+      maxVisible,
+      buffer: maxVisible + 1,
+    };
+  }
+
+  function missingOffsetsForReal(count: number, buffer: number): number[] {
+    if (count <= 1) return [];
+    const leftCount = Math.floor((count - 1) / 2);
+    const rightCount = count - 1 - leftCount;
+    const missing: number[] = [];
+    for (let offset = -buffer; offset <= buffer; offset += 1) {
+      if (offset < -leftCount || offset > rightCount) missing.push(offset);
+    }
+    return missing;
+  }
+
+  function ghostCopiesPerSlide(metrics: RingMetrics, count: number): number {
+    if (count <= 1) return 0;
+    const counts = new Array<number>(count).fill(0);
+    for (const offset of missingOffsetsForReal(count, metrics.buffer)) {
+      const residue = wrapIndex(offset, count);
+      counts[residue] = (counts[residue] ?? 0) + 1;
+    }
+    return Math.max(0, ...counts);
+  }
+
+  function offsetXFor(
+    offset: number,
+    metrics: RingMetrics,
+    layoutState: 'collapsed' | 'expanded',
+  ): number {
+    if (offset === 0) return 0;
+    if (layoutState === 'collapsed') return offset * metrics.step;
+    const base = (metrics.activeWidth + metrics.railWidth) / 2 + metrics.gap;
+    return (
+      Math.sign(offset) *
+      (base + (Math.abs(offset) - 1) * metrics.step)
+    );
+  }
+
+  function hydrateCardImage(image: HTMLImageElement | null): void {
+    if (!image) return;
+    const ready = (): void => {
+      image.classList.remove('is-image-loading', 'is-image-error');
+      image.classList.add('is-image-ready');
+    };
+    const failed = (): void => {
+      image.classList.remove('is-image-loading', 'is-image-ready');
+      image.classList.add('is-image-error');
+    };
+    if (image.complete) {
+      if (image.naturalWidth > 0) ready();
+      else failed();
+      return;
+    }
+    image.classList.add('is-image-loading');
+    image.addEventListener('load', ready, { once: true, signal });
+    image.addEventListener('error', failed, { once: true, signal });
+  }
+
+  function ensureGhostCopies(count: number, copiesPerSlide: number): void {
+    const sourceSlot = slots[0];
+    if (!sourceSlot || copiesPerSlide <= 0) return;
+    for (let slideIndex = 0; slideIndex < count; slideIndex += 1) {
+      let existing = 0;
+      for (const ghost of ghostSlots) {
+        if (ghost.index === slideIndex) existing += 1;
+      }
+      while (existing < copiesPerSlide) {
+        const visual = ghostVisualFor(slideIndex);
+        if (!visual) break;
+        hydrateCardImage(visual.querySelector<HTMLImageElement>('.story-carousel__image'));
+        const el = document.createElement('li');
+        el.className = 'story-carousel__slot story-carousel__slot--clone';
+        el.dataset.clone = 'true';
+        el.dataset.ghostIndex = String(slideIndex);
+        el.setAttribute('aria-hidden', 'true');
+        el.hidden = true;
+        for (const attr of Array.from(sourceSlot.attributes)) {
+          if (attr.name.startsWith('data-astro-cid-')) {
+            el.setAttribute(attr.name, attr.value);
+          }
+        }
+        el.appendChild(visual);
+        track!.appendChild(el);
+        ghostSlots.push({ el, index: slideIndex, offset: 0 });
+        existing += 1;
+      }
+    }
+  }
+
+  function ghostVisualFor(index: number): HTMLElement | null {
+    const source = cards[index];
+    if (!source) return null;
+    const clone = source.cloneNode(true) as HTMLElement;
+    clone.classList.remove('story-carousel__card', 'is-gesturing');
+    clone.classList.add('story-carousel__ghost');
+    clone.removeAttribute('id');
+    clone.removeAttribute('style');
+    clone.removeAttribute('data-current');
+    clone.removeAttribute('data-active');
+    clone.removeAttribute('data-story-key');
+    clone.removeAttribute('data-index');
+    clone.removeAttribute('data-comments-loaded');
+    clone.removeAttribute('tabindex');
+    clone.removeAttribute('aria-roledescription');
+    clone.removeAttribute('aria-label');
+    clone.setAttribute('aria-hidden', 'true');
+    clone.querySelector('.story-carousel__chat')?.remove();
+    clone.querySelector('.story-carousel__close')?.remove();
+    clone.querySelector('.story-carousel__open')?.remove();
+    clone.querySelectorAll('[id]').forEach((node) => node.removeAttribute('id'));
+    clone.querySelectorAll('a, button, input, select, textarea').forEach((node) => {
+      node.removeAttribute('href');
+      node.removeAttribute('tabindex');
+      node.setAttribute('tabindex', '-1');
+      node.setAttribute('aria-hidden', 'true');
+    });
+    clone
+      .querySelectorAll(
+        '[data-carousel-open],[data-carousel-close],[data-carousel-chat-close],[data-carousel-chat-mode],[data-carousel-chat-alert]',
+      )
+      .forEach((node) => {
+        node.removeAttribute('data-carousel-open');
+        node.removeAttribute('data-carousel-close');
+        node.removeAttribute('data-carousel-chat-close');
+        node.removeAttribute('data-carousel-chat-mode');
+        node.removeAttribute('data-carousel-chat-alert');
+      });
+    return clone;
+  }
+
+  function applyCollapsedShift(
+    oldRealOffsets: number[],
+    oldGhostOffsets: number[],
+    delta: number,
+    metrics: RingMetrics,
+    activeGhosts: GhostSlotEntry[],
+  ): void {
+    slots.forEach((slot, index) => {
+      const offset = (oldRealOffsets[index] ?? 0) - delta;
+      slotOffsets[index] = offset;
+      slot.style.setProperty('--sc-offset-x', `${offsetXFor(offset, metrics, 'collapsed')}px`);
+      slot.dataset.offset = String(offset);
+    });
+    activeGhosts.forEach((ghost, index) => {
+      const offset = (oldGhostOffsets[index] ?? ghost.offset) - delta;
+      ghost.offset = offset;
+      ghost.el.style.setProperty(
+        '--sc-offset-x',
+        `${offsetXFor(offset, metrics, 'collapsed')}px`,
+      );
+      ghost.el.dataset.offset = String(offset);
+    });
+    track!.style.transform = 'translate3d(0, 0, 0)';
+  }
+
+  function applyRingLayout(): void {
+    const selectedSlot = slots[selectedIndex];
+    if (!selectedSlot) return;
+    const count = slides.length;
+    const metrics = ringMetrics();
+    const copiesPerSlide = ghostCopiesPerSlide(metrics, count);
+    ensureGhostCopies(count, copiesPerSlide);
+    ghostSlots.forEach((ghost) => {
+      ghost.el.hidden = true;
+    });
+
+    const nextOffsets = slots.map((_, index) =>
+      restOffsetForReal(index, selectedIndex, count),
+    );
+    slotOffsets = nextOffsets;
+
+    if (count > 1) {
+      const offsetsBySlide = new Map<number, number[]>();
+      for (const offset of missingOffsetsForReal(count, metrics.buffer)) {
+        const slideIndex = wrapIndex(selectedIndex + offset, count);
+        const offsets = offsetsBySlide.get(slideIndex) ?? [];
+        offsets.push(offset);
+        offsetsBySlide.set(slideIndex, offsets);
+      }
+      const usedBySlide = new Map<number, number>();
+      for (const ghost of ghostSlots) {
+        const offsets = offsetsBySlide.get(ghost.index) ?? [];
+        const used = usedBySlide.get(ghost.index) ?? 0;
+        const offset = offsets[used];
+        if (offset === undefined) continue;
+        usedBySlide.set(ghost.index, used + 1);
+        ghost.el.hidden = false;
+        ghost.offset = offset;
+        ghost.el.dataset.offset = String(offset);
+        ghost.el.style.setProperty(
+          '--sc-offset-x',
+          `${offsetXFor(offset, metrics, state)}px`,
+        );
+      }
+    }
+    slots.forEach((slot, index) => {
+      const offset = nextOffsets[index] ?? 0;
+      slot.style.setProperty(
+        '--sc-offset-x',
+        `${offsetXFor(offset, metrics, state)}px`,
+      );
+      slot.dataset.offset = String(offset);
+    });
+    track!.style.transform = 'translate3d(0, 0, 0)';
+  }
+
+  // Expanded cards grow upward over the top bar: measure the distance from
+  // the collapsed rail top to the host's top edge and pull the expanded root
+  // up by that amount (keeping the footer controls anchored below the card).
+  function updateExpandedLift(): void {
+    const host = root.closest<HTMLElement>('.app-shell, .frame, .screen');
+    const hostTop = host?.getBoundingClientRect().top ?? 0;
+    const currentLift = Number.parseFloat(root.style.getPropertyValue('--sc-expanded-lift')) || 0;
+    const baselineTop = root.getBoundingClientRect().top + (state === 'expanded' ? currentLift : 0);
+    const desiredRaw = getComputedStyle(root).getPropertyValue('--sc-expanded-top').trim();
+    const desired = Number.parseFloat(desiredRaw);
+    const topInset = Number.isFinite(desired) ? desired : 8;
+    const lift = Math.max(0, baselineTop - hostTop - topInset);
+    root.style.setProperty('--sc-expanded-lift', `${Math.round(lift)}px`);
+  }
+
+  function scrollChatToModeEdge(index: number): void {
+    const list = chatLists[index];
+    if (!list) return;
+    list.scrollTop = chatMode === 'room' ? list.scrollHeight : 0;
+  }
+
+  function scrollChatToBottom(index: number): void {
+    const list = chatLists[index];
+    if (!list) return;
+    list.scrollTop = list.scrollHeight;
+    if (typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(() => {
+        if (chatLists[index] === list) list.scrollTop = list.scrollHeight;
+      });
+    }
+  }
+
+  function syncCommentsChrome(index: number): void {
+    const slide = slides[index];
+    if (!slide) return;
+    const label = commentCountLabel(slide.comments.length);
+    const toggle = commentsToggle;
+    if (toggle) toggle.textContent = label;
+    const chatHeading = chats[index]?.querySelector<HTMLElement>('h3');
+    if (chatHeading) chatHeading.textContent = label;
+    const list = chatLists[index];
+    if (list) renderCommentList(list, slide.comments);
+    if (chatMode === 'room') scrollChatToModeEdge(index);
+  }
+
+  function chatAlertFor(index: number): HTMLElement | null {
+    return chats[index]?.querySelector<HTMLElement>('[data-carousel-chat-alert]') ?? null;
+  }
+
+  function showChatAlert(index: number, message: string): void {
+    const alert = chatAlertFor(index);
+    if (!alert) return;
+    alert.textContent = message;
+    alert.hidden = false;
+  }
+
+  function clearChatAlert(index: number): void {
+    const alert = chatAlertFor(index);
+    if (!alert) return;
+    alert.textContent = '';
+    alert.hidden = true;
+  }
+
+  function commentInitial(name: string): string {
+    return (name.replace(/^@/, '').trim()[0] || 'Y').toUpperCase();
+  }
+
+  function commentFromItem(item: StoryCommentItemLike): CarouselCommentData {
+    const fallback = item.repo ? item.repo.slice(0, 12) : 'member';
+    const name =
+      item.author?.displayName?.trim() ||
+      (item.author?.handle ? `@${item.author.handle}` : fallback);
+    return {
+      id: item.rkey,
+      repo: item.repo,
+      authorName: name,
+      ...(item.author?.handle ? { authorHandle: `@${item.author.handle}` } : {}),
+      ...(item.repo ? { authorHref: `/home/${item.repo}` } : {}),
+      initial: commentInitial(name),
+      avatarSrc: item.author?.avatar && item.repo ? `/avatar/${item.repo}` : undefined,
+      tone: commentToneFor(item.repo || name),
+      timeLabel: commentTime(item.createdAt),
+      text: item.text,
+      own: Boolean(viewerDid && item.repo === viewerDid),
+    };
+  }
+
+  function ensureComments(index: number): Promise<void> {
+    const slide = slides[index];
+    if (!live || !slide || slide.commentsLoaded) return Promise.resolve();
+    const pendingLoad = commentsLoads.get(index);
+    if (pendingLoad) return pendingLoad;
+    const load = (async () => {
+      try {
+        const url = `/api/stories/comments?uri=${encodeURIComponent(slide.uri)}&cid=${encodeURIComponent(slide.cid)}`;
+        const response = await fetch(url, {
+          credentials: 'same-origin',
+          headers: { Accept: 'application/json' },
+          signal,
+        });
+        if (!response.ok) throw new Error('comments request failed');
+        const payload = (await response.json()) as { comments?: unknown };
+        if (!Array.isArray(payload.comments) || !payload.comments.every(isStoryComment)) {
+          throw new Error('invalid comments response');
+        }
+        slide.comments = payload.comments.map(commentFromItem);
+        slide.commentsLoaded = true;
+        const slot = slots[index];
+        if (slot) slot.dataset.commentsLoaded = 'true';
+        clearChatAlert(index);
+        if (state === 'expanded' && selectedIndex === index) {
+          syncCommentsChrome(index);
+          if (chatOpen) scrollChatToModeEdge(index);
+        }
+      } catch (error) {
+        if (error instanceof DOMException && error.name === 'AbortError') return;
+        showChatAlert(index, COMMENTS_LOAD_ERROR);
+      } finally {
+        commentsLoads.delete(index);
+      }
+    })();
+    commentsLoads.set(index, load);
+    return load;
+  }
+
+  let liveReady = false;
+
+  function liveUrlFor(index: number, withChat: boolean): string {
+    const slide = slides[index];
+    if (!slide) return '/stories';
+    const hash = withChat ? slide.chatAnchorId : slide.slideAnchorId;
+    return `/stories?story=${encodeURIComponent(slide.key)}&carousel=1#${hash}`;
+  }
+
+  function updateLiveUrl(): void {
+    if (!live || !liveReady) return;
+    const next = state === 'expanded' ? liveUrlFor(selectedIndex, false) : '/stories';
+    const current = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+    if (current === next) return;
+    try {
+      window.history.replaceState(window.history.state, '', next);
+    } catch {
+      // History updates are best-effort.
+    }
+  }
+
+  function syncLiveState(slide: CarouselSlideData | undefined): void {
+    if (!live || !slide) return;
+    root.dataset.activeKey = slide.key;
+    root.dataset.activeAction = slide.commentAction;
+    root.dataset.activeUri = slide.uri;
+    root.dataset.activeCid = slide.cid;
+    root.dataset.activeChatAnchor = slide.chatAnchorId;
+    root.dataset.activeSlideAnchor = slide.slideAnchorId;
+    if (composer) {
+      composer.action = slide.commentAction;
+      if (composerUriInput) composerUriInput.value = slide.uri;
+      if (composerCidInput) composerCidInput.value = slide.cid;
+    }
+    root.dispatchEvent(
+      new CustomEvent('story-carousel:active', {
+        detail: {
+          slideKey: slide.key,
+          action: slide.commentAction,
+          uri: slide.uri,
+          cid: slide.cid,
+          chatAnchorId: slide.chatAnchorId,
+          slideAnchorId: slide.slideAnchorId,
+          chatOpen: state === 'expanded' && chatOpen,
+        },
+        bubbles: true,
+      }),
+    );
+    updateLiveUrl();
+  }
+
+  function dispatchReplyState(
+    status: 'pending' | 'sent' | 'failed',
+    detail: { text: string; slideKey: string; message?: string },
+  ): void {
+    root.dispatchEvent(
+      new CustomEvent('story-carousel:reply-state', {
+        detail: { status, ...detail },
+        bubbles: true,
+      }),
+    );
+  }
+
+  function lockInlineComposer(
+    form: HTMLFormElement | null,
+    lock: boolean,
+  ): void {
+    if (!form) return;
+    const button = form.querySelector<HTMLButtonElement>('button[type="submit"]');
+    if (lock) {
+      form.dataset.submitting = 'true';
+      form.setAttribute('aria-busy', 'true');
+    } else {
+      form.removeAttribute('data-submitting');
+      form.removeAttribute('aria-busy');
+    }
+    if (button) {
+      button.disabled = lock;
+      if (lock) button.setAttribute('aria-busy', 'true');
+      else button.removeAttribute('aria-busy');
+    }
+  }
+
+  async function sendLiveComment(
+    text: string,
+    options: {
+      external?: boolean;
+      form?: HTMLFormElement | null;
+      input?: HTMLInputElement | null;
+      submissionInput?: HTMLInputElement | null;
+    } = {},
+  ): Promise<void> {
+    if (!live || sending) return;
+    const index = selectedIndex;
+    const slide = slides[index];
+    if (!slide) return;
+    sending = true;
+    const draft = options.input?.value ?? text;
+    const submissionId =
+      lastFailedComment &&
+      lastFailedComment.slideKey === slide.key &&
+      lastFailedComment.text === text
+        ? lastFailedComment.submissionId
+        : newSubmissionId();
+    if (options.submissionInput) options.submissionInput.value = submissionId;
+    if (!options.external) lockInlineComposer(options.form ?? composer, true);
+    if (composerError) {
+      composerError.textContent = '';
+      composerError.hidden = true;
+    }
+    clearChatAlert(index);
+    dispatchReplyState('pending', { text, slideKey: slide.key });
+    await ensureComments(index);
+
+    const canonicalBefore = [...slide.comments];
+    const optimistic: CarouselCommentData = {
+      id: submissionId,
+      repo: viewerDid || `pending:${submissionId}`,
+      authorName: 'you',
+      initial: 'Y',
+      tone: 'rose',
+      timeLabel: 'now',
+      text,
+      own: true,
+      pending: true,
+    };
+    slide.comments = [...canonicalBefore, optimistic];
+    if (state === 'expanded' && selectedIndex === index) {
+      syncCommentsChrome(index);
+      if (!chatOpen) setChatOpen(true);
+      const list = chatLists[index];
+      if (list) list.scrollTop = list.scrollHeight;
+    }
+
+    const body = new URLSearchParams();
+    body.set('intent', 'comment');
+    body.set('storyUri', slide.uri);
+    body.set('storyCid', slide.cid);
+    body.set('submissionId', submissionId);
+    body.set('text', text);
+
+    try {
+      await submitMutation({
+        action: slide.commentAction,
+        body,
+        signal,
+        timeoutMs: COMMENT_TIMEOUT_MS,
+        fallbackError: COMMENT_ERROR,
+        validate: isCommentMutationResult,
+        success(result) {
+          const canonical = commentFromItem(result.item);
+          slide.comments = slide.comments
+            .filter(
+              (comment) =>
+                !(comment.pending && comment.id === submissionId) &&
+                !(comment.repo === canonical.repo && comment.id === canonical.id),
+            )
+            .concat(canonical);
+          lastFailedComment = null;
+          sending = false;
+          if (state === 'expanded' && selectedIndex === index) {
+            clearChatAlert(index);
+            syncCommentsChrome(index);
+            const list = chatLists[index];
+            if (list) list.scrollTop = list.scrollHeight;
+          }
+          if (!options.external && options.input && options.input.value === draft) {
+            options.input.value = '';
+          }
+          if (!options.external && options.submissionInput) {
+            options.submissionInput.value = result.nextSubmissionId;
+          }
+          if (!options.external) lockInlineComposer(options.form ?? composer, false);
+          dispatchReplyState('sent', { text, slideKey: slide.key });
+        },
+        rollback(error) {
+          slide.comments = canonicalBefore;
+          lastFailedComment = { slideKey: slide.key, text, submissionId };
+          sending = false;
+          if (state === 'expanded' && selectedIndex === index) {
+            syncCommentsChrome(index);
+            showChatAlert(index, COMMENT_ERROR);
+          }
+          if (!options.external && options.input) {
+            options.input.focus({ preventScroll: true });
+          }
+          if (composerError) {
+            composerError.textContent = COMMENT_ERROR;
+            composerError.hidden = false;
+          }
+          if (!options.external) lockInlineComposer(options.form ?? composer, false);
+          dispatchReplyState('failed', {
+            text,
+            slideKey: slide.key,
+            message: COMMENT_ERROR,
+          });
+        },
+      });
+    } catch {
+      // rollback above owns the failure path
+    }
+  }
+
+  function applyChatMode(): void {
+    chats.forEach((chat, index) => {
+      if (!chat) return;
+      chat.dataset.chatMode = chatMode;
+      const list = chatLists[index];
+      if (list) list.setAttribute('aria-label', chatMode === 'room' ? 'Story chat' : 'Story comments');
+      const button = chatModeButtons[index];
+      if (button) {
+        button.hidden = false;
+        button.setAttribute('aria-pressed', chatMode === 'room' ? 'true' : 'false');
+        button.title = chatMode === 'room' ? 'Switch to comments' : 'Switch to chat room';
+      }
+    });
+  }
+
+  function syncChatAccessibility(): void {
+    chats.forEach((chat, index) => {
+      if (!chat) return;
+      const visible = state === 'expanded' && index === selectedIndex && chatOpen;
+      chat.setAttribute('aria-hidden', visible ? 'false' : 'true');
+      if (visible) chat.removeAttribute('inert');
+      else chat.setAttribute('inert', '');
+    });
+    if (commentsToggle) {
+      commentsToggle.setAttribute('aria-expanded', chatOpen ? 'true' : 'false');
+    }
+  }
+
+  function setChatOpen(open: boolean): void {
+    if (state !== 'expanded') return;
+    chatOpen = open;
+    root.dataset.chatOpen = open ? 'true' : 'false';
+    syncChatAccessibility();
+    if (open) {
+      void ensureComments(selectedIndex);
+      scrollChatToModeEdge(selectedIndex);
+    }
+    if (live) updateLiveUrl();
+  }
+
+  function syncStateChrome(): void {
+    const slide = slides[selectedIndex];
+    root.dataset.state = state;
+    root.dataset.selectedIndex = String(selectedIndex);
+    root.dataset.chatOpen = chatOpen ? 'true' : 'false';
+
+    cards.forEach((card, index) => {
+      const current = index === selectedIndex;
+      const active = state === 'expanded' && current;
+      if (current) card.dataset.current = 'true';
+      else delete card.dataset.current;
+      if (active) {
+        card.dataset.active = 'true';
+        card.tabIndex = -1;
+      } else {
+        delete card.dataset.active;
+        if (index === selectedIndex) card.tabIndex = -1;
+        else card.removeAttribute('tabindex');
+      }
+      const trigger = triggers[index];
+      if (trigger) {
+        if (active) {
+          trigger.setAttribute('aria-hidden', 'true');
+          trigger.setAttribute('tabindex', '-1');
+        } else {
+          trigger.removeAttribute('aria-hidden');
+          trigger.removeAttribute('tabindex');
+        }
+      }
+      const close = closeButtons[index];
+      if (close) {
+        if (active) close.removeAttribute('tabindex');
+        else close.setAttribute('tabindex', '-1');
+      }
+    });
+
+    if (metaHandle && slide) metaHandle.textContent = slide.authorHandle;
+    if (composer && slide) {
+      composer.action = slide.commentAction;
+      if (composerUriInput) composerUriInput.value = slide.uri;
+      if (composerCidInput) composerCidInput.value = slide.cid;
+    }
+    if (live) syncLiveState(slide);
+    syncCommentsChrome(selectedIndex);
+    syncChatAccessibility();
+
+    // Circular carousel: both arrows stay available and wrap at the ends.
+    if (prevButton) prevButton.disabled = slides.length <= 1;
+    if (nextButton) nextButton.disabled = slides.length <= 1;
+    dots.forEach((dot) => {
+      const idx = Number(dot.dataset.carouselIndex);
+      if (idx === selectedIndex) dot.setAttribute('aria-current', 'true');
+      else dot.removeAttribute('aria-current');
+    });
+  }
+
+  function emitStateChange(): void {
+    if (!live) return;
+    root.dispatchEvent(
+      new CustomEvent('story-carousel:state-change', {
+        detail: {
+          state,
+          selectedIndex,
+          slideKey: slides[selectedIndex]?.key ?? '',
+          chatOpen,
+        },
+        bubbles: true,
+      }),
+    );
+    if (state === 'expanded') void ensureComments(selectedIndex);
+  }
+
+  function animateCollapsedRing(delta: number): void {
+    const metrics = ringMetrics();
+    const copiesPerSlide = ghostCopiesPerSlide(metrics, slides.length);
+    ensureGhostCopies(slides.length, copiesPerSlide);
+    const activeGhosts = ghostSlots.filter((ghost) => !ghost.el.hidden);
+    const visualSlots = [...slots, ...activeGhosts.map((ghost) => ghost.el)];
+    const beforeLefts = visualSlots.map((slot) => slot.getBoundingClientRect().left);
+    const oldRealOffsets = [...slotOffsets];
+    const oldGhostOffsets = activeGhosts.map((ghost) => ghost.offset);
+
+    applyCollapsedShift(oldRealOffsets, oldGhostOffsets, delta, metrics, activeGhosts);
+    const afterLefts = visualSlots.map((slot) => slot.getBoundingClientRect().left);
+
+    const token = ringAnimationToken;
+    let remaining = visualSlots.length;
+    const finishOne = (): void => {
+      if (token !== ringAnimationToken) return;
+      remaining -= 1;
+      if (remaining > 0) return;
+      applyRingLayout();
+    };
+
+    visualSlots.forEach((slot, index) => {
+      const before = beforeLefts[index];
+      const after = afterLefts[index];
+      if (before === undefined || after === undefined) {
+        finishOne();
+        return;
+      }
+      const dx = before - after;
+      if (Math.abs(dx) < 0.5) {
+        finishOne();
+        return;
+      }
+      const x = Number.parseFloat(slot.style.getPropertyValue('--sc-offset-x')) || 0;
+      const animation = slot.animate(
+        [
+          { transform: `translate3d(${x + dx}px, 0, 0)` },
+          { transform: `translate3d(${x}px, 0, 0)` },
+        ],
+        { duration: SETTLE_DURATION_MS, easing: SETTLE_EASING, fill: 'none' },
+      );
+      animations.push(animation);
+      animation.addEventListener('finish', finishOne, { once: true });
+    });
+  }
+
+  function applyState(
+    nextState: 'collapsed' | 'expanded',
+    nextIndex: number,
+    options: {
+      animate?: boolean;
+      openChat?: boolean;
+      restoreFocus?: boolean;
+      ringDelta?: number;
+    } = {},
+  ): void {
+    const animate = options.animate === true && !prefersReducedMotion();
+    cancelAnimations();
+    const targetIndex = clampIndex(nextIndex, slides.length);
+    const ringDelta = options.ringDelta ?? 0;
+
+    if (
+      animate &&
+      state === 'collapsed' &&
+      nextState === 'collapsed' &&
+      slides.length > 1 &&
+      Math.abs(ringDelta) === 1
+    ) {
+      state = nextState;
+      selectedIndex = targetIndex;
+      chatOpen = false;
+      syncStateChrome();
+      emitStateChange();
+      animateCollapsedRing(ringDelta);
+      return;
+    }
+
+    if (
+      animate &&
+      state === 'expanded' &&
+      nextState === 'expanded' &&
+      slides.length > 1 &&
+      Math.abs(ringDelta) === 1
+    ) {
+      const oldMetrics = ringMetrics();
+      const copiesPerSlide = ghostCopiesPerSlide(oldMetrics, slides.length);
+      ensureGhostCopies(slides.length, copiesPerSlide);
+      const activeGhosts = ghostSlots.filter((ghost) => !ghost.el.hidden);
+      const beforeCards = cards.map((card) => card.getBoundingClientRect());
+      const beforeGhosts = activeGhosts.map((ghost) => ({
+        el: ghost.el,
+        left: ghost.el.getBoundingClientRect().left,
+      }));
+      const oldRealOffsets = [...slotOffsets];
+      const oldGhostOffsets = activeGhosts.map((ghost) => ghost.offset);
+
+      state = nextState;
+      selectedIndex = targetIndex;
+      chatOpen = false;
+      syncStateChrome();
+      emitStateChange();
+
+      const metrics = ringMetrics();
+      slots.forEach((slot, index) => {
+        const offset = (oldRealOffsets[index] ?? 0) - ringDelta;
+        slotOffsets[index] = offset;
+        slot.style.setProperty(
+          '--sc-offset-x',
+          `${offsetXFor(offset, metrics, 'expanded')}px`,
+        );
+        slot.dataset.offset = String(offset);
+      });
+      activeGhosts.forEach((ghost, index) => {
+        const offset = (oldGhostOffsets[index] ?? ghost.offset) - ringDelta;
+        ghost.offset = offset;
+        ghost.el.style.setProperty(
+          '--sc-offset-x',
+          `${offsetXFor(offset, metrics, 'expanded')}px`,
+        );
+        ghost.el.dataset.offset = String(offset);
+      });
+      track!.style.transform = 'translate3d(0, 0, 0)';
+
+      const afterCards = cards.map((card) => card.getBoundingClientRect());
+      const token = ringAnimationToken;
+      let remaining = cards.length + activeGhosts.length;
+      const finishOne = (): void => {
+        if (token !== ringAnimationToken) return;
+        remaining -= 1;
+        if (remaining > 0) return;
+        applyRingLayout();
+      };
+
+      cards.forEach((card, index) => {
+        const before = beforeCards[index];
+        const after = afterCards[index];
+        if (!before || !after || after.width <= 0 || after.height <= 0) {
+          finishOne();
+          return;
+        }
+        const dx = before.left - after.left;
+        const dy = before.top - after.top;
+        const sx = before.width / after.width;
+        const sy = before.height / after.height;
+        if (
+          Math.abs(dx) < 0.5 &&
+          Math.abs(dy) < 0.5 &&
+          Math.abs(sx - 1) < 0.005 &&
+          Math.abs(sy - 1) < 0.005
+        ) {
+          finishOne();
+          return;
+        }
+        const animation = card.animate(
+          [
+            { transform: `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})` },
+            { transform: 'translate(0px, 0px) scale(1, 1)' },
+          ],
+          { duration: SETTLE_DURATION_MS, easing: SETTLE_EASING, fill: 'none' },
+        );
+        animations.push(animation);
+        animation.addEventListener('finish', finishOne, { once: true });
+      });
+
+      activeGhosts.forEach((ghost, index) => {
+        const before = beforeGhosts[index]?.left;
+        const after = ghost.el.getBoundingClientRect().left;
+        if (before === undefined || Math.abs(before - after) < 0.5) {
+          finishOne();
+          return;
+        }
+        const x = Number.parseFloat(ghost.el.style.getPropertyValue('--sc-offset-x')) || 0;
+        const dx = before - after;
+        const animation = ghost.el.animate(
+          [
+            { transform: `translate3d(${x + dx}px, 0, 0)` },
+            { transform: `translate3d(${x}px, 0, 0)` },
+          ],
+          { duration: SETTLE_DURATION_MS, easing: SETTLE_EASING, fill: 'none' },
+        );
+        animations.push(animation);
+        animation.addEventListener('finish', finishOne, { once: true });
+      });
+      return;
+    }
+
+    const beforeCards = animate ? cards.map((card) => card.getBoundingClientRect()) : null;
+    const beforeOffsets = animate ? [...slotOffsets] : null;
+    const beforeGhosts = animate
+      ? ghostSlots
+          .filter((ghost) => !ghost.el.hidden)
+          .map((ghost) => ({
+            el: ghost.el,
+            index: ghost.index,
+            left: ghost.el.getBoundingClientRect().left,
+          }))
+      : null;
+
+    if (nextState === 'expanded') updateExpandedLift();
+    state = nextState;
+    selectedIndex = targetIndex;
+    if (state === 'collapsed') chatOpen = false;
+    else if (options.openChat !== undefined) chatOpen = options.openChat;
+
+    syncStateChrome();
+    applyRingLayout();
+    emitStateChange();
+
+    if (!animate || !beforeCards || !beforeOffsets) return;
+
+    if (beforeGhosts) {
+      ghostSlots
+        .filter((ghost) => !ghost.el.hidden)
+        .forEach((ghost) => {
+          const before = beforeGhosts.find((entry) => entry.el === ghost.el);
+          if (!before || before.index !== ghost.index) return;
+          const after = ghost.el.getBoundingClientRect();
+          const dx = before.left - after.left;
+          if (Math.abs(dx) < 0.5) return;
+          const x = Number.parseFloat(ghost.el.style.getPropertyValue('--sc-offset-x')) || 0;
+          const animation = ghost.el.animate(
+            [
+              { transform: `translate3d(${x + dx}px, 0, 0)` },
+              { transform: `translate3d(${x}px, 0, 0)` },
+            ],
+            { duration: SETTLE_DURATION_MS, easing: SETTLE_EASING, fill: 'none' },
+          );
+          animations.push(animation);
+        });
+    }
+
+    const afterCards = cards.map((card) => card.getBoundingClientRect());
+    cards.forEach((card, index) => {
+      const before = beforeCards[index];
+      const after = afterCards[index];
+      if (!before || !after) return;
+      if (after.width <= 0 || after.height <= 0) return;
+      // Cards whose cyclic slot wrapped to the far side are offscreen at both
+      // ends; snapping them avoids a visible cross-screen FLIP streak.
+      if (Math.abs((slotOffsets[index] ?? 0) - (beforeOffsets[index] ?? 0)) > 1) return;
+      const dx = before.left - after.left;
+      const dy = before.top - after.top;
+      const sx = before.width / after.width;
+      const sy = before.height / after.height;
+      if (
+        Math.abs(dx) < 0.5 &&
+        Math.abs(dy) < 0.5 &&
+        Math.abs(sx - 1) < 0.005 &&
+        Math.abs(sy - 1) < 0.005
+      ) {
+        return;
+      }
+      const animation = card.animate(
+        [
+          { transform: `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})` },
+          { transform: 'translate(0px, 0px) scale(1, 1)' },
+        ],
+        { duration: SETTLE_DURATION_MS, easing: SETTLE_EASING, fill: 'none' },
+      );
+      animations.push(animation);
+    });
+  }
+
+  function expand(index: number, options: { openChat?: boolean } = {}): void {
+    const target = clampIndex(index, slides.length);
+    if (state === 'expanded' && target === selectedIndex) {
+      if (options.openChat) setChatOpen(true);
+      return;
+    }
+    applyState('expanded', target, {
+      animate: true,
+      openChat: options.openChat ?? false,
+    });
+    if (root.contains(document.activeElement)) {
+      closeButtons[selectedIndex]?.focus({ preventScroll: true });
+    }
+  }
+
+  function collapse(): void {
+    if (state !== 'expanded') return;
+    const hadFocus = root.contains(document.activeElement);
+    applyState('collapsed', selectedIndex, { animate: true });
+    if (hadFocus) triggers[selectedIndex]?.focus({ preventScroll: true });
+  }
+
+  function step(delta: number): void {
+    if (slides.length <= 1) return;
+    const next = wrapIndex(selectedIndex + delta);
+    if (next === selectedIndex) return;
+    if (state === 'expanded') {
+      applyState('expanded', next, { animate: true, openChat: false, ringDelta: delta });
+    } else {
+      applyState('collapsed', next, { animate: true, ringDelta: delta });
+    }
+  }
+
+  function select(index: number): void {
+    if (slides.length <= 1) return;
+    const target = wrapIndex(index);
+    if (target === selectedIndex) return;
+    if (state === 'expanded') {
+      const count = slides.length;
+      let delta = (target - selectedIndex) % count;
+      if (delta > count / 2) delta -= count;
+      else if (delta < -count / 2) delta += count;
+      applyState('expanded', target, { animate: true, openChat: false, ringDelta: delta });
+    } else {
+      const count = slides.length;
+      let delta = (target - selectedIndex) % count;
+      if (delta > count / 2) delta -= count;
+      else if (delta < -count / 2) delta += count;
+      applyState('collapsed', target, { animate: true, ringDelta: delta });
+    }
+  }
+
+  function resetDragVisuals(): void {
+    track!.style.transform = 'translate3d(0, 0, 0)';
+    const card = activeCard();
+    if (card) {
+      card.style.removeProperty('--sc-chat-drag');
+      card.style.transform = '';
+      card.classList.remove('is-gesturing');
+    }
+    root.classList.remove('is-gesturing');
+  }
+
+  // Controls
+  triggers.forEach((trigger, index) => {
+    trigger?.addEventListener(
+      'click',
+      (event) => {
+        event.preventDefault();
+        if (suppressClick) return;
+        if (state === 'expanded' && index === selectedIndex) return;
+        expand(index);
+      },
+      { signal },
+    );
+  });
+
+  closeButtons.forEach((button) => {
+    button?.addEventListener(
+      'click',
+      (event) => {
+        event.preventDefault();
+        collapse();
+      },
+      { signal },
+    );
+  });
+
+  prevButton?.addEventListener('click', () => step(-1), { signal });
+  nextButton?.addEventListener('click', () => step(1), { signal });
+  dots.forEach((dot) => {
+    dot.addEventListener(
+      'click',
+      () => {
+        const index = Number(dot.dataset.carouselIndex ?? 0);
+        select(index);
+      },
+      { signal },
+    );
+  });
+
+  openChatButton?.addEventListener(
+    'click',
+    () => {
+      if (state === 'expanded') setChatOpen(true);
+      else expand(selectedIndex, { openChat: true });
+    },
+    { signal },
+  );
+
+  commentsToggle?.addEventListener('click', () => setChatOpen(!chatOpen), { signal });
+  chatModeButtons.forEach((button) => {
+    button?.addEventListener(
+      'click',
+      () => {
+        chatMode = chatMode === 'comments' ? 'room' : 'comments';
+        applyChatMode();
+        scrollChatToModeEdge(selectedIndex);
+      },
+      { signal },
+    );
+  });
+  chatCloseButtons.forEach((button) => {
+    button?.addEventListener(
+      'click',
+      (event) => {
+        event.preventDefault();
+        setChatOpen(false);
+      },
+      { signal },
+    );
+  });
+
+  function appendLocalComment(text: string): void {
+    if (state !== 'expanded') return;
+    const trimmed = text.trim();
+    if (!trimmed) return;
+    if (composerError) {
+      composerError.textContent = '';
+      composerError.hidden = true;
+    }
+    const slide = slides[selectedIndex];
+    if (!slide) return;
+    slide.comments = [
+      ...slide.comments,
+      {
+        id: `local-${Date.now()}`,
+        authorName: 'you',
+        initial: 'Y',
+        tone: 'rose',
+        timeLabel: 'now',
+        text: trimmed,
+        own: true,
+      },
+    ];
+    syncCommentsChrome(selectedIndex);
+    if (!chatOpen) setChatOpen(true);
+    const list = chatLists[selectedIndex];
+    if (list) list.scrollTop = list.scrollHeight;
+  }
+
+  composer?.addEventListener(
+    'submit',
+    (event) => {
+      event.preventDefault();
+      if (!composerInput) return;
+      const text = composerInput.value.trim();
+      if (!text) return;
+      if (live) {
+        void sendLiveComment(text, {
+          form: composer,
+          input: composerInput,
+          submissionInput: composerSubInput,
+        });
+        return;
+      }
+      appendLocalComment(text);
+      composerInput.value = '';
+    },
+    { signal },
+  );
+
+  // External bottom-bar composer hook (live /stories morph dock + dev preview).
+  root.addEventListener(
+    'story-carousel:reply',
+    (event) => {
+      const detail = (event as CustomEvent<{ text?: string }>).detail;
+      if (typeof detail?.text !== 'string' || !detail.text.trim()) return;
+      if (live) {
+        void sendLiveComment(detail.text.trim(), { external: true });
+        return;
+      }
+      appendLocalComment(detail.text);
+    },
+    { signal },
+  );
+
+  // Wheel: horizontal trackpad/shift-wheel browses cards at any time; vertical
+  // wheel browses the collapsed rail and toggles the expanded underlay chat.
+  viewport.addEventListener(
+    'wheel',
+    (event) => {
+      if (event.ctrlKey) return;
+      const horizontalDelta = event.shiftKey ? event.deltaY : event.deltaX;
+      const isHorizontal = event.shiftKey || Math.abs(event.deltaX) > Math.abs(event.deltaY);
+      const now = Date.now();
+      if (state === 'expanded' && !isHorizontal) {
+        if (Math.abs(event.deltaY) < 18) return;
+        event.preventDefault();
+        if (now < wheelLockedUntil) return;
+        wheelLockedUntil = now + CHAT_WHEEL_LOCK_MS;
+        if (event.deltaY > 0 && !chatOpen) setChatOpen(true);
+        else if (event.deltaY < 0 && chatOpen) setChatOpen(false);
+        return;
+      }
+      const delta = isHorizontal ? horizontalDelta : event.deltaY;
+      if (Math.abs(delta) < 0.5) return;
+      event.preventDefault();
+      if (now - wheelLastAt > WHEEL_IDLE_MS) wheelAccumulator = 0;
+      wheelLastAt = now;
+      if (Math.sign(delta) !== Math.sign(wheelAccumulator)) wheelAccumulator = 0;
+      wheelAccumulator += delta;
+      if (now < wheelLockedUntil) {
+        wheelAccumulator = Math.max(
+          -WHEEL_STEP_DELTA * 2,
+          Math.min(WHEEL_STEP_DELTA * 2, wheelAccumulator),
+        );
+        return;
+      }
+      if (Math.abs(wheelAccumulator) < WHEEL_STEP_DELTA) return;
+      const dir = wheelAccumulator > 0 ? 1 : -1;
+      wheelAccumulator = 0;
+      wheelLockedUntil = now + WHEEL_LOCK_MS;
+      step(dir);
+    },
+    { passive: false, signal },
+  );
+
+  // Pointer gestures
+  viewport.addEventListener(
+    'pointerdown',
+    (event) => {
+      if (event.button !== 0 || gesture) return;
+      const target = event.target instanceof Element ? event.target : null;
+      if (target?.closest('button, input, textarea, select, .story-carousel__chat-list')) return;
+      if (hasRunningAnimations()) {
+        cancelAnimations();
+        applyRingLayout();
+      }
+      suppressClick = false;
+      gesture = {
+        pointerId: event.pointerId,
+        startX: event.clientX,
+        startY: event.clientY,
+        lastX: event.clientX,
+        lastTime: performance.now(),
+        axis: 'pending',
+        velocityX: 0,
+        moved: false,
+      };
+    },
+    { signal },
+  );
+
+  viewport.addEventListener(
+    'pointermove',
+    (event) => {
+      if (!gesture || gesture.pointerId !== event.pointerId) return;
+      const dx = event.clientX - gesture.startX;
+      const dy = event.clientY - gesture.startY;
+      const now = performance.now();
+      const dt = now - gesture.lastTime;
+      if (dt > 0) gesture.velocityX = (event.clientX - gesture.lastX) / dt;
+      gesture.lastX = event.clientX;
+      gesture.lastTime = now;
+
+      if (gesture.axis === 'pending') {
+        if (Math.abs(dx) < AXIS_THRESHOLD && Math.abs(dy) < AXIS_THRESHOLD) return;
+        gesture.moved = true;
+        if (Math.abs(dx) >= Math.abs(dy)) gesture.axis = 'horizontal';
+        else gesture.axis = 'vertical';
+        root.classList.add('is-gesturing');
+        try {
+          viewport.setPointerCapture(gesture.pointerId);
+        } catch {
+          // Synthetic events may not support capture.
+        }
+      }
+
+      if (state === 'collapsed') {
+        if (gesture.axis === 'horizontal') {
+          track!.style.transform = `translate3d(${dx}px, 0, 0)`;
+        }
+        return;
+      }
+
+      if (gesture.axis === 'vertical') {
+        const card = activeCard();
+        if (!card) return;
+        const height = Math.max(1, card.getBoundingClientRect().height);
+        const basePx = chatOpen ? -CHAT_REVEAL_FRACTION * height : 0;
+        const nextPx = Math.max(
+          -CHAT_REVEAL_FRACTION * height - 12,
+          Math.min(12, basePx + dy),
+        );
+        const basePercent = chatOpen ? -CHAT_REVEAL_FRACTION * 100 : 0;
+        const deltaPx = nextPx - (basePercent / 100) * height;
+        card.classList.add('is-gesturing');
+        card.style.setProperty('--sc-chat-drag', `${deltaPx}px`);
+      } else if (gesture.axis === 'horizontal' && !chatOpen) {
+        const card = activeCard();
+        if (!card) return;
+        card.classList.add('is-gesturing');
+        const offset = Math.max(-44, Math.min(44, dx * 0.28));
+        card.style.transform = `translate3d(${offset}px, 0, 0)`;
+      }
+    },
+    { signal },
+  );
+
+  function finishGesture(event: PointerEvent, cancelled: boolean): void {
+    if (!gesture || gesture.pointerId !== event.pointerId) return;
+    const finished = gesture;
+    gesture = null;
+    const dx = event.clientX - finished.startX;
+    const dy = event.clientY - finished.startY;
+    const endedAxis = finished.axis;
+
+    if (!finished.moved) {
+      // Double click / double tap on the expanded card collapses it back to
+      // its centered rail slot. Ignore controls, inputs and chat scrolling.
+      if (!cancelled && state === 'expanded') {
+        const target = event.target instanceof Element ? event.target : null;
+        const card = activeCard();
+        const onInteractive = Boolean(
+          target?.closest(
+            'button, a, input, textarea, select, .story-carousel__chat-list, .story-carousel__chat-composer',
+          ),
+        );
+        if (card && target && !onInteractive && card.contains(target)) {
+          const now = performance.now();
+          const isDoubleTap =
+            lastTap !== null &&
+            now - lastTap.time <= 340 &&
+            Math.hypot(event.clientX - lastTap.x, event.clientY - lastTap.y) <= 36;
+          if (isDoubleTap) {
+            lastTap = null;
+            // The collapse un-hides the rail card's open link under the
+            // pointer; swallow the synthetic click that follows so it cannot
+            // immediately re-expand the card.
+            suppressClick = true;
+            collapse();
+          } else {
+            lastTap = { time: now, x: event.clientX, y: event.clientY };
+          }
+        } else {
+          lastTap = null;
+        }
+      } else {
+        lastTap = null;
+      }
+      return;
+    }
+    lastTap = null;
+    suppressClick = true;
+    window.setTimeout(() => {
+      suppressClick = false;
+    }, 0);
+
+    if (state === 'collapsed') {
+      if (endedAxis === 'horizontal' && !cancelled) {
+        const stepWidth = Math.max(240, slots[selectedIndex]?.offsetWidth ?? 306) * 0.13;
+        const projected = dx + finished.velocityX * 160;
+        let dir = 0;
+        if (projected <= -stepWidth) dir = 1;
+        else if (projected >= stepWidth) dir = -1;
+        if (slides.length > 1 && dir !== 0) {
+          applyState('collapsed', wrapIndex(selectedIndex + dir), {
+            animate: true,
+            ringDelta: dir,
+          });
+        } else {
+          applyState('collapsed', selectedIndex, { animate: true });
+        }
+      } else {
+        resetDragVisuals();
+      }
+      return;
+    }
+
+    if (endedAxis === 'vertical') {
+      resetDragVisuals();
+      if (cancelled) return;
+      if (!chatOpen && dy <= -36) setChatOpen(true);
+      else if (chatOpen && dy >= 36) setChatOpen(false);
+      return;
+    }
+
+    if (endedAxis === 'horizontal') {
+      resetDragVisuals();
+      if (cancelled || chatOpen) return;
+      const threshold = 28;
+      const projected = dx + finished.velocityX * 120;
+      if (slides.length > 1 && projected <= -threshold) step(1);
+      else if (slides.length > 1 && projected >= threshold) step(-1);
+    }
+  }
+
+  viewport.addEventListener(
+    'pointerup',
+    (event) => finishGesture(event, false),
+    { signal },
+  );
+  viewport.addEventListener(
+    'pointercancel',
+    (event) => finishGesture(event, true),
+    { signal },
+  );
+
+  viewport.addEventListener(
+    'click',
+    (event) => {
+      if (suppressClick) return;
+      const target = event.target instanceof Element ? event.target : null;
+      const ghost = target?.closest<HTMLElement>('.story-carousel__slot--clone');
+      if (!ghost || !root.contains(ghost)) return;
+      event.preventDefault();
+      const index = Number(ghost.dataset.ghostIndex);
+      if (!Number.isInteger(index) || index < 0 || index >= slides.length) return;
+      if (state === 'collapsed') expand(index);
+      else if (index !== selectedIndex) expand(index);
+    },
+    { signal },
+  );
+
+  // Suppress the synthetic click that follows a drag gesture on a card link.
+  root.addEventListener(
+    'click',
+    (event) => {
+      if (!suppressClick) return;
+      const target = event.target instanceof Element ? event.target : null;
+      if (target?.closest('.story-carousel__open, .story-carousel__slot--clone')) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+      suppressClick = false;
+    },
+    { capture: true, signal },
+  );
+
+  // Keyboard navigation. While expanded the shell's reply bar/composer may own
+  // focus outside the carousel root, so listen on the document in that state.
+  document.addEventListener(
+    'keydown',
+    (event) => {
+      const target = event.target as HTMLElement | null;
+      const inRoot = Boolean(target && root.contains(target));
+      if (state !== 'expanded' && !inRoot) return;
+      const editable = Boolean(
+        target &&
+          (target.tagName === 'INPUT' ||
+            target.tagName === 'TEXTAREA' ||
+            target.tagName === 'SELECT' ||
+            target.isContentEditable),
+      );
+      if (editable && event.key !== 'Escape') return;
+      if (event.key === 'ArrowLeft') {
+        event.preventDefault();
+        step(-1);
+      } else if (event.key === 'ArrowRight') {
+        event.preventDefault();
+        step(1);
+      } else if (event.key === 'ArrowUp' && state === 'expanded' && !chatOpen) {
+        event.preventDefault();
+        setChatOpen(true);
+      } else if (event.key === 'ArrowDown' && state === 'expanded' && chatOpen) {
+        event.preventDefault();
+        setChatOpen(false);
+      } else if (event.key === 'Escape' && state === 'expanded') {
+        event.preventDefault();
+        if (chatOpen) setChatOpen(false);
+        else collapse();
+      }
+    },
+    { signal },
+  );
+
+  // Resize/container changes re-center the active slot and keep the upward
+  // expansion anchored to the host's top edge.
+  const onResize = (): void => {
+    if (!gesture) {
+      if (state === 'expanded') updateExpandedLift();
+      applyRingLayout();
+    }
+  };
+  window.addEventListener('resize', onResize, { passive: true, signal });
+  if (typeof ResizeObserver === 'function') {
+    const observer = new ResizeObserver(onResize);
+    observer.observe(viewport);
+    signal.addEventListener('abort', () => observer.disconnect());
+  }
+
+  // Initial paint
+  cards.forEach((card) =>
+    hydrateCardImage(card.querySelector<HTMLImageElement>('.story-carousel__image')),
+  );
+  applyChatMode();
+  applyState(state, selectedIndex, { animate: false, openChat: chatOpen });
+  if (state === 'expanded' && chatOpen) {
+    if (initialCommentLanding) scrollChatToBottom(selectedIndex);
+    else scrollChatToModeEdge(selectedIndex);
+  }
+  liveReady = true;
+  if (live && state === 'expanded') void ensureComments(selectedIndex);
+}
+
+export function initStoryCarousels(root: ParentNode = document): void {
+  const runtime = carouselRuntime();
+  for (const [el, controller] of runtime.roots) {
+    if (!el.isConnected) {
+      controller.abort();
+      runtime.roots.delete(el);
+    }
+  }
+  for (const carousel of root.querySelectorAll<HTMLElement>('.story-carousel')) {
+    setupCarousel(carousel);
+  }
+}
+
+registerPageRuntime('story-carousel', (doc) => {
+  doc.addEventListener('astro:page-load', () => initStoryCarousels(doc));
+});

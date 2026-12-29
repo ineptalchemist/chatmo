@@ -179,7 +179,9 @@ describe('D37 /stories streaming shell', () => {
     }
     html += decoder.decode();
 
-    expect(html).toContain('Active stories');
+    expect(html).toContain('class="story-carousel');
+    expect(html).toContain('data-carousel-live="true"');
+    expect(html).toContain('data-carousel-slides');
     expect(html).toContain('class="rail-body"');
     expect(html).toContain('1 from your circle');
     expect(html).toContain('data-stories-active-count');
@@ -220,6 +222,7 @@ describe('Slice 3 selected-slide comment loading', () => {
     });
     expect(html).toContain('data-comments-loaded="true"');
     expect(html).toContain('data-comments-loaded="false"');
+    expect(html).toContain('data-carousel-live="true"');
   });
 
   it('requires a session before serving lazy comments', async () => {

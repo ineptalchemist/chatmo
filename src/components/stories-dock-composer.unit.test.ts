@@ -100,13 +100,15 @@ describe('D40 main-menu dock: tab bar, camera chooser and composer popup contrac
     expect(list).toContain('href={row.href}');
     expect(list).toContain('min-height: var(--size-hit-target);');
     expect(list).toContain(':focus-visible');
-    expect(list).toContain('width: var(--size-friend-avatar);');
+    expect(list).toContain('--recipient-avatar-size: var(--size-friend-avatar);');
+    expect(list).toContain('width: var(--recipient-avatar-size);');
     expect(list).toContain('src={avatarUrl(row.peerDid)}');
     expect(list).toContain('recipient-name');
     expect(list).toContain('recipient-meta');
     // Long lists scroll in a capped card on the popover shell.
     const dock = await read('src/components/StoryDock.astro');
-    expect(dock).toContain('max-height: min(22rem, 50dvh);');
+    expect(dock).toContain('--dock-popover-max-h: min(22rem, 50dvh);');
+    expect(dock).toContain('max-height: var(--dock-popover-max-h);');
     expect(dock).toContain('overscroll-behavior: contain;');
     expect(dock).toContain('position-anchor: --dock-chooser;');
     expect(dock).toContain('position-area: top;');
@@ -279,16 +281,19 @@ describe('D40 main-menu dock: tab bar, camera chooser and composer popup contrac
     expect(messages).toContain(
       "import StoryDock from '../../components/StoryDock.astro';",
     );
-    expect(messages).toContain('<StoryDock active="messages" recipients={composeRecipientsPromise} />');
+    expect(messages).toContain('<StoryDock');
+    expect(messages).toContain('active="messages"');
+    expect(messages).toContain('recipients={composeRecipientsPromise}');
+    expect(messages).toContain('recipientSearch');
     expect(messages).toContain('buildComposeRecipientsView(');
     expect(messages).toContain('type ComposeRecipientsView');
     expect(messages).toContain('composePopoverId="compose-chooser"');
 
     // Streaming order kept: top bar and skeleton flush first, the streamed
-    // inbox stage follows, and the dock shell sits in the page footer.
+    // hub stage follows, and the morph dock shell sits after the stage.
     const topBarIndex = messages.indexOf('<AppTopBar');
     const skeletonIndex = messages.indexOf('<MessagesSkeleton');
-    const stageIndex = messages.indexOf('{inboxPromise.then');
+    const stageIndex = messages.indexOf('{hubPromise.then');
     const dockIndex = messages.indexOf('<StoryDock');
     for (const [label, index] of [
       ['top bar', topBarIndex],

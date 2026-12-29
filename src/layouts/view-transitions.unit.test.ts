@@ -63,7 +63,11 @@ describe('D37 native cross-document view transitions and font preload (#107)', (
 
     // Both dock pages render the shared component with the live defaults.
     expect(await read('src/pages/stories.astro')).toContain('<StoryDock active="stories" />');
-    expect(await read('src/pages/messages/index.astro')).toContain('<StoryDock active="messages" recipients={composeRecipientsPromise} />');
+    const messagesPage = await read('src/pages/messages/index.astro');
+    expect(messagesPage).toContain('<StoryDock');
+    expect(messagesPage).toContain('active="messages"');
+    expect(messagesPage).toContain('recipients={composeRecipientsPromise}');
+    expect(messagesPage).toContain('recipientSearch');
   });
 
   it('persists the shared top bar across /stories, the /messages inbox and /profile (D41 S3)', async () => {

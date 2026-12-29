@@ -117,7 +117,12 @@ describe('mobile polish contract (#85, docs/design/mobile-shell.md section 12.4)
     expect(touchRule, 'interactive touch-action group').toBeTruthy();
     expect(touchRule?.body).toContain('touch-action: manipulation;');
 
-    const allowedTouchNone = new Set(['.sheet-head', '.story-viewer__card', '.showcase-card']);
+    const allowedTouchNone = new Set([
+      '.sheet-head',
+      '.story-viewer__card',
+      '.story-carousel__card[data-active=\'true\']',
+      '.showcase-card',
+    ]);
     const noneRules: string[] = [];
     for (const [file, source] of Object.entries(await productionSources())) {
       const rules = scan(styleBlocks(source, file)).rules;
@@ -134,6 +139,7 @@ describe('mobile polish contract (#85, docs/design/mobile-shell.md section 12.4)
     expect(noneRules).toEqual([
       'src/components/LoginLanding.astro: .showcase-card',
       'src/components/StoriesComments.astro: .sheet-head',
+      'src/components/StoryCarousel.astro: .story-carousel__card[data-active=\'true\']',
       'src/components/StoryViewerDialog.astro: .story-viewer__card',
     ]);
 
@@ -175,7 +181,7 @@ describe('mobile polish contract (#85, docs/design/mobile-shell.md section 12.4)
       ['src/components/StoryRail.astro', '.rail-arrow:active', 'brightness(0.95)'],
       ['src/components/StoryExpandedCarousel.astro', '.expanded-arrow:active', 'brightness(0.95)'],
       ['src/components/ErrorScreen.astro', '.error-cta:active', 'brightness(0.95)'],
-      ['src/components/ProfileButton.astro', '.profile-button:active', 'brightness(0.94)'],
+      ['src/components/ProfileButton.astro', '.profile-button:active', 'var(--profile-button-press-filter)'],
       ['src/components/ProfileFriendsIntro.astro', '.invite-form__submit:active', 'brightness(0.95)'],
     ];
     for (const [file, selector, value] of componentActive) {
@@ -184,11 +190,14 @@ describe('mobile polish contract (#85, docs/design/mobile-shell.md section 12.4)
       expect(rule, `${file} ${selector}`).toBeTruthy();
       expect(rule?.body, `${file} ${selector}`).toContain(value);
     }
+    const profileButton = await read('src/components/ProfileButton.astro');
+    expect(profileButton).toContain('--profile-button-press-filter: brightness(0.94);');
   });
 
   it('disables text selection only on chrome/cards and keeps readable content selectable', async () => {
     const allowedNone = new Set([
       '.topbar',
+      '.landing-header',
       '.error-topbar',
       '.dock',
       '.story-indicator',
@@ -196,6 +205,8 @@ describe('mobile polish contract (#85, docs/design/mobile-shell.md section 12.4)
       '.story-card',
       '.story-rail',
       '.story-image',
+      '.story-carousel',
+      '.story-carousel__image',
       '.story-viewer__card',
       '.story-viewer__img',
       '.sheet-head',

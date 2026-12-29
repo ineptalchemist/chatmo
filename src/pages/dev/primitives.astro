@@ -1,10 +1,11 @@
 ---
-// Development-only live specimen of every D45 token, Design Knob, and shared
-// .d45-* primitive in src/styles/theme.css + src/styles/primitives.css.
+// Development-only live specimen of every D45 token, Design Knob, .d45-* and
+// shared D46 handle/primitive in src/styles/{theme,primitives,d46}.css.
 // Blocked in production builds by src/middleware.ts.
 import '../../styles/tokens.css';
 import '../../styles/theme.css';
 import '../../styles/primitives.css';
+import '../../styles/d46.css';
 import '../../styles/global.css';
 import DevThemeToolbar from '../../components/DevThemeToolbar.astro';
 import SparkleGroup from '../../components/SparkleGroup.astro';
@@ -33,6 +34,25 @@ const KNOBS = [
   '--blur-glass-strong',
   '--grain-tile',
 ] as const;
+
+const D46_HANDLES = [
+  '--d46-dock-bg',
+  '--d46-dock-border',
+  '--d46-dock-radius',
+  '--d46-dock-shadow',
+  '--d46-panel-radius',
+  '--d46-search-height',
+  '--d46-search-bg',
+  '--d46-search-border-focus',
+  '--d46-search-focus-shadow',
+  '--d46-action-size',
+  '--d46-action-radius',
+  '--d46-action-shadow',
+  '--d46-list-radius',
+  '--d46-list-divider',
+  '--d46-morph-panel-padding',
+  '--d46-frame-ring-width',
+] as const;
 ---
 
 <!doctype html>
@@ -54,9 +74,10 @@ const KNOBS = [
         <p class="d45-eyebrow">design handles · live specimen</p>
         <h1 class="d45-display-title">Primitives &amp; Tokens</h1>
         <p class="kit-intro">
-          Edit <code>src/styles/theme.css</code> (palettes &amp; knobs) or
-          <code>src/styles/primitives.css</code> (<code>.d45-*</code> classes) and switch palettes
-          in the bar above. Full index: <code>docs/design-handles.md</code>.
+          Edit <code>src/styles/theme.css</code> (palettes &amp; knobs),
+          <code>src/styles/primitives.css</code> (<code>.d45-*</code> classes) or the shared D46
+          layer in <code>src/styles/d46.css</code> and switch palettes in the bar above. Full
+          index: <code>docs/design-handles.md</code>.
         </p>
       </header>
 
@@ -192,6 +213,84 @@ const KNOBS = [
           </div>
         </div>
       </section>
+
+      <section class="kit-section" aria-labelledby="d46-heading">
+        <h2 class="kit-section__title" id="d46-heading">
+          D46 shared layer (messages · stories · profile)
+        </h2>
+        <p class="kit-intro">
+          Shared handles and classes from <code>src/styles/d46.css</code>, consumed by live
+          <code>/stories</code>, <code>/messages</code> and <code>/profile</code> plus their
+          <code>/dev</code> prototypes. Component handles stay at the top of each component's
+          <code>&lt;style&gt;</code>; <a href="/dev/messages-prototype">messages proto</a>,
+          <a href="/dev/story-carousel">carousel proto</a> and
+          <a href="/dev/profile-prototype">profile proto</a> render them in context.
+        </p>
+
+        <div class="knob-grid d46-handles">
+          {D46_HANDLES.map((handle) => (
+            <div class="d45-glass-card knob-chip">
+              <code>{handle}</code>
+              <span data-knob-val={handle}>—</span>
+            </div>
+          ))}
+        </div>
+
+        <div class="d46-specimen">
+          <div class="d46-dock-surface d46-specimen__dock">
+            <div class="d46-search-field">
+              <svg class="d46-search-icon" viewBox="0 0 16 16" aria-hidden="true">
+                <circle cx="7" cy="7" r="4.1"></circle>
+                <path d="m10.1 10.1 3.1 3.1"></path>
+              </svg>
+              <input
+                class="d46-search-input"
+                type="search"
+                placeholder="search conversations"
+                aria-label="Sample D46 search"
+              />
+              <button type="button" class="d46-search-clear" aria-label="Clear sample search" hidden>
+                <svg viewBox="0 0 16 16" aria-hidden="true">
+                  <path d="m4 4 8 8M12 4l-8 8"></path>
+                </svg>
+              </button>
+            </div>
+            <button type="button" class="d46-action-button" aria-label="Sample send">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M12 19V5M5 12l7-7 7 7"></path>
+              </svg>
+            </button>
+          </div>
+
+          <div class="d45-glass-card d46-list-card d46-specimen__list" aria-label="Sample D46 list card">
+            <div class="d46-specimen__row">
+              <strong>.d46-list-card</strong>
+              <span>hairline row dividers + responsive radius</span>
+            </div>
+            <div class="d46-specimen__row">
+              <strong>.d46-search-field</strong>
+              <span>shared dock + inbox search controls</span>
+            </div>
+            <div class="d46-specimen__row">
+              <strong>.d46-action-button</strong>
+              <span>shared gradient send / submit control</span>
+            </div>
+          </div>
+
+          <div class="d46-specimen__morph">
+            <div class="d46-morph-panel">
+              <div class="d46-morph-panel__sample">
+                <span>.d46-morph-panel</span>
+                <button type="button" class="d46-action-button d46-action-button--small" aria-label="Sample small send">
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="m4 12 16-7-6.5 16-2.8-7.2L4 12Z"></path>
+                  </svg>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
     </main>
 
     <script is:inline>
@@ -277,6 +376,89 @@ const KNOBS = [
   .knob-chip span {
     color: var(--accent);
     font-weight: 500;
+  }
+
+  .kit-intro a {
+    color: var(--accent);
+  }
+
+  .d46-handles {
+    margin-bottom: 14px;
+  }
+
+  .d46-handles .knob-chip {
+    max-width: 100%;
+    flex-wrap: wrap;
+    overflow-wrap: anywhere;
+  }
+
+  .d46-specimen {
+    display: grid;
+    gap: 12px;
+  }
+
+  .d46-specimen__dock {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 8px 6px 10px;
+  }
+
+  .d46-specimen__dock .d46-search-field {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .d46-specimen__list {
+    padding: 0;
+  }
+
+  .d46-specimen__row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 4px 12px;
+    padding: 12px 16px;
+    font-size: 11px;
+  }
+
+  .d46-specimen__row strong {
+    font-weight: 500;
+  }
+
+  .d46-specimen__row span {
+    color: var(--muted);
+  }
+
+  .d46-specimen__morph {
+    position: relative;
+    min-height: 58px;
+    border: 1px dashed var(--line);
+    border-radius: var(--d46-panel-radius);
+    background: var(--d46-panel-bg);
+  }
+
+  .d46-specimen__morph .d46-morph-panel {
+    position: relative;
+    inset: auto;
+    opacity: 1;
+    visibility: visible;
+    transform: none;
+  }
+
+  .d46-morph-panel__sample {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 11px;
+  }
+
+  .d46-action-button--small {
+    --d46-action-size: 32px;
+    --d46-action-icon-size: 13px;
   }
 
   .token-groups {

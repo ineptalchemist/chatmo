@@ -1,0 +1,135 @@
+---
+// Shared morph-dock composer form used by the D46 messages and story-carousel
+// prototypes: label + text input + gradient send button. Emits the same
+// data-morph-message / data-morph-reply hooks the preview glue scripts bind.
+// Props: kind, inputId, label, placeholder, sendLabel, maxlength, enterkeyhint.
+// Tests: d46-refactor unit; previews /dev/messages-prototype, /dev/story-carousel.
+interface Props {
+  kind: 'message' | 'reply';
+  inputId: string;
+  label: string;
+  placeholder: string;
+  sendLabel: string;
+  maxlength?: number;
+  enterkeyhint?: 'send' | 'done' | 'search' | 'go' | 'enter' | 'next' | 'previous';
+  /** Optional native form boundary for no-JS live story comments. */
+  action?: string;
+  method?: 'get' | 'post';
+  hiddenFields?: Record<string, string>;
+}
+
+const {
+  kind,
+  inputId,
+  label,
+  placeholder,
+  sendLabel,
+  maxlength = 1000,
+  enterkeyhint = 'send',
+  action,
+  method,
+  hiddenFields = {},
+} = Astro.props;
+---
+
+<form
+  class:list={['morph-form', `morph-form--${kind}`]}
+  data-kind={kind}
+  method={method}
+  action={action}
+  {...(kind === 'message' ? { 'data-morph-message': '' } : { 'data-morph-reply': '' })}
+>
+  {Object.entries(hiddenFields).map(([name, value]) => (
+    <input type="hidden" name={name} value={value} />
+  ))}
+  <label class="visually-hidden" for={inputId}>{label}</label>
+  <input
+    id={inputId}
+    class="morph-form__input"
+    name="text"
+    type="text"
+    maxlength={maxlength}
+    autocomplete="off"
+    autocorrect="off"
+    autocapitalize="sentences"
+    enterkeyhint={enterkeyhint}
+    placeholder={placeholder}
+    required
+  />
+  <button class="morph-form__send d46-action-button" type="submit" aria-label={sendLabel}>
+    {kind === 'message' ? (
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M12 19V5M5 12l7-7 7 7" />
+      </svg>
+    ) : (
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="m4 12 16-7-6.5 16-2.8-7.2L4 12Z" />
+        <path d="m10.7 13.8 4.1-4.1" />
+      </svg>
+    )}
+  </button>
+</form>
+
+<style>
+  /* Morph composer design handles (send button handles come from .d46-action-button) */
+  .morph-form {
+    --morph-form-gap: 8px;
+    --morph-input-pad: 0 4px;
+    --morph-input-size: 12px;
+    --morph-input-line-height: 1.3;
+    --morph-placeholder-opacity: 0.82;
+    --morph-send-icon-size: 17px;
+    --morph-send-icon-stroke: 2;
+    display: flex;
+    align-items: center;
+    gap: var(--morph-form-gap);
+    width: 100%;
+    height: 100%;
+    margin: 0;
+  }
+
+  .morph-form[data-kind='reply'] {
+    --morph-send-icon-size: 16px;
+    --morph-send-icon-stroke: 1.7;
+  }
+
+  .morph-form__input {
+    flex: 1 1 auto;
+    min-width: 0;
+    height: 100%;
+    margin: 0;
+    padding: var(--morph-input-pad);
+    border: 0;
+    outline: 0;
+    background: transparent;
+    box-shadow: none;
+    color: var(--ink);
+    font: inherit;
+    font-size: var(--morph-input-size);
+    line-height: var(--morph-input-line-height);
+  }
+
+  .morph-form__input::placeholder {
+    color: var(--muted);
+    opacity: var(--morph-placeholder-opacity);
+  }
+
+  .morph-form__input:focus-visible {
+    outline: none;
+  }
+
+  .morph-form__send {
+    --d46-action-icon-size: var(--morph-send-icon-size);
+    --d46-action-icon-stroke: var(--morph-send-icon-stroke);
+  }
+
+  :global([data-frame='mobile']) .morph-form__input {
+    font-size: var(--typography-size-input);
+  }
+
+  @media (max-width: 1023px), (hover: none) {
+    .morph-form__input {
+      font-size: var(--typography-size-input);
+    }
+  }
+</style>

@@ -2,7 +2,18 @@
 // half on next visit, mutual stories/comments, unfriend and the 24h grace
 // hide for the non-mutual. Runs last; needs Alice's and Dave's own stories.
 import { test, expect } from '@playwright/test';
-import { ORIGIN, openStory, ownStoryKey, railStoryKeys, signIn, signOut } from './helpers';
+import {
+  ORIGIN,
+  openProfileFriends,
+  openProfileSettings,
+  openStory,
+  openStoryChat,
+  ownStoryKey,
+  profileFriendRow,
+  railStoryKeys,
+  signIn,
+  signOut,
+} from './helpers';
 
 test('invite by handle, accepted-outgoing handshake, mutual stories, comments and unfriend grace', async ({
   page,
@@ -21,28 +32,29 @@ test('invite by handle, accepted-outgoing handshake, mutual stories, comments an
   await page.goto('/stories');
   const daveStoryKey = await ownStoryKey(page);
   const daveDid = daveStoryKey.split('/')[0];
-  await page.goto('/profile');
-  await expect(page.getByRole('heading', { name: 'your circle', level: 2 })).toBeVisible();
+  await openProfileFriends(page);
   // Clear any earlier declined-invite notice (the geometry test declines an
   // invite from Dave) so this flow starts with no outgoing rows.
   const declinedDismiss = page.getByRole('button', { name: 'dismiss' });
   if ((await declinedDismiss.count()) > 0) {
     await declinedDismiss.first().click();
-    await expect(page).toHaveURL(`${ORIGIN}/profile`);
+    await expect(page).toHaveURL(`${ORIGIN}/profile?tab=friends`);
   }
-  // Settings sign-out (moved out of the top bar); D40 retired the profile
+  // Settings sign-out lives in the settings tab; D40 retired the profile
   // dock entirely (the main-menu dock lives on /stories and /messages).
-  const signOutForm = page.locator('.settings .sign-out-form');
+  await openProfileSettings(page);
+  const signOutForm = page.locator('[data-settings-panel] .settings-signout-form');
   await expect(signOutForm).toHaveAttribute('method', /post/i);
   await expect(signOutForm).toHaveAttribute('action', '/logout');
-  await expect(signOutForm.getByRole('button', { name: 'Sign out' })).toBeVisible();
+  await expect(signOutForm.getByRole('button', { name: /^sign out$/i })).toBeVisible();
   await expect(page.getByRole('navigation', { name: 'Main menu' })).toHaveCount(0);
+  await openProfileFriends(page);
   await expect(page.getByLabel('Handle or DID')).toHaveAttribute('id', 'invite-handle');
   await page.locator('#invite-handle').fill('alice.test');
   await page.getByRole('button', { name: 'Send invite' }).click();
-  await expect(page).toHaveURL(`${ORIGIN}/profile`);
-  await expect(page.getByRole('heading', { name: 'Pending invites', level: 2 })).toBeVisible();
-  await expect(page.locator(`.person-row--pending .person__did[title="${aliceDid}"]`)).toBeVisible();
+  await expect(page).toHaveURL(`${ORIGIN}/profile?tab=friends`);
+  await expect(page.getByRole('heading', { name: 'pending', level: 2 })).toBeVisible();
+  await expect(profileFriendRow(page, 'outgoing', aliceDid)).toBeVisible();
 
   // Dave signs out (revoking his stored OAuth session) before Alice accepts,
   // so acceptance writes only Alice's own half; the accepted rendezvous invite
@@ -50,20 +62,15 @@ test('invite by handle, accepted-outgoing handshake, mutual stories, comments an
   await signOut(page);
 
   await signIn(page, 'alice');
-  await page.goto('/profile');
-  await expect(page.getByRole('heading', { name: 'Invitations for you', level: 2 })).toBeVisible();
-  const inviteRow = page
-    .locator('.person-row--invite')
-    .filter({ has: page.locator(`.person__handle[title="${daveDid}"]`) });
+  await openProfileFriends(page);
+  await expect(page.getByRole('heading', { name: 'invitations', level: 2 })).toBeVisible();
+  const inviteRow = profileFriendRow(page, 'incoming', daveDid);
   await expect(inviteRow).toBeVisible();
   await inviteRow.getByRole('button', { name: 'accept' }).click();
-  await expect(page).toHaveURL(`${ORIGIN}/profile`);
-  await expect(page.getByRole('heading', { name: 'Mutuals', level: 2 })).toBeVisible();
+  await expect(page).toHaveURL(`${ORIGIN}/profile?tab=friends`);
   // Alice's half is applied but Dave's half is not; under D34 a one-sided
   // edge is pending, never mutual, so Dave is not listed yet.
-  const aliceMutuals = page
-    .locator('.person-row--mutual')
-    .filter({ has: page.locator(`.person__handle[title="${daveDid}"]`) });
+  const aliceMutuals = profileFriendRow(page, 'mutual', daveDid);
   await expect(aliceMutuals).toHaveCount(0);
 
   // Without Dave's half Alice cannot see his story yet.
@@ -74,42 +81,34 @@ test('invite by handle, accepted-outgoing handshake, mutual stories, comments an
   // Dave's next signed-in visit applies his own half from the accepted
   // outgoing invite, then both feeds show the other account's story.
   await signIn(page, 'dave');
-  await page.goto('/profile');
-  await expect(
-    page
-      .locator('.person-row--mutual')
-      .filter({ has: page.locator(`.person__handle[title="${aliceDid}"]`) }),
-  ).toBeVisible();
+  await openProfileFriends(page);
+  await expect(profileFriendRow(page, 'mutual', aliceDid)).toBeVisible();
   await page.goto('/stories');
   expect(await railStoryKeys(page)).toContain(aliceStoryKey);
   await signOut(page);
 
   // Alice sees Dave's story, its media loads, and she comments in his space.
   await signIn(page, 'alice');
-  await page.goto('/profile');
-  await expect(
-    page
-      .locator('.person-row--mutual')
-      .filter({ has: page.locator(`.person__handle[title="${daveDid}"]`) }),
-  ).toBeVisible();
+  await openProfileFriends(page);
+  await expect(profileFriendRow(page, 'mutual', daveDid)).toBeVisible();
   await page.goto('/stories');
   expect(await railStoryKeys(page)).toContain(daveStoryKey);
   await openStory(page, daveStoryKey);
-  const daveSlide = page.locator('.expanded-slide--selected');
-  await expect(daveSlide.locator('.story-card--expanded')).toBeVisible();
-  const daveImage = daveSlide.locator('img.story-image');
+  const daveSlide = page.locator('.story-carousel__card[data-active="true"]');
+  await expect(daveSlide).toBeVisible();
+  const daveImage = daveSlide.locator('img.story-carousel__image');
   await expect(daveImage).toBeVisible();
   await expect
     .poll(() => daveImage.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0))
     .toBe(true);
   const aliceCommentText = `alice on dave ${Date.now()}`;
-  await page.locator('#comment-text').fill(aliceCommentText);
-  await daveSlide.getByRole('button', { name: 'Send message' }).click();
+  await page.locator('#morph-reply').fill(aliceCommentText);
+  await page.locator('[data-morph-reply] button[type="submit"]').click();
   await expect(page).toHaveURL(/\/stories\?story=.*&carousel=1#story-slide-/);
-  const daveComments = page.locator('.expanded-slide--selected .stories-comments');
+  const daveComments = daveSlide.locator('.story-carousel__chat');
   await expect(daveComments.getByText(aliceCommentText)).toBeVisible();
   await expect(
-    page.locator('.expanded-slide--selected .comment-row').filter({ hasText: aliceCommentText }).locator('.comment-name'),
+    daveSlide.locator('.story-carousel__chat-item').filter({ hasText: aliceCommentText }).locator('.story-carousel__chat-item-head strong'),
   ).toHaveText('Alice');
   await signOut(page);
 
@@ -119,9 +118,9 @@ test('invite by handle, accepted-outgoing handshake, mutual stories, comments an
   await page.goto('/stories');
   expect(await railStoryKeys(page)).toContain(aliceStoryKey);
   await openStory(page, aliceStoryKey);
-  const aliceSlide = page.locator('.expanded-slide--selected');
-  await expect(aliceSlide.locator('.story-card--expanded')).toBeVisible();
-  const aliceImage = aliceSlide.locator('img.story-image');
+  const aliceSlide = page.locator('.story-carousel__card[data-active="true"]');
+  await expect(aliceSlide).toBeVisible();
+  const aliceImage = aliceSlide.locator('img.story-carousel__image');
   await expect(aliceImage).toBeVisible();
   await expect
     .poll(() => aliceImage.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0))
@@ -133,13 +132,13 @@ test('invite by handle, accepted-outgoing handshake, mutual stories, comments an
   expect(mutualMedia.headers()['content-type']).toMatch(/^image\//);
   expect((await mutualMedia.body()).byteLength).toBeGreaterThan(0);
   const daveCommentText = `dave on alice ${Date.now()}`;
-  await page.locator('#comment-text').fill(daveCommentText);
-  await aliceSlide.getByRole('button', { name: 'Send message' }).click();
+  await page.locator('#morph-reply').fill(daveCommentText);
+  await page.locator('[data-morph-reply] button[type="submit"]').click();
   await expect(page).toHaveURL(/\/stories\?story=.*&carousel=1#story-slide-/);
-  const aliceComments = page.locator('.expanded-slide--selected .stories-comments');
+  const aliceComments = aliceSlide.locator('.story-carousel__chat');
   await expect(aliceComments.getByText(daveCommentText)).toBeVisible();
   await expect(
-    page.locator('.expanded-slide--selected .comment-row').filter({ hasText: daveCommentText }).locator('.comment-name'),
+    aliceSlide.locator('.story-carousel__chat-item').filter({ hasText: daveCommentText }).locator('.story-carousel__chat-item-head strong'),
   ).toHaveText('Dave');
   await signOut(page);
 
@@ -149,24 +148,22 @@ test('invite by handle, accepted-outgoing handshake, mutual stories, comments an
   await signIn(page, 'alice');
   await page.goto('/stories');
   await openStory(page, aliceStoryKey);
+  await openStoryChat(page);
   await expect(
-    page.locator('.expanded-slide--selected .stories-comments').getByText(daveCommentText),
+    page.locator('.story-carousel__card[data-active="true"] .story-carousel__chat').getByText(daveCommentText),
   ).toBeVisible();
-  await page.goto('/profile');
-  const daveRow = page
-    .locator('.person-row--mutual')
-    .filter({ has: page.locator(`.person__handle[title="${daveDid}"]`) });
+  await openProfileFriends(page);
+  const daveRow = profileFriendRow(page, 'mutual', daveDid);
   await expect(daveRow).toBeVisible();
-  await daveRow.getByRole('button', { name: 'remove' }).click();
-  await expect(page).toHaveURL(`${ORIGIN}/profile`);
-  await expect(
-    page.locator('.person-row--mutual').filter({ has: page.locator(`.person__handle[title="${daveDid}"]`) }),
-  ).toHaveCount(0);
+  await daveRow.getByRole('button', { name: 'Remove Dave' }).click();
+  await expect(page).toHaveURL(`${ORIGIN}/profile?tab=friends`);
+  await expect(profileFriendRow(page, 'mutual', daveDid)).toHaveCount(0);
   await page.goto('/stories');
   expect(await railStoryKeys(page)).not.toContain(daveStoryKey);
   await openStory(page, aliceStoryKey);
+  await openStoryChat(page);
   await expect(
-    page.locator('.expanded-slide--selected .stories-comments').getByText(daveCommentText),
+    page.locator('.story-carousel__card[data-active="true"] .story-carousel__chat').getByText(daveCommentText),
   ).toHaveCount(0);
   await signOut(page);
 
@@ -174,12 +171,9 @@ test('invite by handle, accepted-outgoing handshake, mutual stories, comments an
   // own stale half is only removed after the 24h/two-sync grace): his feed is
   // own-only and Alice's blob is denied to the non-mutual.
   await signIn(page, 'dave');
-  await page.goto('/profile');
-  await expect(page.getByRole('heading', { name: 'your circle', level: 2 })).toBeVisible();
-  await expect(
-    page.locator('.person-row--mutual').filter({ has: page.locator(`.person__handle[title="${aliceDid}"]`) }),
-  ).toHaveCount(0);
-  await expect(page.getByRole('heading', { name: 'no mutuals yet' })).toBeVisible();
+  await openProfileFriends(page);
+  await expect(profileFriendRow(page, 'mutual', aliceDid)).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'no friends yet' })).toBeVisible();
   await page.goto('/stories');
   expect(await railStoryKeys(page)).not.toContain(aliceStoryKey);
   const nonMutualMedia = await page.request.get(aliceMediaSrc ?? '');

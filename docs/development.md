@@ -245,6 +245,9 @@ pnpm dev:preview
 Open in a host browser:
 
 - `http://127.0.0.1:4321/dev` - index of every `/dev/*` preview and its screens
+- `http://127.0.0.1:4321/dev/primitives` - live D45 token/knob specimen plus
+  the shared D46 handles and classes used by live `/stories`, `/messages` and
+  `/profile`
 - `http://127.0.0.1:4321/dev/design` - design contact sheet: every committed
   baseline in `design/manifest.json` grouped by surface
 - `http://127.0.0.1:4321/dev/stories?screen=mobile-rail`

@@ -5,7 +5,7 @@ import { PROFILE_MUTATION_TIMEOUT_MS, createInviteLinkResult } from './profile-m
 
 const source = readFileSync(new URL('./profile-mutation.ts', import.meta.url), 'utf8');
 const page = readFileSync(new URL('../pages/profile.astro', import.meta.url), 'utf8');
-const lists = readFileSync(new URL('./ProfileCircleLists.astro', import.meta.url), 'utf8');
+const lists = readFileSync(new URL('./ProfileFriendsPanel.astro', import.meta.url), 'utf8');
 
 describe('profile progressive mutations', () => {
   it('uses bounded same-origin JSON mutation requests and rollback affordances', () => {
@@ -30,8 +30,9 @@ describe('profile progressive mutations', () => {
     for (const intent of ['accept', 'decline', 'cancel', 'unfriend']) {
       expect(lists).toContain(`value="${intent}"`);
     }
-    expect(page).toContain("return Astro.redirect('/profile');");
-    expect(page.indexOf('data-profile-friend-actions')).toBeLessThan(page.indexOf('<ProfileFriendsIntro')); 
+    expect(page).toContain("return Astro.redirect('/profile?tab=friends');");
+    expect(lists).toContain('data-profile-friend-actions');
+    expect(lists.indexOf('data-profile-friend-actions')).toBeLessThan(lists.indexOf('<form class="invite-form'));
   });
 });
 
@@ -39,9 +40,10 @@ describe('profile progressive mutations', () => {
 describe('capability invite links', () => {
   it('renders open outgoing invites as a link row with id-only cancellation', () => {
     expect(lists).toContain('invite.isOpenLink ?');
-    expect(lists).toContain('<p class="person__name">{invite.name}</p>');
-    expect(lists).toContain('invite-link-icon');
-    expect(lists).toContain('{!invite.isOpenLink && <span class="person__did"');
+    expect(lists).toContain('<span class="friend-avatar friend-avatar--link"');
+    expect(lists).toContain('<p class="friend-name">{invite.name}</p>');
+    expect(lists).toContain('{!invite.isOpenLink && <span title={invite.did}>{invite.meta}</span>}');
+    expect(lists).toContain('{invite.isOpenLink && <span>open link</span>}');
   });
 
   it('assembles the capability URL and returns fixed copy for 429', () => {
@@ -56,9 +58,8 @@ describe('capability invite links', () => {
   });
 
   it('creates outside the invite form, exposes the one-time URL, and handles rate limits', () => {
-    const intro = readFileSync(new URL('./ProfileFriendsIntro.astro', import.meta.url), 'utf8');
-    const closeForm = intro.indexOf('</form>');
-    const createButton = intro.indexOf('data-create-invite-link');
+    const closeForm = lists.indexOf('</form>');
+    const createButton = lists.indexOf('data-create-invite-link');
     expect(createButton).toBeGreaterThan(closeForm);
     expect(source).toContain("fetch('/api/invites/create'");
     expect(source).toContain("body: '{}'");

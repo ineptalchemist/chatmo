@@ -1,0 +1,1233 @@
+---
+// D46 prototype messages surface: bare conversation list that fills the shell
+// from the top nav bar down to the dock. No `messages` title row, no `+` friend
+// actions button/menu, and no status row; the old MessagesInbox stays intact.
+// Props: view, composePopoverId. Fixtures: /dev/messages-prototype.
+import Alert from './Alert.astro';
+import SparkleGroup from './SparkleGroup.astro';
+import SparkledAvatar from './SparkledAvatar.astro';
+import { avatarUrl } from '../server/space-view';
+import type { MessagesInboxView, MessagesThreadView } from '../server/views/messages-view';
+import type { HubConversationData } from './messages-hub';
+
+interface Props {
+  view: MessagesInboxView;
+  composePopoverId?: string;
+  /** Prototype unread microtext count; hidden when 0. */
+  unreadCount?: number;
+  /** Full conversation views for the in-place expanded chat. */
+  conversationViews?: readonly MessagesThreadView[];
+  /** D46 live /messages: persist sends/deletes through the thread POST boundary. */
+  live?: boolean;
+}
+
+const {
+  view,
+  composePopoverId = 'compose-chooser',
+  unreadCount = 0,
+  conversationViews = [],
+  live = false,
+} = Astro.props;
+const safeUnread =
+  Number.isFinite(unreadCount) && unreadCount > 0 ? Math.floor(unreadCount) : 0;
+const unreadText = `${safeUnread} unread ${safeUnread === 1 ? 'message' : 'messages'}`;
+const showMicro = safeUnread > 0 || view.kind === 'ready';
+const viewer = conversationViews[0]?.viewer;
+
+const serializedConversations: HubConversationData[] = conversationViews.flatMap((threadView) => {
+  if (threadView.kind === 'error') return [];
+  const peer = threadView.peer;
+  return [
+    {
+      peerDid: peer.did,
+      name: peer.name,
+      meta: peer.meta,
+      initial: peer.initial,
+      tint: peer.tint,
+      hasAvatar: peer.hasAvatar,
+      action: `/messages/${peer.did}`,
+      messages: threadView.rows.map((row) => ({
+        id: row.rkey || row.uri,
+        text: row.text,
+        own: row.own,
+        groupStart: row.groupStart,
+        name: row.name,
+        ...(row.handle ? { handle: row.handle } : {}),
+        initial: row.initial,
+        tone: row.tone,
+        hasAvatar: row.hasAvatar,
+        relativeTime: row.relativeTime,
+        absoluteTime: row.absoluteTime,
+        createdAt: row.createdAt,
+      })),
+    },
+  ];
+});
+
+const FRIEND_TINTS: readonly [string, string][] = [
+  ['#e3a4bd', '#b7a2d7'],
+  ['#b7a2d7', '#9bd0c4'],
+  ['#9bd0c4', '#f0c8a5'],
+  ['#f0b078', '#c77d9d'],
+  ['#89bfc6', '#b7a2d7'],
+  ['#c99c78', '#8fc9bd'],
+  ['#d48aa9', '#8db7d3'],
+  ['#d5b6cb', '#90bdc7'],
+  ['#9bd0c4', '#e6b8bd'],
+  ['#8fb6ca', '#b8a4d3'],
+  ['#8cb8c4', '#e2ad7f'],
+  ['#e4ae8b', '#b7a2d7'],
+  ['#d29ab9', '#a0c6c0'],
+];
+
+function cardTintFor(peerDid: string): [string, string] {
+  let hash = 0;
+  for (let i = 0; i < peerDid.length; i += 1) {
+    hash = (hash * 31 + peerDid.charCodeAt(i)) >>> 0;
+  }
+  return FRIEND_TINTS[hash % FRIEND_TINTS.length];
+}
+---
+
+<section
+  class="messages-hub"
+  aria-label="Direct messages"
+  data-slot="messages.stage"
+  data-hub-live={live ? 'true' : undefined}
+  data-viewer-did={viewer?.did}
+  data-viewer-name={viewer?.name}
+  data-viewer-handle={viewer?.handle}
+  data-viewer-initial={viewer?.initial}
+  data-viewer-tone={viewer?.tone}
+  data-viewer-has-avatar={viewer ? (viewer.hasAvatar ? 'true' : 'false') : undefined}
+>
+  {showMicro && (
+    <div
+      class:list={[
+        'messages-hub__micro',
+        { 'messages-hub__micro--search-only': safeUnread === 0 },
+      ]}
+    >
+      {safeUnread > 0 && (
+        <span class="messages-hub__unread" role="status" aria-live="polite">
+          <span class="messages-hub__soft-dot" aria-hidden="true"></span>
+          {unreadText}
+        </span>
+      )}
+      {view.kind === 'ready' && (
+        <form
+          class="messages-hub__search d46-search-field"
+          role="search"
+          data-hub-search
+          data-open="false"
+        >
+          <button
+            type="button"
+            class="messages-hub__search-trigger"
+            aria-label="Search conversations"
+            aria-expanded="false"
+            data-hub-search-trigger
+          >
+            <svg
+              class="messages-hub__search-icon d46-search-icon"
+              viewBox="0 0 16 16"
+              aria-hidden="true"
+            >
+              <circle cx="7" cy="7" r="4.1" />
+              <path d="m10.1 10.1 3.1 3.1" />
+            </svg>
+          </button>
+          <span class="messages-hub__search-field" data-hub-search-field>
+            <svg
+              class="messages-hub__search-icon d46-search-icon"
+              viewBox="0 0 16 16"
+              aria-hidden="true"
+            >
+              <circle cx="7" cy="7" r="4.1" />
+              <path d="m10.1 10.1 3.1 3.1" />
+            </svg>
+            <input
+              class="messages-hub__search-input d46-search-input"
+              type="search"
+              inputmode="search"
+              enterkeyhint="search"
+              autocomplete="off"
+              autocorrect="off"
+              autocapitalize="none"
+              spellcheck="false"
+              placeholder="chats"
+              aria-label="Filter conversations"
+              tabindex="-1"
+              data-hub-search-input
+            />
+            <button
+              type="button"
+              class="messages-hub__search-clear d46-search-clear"
+              aria-label="Close search"
+              data-hub-search-clear
+              hidden
+            >
+              <svg viewBox="0 0 16 16" aria-hidden="true">
+                <path d="m4 4 8 8M12 4l-8 8" />
+              </svg>
+            </button>
+          </span>
+        </form>
+      )}
+    </div>
+  )}
+
+  {view.alerts.length > 0 && (
+    <div class="messages-hub__alerts">
+      {view.alerts.map((message) => (
+        <Alert message={message} />
+      ))}
+    </div>
+  )}
+
+  {view.kind === 'ready' && (
+    <div class="messages-hub__rail">
+      <ul class="messages-hub__track" aria-label="Conversations">
+        {view.rows.map((row) => {
+          const [cardA, cardB] = cardTintFor(row.peerDid);
+          return (
+            <li
+              class="friend-item"
+              data-peer-did={row.peerDid}
+              data-hub-search={`${row.name} ${row.meta} ${row.preview} ${row.peerDid}`}
+            >
+            <article
+              class="d45-tinted-card friend-card"
+              style={`--card-a: ${cardA}; --card-b: ${cardB};`}
+              data-slot="messages.card"
+              data-peer-did={row.peerDid}
+              aria-label={`Conversation with ${row.name}`}
+            >
+              <a
+                class="friend-card__open"
+                href={row.href}
+                aria-label={`Open chat with ${row.name}`}
+                data-card-open
+              ></a>
+              <SparkledAvatar
+                hasAvatar={row.hasAvatar}
+                src={avatarUrl(row.peerDid)}
+                initial={row.initial}
+                tint={row.tint}
+                size={32}
+                class="friend-avatar"
+                avatarClass="friend-avatar__avatar"
+                imageClass="friend-avatar__avatar--img"
+                sparkleClass="friend-avatar__sparkles"
+              />
+              <span class="friend-copy">
+                <span class="friend-head">
+                  <span class="friend-identity">
+                    <strong>{row.name}</strong>
+                    <span title={row.peerDid}>{row.meta}</span>
+                  </span>
+                  <time class="friend-time" datetime={row.lastMessageAt}>{row.relativeTime}</time>
+                </span>
+                <span class="friend-preview">{row.preview}</span>
+              </span>
+              <svg class="friend-chevron" viewBox="0 0 16 16" aria-hidden="true">
+                <path d="m6 3.5 4.5 4.5L6 12.5" />
+              </svg>
+              <div class="friend-card__chat" data-chat-surface inert aria-hidden="true">
+                <p class="chat-alert" data-chat-alert role="alert" hidden></p>
+                <div
+                  class="messages-hub__chat-scroll"
+                  data-chat-scroll
+                  tabindex="0"
+                  role="log"
+                  aria-live="polite"
+                  aria-relevant="additions"
+                  aria-label={`Messages with ${row.name}`}
+                >
+                  <ol class="messages-hub__chat-list" data-chat-list></ol>
+                </div>
+              </div>
+              <button
+                class="friend-card__collapse"
+                type="button"
+                data-chat-collapse
+                aria-label={`Collapse chat with ${row.name}`}
+              >
+                <span class="d45-icon-surface friend-card__collapse-surface" aria-hidden="true">
+                  <svg viewBox="0 0 24 24">
+                    <path d="M14.5 5.5 8 12l6.5 6.5" />
+                  </svg>
+                </span>
+              </button>
+            </article>
+          </li>
+          );
+        })}
+      </ul>
+      <p class="messages-hub__no-matches" data-hub-search-empty hidden>
+        no matching conversations
+      </p>
+    </div>
+  )}
+
+  {view.kind === 'ready' && (
+    <p class="visually-hidden" role="status" aria-live="polite" data-hub-search-status></p>
+  )}
+
+  {view.kind === 'empty' && (
+    <div class="messages-hub__card-wrap">
+      <section class="d45-glass-card messages-card" aria-labelledby="messages-hub-empty-heading">
+        <SparkleGroup variant="empty" tone="rose" />
+        <h2 id="messages-hub-empty-heading">no messages yet</h2>
+        <p class="messages-card__body">start a chat with someone in your circle.</p>
+        <button
+          type="button"
+          class="d45-pill-btn d45-pill-btn--primary messages-card__cta"
+          popovertarget={composePopoverId}
+        >
+          new message
+        </button>
+        <a class="d45-pill-btn d45-pill-btn--ghost messages-card__quiet" href="/profile">
+          go to your circle
+        </a>
+      </section>
+    </div>
+  )}
+
+  {view.kind === 'no-mutuals' && (
+    <div class="messages-hub__card-wrap">
+      <section class="d45-glass-card messages-card" aria-labelledby="messages-hub-no-mutuals-heading">
+        <SparkleGroup variant="empty" tone="iris" />
+        <h2 id="messages-hub-no-mutuals-heading">your circle is empty</h2>
+        <p class="messages-card__body">invite a friend to start messaging.</p>
+        <a class="d45-pill-btn d45-pill-btn--primary messages-card__cta" href="/profile">
+          invite friends
+        </a>
+      </section>
+    </div>
+  )}
+
+  {view.kind === 'error' && (
+    <div class="messages-hub__card-wrap">
+      <section class="d45-glass-card messages-card" aria-labelledby="messages-hub-error-heading">
+        <h2 id="messages-hub-error-heading">messages unavailable</h2>
+        <p class="messages-card__body">Refresh to try again.</p>
+        <a class="d45-pill-btn d45-pill-btn--primary messages-card__cta" href="/messages">
+          try again
+        </a>
+      </section>
+    </div>
+  )}
+
+  <script
+    is:inline
+    type="application/json"
+    data-messages-conversations
+    set:html={JSON.stringify(serializedConversations).replace(/</g, '\\u003c')}
+  />
+</section>
+
+<script>
+  import { initMessagesHubs } from './messages-hub';
+  initMessagesHubs();
+</script>
+
+<style>
+  .messages-hub {
+    /* D46 MessagesHub design handles — edit these first when iterating on
+       the messages prototype. Shared search/dock handles live in d46.css. */
+
+    /* Motion (the runtime reads --messages-morph-dur as ms) */
+    --messages-morph-dur: 400ms;
+    --messages-morph-ease: cubic-bezier(0.33, 1, 0.68, 1);
+    --messages-dock-gap: 8px;
+
+    /* Conversation card geometry */
+    --messages-card-w: min(460px, calc(100cqw - 40px));
+    --messages-card-w-expanded: min(600px, calc(100cqw - 20px));
+    --messages-card-h: 60px;
+    --messages-card-h-wide: 64px;
+    --messages-card-gap: 7px;
+    --messages-card-gap-wide: 8px;
+    --messages-card-pad: 7px 10px 7px 8px;
+    --messages-card-pad-wide: 8px 12px 8px 8px;
+    --messages-card-cols: 44px minmax(0, 1fr) 13px;
+    --messages-card-col-gap: 10px;
+    --messages-card-radius: var(--radius-card-sm);
+    --messages-card-radius-wide: var(--radius-card-md);
+
+    /* Conversation card surfaces, borders and shadows */
+    --messages-card-active-border: color-mix(in srgb, var(--line) 62%, var(--accent));
+    --messages-card-active-radius: 20px;
+    --messages-card-active-shadow:
+      0 24px 56px -26px color-mix(in srgb, var(--shell) 82%, #000),
+      inset 0 1px rgba(255, 244, 230, 0.22);
+    --messages-card-focus-outline: 2px solid var(--focus-ring-shell);
+    --messages-card-focus-offset: -3px;
+    --messages-chevron-stroke: color-mix(in srgb, var(--muted) 62%, transparent);
+    --messages-chevron-stroke-hover: var(--accent);
+
+    /* Unread microtext + collapsed icon search */
+    --messages-micro-max-h: 48px;
+    --messages-micro-mt: 10px;
+    --messages-micro-pb: 4px;
+    --messages-micro-gap: 10px;
+    --messages-unread-dot: 4px;
+    --messages-unread-dot-glow: 0 0 7px currentColor;
+    --messages-search-size: 32px;
+    --messages-search-open-w: 168px;
+    --messages-search-open-padding: 0 4px 0 10px;
+    --messages-search-trigger-size: 30px;
+    --messages-search-gap: 6px;
+    --messages-search-border: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
+    --messages-search-bg: transparent;
+    --messages-search-hover-bg: color-mix(in srgb, var(--ink) 6%, transparent);
+    --messages-search-duration: 240ms;
+    --messages-search-ease: cubic-bezier(0.33, 1, 0.68, 1);
+    --messages-search-trigger-icon: 15px;
+    --messages-search-input-h: 28px;
+    --messages-search-input-size: 11px;
+
+    /* Chat bubbles + chat list */
+    --messages-chat-pad: 8px 14px 62px;
+    --messages-chat-list-gap: 4px;
+    --messages-chat-avatar-border: 1px solid color-mix(in srgb, var(--accent) 32%, var(--line));
+    --messages-chat-avatar-shadow: inset 0 1px rgba(255, 250, 243, 0.24);
+    --messages-bubble-max-w: min(78%, 460px);
+    --messages-bubble-pad: 9px 13px 10px;
+    --messages-bubble-border: 1px solid var(--glass-surface-border);
+    --messages-bubble-bg: var(--glass-surface-bg);
+    --messages-bubble-shadow:
+      0 8px 20px -16px var(--action-shadow),
+      var(--glass-surface-inset);
+    --messages-bubble-radius-in: 18px 18px 18px 5px;
+    --messages-bubble-radius-in-cont: 18px 18px 18px 10px;
+    --messages-bubble-radius-own: 18px 18px 5px 18px;
+    --messages-bubble-radius-own-cont: 18px 18px 10px 18px;
+    --messages-bubble-own-border: color-mix(in srgb, var(--accent) 44%, var(--line));
+    --messages-bubble-own-bg: color-mix(in srgb, var(--shell) 76%, transparent);
+    --messages-bubble-own-glow: linear-gradient(
+      135deg in oklab,
+      color-mix(in srgb, var(--action-a) 22%, transparent) 0%,
+      color-mix(in srgb, var(--action-b) 16%, transparent) 100%
+    );
+
+    /* Collapse control, chat delete/alert/empty + empty list state */
+    --messages-collapse-size: 44px;
+    --messages-collapse-radius: 12px;
+    --messages-collapse-surface: 32px;
+    --messages-collapse-surface-radius: var(--radius-pill);
+    --messages-collapse-press-scale: 0.93;
+    --messages-no-matches-pad: 20px 12px;
+    --messages-delete-size: 9.5px;
+    --messages-delete-color: color-mix(in srgb, var(--muted) 80%, transparent);
+    --messages-delete-hover-color: var(--ink);
+    --messages-alert-pad: 7px 10px;
+    --messages-alert-border: 1px solid color-mix(in srgb, var(--accent) 36%, var(--line));
+    --messages-alert-radius: var(--radius-card-sm);
+    --messages-alert-bg: color-mix(in srgb, var(--shell) 76%, transparent);
+    --messages-empty-pad: 28px 12px;
+
+    position: relative;
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    width: 100%;
+    min-height: 0;
+    font-family: var(--font-ui);
+  }
+
+  .messages-hub__micro,
+  .messages-hub__alerts,
+  .messages-hub__card-wrap {
+    flex: none;
+    width: var(--messages-card-w);
+    margin-inline: auto;
+  }
+
+  /* Mirrors the stories ACTIVE NOW row microtext: soft 4px accent dot +
+     tracked lowercase copy, with the collapsible main-list search on the right. */
+  .messages-hub__micro {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--messages-micro-gap);
+    max-height: var(--messages-micro-max-h);
+    margin-top: var(--messages-micro-mt);
+    padding: 0 2px var(--messages-micro-pb);
+    overflow: hidden;
+    color: var(--muted);
+    font-size: 9.5px;
+    letter-spacing: 0.05em;
+    line-height: var(--typography-line-height-tight);
+  }
+
+  .messages-hub__micro--search-only {
+    justify-content: flex-end;
+  }
+
+  .messages-hub[data-state='expanded'] .messages-hub__micro {
+    max-height: 0;
+    margin-top: 0;
+    padding-bottom: 0;
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .messages-hub__unread {
+    display: inline-flex;
+    align-items: center;
+    flex: none;
+    gap: 6px;
+    color: var(--accent);
+    font-weight: 400;
+    letter-spacing: 0.05em;
+    text-transform: lowercase;
+    white-space: nowrap;
+  }
+
+  .messages-hub__soft-dot {
+    flex: none;
+    width: var(--messages-unread-dot);
+    height: var(--messages-unread-dot);
+    border-radius: 50%;
+    background: currentColor;
+    box-shadow: var(--messages-unread-dot-glow);
+  }
+
+  /* Collapsed by default: a bare icon trigger at the right edge of the unread
+     microtext row. Visual base (fill, border, focus ring, input, clear) is
+     shared with the compose popover through .d46-search-* in d46.css; only
+     the expand/collapse geometry lives here. */
+  .messages-hub .messages-hub__search {
+    justify-content: center;
+    flex: 0 0 auto;
+    width: var(--messages-search-size);
+    height: var(--messages-search-size);
+    padding: 0;
+    gap: var(--messages-search-gap);
+    overflow: hidden;
+    border: 1px solid transparent;
+    background: var(--messages-search-bg);
+    letter-spacing: normal;
+    transition:
+      width var(--messages-search-duration) var(--messages-search-ease),
+      padding var(--messages-search-duration) var(--messages-search-ease),
+      border-color var(--motion-hover) var(--motion-ease-out),
+      background var(--motion-hover) var(--motion-ease-out),
+      box-shadow var(--motion-hover) var(--motion-ease-out);
+  }
+
+  .messages-hub .messages-hub__search:not([data-open='true']):focus-within {
+    border-color: transparent;
+    background: var(--messages-search-bg);
+    box-shadow: none;
+  }
+
+  .messages-hub .messages-hub__search[data-open='true'] {
+    justify-content: flex-start;
+    width: var(--messages-search-open-w);
+    padding: var(--messages-search-open-padding);
+    border: var(--messages-search-border);
+    background: var(--d46-search-bg);
+  }
+
+  .messages-hub .messages-hub__search[data-open='true']:focus-within {
+    border: var(--d46-search-border-focus);
+    background: var(--d46-search-bg-focus);
+    box-shadow: var(--d46-search-focus-shadow);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .messages-hub .messages-hub__search:not([data-open='true']):hover {
+      background: var(--messages-search-hover-bg);
+    }
+
+    .messages-hub__search-trigger:hover {
+      color: var(--d46-search-icon-hover);
+    }
+  }
+
+  .messages-hub__search-trigger {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: var(--messages-search-trigger-size);
+    height: var(--messages-search-trigger-size);
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--d46-search-icon-color);
+    cursor: pointer;
+    transition: color var(--d46-search-motion);
+  }
+
+  .messages-hub__search-trigger:focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 1px;
+  }
+
+  .messages-hub__search[data-open='true'] .messages-hub__search-trigger {
+    display: none;
+  }
+
+  .messages-hub__search-field {
+    display: none;
+    align-items: center;
+    gap: var(--messages-search-gap);
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .messages-hub__search[data-open='true'] .messages-hub__search-field {
+    display: flex;
+  }
+
+  .messages-hub__search-trigger .messages-hub__search-icon {
+    width: var(--messages-search-trigger-icon);
+    height: var(--messages-search-trigger-icon);
+  }
+
+  .messages-hub .messages-hub__search-input {
+    height: var(--messages-search-input-h);
+    font-size: var(--messages-search-input-size);
+  }
+
+  /* Keep the mobile 16px floor above the local desktop size override. */
+  :global([data-frame='mobile']) .messages-hub .messages-hub__search-input {
+    font-size: var(--typography-size-input);
+  }
+
+  @media (max-width: 1023px), (hover: none) {
+    .messages-hub .messages-hub__search-input {
+      font-size: var(--typography-size-input);
+    }
+  }
+
+  .messages-hub__alerts {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 10px;
+  }
+
+  .messages-hub__alerts :global(.alert) {
+    margin: 0;
+  }
+
+  .messages-hub__rail {
+    --friend-card-width: var(--messages-card-w);
+    --messages-expanded-w: var(--messages-card-w-expanded);
+    flex: 1 1 auto;
+    width: 100%;
+    min-height: 0;
+    padding: 8px 10px
+      max(24px, calc(var(--safe-bottom) + 16px), var(--messages-dock-clear, 0px));
+    overflow-y: auto;
+    overflow-x: hidden;
+    scroll-snap-type: y proximity;
+    scroll-padding-block: 8px var(--messages-dock-clear, 24px);
+    scrollbar-width: none;
+    overscroll-behavior-y: contain;
+    touch-action: pan-y;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .messages-hub__rail::-webkit-scrollbar {
+    display: none;
+  }
+
+  .messages-hub[data-state='expanded'] .messages-hub__rail,
+  .messages-hub.is-collapsing .messages-hub__rail {
+    overflow-y: hidden;
+    scroll-snap-type: none;
+  }
+
+  .messages-hub__track {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--messages-card-gap);
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    will-change: transform;
+  }
+
+  .chat-alert {
+    flex: none;
+    margin: 8px 14px 0;
+    padding: var(--messages-alert-pad);
+    border: var(--messages-alert-border);
+    border-radius: var(--messages-alert-radius);
+    background: var(--messages-alert-bg);
+    color: var(--ink);
+    font-size: 11px;
+    line-height: 1.35;
+  }
+
+  .chat-alert[hidden] {
+    display: none;
+  }
+
+  .messages-hub__chat-scroll {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+    padding: var(--messages-chat-pad);
+    scroll-padding-bottom: 62px;
+    scrollbar-color: color-mix(in srgb, var(--ink) 20%, transparent) transparent;
+    scrollbar-width: thin;
+    touch-action: pan-y;
+  }
+
+  .messages-hub__chat-list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--messages-chat-list-gap);
+    margin: 0;
+    padding: 4px 0 8px;
+    list-style: none;
+  }
+
+  .messages-hub__chat-list :global(.chat-msg) {
+    display: flex;
+    align-items: flex-end;
+    justify-content: flex-start;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .messages-hub__chat-list :global(.chat-msg--own) {
+    flex-direction: row-reverse;
+  }
+
+  .messages-hub__chat-list :global(.chat-msg--group-start:not(:first-child)) {
+    margin-top: 10px;
+  }
+
+  .messages-hub__chat-list :global(.chat-msg__avatar) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    width: var(--size-messages-avatar);
+    height: var(--size-messages-avatar);
+    margin-bottom: 2px;
+    overflow: hidden;
+    border: var(--messages-chat-avatar-border);
+    border-radius: var(--radius-pill);
+    color: var(--ink-on-accent);
+    box-shadow: var(--messages-chat-avatar-shadow);
+    font-size: var(--typography-size-hint);
+    font-weight: var(--typography-weight-bold);
+    line-height: 1;
+  }
+
+  .messages-hub__chat-list :global(.chat-msg__avatar--rose) {
+    background: var(--color-rose);
+  }
+
+  .messages-hub__chat-list :global(.chat-msg__avatar--iris) {
+    background: var(--color-iris);
+  }
+
+  .messages-hub__chat-list :global(.chat-msg__avatar--foam) {
+    background: var(--color-foam);
+  }
+
+  .messages-hub__chat-list :global(.chat-msg__avatar--gold) {
+    background: var(--color-gold);
+  }
+
+  .messages-hub__chat-list :global(.chat-msg__avatar-img) {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .messages-hub__chat-list :global(.chat-msg__spacer) {
+    flex: none;
+    width: var(--size-messages-avatar);
+    height: 1px;
+  }
+
+  .messages-hub__chat-list :global(.chat-msg--own .chat-msg__avatar),
+  .messages-hub__chat-list :global(.chat-msg--own .chat-msg__spacer) {
+    display: none;
+  }
+
+  .messages-hub__chat-list :global(.chat-msg__bubble) {
+    flex: 0 1 auto;
+    width: fit-content;
+    min-width: 0;
+    max-width: var(--messages-bubble-max-w);
+    padding: var(--messages-bubble-pad);
+    border: var(--messages-bubble-border);
+    border-radius: var(--messages-bubble-radius-in);
+    background: var(--messages-bubble-bg);
+    box-shadow: var(--messages-bubble-shadow);
+    backdrop-filter: blur(var(--blur-glass));
+    color: var(--ink);
+  }
+
+  .messages-hub__chat-list :global(.chat-msg--cont .chat-msg__bubble) {
+    border-radius: var(--messages-bubble-radius-in-cont);
+  }
+
+  .messages-hub__chat-list :global(.chat-msg--own .chat-msg__bubble) {
+    border-color: var(--messages-bubble-own-border);
+    border-radius: var(--messages-bubble-radius-own);
+    background-color: var(--messages-bubble-own-bg);
+    background-image: var(--grain), var(--messages-bubble-own-glow);
+    background-blend-mode: soft-light, normal;
+    background-size: var(--grain-tile), auto;
+  }
+
+  .messages-hub__chat-list :global(.chat-msg--own.chat-msg--cont .chat-msg__bubble) {
+    border-radius: var(--messages-bubble-radius-own-cont);
+  }
+
+  .messages-hub__chat-list :global(.chat-msg__meta) {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 3px;
+  }
+
+  .messages-hub__chat-list :global(.chat-msg--own .chat-msg__meta) {
+    justify-content: flex-end;
+  }
+
+  .messages-hub__chat-list :global(.chat-msg__identity) {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .messages-hub__chat-list :global(.chat-msg--own .chat-msg__identity) {
+    display: none;
+  }
+
+  .messages-hub__chat-list :global(.chat-msg__name) {
+    overflow: hidden;
+    color: var(--accent);
+    font-size: 10.5px;
+    font-weight: 500;
+    line-height: var(--typography-line-height-tight);
+    letter-spacing: 0.01em;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .messages-hub__chat-list :global(.chat-msg__handle) {
+    display: none;
+  }
+
+  .messages-hub__chat-list :global(.chat-msg__time) {
+    flex: none;
+    color: var(--muted);
+    font-size: 9px;
+    line-height: var(--typography-line-height-tight);
+    letter-spacing: 0.02em;
+    white-space: nowrap;
+  }
+
+  .messages-hub__chat-list :global(.chat-msg__text) {
+    margin: 0;
+    color: var(--ink);
+    font-size: 13px;
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+    -webkit-user-select: text;
+    user-select: text;
+  }
+
+  .messages-hub__chat-list :global(.chat-msg--pending .chat-msg__bubble) {
+    opacity: 0.72;
+  }
+
+  .messages-hub__chat-list :global(.chat-msg__delete) {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    min-height: 22px;
+    margin: 3px 0 -2px auto;
+    padding: 0 2px;
+    border: 0;
+    background: transparent;
+    color: var(--messages-delete-color);
+    font-family: var(--font-ui);
+    font-size: var(--messages-delete-size);
+    font-weight: 500;
+    line-height: var(--typography-line-height-tight);
+    letter-spacing: 0.03em;
+    cursor: pointer;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .messages-hub__chat-list :global(.chat-msg__delete:hover) {
+      color: var(--messages-delete-hover-color);
+    }
+  }
+
+  .messages-hub__chat-list :global(.chat-msg__delete:active) {
+    color: var(--messages-delete-hover-color);
+    filter: brightness(0.95);
+  }
+
+  .messages-hub__chat-list :global(.chat-msg__empty) {
+    padding: var(--messages-empty-pad);
+    color: var(--muted);
+    font-size: 11.5px;
+    line-height: 1.4;
+    text-align: center;
+  }
+
+  .friend-item {
+    display: flex;
+    flex: none;
+    justify-content: center;
+    width: var(--friend-card-width);
+    transition: opacity 220ms ease;
+  }
+
+  .friend-item[hidden] {
+    display: none;
+  }
+
+  .messages-hub__no-matches {
+    margin: 0;
+    padding: var(--messages-no-matches-pad);
+    color: var(--muted);
+    font-size: 11.5px;
+    line-height: 1.4;
+    letter-spacing: 0.01em;
+    text-align: center;
+  }
+
+  .messages-hub__no-matches[hidden] {
+    display: none;
+  }
+
+  .friend-item[data-active='true'] {
+    width: var(--messages-expanded-w);
+  }
+
+  .messages-hub[data-state='expanded'] .friend-item:not([data-active='true']) {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .friend-card {
+    position: relative;
+    display: grid;
+    grid-template-columns: var(--messages-card-cols);
+    grid-template-rows: 44px minmax(0, 1fr);
+    grid-template-areas:
+      'avatar copy chevron'
+      'chat chat chat';
+    align-items: center;
+    column-gap: var(--messages-card-col-gap);
+    row-gap: 0;
+    width: 100%;
+    height: var(--messages-card-h);
+    min-height: 0;
+    overflow: hidden;
+    padding: var(--messages-card-pad);
+    border-radius: var(--messages-card-radius);
+    text-decoration: none;
+    scroll-snap-align: center;
+    transform: none;
+    transition:
+      border-radius var(--messages-morph-dur) var(--messages-morph-ease),
+      border-color 0.16s ease,
+      box-shadow 0.2s ease;
+  }
+
+  .friend-card:active {
+    transform: none;
+  }
+
+  .friend-item[data-active='true'] .friend-card {
+    height: var(--messages-expanded-h, 70dvh);
+    border-radius: var(--messages-card-active-radius);
+    border-color: var(--messages-card-active-border);
+    box-shadow: var(--messages-card-active-shadow);
+  }
+
+  .friend-card.is-swiping {
+    transition: none;
+  }
+
+  .friend-card__open {
+    position: absolute;
+    z-index: 6;
+    inset: 0;
+    border-radius: inherit;
+    color: transparent;
+    text-decoration: none;
+    cursor: pointer;
+  }
+
+  .friend-card__open:focus-visible {
+    outline: var(--messages-card-focus-outline);
+    outline-offset: var(--messages-card-focus-offset);
+  }
+
+  .friend-item[data-active='true'] .friend-card__open {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+  }
+
+  .friend-card__chat {
+    display: flex;
+    grid-area: chat;
+    align-self: stretch;
+    flex-direction: column;
+    width: 100%;
+    min-height: 0;
+    overflow: hidden;
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition:
+      opacity 160ms ease,
+      visibility 0s linear 160ms;
+  }
+
+  .friend-item[data-active='true'] .friend-card__chat {
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+    transition:
+      opacity 220ms ease 70ms,
+      visibility 0s linear 0s;
+  }
+
+  .friend-card__collapse {
+    position: absolute;
+    right: 8px;
+    bottom: 8px;
+    z-index: 8;
+    display: grid;
+    place-items: center;
+    width: var(--messages-collapse-size);
+    height: var(--messages-collapse-size);
+    padding: 0;
+    border: 0;
+    border-radius: var(--messages-collapse-radius);
+    color: var(--ink);
+    background: transparent;
+    cursor: pointer;
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition:
+      opacity 140ms ease,
+      visibility 0s linear 140ms;
+  }
+
+  .friend-item[data-active='true'] .friend-card__collapse {
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+    transition:
+      opacity 200ms ease 90ms,
+      visibility 0s linear 0s;
+  }
+
+  .friend-card__collapse-surface {
+    width: var(--messages-collapse-surface);
+    height: var(--messages-collapse-surface);
+    border-radius: var(--messages-collapse-surface-radius);
+  }
+
+  .friend-card__collapse svg {
+    width: 16px;
+    height: 16px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.7;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .friend-card__collapse:active > span {
+    transform: scale(var(--messages-collapse-press-scale));
+  }
+
+  /* Avatar + canonical SparkleGroup composition comes from SparkledAvatar. */
+  .friend-card :global(.friend-avatar) {
+    grid-area: avatar;
+  }
+
+  .friend-copy {
+    display: grid;
+    grid-area: copy;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .friend-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .friend-identity {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .friend-identity strong,
+  .friend-identity span,
+  .friend-preview {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .friend-identity strong {
+    flex: none;
+    max-width: 100%;
+    color: var(--ink);
+    font-size: 14px;
+    font-weight: 500;
+    line-height: 1.1;
+    letter-spacing: -0.01em;
+  }
+
+  .friend-identity span {
+    min-width: 0;
+    color: var(--muted);
+    font-size: 9.5px;
+    line-height: 1.1;
+  }
+
+  .friend-time {
+    flex: none;
+    color: var(--muted);
+    font-size: 9px;
+    line-height: 1.1;
+    letter-spacing: 0.02em;
+    white-space: nowrap;
+  }
+
+  .friend-chevron {
+    grid-area: chevron;
+    justify-self: end;
+    width: 12px;
+    height: 12px;
+    fill: none;
+    stroke: var(--messages-chevron-stroke);
+    stroke-width: 1.6;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    transition:
+      opacity 140ms ease,
+      transform 140ms ease,
+      stroke 140ms ease;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .friend-card:hover {
+      transform: none;
+    }
+
+    .friend-card:hover .friend-chevron {
+      stroke: var(--messages-chevron-stroke-hover);
+      transform: translateX(2px);
+    }
+  }
+
+  .friend-preview {
+    display: block;
+    min-width: 0;
+    color: color-mix(in srgb, var(--ink) 80%, var(--muted));
+    font-size: 11px;
+    line-height: 1.32;
+    transition: opacity 140ms ease;
+  }
+
+  .friend-item[data-active='true'] .friend-preview,
+  .friend-item[data-active='true'] .friend-chevron {
+    opacity: 0;
+    visibility: hidden;
+  }
+
+  .messages-hub__card-wrap {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 16px 0 max(24px, var(--messages-dock-clear, 0px));
+  }
+
+  .messages-card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    padding: 28px 20px;
+    text-align: center;
+  }
+
+  .messages-card h2 {
+    margin: 0;
+    color: var(--ink);
+    font-family: var(--font-wordmark);
+    font-size: 17px;
+    font-weight: 700;
+    line-height: 1.2;
+  }
+
+  .messages-card__body {
+    max-width: 34ch;
+    margin: 0;
+    color: var(--muted);
+    font-size: 12px;
+    line-height: 1.45;
+  }
+
+  .messages-card__cta {
+    margin-top: 8px;
+  }
+
+  .messages-hub.is-morphing .friend-item,
+  .messages-hub.is-morphing .friend-card,
+  .messages-hub.is-morphing .friend-card__chat,
+  .messages-hub.is-morphing .messages-hub__micro {
+    transition: none;
+  }
+
+  .messages-hub.is-morphing .messages-hub__micro {
+    max-height: none;
+  }
+
+  @media (min-width: 1024px) {
+    .messages-hub__track {
+      gap: var(--messages-card-gap-wide);
+    }
+
+    .friend-card {
+      height: var(--messages-card-h-wide);
+      padding: var(--messages-card-pad-wide);
+      border-radius: var(--messages-card-radius-wide);
+    }
+  }
+</style>

@@ -1,0 +1,429 @@
+---
+// D46 prototype app-settings panel: minimal functional controls only —
+// appearance (palette + gentle motion) and account (ready settings links +
+// sign out). Uses the shared theme API through profile-settings.ts; the
+// production SettingsFramework and /settings page stay untouched.
+// Props: view (SettingsView). Fixtures: /dev/profile-prototype.
+import type { SettingsView } from '../server/views/settings-view';
+
+interface Props {
+  view: SettingsView;
+}
+
+const { view } = Astro.props;
+
+const PALETTE_OPTIONS = [
+  { id: 'pearl-dark', label: 'Pearl-nebula · dark', aria: 'Pearl-nebula dark' },
+  { id: 'pearl-light', label: 'Pearl-nebula · light', aria: 'Pearl-nebula light' },
+  { id: 'sunfade-dark', label: 'Sunfade · dark', aria: 'Sunfade dark' },
+  { id: 'sunfade-light', label: 'Sunfade · light', aria: 'Sunfade light' },
+] as const;
+
+const sections = view.kind === 'ready' ? view.sections : [];
+---
+
+<section class="settings-panel" data-settings-panel aria-label="App settings">
+  <section class="settings-section" aria-labelledby="settings-appearance-heading">
+    <h2 class="d45-eyebrow settings-section__title" id="settings-appearance-heading">appearance</h2>
+    <div class="settings-card d45-glass-card d46-list-card">
+      <div class="settings-row settings-row--palette">
+        <div class="settings-copy">
+          <span class="settings-label">palette</span>
+          <strong class="settings-value" data-settings-palette-label>Pearl-nebula · dark</strong>
+        </div>
+        <div class="settings-palette-options" role="group" aria-label="Choose app palette and mode">
+          {PALETTE_OPTIONS.map((opt) => (
+            <button
+              class="settings-swatch-btn"
+              type="button"
+              data-palette-choice={opt.id}
+              data-palette-label={opt.label}
+              aria-pressed={opt.id === 'pearl-dark' ? 'true' : 'false'}
+              aria-label={opt.aria}
+              title={opt.aria}
+            >
+              <span class:list={['settings-swatch', `settings-swatch--${opt.id}`]} aria-hidden="true"></span>
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div class="settings-row settings-row--motion">
+        <span class="settings-label settings-label--row">gentle motion</span>
+        <button
+          class="d45-switch"
+          type="button"
+          role="switch"
+          aria-checked="false"
+          aria-label="Use gentle motion"
+          data-motion-toggle
+        >
+          <span aria-hidden="true"></span>
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <section class="settings-section" aria-labelledby="settings-account-heading">
+    <h2 class="d45-eyebrow settings-section__title" id="settings-account-heading">account</h2>
+    <div class="settings-card d45-glass-card d46-list-card">
+      {sections.map((section) => (
+        <a class="settings-link-row" href={section.href}>
+          <span class="settings-link-row__label">{section.title.toLowerCase()}</span>
+          <span class="settings-link-row__arrow" aria-hidden="true">→</span>
+        </a>
+      ))}
+      <form method="POST" action="/logout" class="settings-signout-form" data-astro-reload>
+        <button class="settings-link-row settings-link-row--button" type="submit">
+          <span class="settings-link-row__label">sign out</span>
+          <span class="settings-link-row__arrow" aria-hidden="true">→</span>
+        </button>
+      </form>
+    </div>
+  </section>
+</section>
+
+<script>
+  import { initProfileSettings } from './profile-settings';
+
+  initProfileSettings();
+</script>
+
+<style>
+  /* D46 ProfileSettingsPanel design handles — palette swatches, motion row,
+     account link rows and sign out. Shared list-card handles live in d46.css
+     and shared switch/glass primitives in primitives.css. */
+  .settings-panel {
+    --settings-panel-max-w: var(--size-profile-column-w);
+    --settings-panel-wide-max-w: var(--size-messages-column-w);
+    --settings-panel-gap: 22px;
+    --settings-panel-wide-gap: 26px;
+    --settings-section-title-pad: 0 4px;
+    --settings-section-title-mb: 8px;
+    --settings-section-title-color: var(--accent);
+    --settings-section-title-size: 9px;
+    --settings-section-title-weight: 500;
+    --settings-section-title-leading: 1.2;
+    --settings-section-title-tracking: 0.11em;
+    --settings-row-gap: 12px;
+    --settings-row-min-h: 60px;
+    --settings-row-wide-min-h: 64px;
+    --settings-row-pad: 10px 14px 10px 16px;
+    --settings-row-wide-pad: 10px 18px 10px 20px;
+    --settings-row-motion-min-h: 58px;
+    --settings-copy-gap: 3px;
+    --settings-label-color: var(--muted);
+    --settings-label-size: 9px;
+    --settings-label-weight: 500;
+    --settings-label-leading: 1.2;
+    --settings-label-tracking: 0.08em;
+    --settings-label-row-color: var(--ink);
+    --settings-label-row-size: 12px;
+    --settings-label-row-tracking: 0;
+    --settings-value-color: var(--ink);
+    --settings-value-size: 11px;
+    --settings-value-weight: 500;
+    --settings-value-leading: 1.3;
+    --settings-palette-gap: 2px;
+    --settings-swatch-btn-w: 40px;
+    --settings-swatch-btn-h: 44px;
+    --settings-swatch-btn-pad: 3px;
+    --settings-swatch-btn-border: 1px solid transparent;
+    --settings-swatch-btn-radius: 12px;
+    --settings-swatch-btn-motion:
+      border-color 0.16s ease,
+      background-color 0.16s ease,
+      box-shadow 0.18s ease,
+      transform 90ms ease;
+    --settings-swatch-w: 20px;
+    --settings-swatch-h: 30px;
+    --settings-swatch-border: 1px solid color-mix(in srgb, var(--ink) 24%, transparent);
+    --settings-swatch-radius: 7px;
+    --settings-swatch-shadow:
+      inset 0 1px rgba(255, 250, 243, 0.35),
+      inset 0 -2px 4px rgba(0, 0, 0, 0.12),
+      0 2px 5px -2px color-mix(in srgb, var(--shell) 62%, #000);
+    --settings-swatch-transition:
+      box-shadow 0.18s ease,
+      transform 0.18s cubic-bezier(0.2, 0.8, 0.2, 1);
+    --settings-swatch-gloss: linear-gradient(
+      165deg,
+      rgba(255, 255, 255, 0.32),
+      transparent 42%,
+      rgba(0, 0, 0, 0.12)
+    );
+    --settings-swatch-selected-btn-border: color-mix(in srgb, var(--accent) 68%, var(--line));
+    --settings-swatch-selected-btn-bg: color-mix(in srgb, var(--accent) 9%, transparent);
+    --settings-swatch-selected-btn-shadow:
+      0 0 0 1px color-mix(in srgb, var(--accent) 34%, transparent),
+      var(--shadow-selection, 0 4px 12px -6px rgba(0, 0, 0, 0.3));
+    --settings-swatch-selected-ring: 0 0 0 2px color-mix(in srgb, var(--accent) 26%, transparent);
+    --settings-swatch-selected-shadow:
+      inset 0 1px rgba(255, 250, 243, 0.4),
+      inset 0 -2px 4px rgba(0, 0, 0, 0.12),
+      0 3px 7px -2px color-mix(in srgb, var(--accent) 40%, transparent);
+    --settings-swatch-selected-scale: 1.04;
+    --settings-swatch-press-scale: 0.96;
+    --settings-swatch-pearl-dark-1: #e6a8c0;
+    --settings-swatch-pearl-dark-2: #b7a2d7;
+    --settings-swatch-pearl-dark-3: #9bd0c4;
+    --settings-swatch-pearl-light-1: #933e6e;
+    --settings-swatch-pearl-light-2: #8769ad;
+    --settings-swatch-pearl-light-3: #4f9286;
+    --settings-swatch-sunfade-dark-1: #f2a56f;
+    --settings-swatch-sunfade-dark-2: #c35e58;
+    --settings-swatch-sunfade-dark-3: #73b3a7;
+    --settings-swatch-sunfade-light-1: #b94b55;
+    --settings-swatch-sunfade-light-2: #e29a67;
+    --settings-swatch-sunfade-light-3: #337f74;
+    --settings-focus-ring: 2px solid var(--focus-ring-shell);
+    --settings-focus-offset: 2px;
+    --settings-link-focus-offset: -2px;
+    --settings-link-gap: 12px;
+    --settings-link-min-h: 56px;
+    --settings-link-pad: 0 16px;
+    --settings-link-color: var(--ink);
+    --settings-link-size: 12px;
+    --settings-link-weight: 500;
+    --settings-link-leading: 1.2;
+    --settings-link-arrow-color: var(--accent);
+    --settings-link-arrow-size: 13px;
+    --settings-link-arrow-leading: 1;
+    --settings-link-press-filter: brightness(0.95);
+    --settings-link-wide-min-h: 60px;
+    --settings-link-wide-pad: 0 20px;
+    --settings-link-wide-size: 13px;
+    --settings-hover-border: color-mix(in srgb, var(--ink) 28%, transparent);
+    --settings-hover-bg: color-mix(in srgb, var(--ink) 5%, transparent);
+    display: flex;
+    flex-direction: column;
+    gap: var(--settings-panel-gap);
+    width: 100%;
+    max-width: var(--settings-panel-max-w);
+    margin: 0 auto;
+  }
+
+  .settings-section {
+    min-width: 0;
+  }
+
+  .settings-section__title {
+    margin: 0 0 var(--settings-section-title-mb);
+    padding: var(--settings-section-title-pad);
+    color: var(--settings-section-title-color);
+    font-family: var(--font-ui);
+    font-size: var(--settings-section-title-size);
+    font-weight: var(--settings-section-title-weight);
+    line-height: var(--settings-section-title-leading);
+    letter-spacing: var(--settings-section-title-tracking);
+    text-transform: uppercase;
+  }
+
+  .settings-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--settings-row-gap);
+    min-height: var(--settings-row-min-h);
+    padding: var(--settings-row-pad);
+  }
+
+  .settings-row--motion {
+    min-height: var(--settings-row-motion-min-h);
+  }
+
+  .settings-copy {
+    display: flex;
+    flex-direction: column;
+    gap: var(--settings-copy-gap);
+    min-width: 0;
+  }
+
+  .settings-label {
+    color: var(--settings-label-color);
+    font-family: var(--font-ui);
+    font-size: var(--settings-label-size);
+    font-weight: var(--settings-label-weight);
+    line-height: var(--settings-label-leading);
+    letter-spacing: var(--settings-label-tracking);
+    text-transform: uppercase;
+  }
+
+  .settings-label--row {
+    color: var(--settings-label-row-color);
+    font-size: var(--settings-label-row-size);
+    letter-spacing: var(--settings-label-row-tracking);
+    text-transform: none;
+  }
+
+  .settings-value {
+    overflow: hidden;
+    color: var(--settings-value-color);
+    font-family: var(--font-ui);
+    font-size: var(--settings-value-size);
+    font-weight: var(--settings-value-weight);
+    line-height: var(--settings-value-leading);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .settings-palette-options {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: var(--settings-palette-gap);
+  }
+
+  .settings-swatch-btn {
+    display: grid;
+    place-items: center;
+    width: var(--settings-swatch-btn-w);
+    height: var(--settings-swatch-btn-h);
+    padding: var(--settings-swatch-btn-pad);
+    border: var(--settings-swatch-btn-border);
+    border-radius: var(--settings-swatch-btn-radius);
+    background: transparent;
+    cursor: pointer;
+    transition: var(--settings-swatch-btn-motion);
+  }
+
+  .settings-swatch {
+    position: relative;
+    display: block;
+    width: var(--settings-swatch-w);
+    height: var(--settings-swatch-h);
+    border: var(--settings-swatch-border);
+    border-radius: var(--settings-swatch-radius);
+    background-color: var(--swatch-1);
+    background-image: linear-gradient(
+      90deg,
+      var(--swatch-1) 0 33.34%,
+      var(--swatch-2) 33.34% 66.67%,
+      var(--swatch-3) 66.67% 100%
+    );
+    box-shadow: var(--settings-swatch-shadow);
+    transition: var(--settings-swatch-transition);
+  }
+
+  .settings-swatch::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: var(--settings-swatch-gloss);
+    pointer-events: none;
+  }
+
+  .settings-swatch--pearl-dark {
+    --swatch-1: var(--settings-swatch-pearl-dark-1);
+    --swatch-2: var(--settings-swatch-pearl-dark-2);
+    --swatch-3: var(--settings-swatch-pearl-dark-3);
+  }
+
+  .settings-swatch--pearl-light {
+    --swatch-1: var(--settings-swatch-pearl-light-1);
+    --swatch-2: var(--settings-swatch-pearl-light-2);
+    --swatch-3: var(--settings-swatch-pearl-light-3);
+  }
+
+  .settings-swatch--sunfade-dark {
+    --swatch-1: var(--settings-swatch-sunfade-dark-1);
+    --swatch-2: var(--settings-swatch-sunfade-dark-2);
+    --swatch-3: var(--settings-swatch-sunfade-dark-3);
+  }
+
+  .settings-swatch--sunfade-light {
+    --swatch-1: var(--settings-swatch-sunfade-light-1);
+    --swatch-2: var(--settings-swatch-sunfade-light-2);
+    --swatch-3: var(--settings-swatch-sunfade-light-3);
+  }
+
+  .settings-swatch-btn[aria-pressed='true'] {
+    border-color: var(--settings-swatch-selected-btn-border);
+    background: var(--settings-swatch-selected-btn-bg);
+    box-shadow: var(--settings-swatch-selected-btn-shadow);
+  }
+
+  .settings-swatch-btn[aria-pressed='true'] .settings-swatch {
+    box-shadow: var(--settings-swatch-selected-ring), var(--settings-swatch-selected-shadow);
+    transform: scale(var(--settings-swatch-selected-scale));
+  }
+
+  .settings-swatch-btn:active {
+    transform: scale(var(--settings-swatch-press-scale));
+  }
+
+  .settings-swatch-btn:focus-visible {
+    outline: var(--settings-focus-ring);
+    outline-offset: var(--settings-focus-offset);
+  }
+
+  .settings-signout-form {
+    margin: 0;
+  }
+
+  .settings-link-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--settings-link-gap);
+    width: 100%;
+    min-height: var(--settings-link-min-h);
+    padding: var(--settings-link-pad);
+    border: 0;
+    background: transparent;
+    color: var(--settings-link-color);
+    font-family: var(--font-ui);
+    font-size: var(--settings-link-size);
+    font-weight: var(--settings-link-weight);
+    line-height: var(--settings-link-leading);
+    text-align: left;
+    text-decoration: none;
+    cursor: pointer;
+  }
+
+  .settings-link-row__arrow {
+    flex: none;
+    color: var(--settings-link-arrow-color);
+    font-size: var(--settings-link-arrow-size);
+    line-height: var(--settings-link-arrow-leading);
+  }
+
+  .settings-link-row:active {
+    filter: var(--settings-link-press-filter);
+  }
+
+  .settings-link-row:focus-visible {
+    outline: var(--settings-focus-ring);
+    outline-offset: var(--settings-link-focus-offset);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .settings-swatch-btn:hover {
+      border-color: var(--settings-hover-border);
+      background: var(--settings-hover-bg);
+    }
+
+    .settings-link-row:hover {
+      background: var(--settings-hover-bg);
+    }
+  }
+
+  @media (min-width: 1100px) {
+    .settings-panel {
+      max-width: var(--settings-panel-wide-max-w);
+      gap: var(--settings-panel-wide-gap);
+    }
+
+    .settings-row {
+      min-height: var(--settings-row-wide-min-h);
+      padding: var(--settings-row-wide-pad);
+    }
+
+    .settings-link-row {
+      min-height: var(--settings-link-wide-min-h);
+      padding: var(--settings-link-wide-pad);
+      font-size: var(--settings-link-wide-size);
+    }
+  }
+</style>

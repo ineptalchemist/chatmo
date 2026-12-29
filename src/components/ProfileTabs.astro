@@ -1,0 +1,170 @@
+---
+// D46 profile section tabs: three quiet icon tabs (profile / friends /
+// settings) that replace the profile button in the shared top bar on the
+// live /profile page and sit in ProfileHub's own header in the dev preview.
+// Props: activeTab, idPrefix, class. Tests: profile-hub-tabs,
+// d46-refactor units; e2e/04, e2e/18.
+type ProfileTab = 'profile' | 'friends' | 'settings';
+
+const TABS: ProfileTab[] = ['profile', 'friends', 'settings'];
+
+interface Props {
+  activeTab?: ProfileTab;
+  idPrefix?: string;
+  class?: string;
+}
+
+const { activeTab = 'profile', idPrefix = '', class: className } = Astro.props;
+---
+
+<div
+  class:list={['profile-tabs', className]}
+  role="tablist"
+  aria-label="Profile sections"
+  data-profile-tabs
+>
+  {TABS.map((tab) => (
+    <button
+      class="profile-tab"
+      type="button"
+      role="tab"
+      id={`${idPrefix}profile-tab-${tab}`}
+      data-profile-tab={tab}
+      aria-controls={`${idPrefix}profile-panel-${tab}`}
+      aria-label={tab}
+      title={tab}
+      aria-selected={tab === activeTab ? 'true' : 'false'}
+      tabindex={tab === activeTab ? '0' : '-1'}
+    >
+      {tab === 'profile' && (
+        <svg class="profile-tab__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <circle cx="12" cy="8" r="3.25"></circle>
+          <path d="M5.5 20c.5-4 2.7-6 6.5-6s6 2 6.5 6"></path>
+        </svg>
+      )}
+      {tab === 'friends' && (
+        <svg class="profile-tab__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <circle cx="9" cy="8.5" r="2.75"></circle>
+          <path d="M3.5 19c.4-3.4 2.3-5.2 5.5-5.2s5.1 1.8 5.5 5.2"></path>
+          <circle cx="16.5" cy="9.5" r="2.25"></circle>
+          <path d="M15.5 14c2.9 0 4.6 1.5 5 4.5"></path>
+        </svg>
+      )}
+      {tab === 'settings' && (
+        <svg class="profile-tab__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <circle cx="12" cy="12" r="3.2"></circle>
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"></path>
+        </svg>
+      )}
+      <span class="profile-tab__dot" aria-hidden="true"></span>
+    </button>
+  ))}
+</div>
+
+<style>
+  /* D46 ProfileTabs design handles — shared by ProfileHub's dev header and
+     the live AppTopBar profile-tabs state. */
+  .profile-tabs {
+    --profile-tabs-gap: 2px;
+    --profile-tab-width: 40px;
+    --profile-tab-wide-width: 44px;
+    --profile-tab-min-h: 44px;
+    --profile-tab-gap: 2px;
+    --profile-tab-radius: var(--radius-pill);
+    --profile-tab-icon-size: 18px;
+    --profile-tab-icon-wide-size: 19px;
+    --profile-tab-icon-stroke: 1.55;
+    --profile-tab-icon-active-shift: -1px;
+    --profile-tab-dot-size: 3px;
+    --profile-tab-dot-radius: 50%;
+    --profile-tab-dot-color: var(--accent);
+    --profile-tab-color: var(--muted);
+    --profile-tab-color-active: var(--ink);
+    --profile-tab-color-press: var(--ink);
+    --profile-tab-press-filter: brightness(0.95);
+    --profile-tab-motion: var(--motion-hover, 160ms) var(--motion-ease-out, ease);
+    --profile-tab-focus-ring: 2px solid var(--focus-ring-shell);
+    --profile-tab-focus-offset: 2px;
+    display: flex;
+    align-items: center;
+    flex: none;
+    gap: var(--profile-tabs-gap);
+  }
+
+  .profile-tab {
+    position: relative;
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--profile-tab-gap);
+    width: var(--profile-tab-width);
+    min-height: var(--profile-tab-min-h);
+    padding: 0;
+    border: 0;
+    border-radius: var(--profile-tab-radius);
+    background: transparent;
+    color: var(--profile-tab-color);
+    cursor: pointer;
+    transition: color var(--profile-tab-motion);
+  }
+
+  .profile-tab__icon {
+    width: var(--profile-tab-icon-size);
+    height: var(--profile-tab-icon-size);
+    fill: none;
+    stroke: currentColor;
+    stroke-width: var(--profile-tab-icon-stroke);
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    transition: transform var(--profile-tab-motion);
+  }
+
+  .profile-tab[aria-selected='true'] {
+    color: var(--profile-tab-color-active);
+  }
+
+  .profile-tab[aria-selected='true'] .profile-tab__icon {
+    transform: translateY(var(--profile-tab-icon-active-shift));
+  }
+
+  .profile-tab:active {
+    color: var(--profile-tab-color-press);
+    filter: var(--profile-tab-press-filter);
+  }
+
+  .profile-tab:focus-visible {
+    outline: var(--profile-tab-focus-ring);
+    outline-offset: var(--profile-tab-focus-offset);
+  }
+
+  .profile-tab__dot {
+    flex: none;
+    width: var(--profile-tab-dot-size);
+    height: var(--profile-tab-dot-size);
+    border-radius: var(--profile-tab-dot-radius);
+    background: var(--profile-tab-dot-color);
+    opacity: 0;
+  }
+
+  .profile-tab[aria-selected='true'] .profile-tab__dot {
+    opacity: 1;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .profile-tab:hover {
+      color: var(--profile-tab-color-active);
+    }
+  }
+
+  @media (min-width: 1100px) {
+    .profile-tab {
+      width: var(--profile-tab-wide-width);
+    }
+
+    .profile-tab__icon {
+      width: var(--profile-tab-icon-wide-size);
+      height: var(--profile-tab-icon-wide-size);
+    }
+  }
+</style>

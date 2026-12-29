@@ -8,9 +8,9 @@
 // JavaScript are unchanged.
 //
 // DOM contract (docs/design/mobile-shell.md scroller list):
-// - vertical scrollers: `.messages-page`, `.thread-scroll`, `.rail-body`,
-//   `.stories-empty-wrap`, `.composer-scroll`, `.chat-scroll`, `.page`
-//   (profile hub, login landing, error screen)
+// - vertical scrollers: `.messages-page`, `.messages-hub__rail`,
+//   `.thread-scroll`, `.rail-body`, `.stories-empty-wrap`, `.composer-scroll`,
+//   `.chat-scroll`, `.page` (profile hub, login landing, error screen)
 // - horizontal scroller (scrollLeft is the remembered offset): `.rail-track`
 //
 // `.expanded-track` is deliberately NOT remembered: the expanded carousel's
@@ -47,6 +47,7 @@ export function skipsScrollRestore(el: { hasAttribute(name: string): boolean }):
 
 export const SCROLL_SELECTORS = [
   '.messages-page',
+  '.messages-hub__rail',
   '.thread-scroll',
   '.rail-body',
   '.stories-empty-wrap',

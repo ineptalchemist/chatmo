@@ -7,7 +7,8 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const read = (relative: string) => readFile(path.join(ROOT, relative), 'utf8');
 
 function block(source: string, selector: string): string {
-  const start = source.indexOf(selector);
+  const topLevel = source.indexOf(`\n  ${selector}`);
+  const start = topLevel >= 0 ? topLevel + 1 : source.indexOf(selector);
   if (start < 0) return '';
   const open = source.indexOf('{', start);
   if (open < 0) return '';
@@ -23,7 +24,7 @@ function block(source: string, selector: string): string {
 }
 
 describe('stories rail fluid contract (D45 / docs/design/stories-mobile.md)', () => {
-  it('keeps the rail body fluid inside the locked shell with D45 story-context metadata', async () => {
+  it('mounts the fluid D46 StoryCarousel inside the locked live /stories shell', async () => {
     const stories = await read('src/pages/stories.astro');
     const screen = block(stories, '.stories-screen {');
     expect(screen).toContain('display: flex;');
@@ -36,20 +37,29 @@ describe('stories rail fluid contract (D45 / docs/design/stories-mobile.md)', ()
     expect(railBody).toContain('display: flex;');
     expect(railBody).toContain('flex-direction: column;');
 
-    const context = block(stories, '.story-context {');
-    expect(context).toContain('width: var(--story-card-width);');
-    expect(stories).toContain('id="active-handle"');
-    expect(stories).toContain('id="active-comments"');
+    expect(stories).toContain('<StoryCarousel');
+    expect(stories).toContain('viewerDid={did}');
+    expect(stories).toContain('data-morph-dock');
+    expect(stories).not.toContain('<StoryRail');
     expect(stories).not.toContain('min(var(--size-card-rail-mobile-w), calc(100vw');
+
+    // The old D45 StoryRail reference component stays intact for the
+    // deterministic /dev/stories preview.
+    const reference = await read('src/components/StoryRail.astro');
+    expect(reference).toContain('data-story-comments-href');
+    expect(reference).toContain('class="story-rail"');
   });
 
   it('applies safe-area padding to the dock and inner scrollers to empty/composer states', async () => {
     const stories = await read('src/pages/stories.astro');
     const composer = await read('src/components/StoryComposer.astro');
+    const screen = block(stories, '.stories-screen {');
+    expect(screen).toContain('--stories-dock-bottom:');
+    expect(screen).toContain('var(--safe-bottom)');
     const dock = block(stories, '.stories-dock {');
     expect(dock).toContain('flex: none;');
     expect(dock).toContain('margin-top: auto;');
-    expect(dock).toContain('var(--safe-bottom)');
+    expect(dock).toContain('padding: 0 0 var(--stories-dock-bottom);');
 
     const scrollers: [string, string][] = [
       ['src/pages/stories.astro', '.stories-empty-wrap {'],

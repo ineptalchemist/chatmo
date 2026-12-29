@@ -8,9 +8,9 @@ import {
   chooseStoryFile,
   duplicateDomIds,
   expectDocumentLocked,
-  expectSlideCentered,
   expectStoryComposerOpen,
   fixtureMembers,
+  openStoryChat,
   signIn,
   signOut,
 } from './helpers';
@@ -81,7 +81,7 @@ test('story uploads are checked by image content, with fixed error copy', async 
   await page.locator('#story-caption').fill(caption);
   await page.getByRole('button', { name: 'Post story' }).click();
   await expect(page).toHaveURL(/\/stories\?story=.*&carousel=1#story-slide-/);
-  await expect(page.locator('.expanded-slide--selected .story-card--expanded')).toContainText(
+  await expect(page.locator('.story-carousel__card[data-active="true"]')).toContainText(
     caption,
   );
   // Leave no dave app session behind so the queued-handshake test below can
@@ -176,7 +176,7 @@ test('story composer locks submit and replays one submission id across duplicate
   expect(storyUrl.searchParams.get('story')?.split('/').pop()).toBe(duplicate.id);
   await page.goto(duplicate.urls[0] ?? '/stories');
   await expect(
-    page.locator('.expanded-slide .story-card--expanded').filter({ hasText: caption }),
+    page.locator('.story-carousel__card').filter({ hasText: caption }),
   ).toHaveCount(1);
   await signOut(page);
 });
@@ -186,93 +186,72 @@ test('sign-in shows mutuals stories with images and comments', async ({ page }) 
   await signIn(page, 'alice');
   await expect(page.getByRole('heading', { name: 'Stories', level: 1 })).toBeVisible();
   await expect(page.getByRole('link', { name: 'chatmo stories' })).toContainText('chatmo');
-  // Bare shell: only the stories top bar, no old Base Nav/wordmark.
   await expect(page.getByRole('navigation', { name: 'Primary' })).toHaveCount(0);
   await expect(page.locator('header.container')).toHaveCount(0);
-  const rail = page.getByRole('region', { name: 'Active stories' });
+  const rail = page.locator('.story-carousel');
   await expect(rail).toBeVisible();
-  const storyLinks = rail.locator('a.story-card[href^="/stories?story="]');
+  const storyLinks = rail.locator('.story-carousel__open[href^="?story="]');
   await expect(storyLinks.first()).toBeVisible();
   expect(await storyLinks.count()).toBeGreaterThanOrEqual(2);
   await expect(page.getByText('2 from your circle')).toBeVisible();
-  // D37: once the streamed view model lands, the shell skeleton and the
-  // pending active-count placeholder are hidden (CSS :has, no JS swap).
   await expect(page.locator('.stories-skeleton')).toBeHidden();
   await expect(page.locator('.active-count--pending')).toBeHidden();
   await expect(page.locator('.topbar .profile-button')).toBeVisible();
 
   // Open Bob's seeded story directly to check its image and comments. A clean
-  // `?story=` URL redirects once to the centered carousel URL.
+  // `?story=` URL redirects once to the canonical carousel URL.
   await page.goto(`/stories?story=${encodeURIComponent(`${members.bob.did}/3n4tvsdxz2222`)}`);
   await expect(page).toHaveURL(/\/stories\?story=.*&carousel=1#story-slide-/);
-  const slide = page.locator('.expanded-slide--selected');
-  await expect(slide).toHaveClass(/expanded-slide--selected/);
-  const card = slide.locator('.story-card--expanded');
-  await expect(card).toBeVisible();
-  const image = card.locator('img.story-image');
+  const active = page.locator('.story-carousel__card[data-active="true"]');
+  await expect(active).toBeVisible();
+  await expect(active).toContainText('Bob');
+  const image = active.locator('img.story-carousel__image');
   await expect(image).toBeVisible();
   await expect(image).toHaveAttribute('src', /^\/media\/did:plc:[^/]+\/bafkrei[a-z0-9]+$/);
   await expect
     .poll(() => image.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0))
     .toBe(true);
-  const comments = slide.locator('.stories-comments');
-  await expect(comments).toBeVisible();
-  await expect(comments.getByText('That fog looks magical!')).toBeVisible();
-  await expect(comments.getByText('Wish I had seen it before work.')).toBeVisible();
-  await expect(comments.locator('.comment-name').filter({ hasText: 'Carol' })).toBeVisible();
-  // Story author rows and comments show the member's @handle and proxied
-  // avatar image fetched from their profile (no third-party URLs in HTML).
-  await expect(card.locator('.author-name')).toHaveText('Bob');
-  await expect(card.locator('.author-handle')).toHaveText('@bob.test');
-  const cardAvatar = card.locator('img.avatar');
+
+  await openStoryChat(page);
+  const chat = active.locator('.story-carousel__chat');
+  await expect(chat.getByText('That fog looks magical!')).toBeVisible();
+  await expect(chat.getByText('Wish I had seen it before work.')).toBeVisible();
+  await expect(active.locator('.story-carousel__author-name')).toHaveText('Bob');
+  await expect(active.locator('.story-carousel__author-handle')).toHaveText('@bob.test');
+  const cardAvatar = active.locator('img.story-carousel__avatar-img');
   await expect(cardAvatar).toHaveAttribute('src', `/avatar/${members.bob.did}`);
   await expect
     .poll(() => cardAvatar.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0))
     .toBe(true);
-  const carolComment = comments
-    .locator('.comment-row')
+
+  const carolComment = active
+    .locator('.story-carousel__chat-item')
     .filter({ hasText: 'That fog looks magical!' });
-  await expect(carolComment.locator('.comment-name')).toHaveText('Carol');
-  await expect(carolComment.locator('.comment-handle')).toHaveText('@carol.test');
-  const commentAvatar = carolComment.locator('img.comment-avatar');
+  await expect(carolComment.locator('.story-carousel__chat-item-head strong')).toHaveText('Carol');
+  await expect(carolComment.locator('.story-carousel__chat-author')).toHaveAttribute(
+    'href',
+    `/home/${members.carol.did}`,
+  );
+  const commentAvatar = carolComment.locator('img.story-carousel__chat-avatar-img');
   await expect(commentAvatar).toHaveAttribute('src', `/avatar/${members.carol.did}`);
   await expect
     .poll(() => commentAvatar.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0))
     .toBe(true);
-  await expect(page.locator('#comment-text')).toHaveCount(1);
-  // D25: the expanded card has no drop shadow, the right-edge scrim is gone,
-  // and comments sit in a native-scroll panel inside the card's bottom-right.
-  await expect(card.locator('.scrim--right')).toHaveCount(0);
-  expect(await card.evaluate((el) => getComputedStyle(el).boxShadow)).toBe('none');
-  // D18: the same chat room renders in the compact bottom-right panel; only
-  // the inner .chat-scroll scrolls inside the capped panel.
-  expect(await comments.evaluate((el) => getComputedStyle(el).overflowY)).toBe('hidden');
-  expect(await comments.locator('.chat-scroll').evaluate((el) => getComputedStyle(el).overflowY)).toBe(
-    'auto',
-  );
-  await expect(comments.locator('.sheet-title')).toContainText('story chat');
-  await expect(comments.locator('.sheet-count')).toHaveText(/^\d+ messages?$/);
-  const cardBox = await card.boundingBox();
-  const panelBox = await comments.boundingBox();
-  expect(cardBox).not.toBeNull();
-  expect(panelBox).not.toBeNull();
-  if (cardBox && panelBox) {
-    expect(panelBox.x).toBeGreaterThan(cardBox.x);
-    expect(panelBox.y).toBeGreaterThan(cardBox.y);
-    const rightInset = cardBox.x + cardBox.width - (panelBox.x + panelBox.width);
-    const bottomInset = cardBox.y + cardBox.height - (panelBox.y + panelBox.height);
-    expect(rightInset).toBeGreaterThan(23);
-    expect(rightInset).toBeLessThan(27);
-    expect(bottomInset).toBeGreaterThan(19);
-    expect(bottomInset).toBeLessThan(23);
-  }
-  await expectSlideCentered(page, slide);
+  await expect(page.locator('#morph-reply')).toHaveAttribute('maxlength', '300');
+  await expect(active.locator('.story-carousel__chat-alert')).toBeHidden();
+
+  await expect
+    .poll(async () => {
+      const box = await active.boundingBox();
+      if (!box) return Number.POSITIVE_INFINITY;
+      return Math.abs(box.x + box.width / 2 - 1280 / 2);
+    })
+    .toBeLessThan(2);
   expect(await duplicateDomIds(page)).toEqual([]);
 });
 
 test('posting a story shows it in your story and viewers', async ({ page }) => {
   await signIn(page, 'alice');
-  // Choosing a photo on the dock opens the in-page composer popup.
   await chooseStoryFile(page, '#story-image-camera');
   await expect(page.getByRole('heading', { name: 'Share a story' })).toBeVisible();
   await expect(page.locator('.story-composer').getByText('Cancel')).toBeVisible();
@@ -286,34 +265,33 @@ test('posting a story shows it in your story and viewers', async ({ page }) => {
   await page.locator('#story-caption').fill(caption);
   await page.getByRole('button', { name: 'Post story' }).click();
   await expect(page).toHaveURL(/\/stories\?story=.*&carousel=1#story-slide-/);
-  const slide = page.locator('.expanded-slide--selected');
-  const card = slide.locator('.story-card--expanded');
-  await expect(card).toBeVisible();
-  const image = card.locator('img.story-image');
+  const active = page.locator('.story-carousel__card[data-active="true"]');
+  await expect(active).toBeVisible();
+  const image = active.locator('img.story-carousel__image');
   await expect(image).toBeVisible();
   await expect
     .poll(() => image.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0))
     .toBe(true);
-  await expect(card).toContainText('your story');
-  await expect(card).toContainText(caption);
-  const ownCommentText = `e2e own comment ${Date.now()}`;
-  await expect(slide.locator('#comment-text')).toBeVisible();
-  await expect(slide.locator('.comment-note')).toHaveCount(0);
-  await slide.locator('#comment-text').fill(ownCommentText);
-  await slide.locator('.comment-send').click();
-  await expect(page).toHaveURL(/\/stories\?story=.*&carousel=1#story-slide-/);
-  await expect(page.locator('.expanded-slide--selected .stories-comments')).toContainText(
-    ownCommentText,
-  );
-  await expectSlideCentered(page, page.locator('.expanded-slide--selected'));
+  await expect(active).toContainText('your story');
+  await expect(active).toContainText(caption);
 
-  // Back in the rail the own story is the first "your story" card.
-  await page.getByRole('link', { name: 'Close story' }).click();
+  const ownCommentText = `e2e own comment ${Date.now()}`;
+  const reply = page.locator('#morph-reply');
+  await expect(reply).toBeVisible();
+  await reply.fill(ownCommentText);
+  await page.locator('[data-morph-reply] button[type="submit"]').click();
+  await expect(page).toHaveURL(/\/stories\?story=.*&carousel=1#story-slide-/);
+  await expect(
+    active.locator('.story-carousel__chat-item').filter({ hasText: ownCommentText }),
+  ).toBeVisible();
+
+  // Close the underlay chat, then collapse back to the circular rail where the
+  // own story is pinned first.
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.story-carousel')).toHaveAttribute('data-chat-open', 'false');
+  await page.keyboard.press('Escape');
   await expect(page).toHaveURL(`${ORIGIN}/stories`);
-  const ownCard = page
-    .getByRole('region', { name: 'Active stories' })
-    .locator('a.story-card')
-    .first();
+  const ownCard = page.locator('.story-carousel__slot').first();
   await expect(ownCard).toContainText('your story');
   await expect(ownCard).toContainText(caption);
 });
@@ -323,25 +301,13 @@ test('a mutual can comment on a story', async ({ page }) => {
   await signIn(page, 'alice');
   await page.goto(`/stories?story=${encodeURIComponent(`${members.bob.did}/3n4tvsdxz2222`)}`);
   const text = `e2e comment ${Date.now()}`;
-  await page.locator('#comment-text').fill(text);
-  await page
-    .locator('.expanded-slide--selected')
-    .getByRole('button', { name: 'Send message' })
-    .click();
+  await page.locator('#morph-reply').fill(text);
+  await page.locator('[data-morph-reply] button[type="submit"]').click();
   await expect(page).toHaveURL(/\/stories\?story=.*&carousel=1#story-slide-/);
-  const slide = page.locator('.expanded-slide--selected');
-  const comments = slide.locator('.stories-comments');
-  await expect(comments.getByText(text)).toBeVisible();
-  // Alice's profile was synced into Bob's space for display. Earlier
-  // same-author messages in this session may group Alice's new message as a
-  // continuation bubble (no repeated name); the group's first row carries it.
-  const row = comments.locator('.comment-row').filter({ hasText: text });
-  await expect(row.locator('.comment-text')).toHaveText(text);
-  if ((await row.locator('.comment-name').count()) > 0) {
-    await expect(row.locator('.comment-name')).toHaveText('Alice');
-  } else {
-    await expect(row).toHaveClass(/chat-message--cont/);
-    await expect(comments.locator('.comment-row .comment-name').last()).toHaveText('Alice');
-  }
-  await expectSlideCentered(page, slide);
+  const active = page.locator('.story-carousel__card[data-active="true"]');
+  const row = active.locator('.story-carousel__chat-item').filter({ hasText: text });
+  await expect(row).toBeVisible();
+  await expect(row.locator('p')).toHaveText(text);
+  await expect(row).toHaveAttribute('data-own', 'true');
+  await expect(row.locator('.story-carousel__chat-item-head strong')).toHaveText('Alice');
 });

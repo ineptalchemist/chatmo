@@ -1,0 +1,720 @@
+---
+// Development-only D46 messages prototype: bare conversation list filling the
+// space from the shared top nav bar down to the dock. No `messages` heading
+// row, no `+` friend-actions button, no status row. Deterministic fixture cast
+// (fixed clock, no network); never production data. `/dev/messages` remains
+// the untouched reference preview.
+import '../../styles/tokens.css';
+import '../../styles/theme.css';
+import '../../styles/primitives.css';
+import '../../styles/global.css';
+import '../../styles/d46.css';
+import DevThemeToolbar from '../../components/DevThemeToolbar.astro';
+import AppTopBar from '../../components/AppTopBar.astro';
+import MessagesHub from '../../components/MessagesHub.astro';
+import MorphComposer from '../../components/MorphComposer.astro';
+import StoryDock from '../../components/StoryDock.astro';
+import type {
+  DirectMessageItem,
+  DirectThreadItem,
+  PublicProfile,
+} from '../../server/space-view';
+import {
+  buildComposeRecipientsView,
+  buildMessagesInboxView,
+  buildMessagesThreadView,
+  type MessagesInboxView,
+} from '../../server/views/messages-view';
+
+const NOW = '2026-12-21T18:00:00.000Z';
+
+const YOU_DID = 'did:plc:youyouyouyouyouyouyouyou';
+const BOB_DID = 'did:plc:bobbobbobbobbobbobbobbobb';
+const CAROL_DID = 'did:plc:carolcarolcarolcarolcaro';
+const ARI_DID = 'did:plc:ariariariariariariariari';
+const DANA_DID = 'did:plc:danadanadanadanadanadana';
+const ELI_DID = 'did:plc:elieliielieliielielieliel';
+const FAY_DID = 'did:plc:fayfayfayfayfayfayfayfayf';
+const GUS_DID = 'did:plc:gusgusgusgusgusgusgusgusg';
+
+const viewerProfile: PublicProfile = { displayName: 'you', handle: 'you.bsky.social' };
+const bobProfile: PublicProfile = { displayName: 'Bob', handle: 'bob.bsky.social' };
+const carolProfile: PublicProfile = { displayName: 'Carol', handle: 'carol.bsky.social' };
+const ariProfile: PublicProfile = { displayName: 'Ari', handle: 'ari.bsky.social' };
+const danaProfile: PublicProfile = { displayName: 'Dana', handle: 'dana.bsky.social' };
+const eliProfile: PublicProfile = { displayName: 'Eli', handle: 'eli.bsky.social' };
+const fayProfile: PublicProfile = { displayName: 'Fay', handle: 'fay.bsky.social' };
+const gusProfile: PublicProfile = { displayName: 'Gus', handle: 'gus.bsky.social' };
+
+const mutuals = [BOB_DID, CAROL_DID, ARI_DID, DANA_DID, ELI_DID, FAY_DID, GUS_DID];
+const profiles = new Map<string, PublicProfile | null>([
+  [BOB_DID, bobProfile],
+  [CAROL_DID, carolProfile],
+  [ARI_DID, ariProfile],
+  [DANA_DID, danaProfile],
+  [ELI_DID, eliProfile],
+  [FAY_DID, fayProfile],
+  [GUS_DID, gusProfile],
+]);
+
+function message(
+  repo: string,
+  rkey: string,
+  minutesAgo: number,
+  text: string,
+): DirectMessageItem {
+  const createdAt = new Date(Date.parse(NOW) - minutesAgo * 60_000).toISOString();
+  const uri = `at:space/${repo}/space.chatmo.direct/dm-preview/${repo}/space.chatmo.message/${rkey}`;
+  return { repo, rkey, text, createdAt, uri, cid: 'bafkreipreview' };
+}
+
+function thread(peerDid: string, messages: DirectMessageItem[]): DirectThreadItem {
+  const lastMessage = messages[messages.length - 1] as DirectMessageItem;
+  return { peerDid, messages, lastMessage, lastMessageAt: lastMessage.createdAt };
+}
+
+const bobMessages = [
+  message(YOU_DID, 'preview-1', 14, 'Are you going to the Saturday market?'),
+  message(BOB_DID, 'preview-2', 8, 'Yes - bringing a pot of soup as usual.'),
+  message(BOB_DID, 'preview-3', 5, 'I will save you a loaf from the corner stall.'),
+  message(YOU_DID, 'preview-4', 3, 'Perfect, thank you!'),
+  message(YOU_DID, 'preview-5', 1, 'See you around ten.'),
+];
+const carolMessages = [
+  message(CAROL_DID, 'preview-6', 32, 'the repair club is on for sunday'),
+  message(YOU_DID, 'preview-7', 28, 'bring the green lamp?'),
+  message(CAROL_DID, 'preview-8', 12, 'already in my bag — see you there'),
+];
+const ariMessages = [
+  message(ARI_DID, 'preview-9', 90, 'did you see the comet photos?'),
+  message(YOU_DID, 'preview-10', 70, 'not yet, send them over!'),
+  message(ARI_DID, 'preview-11', 47, 'just posted them — thanks for the rec!'),
+];
+const danaMessages = [
+  message(YOU_DID, 'preview-12', 220, 'how did the loaf turn out?'),
+  message(DANA_DID, 'preview-13', 180, 'the soup was perfect with it'),
+];
+const eliMessages = [
+  message(ELI_DID, 'preview-14', 380, 'leaving work now'),
+  message(ELI_DID, 'preview-15', 360, 'on my way — see you at the corner'),
+];
+const fayMessages = [
+  message(YOU_DID, 'preview-16', 1600, 'happy birthday!!'),
+  message(FAY_DID, 'preview-17', 1500, 'thank you!! bring photos next time'),
+];
+const gusMessages = [
+  message(GUS_DID, 'preview-18', 2900, 'the seedlings are finally in'),
+  message(YOU_DID, 'preview-19', 2800, 'can’t wait to see them'),
+];
+
+const threads = [
+  thread(BOB_DID, bobMessages),
+  thread(CAROL_DID, carolMessages),
+  thread(ARI_DID, ariMessages),
+  thread(DANA_DID, danaMessages),
+  thread(ELI_DID, eliMessages),
+  thread(FAY_DID, fayMessages),
+  thread(GUS_DID, gusMessages),
+];
+
+const inboxView = buildMessagesInboxView({
+  now: NOW,
+  threads,
+  hasMutuals: true,
+  mutualDids: mutuals,
+  profiles,
+});
+
+const inboxEmptyView = buildMessagesInboxView({
+  now: NOW,
+  threads: [],
+  hasMutuals: true,
+  mutualDids: mutuals,
+  profiles,
+});
+
+const inboxNoMutualsView = buildMessagesInboxView({
+  now: NOW,
+  threads: [],
+  hasMutuals: false,
+  mutualDids: [],
+});
+
+const threadViews = threads.map((item) =>
+  buildMessagesThreadView({
+    viewerDid: YOU_DID,
+    peerDid: item.peerDid,
+    now: NOW,
+    viewerProfile,
+    peerProfile: profiles.get(item.peerDid) ?? null,
+    messages: item.messages,
+    mutual: true,
+  }),
+);
+
+const composeRecipients = buildComposeRecipientsView({
+  mutuals,
+  threads,
+  profiles,
+});
+const composeNoMutuals = buildComposeRecipientsView({
+  mutuals: [],
+  threads: [],
+});
+
+type ScreenKey =
+  | 'mobile'
+  | 'mobile-keyboard'
+  | 'desktop'
+  | 'mobile-empty'
+  | 'desktop-empty'
+  | 'mobile-no-mutuals'
+  | 'desktop-no-mutuals';
+
+interface ScreenDef {
+  key: ScreenKey;
+  frame: 'mobile' | 'desktop';
+  inbox: 'populated' | 'empty' | 'no-mutuals';
+  title: string;
+  note: string;
+  /** Preview-only simulated software keyboard height inside the frame. */
+  keyboard?: number;
+}
+
+const ALL_SCREENS: ScreenDef[] = [
+  {
+    key: 'mobile',
+    frame: 'mobile',
+    inbox: 'populated',
+    title: 'Mobile · bare conversations list',
+    note: '390×844 · no messages title row, no + button, no status row · list fills from the top nav bar down to the dock',
+  },
+  {
+    key: 'mobile-keyboard',
+    frame: 'mobile',
+    inbox: 'populated',
+    title: 'Mobile · simulated keyboard',
+    note: '390×844 with a 300px simulated keyboard · shell/dock/list/chat shrink above the keyboard; compose popover stays anchored above the dock and search filters contacts',
+    keyboard: 300,
+  },
+  {
+    key: 'desktop',
+    frame: 'desktop',
+    inbox: 'populated',
+    title: 'Desktop · bare conversations list',
+    note: '1440×900 · 460px centered conversation column starting directly under the shared top nav bar',
+  },
+  {
+    key: 'mobile-empty',
+    frame: 'mobile',
+    inbox: 'empty',
+    title: 'Mobile · empty',
+    note: '390×844 · bare list shell · empty card with new message + circle links',
+  },
+  {
+    key: 'desktop-empty',
+    frame: 'desktop',
+    inbox: 'empty',
+    title: 'Desktop · empty',
+    note: '1440×900 · bare list shell · empty card',
+  },
+  {
+    key: 'mobile-no-mutuals',
+    frame: 'mobile',
+    inbox: 'no-mutuals',
+    title: 'Mobile · no mutuals',
+    note: '390×844 · bare list shell · invite card',
+  },
+  {
+    key: 'desktop-no-mutuals',
+    frame: 'desktop',
+    inbox: 'no-mutuals',
+    title: 'Desktop · no mutuals',
+    note: '1440×900 · bare list shell · invite card',
+  },
+];
+
+function viewFor(screen: ScreenDef): MessagesInboxView {
+  if (screen.inbox === 'empty') return inboxEmptyView;
+  if (screen.inbox === 'no-mutuals') return inboxNoMutualsView;
+  return inboxView;
+}
+
+const DEFAULT_KEYS = new Set<ScreenKey>(['mobile', 'desktop']);
+const selectedKey = Astro.url.searchParams.get('screen');
+const selected = ALL_SCREENS.find((screen) => screen.key === selectedKey) ?? null;
+const solo = selected !== null;
+const shownScreens = selected ? [selected] : ALL_SCREENS.filter((screen) => DEFAULT_KEYS.has(screen.key));
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content"
+    />
+    <link rel="icon" href="data:," />
+    <title>chatmo - messages prototype</title>
+    <link rel="preload" href="/fonts/SpaceMono-Bold.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/DMMono-Regular.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/DMMono-Medium.woff2" as="font" type="font/woff2" crossorigin />
+    <script is:inline>
+      // Mobile keyboard shell sync: keep --app-height/--app-offset-top tied to
+      // the visible viewport and flag html.keyboard-open when an editable field
+      // is focused while the visual viewport is shortened by the keyboard.
+      // interactive-widget=resizes-content covers Android Chrome; iOS Safari
+      // only resizes visualViewport, so the shared shell follows it here.
+      (() => {
+        const root = document.documentElement;
+        const vv = window.visualViewport;
+        if (!vv) return;
+        let frame = 0;
+        let baseline = vv.height;
+        let baselineWidth = vv.width;
+        let keyboardOpen = false;
+        const editableFocused = () => {
+          const el = document.activeElement;
+          return (
+            el instanceof HTMLElement &&
+            (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)
+          );
+        };
+        function sync() {
+          frame = 0;
+          if (Math.abs(vv.scale - 1) > 0.01) return;
+          const width = vv.width;
+          const height = vv.height;
+          if (!baseline || Math.abs(width - baselineWidth) > 20) {
+            baseline = height;
+            baselineWidth = width;
+            keyboardOpen = false;
+          }
+          const shrink = baseline - height;
+          const narrow =
+            (window.matchMedia?.('(hover: none), (pointer: coarse)').matches ?? false) ||
+            window.innerWidth <= 640;
+          if (narrow && editableFocused() && shrink >= 120) {
+            keyboardOpen = true;
+          } else if (keyboardOpen && shrink <= 1) {
+            keyboardOpen = false;
+            baseline = height;
+            baselineWidth = width;
+          } else if (!keyboardOpen && !editableFocused() && shrink > 1) {
+            baseline = height;
+            baselineWidth = width;
+          } else if (!keyboardOpen && shrink < -1) {
+            baseline = height;
+            baselineWidth = width;
+          }
+          root.style.setProperty('--app-height', `${Math.max(0, Math.round(height))}px`);
+          root.style.setProperty('--app-offset-top', `${Math.max(0, Math.round(vv.offsetTop))}px`);
+          root.classList.toggle('keyboard-open', keyboardOpen);
+        }
+        const queue = () => {
+          if (!frame) frame = requestAnimationFrame(sync);
+        };
+        vv.addEventListener('resize', queue, { passive: true });
+        vv.addEventListener('scroll', queue, { passive: true });
+        window.addEventListener('resize', queue, { passive: true });
+        document.addEventListener('focusin', queue);
+        document.addEventListener('focusout', queue);
+        sync();
+      })();
+    </script>
+  </head>
+  <body class:list={['preview', { 'preview--solo': solo }]}>
+    {!solo && <DevThemeToolbar active="messages-proto" />}
+    {!solo && (
+      <header class="preview-head">
+        <p class="preview-kicker">Development preview · messages prototype</p>
+        <h1>Messages · bare list + shell dock</h1>
+        <p class="preview-intro">
+          The <code>messages</code> title row, <code>+</code> friend-actions button, and status
+          row are gone; the conversation list starts directly under the shared top nav bar (with
+          4px bottom padding) and continues all the way to the bottom of the screen. Clicking a
+          conversation card grows in place into a full chat panel, pushing sibling cards out of
+          the way without a page swap and stopping 8px above the floating composer. The avatar/name
+          header stays put; the bottom-right <code>&lt;</code> button, double click/tap, a right
+          back-swipe on the expanded card, or Escape collapses it. The shared dock floats above
+          the chat and morphs into the message composer while expanded. Its compose button opens
+          the contact popover with a compact search field that narrows mutuals by name or handle
+          (arrow keys move through matches, Enter opens the first, Escape clears the query before
+          dismissing the popover). The shell also tracks the mobile visual viewport: when the
+          software keyboard opens, the dock, list, popover and expanded card resize above it
+          instead of hiding behind it. Try <code>mobile-keyboard</code> for a simulated 300px
+          keyboard. The soft-dot microtext row reads <code>x unread messages</code> on the left
+          and holds a bare search icon on the right that expands into a compact conversation
+          filter on click; clicking a contact in the dock popover's results opens that
+          conversation card in place. The old <code>/dev/messages</code> preview remains the
+          reference.
+        </p>
+        <p class="preview-links">
+          Single screens:
+          {ALL_SCREENS.map((screen, index) => (
+            <>
+              {index > 0 && <span aria-hidden="true"> · </span>}
+              <a href={`/dev/messages-prototype?screen=${screen.key}`}>{screen.key}</a>
+            </>
+          ))}
+        </p>
+      </header>
+    )}
+
+    <div class="screens">
+      {shownScreens.map((screen) => (
+        <section
+          class:list={['screen-block', `screen-block--${screen.frame}`]}
+          id={`screen-${screen.key}`}
+          aria-label={screen.title}
+        >
+          {!solo && (
+            <h2 class="screen-label">
+              {screen.title}
+              <span class="screen-note">{screen.note}</span>
+            </h2>
+          )}
+          <div
+            class:list={[
+              'frame',
+              `frame--${screen.frame}`,
+              { 'frame--solo': solo, 'frame--keyboard': Boolean(screen.keyboard) },
+            ]}
+            data-frame={screen.frame}
+            style={screen.keyboard ? `--keyboard-inset: ${screen.keyboard}px;` : undefined}
+          >
+            <div class="app-shell preview-shell">
+              <AppTopBar
+                variant="messages"
+                viewer={{ did: YOU_DID, profile: viewerProfile }}
+              />
+              <div class="messages-page">
+                <div class="messages-inner">
+                  <div class="messages-stage" data-messages-stage={viewFor(screen).kind}>
+                    <MessagesHub
+                      view={viewFor(screen)}
+                      composePopoverId={`${screen.key}-compose-chooser`}
+                      unreadCount={viewFor(screen).kind === 'ready' ? 3 : 0}
+                      conversationViews={threadViews}
+                    />
+                  </div>
+                </div>
+              </div>
+              <div class="messages-dock">
+                <div class="morph-dock d46-dock-surface" data-morph-dock>
+                  <div class="morph-dock__composer d46-morph-panel">
+                    <MorphComposer
+                      kind="message"
+                      inputId={`${screen.key}-morph-message`}
+                      label="Write a message"
+                      placeholder="write a message…"
+                      sendLabel="Send message"
+                      maxlength={1000}
+                    />
+                  </div>
+                  <StoryDock
+                    idPrefix={`${screen.key}-`}
+                    active="messages"
+                    recipients={screen.inbox === 'no-mutuals' ? composeNoMutuals : composeRecipients}
+                    recipientSearch
+                  />
+                </div>
+              </div>
+            </div>
+            {screen.keyboard && (
+              <div class="keyboard-sim" aria-hidden="true">
+                <span class="keyboard-sim__label">keyboard · preview</span>
+              </div>
+            )}
+          </div>
+        </section>
+      ))}
+    </div>
+
+    <script>
+      // Preview-only glue: the morphing dock's message composer forwards text
+      // to the expanded chat panel, closes dock popovers on expansion, and
+      // clears drafts on collapse.
+      function setupMorphDocks(): void {
+        for (const screen of document.querySelectorAll<HTMLElement>('.screen, .preview-shell')) {
+          const hub = screen.querySelector<HTMLElement>('.messages-hub');
+          const form = screen.querySelector<HTMLFormElement>('[data-morph-message]');
+          const input = form?.querySelector<HTMLInputElement>('input[name="text"]') ?? null;
+          const dock = screen.querySelector<HTMLElement>('[data-morph-dock]');
+          if (!hub || !form || !input || !dock) continue;
+
+          form.addEventListener('submit', (event) => {
+            event.preventDefault();
+            const text = input.value.trim();
+            if (!text) return;
+            hub.dispatchEvent(
+              new CustomEvent('messages-hub:send', { detail: { text }, bubbles: true }),
+            );
+            input.value = '';
+          });
+
+          let lastState = hub.dataset.state ?? 'list';
+          const sync = (): void => {
+            const state = hub.dataset.state ?? 'list';
+            if (state === lastState) return;
+            lastState = state;
+            if (state === 'expanded') {
+              for (const popover of dock.querySelectorAll<
+                HTMLElement & { hidePopover?: () => void }
+              >('[data-dock-popover][popover]')) {
+                if (popover.matches(':popover-open')) popover.hidePopover?.();
+              }
+            } else {
+              input.blur();
+              input.value = '';
+            }
+          };
+          new MutationObserver(sync).observe(hub, {
+            attributes: true,
+            attributeFilter: ['data-state'],
+          });
+          sync();
+        }
+      }
+      setupMorphDocks();
+
+      // Preview-only: publish each shell's visible height so the searchable
+      // compose popover can cap itself to the space above the dock, including
+      // when the simulated keyboard shrinks the shell.
+      function setupShellHeights(): void {
+        for (const shell of document.querySelectorAll<HTMLElement>('.preview-shell')) {
+          const sync = (): void => {
+            shell.style.setProperty(
+              '--shell-height',
+              `${Math.round(shell.getBoundingClientRect().height)}px`,
+            );
+          };
+          if (typeof ResizeObserver !== 'undefined') new ResizeObserver(sync).observe(shell);
+          window.addEventListener('resize', sync, { passive: true });
+          window.visualViewport?.addEventListener('resize', sync, { passive: true });
+          sync();
+        }
+      }
+      setupShellHeights();
+    </script>
+  </body>
+</html>
+
+<style>
+  :global(html) {
+    background: var(--color-bg);
+  }
+
+  /* D46 messages preview page handles. Shared chrome/primitives live in
+     d46.css; hub/card handles live in MessagesHub.astro. */
+  .preview {
+    --d46-preview-intro-max: 52rem;
+    --messages-dock-bottom: max(clamp(28px, 4.5dvh, 40px), calc(var(--safe-bottom) + 20px));
+    --messages-dock-bottom-keyboard: max(8px, calc(var(--safe-bottom) + 4px));
+    --messages-dock-clear-extra: 16px;
+    --messages-dock-clear-keyboard: 32px;
+    --messages-morph-duration: 400ms;
+    --messages-morph-ease: cubic-bezier(0.33, 1, 0.68, 1);
+    --messages-morph-open-w: min(600px, calc(100% - 20px));
+    --messages-morph-tab-motion: 240ms cubic-bezier(0.33, 1, 0.68, 1);
+    --keyboard-sim-bg: linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--shell) 88%, #000) 0%,
+      color-mix(in srgb, var(--shell) 80%, #000) 100%
+    );
+    --keyboard-sim-border: 1px solid color-mix(in srgb, var(--line) 65%, transparent);
+  }
+
+  @media (max-width: 1023px) {
+    .frame--mobile.frame--solo {
+      height: var(--app-height, 100dvh);
+    }
+  }
+
+  .preview-shell {
+    position: absolute;
+    inset: 0 0 var(--keyboard-inset, 0px) 0;
+    top: 0;
+    width: 100%;
+    height: auto;
+    max-height: none;
+    min-height: 0;
+    overflow: hidden;
+    background: var(--color-bg);
+    font-family: var(--typography-family-ui);
+  }
+
+  .preview-shell :global(.app-topbar--messages) {
+    padding-bottom: 4px;
+  }
+
+  .messages-page {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-height: 0;
+    width: 100%;
+    overflow: hidden;
+  }
+
+  .messages-inner {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    width: 100%;
+    min-height: 0;
+  }
+
+  .messages-stage {
+    --messages-dock-clear: calc(
+      var(--size-dock-h) + var(--messages-dock-bottom) + var(--messages-dock-clear-extra)
+    );
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    width: 100%;
+    min-height: 0;
+  }
+
+  /* Floating dock: overlays the full-height conversation list instead of
+     occupying a footer lane; the list scrolls underneath it and reserves
+     --messages-dock-clear at the end so the last card can clear the pill. */
+  .messages-dock {
+    position: absolute;
+    z-index: 13;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    display: flex;
+    justify-content: center;
+    padding: 0 0 var(--messages-dock-bottom);
+    pointer-events: none;
+  }
+
+  .messages-dock > .morph-dock {
+    pointer-events: auto;
+  }
+
+  /* Keyboard up (simulated or real): the dock sits just above the keyboard
+     instead of keeping the home-indicator breathing room, and the list's
+     bottom clearance follows it. */
+  .frame--keyboard .messages-dock,
+  :global(html.keyboard-open) .messages-dock {
+    padding-bottom: var(--messages-dock-bottom-keyboard);
+  }
+
+  .frame--keyboard .messages-stage,
+  :global(html.keyboard-open) .messages-stage {
+    --messages-dock-clear: calc(var(--size-dock-h) + var(--messages-dock-clear-keyboard));
+  }
+
+  .keyboard-sim {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 30;
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    height: var(--keyboard-inset, 0px);
+    padding-top: 14px;
+    border-top: var(--keyboard-sim-border);
+    background: var(--keyboard-sim-bg);
+    color: var(--muted);
+    font-size: 9.5px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    pointer-events: none;
+  }
+
+  .keyboard-sim__label {
+    padding: 4px 10px;
+    border: 1px solid color-mix(in srgb, var(--line) 55%, transparent);
+    border-radius: var(--radius-pill);
+    background: color-mix(in srgb, var(--shell) 70%, transparent);
+  }
+
+  /* Story dock <-> message composer morph: one shared pill surface whose
+     width grows to match the expanded chat panel while the dock tabs/camera
+     fade out and the message input fades in. */
+  .morph-dock {
+    position: relative;
+    display: flex;
+    align-items: stretch;
+    width: var(--size-dock-w);
+    height: var(--size-dock-h);
+    margin-inline: auto;
+    transition:
+      width var(--messages-morph-duration) var(--messages-morph-ease),
+      border-color 0.16s ease,
+      box-shadow 0.2s ease;
+  }
+
+  .preview-shell:has(:global(.messages-hub[data-state='expanded'])) .morph-dock {
+    width: var(--messages-morph-open-w);
+    border: var(--d46-dock-border-open);
+  }
+
+  .morph-dock :global(.story-dock) {
+    position: absolute;
+    z-index: 1;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+
+  .morph-dock :global(.story-dock .dock) {
+    width: 100%;
+    height: 100%;
+    border: 0;
+    border-radius: inherit;
+    background: transparent;
+    box-shadow: none;
+    backdrop-filter: none;
+  }
+
+  .morph-dock :global(.story-dock .dock-tab),
+  .morph-dock :global(.story-dock .dock-camera) {
+    visibility: visible;
+    transition:
+      opacity 180ms ease,
+      transform var(--messages-morph-tab-motion),
+      visibility 0s linear 0s;
+  }
+
+  .preview-shell:has(:global(.messages-hub[data-state='expanded']))
+    .morph-dock
+    :global(.story-dock .dock-tab),
+  .preview-shell:has(:global(.messages-hub[data-state='expanded']))
+    .morph-dock
+    :global(.story-dock .dock-camera) {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transform: scale(0.9);
+    transition:
+      opacity 160ms ease,
+      transform var(--messages-morph-tab-motion),
+      visibility 0s linear 160ms;
+  }
+
+  .morph-dock__composer {
+    transition:
+      opacity 180ms ease,
+      transform var(--messages-morph-tab-motion),
+      visibility 0s linear 180ms;
+  }
+
+  .preview-shell:has(:global(.messages-hub[data-state='expanded'])) .morph-dock__composer {
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+    transform: translateY(0);
+    transition:
+      opacity 220ms ease 60ms,
+      transform 300ms var(--messages-morph-ease) 20ms,
+      visibility 0s linear 0s;
+  }
+</style>

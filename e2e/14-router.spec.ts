@@ -78,15 +78,14 @@ test('client navigation swaps app pages without a full reload; back/forward and 
   await page.keyboard.press('Escape');
   await expect(page.locator('.story-composer')).toBeHidden();
 
-  // Client swap into the expanded carousel: the swapped root is enhanced
-  // (per-root init on page-load) and the window marker survives.
-  await page.locator('a.story-card').first().click();
+  // D46 in-place expansion on the already-mounted carousel: URL updates via
+  // history.replaceState without a router swap, and collapsing restores the
+  // rail URL while keeping the same window marker.
+  await page.locator('.story-carousel__open').first().click();
   await expect(page).toHaveURL(/\/stories\?story=.*&carousel=1#story-slide-/);
-  await expect(page.locator('.expanded-carousel')).toHaveAttribute('data-enhanced', 'true');
-  await expect(page.locator('.expanded-slide--selected')).toBeVisible();
+  await expect(page.locator('.story-carousel__card[data-active="true"]')).toBeVisible();
   expect(await windowMarker(page)).toBe('kept');
-
-  await page.goBack();
+  await page.locator('.story-carousel__card[data-active="true"] [data-carousel-close]').click();
   await expect(page).toHaveURL(`${ORIGIN}/stories`);
   await expect(page.locator('[data-stories-stage]')).toBeVisible();
   expect(await windowMarker(page)).toBe('kept');
@@ -100,19 +99,23 @@ test('data-astro-reload forms keep full-document navigation', async ({ page }) =
   // inline message POSTs stay client-swapped.
   await page.goto('/stories');
   await expect(page.locator('#story-composer-form')).toHaveAttribute('data-astro-reload', '');
-  await page.locator('a.story-card').first().click();
+  await page.locator('.story-carousel__open').first().click();
   await expect(page).toHaveURL(/\/stories\?story=.*&carousel=1#story-slide-/);
-  const selectedSlide = page.locator('.expanded-slide--selected');
-  await expect(selectedSlide).toHaveAttribute('data-comments-loaded', 'true');
-  await expect(selectedSlide.locator('.comment-bar')).not.toHaveAttribute('data-astro-reload');
+  const selectedSlot = page
+    .locator('.story-carousel__card[data-active="true"]')
+    .locator('xpath=ancestor::li[1]');
+  await expect(selectedSlot).toHaveAttribute('data-comments-loaded', 'true');
+  await expect(page.locator('.story-carousel__chat-composer')).not.toHaveAttribute(
+    'data-astro-reload',
+  );
 
   // Sign out is a full document load: window marker is gone and the login
   // page renders the signed-out notice.
-  await page.goto('/profile');
-  await expect(page.getByRole('heading', { name: 'your circle', level: 2 })).toBeVisible();
-  await expect(page.locator('form.sign-out-form')).toHaveAttribute('data-astro-reload', '');
+  await page.goto('/profile?tab=settings');
+  await expect(page.locator('#profile-panel-settings')).toBeVisible();
+  await expect(page.locator('form.settings-signout-form')).toHaveAttribute('data-astro-reload', '');
   await setWindowMarker(page);
-  await page.getByRole('button', { name: 'Sign out' }).click();
+  await page.getByRole('button', { name: /^sign out$/i }).click();
   await expect(page).toHaveURL(`${ORIGIN}/?signedout=1`);
   await expect(page.getByRole('heading', { name: 'come on in' })).toBeVisible();
   await expect(page.getByRole('status')).toHaveText("you've been signed out.");
@@ -120,36 +123,32 @@ test('data-astro-reload forms keep full-document navigation', async ({ page }) =
   await expect(page.locator('form[action="/login"]')).toHaveAttribute('data-astro-reload', '');
 });
 
-test('unloaded CommentBar fallback uses a full-document 302 POST', async ({ page }) => {
+test('live story reply posts the D44 JSON boundary without a full-document reload', async ({
+  page,
+}) => {
   test.setTimeout(120_000);
   await signIn(page, 'alice');
   await page.goto('/stories');
-  await page.locator('a.story-card').first().click();
+  await page.locator('.story-carousel__open').first().click();
   await expect(page).toHaveURL(/\/stories\?story=.*&carousel=1#story-slide-/);
-  const lazySlide = page.locator('.expanded-slide--selected');
-  await lazySlide.evaluate((slide) => {
-    (slide as HTMLElement).dataset.commentsLoaded = 'false';
-  });
-  await expect(lazySlide).toHaveAttribute('data-comments-loaded', 'false');
-  await setWindowMarker(page, 'full-reload');
-  const text = `router lazy comment ${Date.now()}`;
-  const nativePost = page.waitForResponse(
+  const toggle = page.locator('.story-carousel__comments-toggle');
+  if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
+  await setWindowMarker(page, 'kept');
+  const text = `router live comment ${Date.now()}`;
+  const responsePromise = page.waitForResponse(
     (response) =>
-      response.url().startsWith(`${ORIGIN}/stories?story=`) &&
+      response.url().startsWith(`${ORIGIN}/stories`) &&
       response.request().method() === 'POST',
   );
-  const fallbackAttribute = await lazySlide.evaluate((slide, draft) => {
-    const form = slide.querySelector<HTMLFormElement>('.comment-bar');
-    const input = form?.querySelector<HTMLInputElement>('.comment-input');
-    if (!form || !input) throw new Error('lazy CommentBar missing');
-    input.value = draft;
-    form.requestSubmit();
-    return form.getAttribute('data-astro-reload');
-  }, text);
-  expect(fallbackAttribute).toBe('');
-  expect((await nativePost).status()).toBe(302);
-  await expect(page.locator('.expanded-slide--selected')).toContainText(text);
-  expect(await windowMarker(page)).toBeUndefined();
+  await page.locator('#morph-reply').fill(text);
+  await page.locator('[data-morph-reply] button[type="submit"]').click();
+  const response = await responsePromise;
+  expect(response.status()).toBe(201);
+  expect(response.request().headers()['x-chatmo-mutation']).toBe('1');
+  await expect(
+    page.locator('.story-carousel__card[data-active="true"] .story-carousel__chat-item p'),
+  ).toContainText(text);
+  expect(await windowMarker(page)).toBe('kept');
 });
 
 test('no-JS navigation stays native', async ({ page, browser }) => {
@@ -175,6 +174,7 @@ test('no-JS navigation stays native', async ({ page, browser }) => {
     .getByRole('link', { name: 'stories' })
     .click();
   await expect(noJsPage).toHaveURL(`${ORIGIN}/stories`);
-  await expect(noJsPage.getByRole('region', { name: 'Active stories' })).toBeVisible();
+  await expect(noJsPage.locator('.story-carousel')).toBeVisible();
+  await expect(noJsPage.locator('.story-carousel__slot').first()).toBeVisible();
   await noJsContext.close();
 });

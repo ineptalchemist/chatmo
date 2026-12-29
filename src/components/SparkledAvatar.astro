@@ -1,0 +1,113 @@
+---
+// Shared 44x44 framed profile avatar: 32px Avatar circle + the canonical
+// framed SparkleGroup trio. Used by ProfileButton and MessagesHub so the
+// avatar composition and its CSS handles live in one place.
+// Props: hasAvatar, src, initial, tint, size, class, avatarClass, imageClass,
+// sparkleClass. Tests: profile-hub, messages-hub units.
+import Avatar from './Avatar.astro';
+import SparkleGroup from './SparkleGroup.astro';
+
+interface Props {
+  hasAvatar: boolean;
+  src: string;
+  initial: string;
+  tint: string;
+  size?: number;
+  class?: string;
+  avatarClass?: string;
+  imageClass?: string;
+  sparkleClass?: string;
+}
+
+const {
+  hasAvatar,
+  src,
+  initial,
+  tint,
+  size = 32,
+  class: className,
+  avatarClass,
+  imageClass,
+  sparkleClass,
+} = Astro.props;
+
+const avatarClasses = ['sparkled-avatar__avatar', ...(avatarClass ? [avatarClass] : [])];
+const imageClasses = ['sparkled-avatar__avatar--img', ...(imageClass ? [imageClass] : [])];
+const sparkleClasses = ['sparkled-avatar__sparkles', ...(sparkleClass ? [sparkleClass] : [])].join(' ');
+---
+
+<span class:list={['sparkled-avatar', className]} aria-hidden="true">
+  <Avatar
+    hasAvatar={hasAvatar}
+    src={src}
+    initial={initial}
+    tint={tint}
+    class={avatarClasses}
+    imageClass={imageClasses}
+    size={size}
+  />
+  <SparkleGroup variant="empty" tone="rose" framed class={sparkleClasses} />
+</span>
+
+<style>
+  /* Sparkled avatar design handles */
+  .sparkled-avatar {
+    --sparkled-avatar-frame: 44px;
+    --sparkled-avatar-size: var(--size-profile-avatar, 32px);
+    --sparkled-avatar-border: 1px solid color-mix(in srgb, var(--brand-spark-two) 35%, transparent);
+    --sparkled-avatar-radius: var(--radius-pill);
+    --sparkled-avatar-bg: var(--chip);
+    --sparkled-avatar-img-bg: var(--color-surface);
+    --sparkled-avatar-color: var(--ink-on-accent);
+    --sparkled-avatar-font-size: 13px;
+    --sparkled-avatar-font-weight: 500;
+    --sparkled-avatar-tint-rose: var(--action-a);
+    --sparkled-avatar-tint-iris: var(--action-b);
+    --sparkled-avatar-tint-neutral: var(--chip);
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    width: var(--sparkled-avatar-frame);
+    height: var(--sparkled-avatar-frame);
+    border-radius: var(--sparkled-avatar-radius);
+    color: var(--sparkled-avatar-color);
+  }
+
+  :global(.sparkled-avatar__avatar) {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    place-items: center;
+    width: var(--sparkled-avatar-size);
+    height: var(--sparkled-avatar-size);
+    overflow: hidden;
+    border: var(--sparkled-avatar-border);
+    border-radius: var(--sparkled-avatar-radius);
+    background: var(--sparkled-avatar-bg);
+    color: var(--sparkled-avatar-color);
+    font-size: var(--sparkled-avatar-font-size);
+    font-weight: var(--sparkled-avatar-font-weight);
+    line-height: 1.2;
+  }
+
+  :global(.sparkled-avatar__avatar--img) {
+    display: block;
+    object-fit: cover;
+    background: var(--sparkled-avatar-img-bg);
+  }
+
+  :global(.sparkled-avatar__avatar--gold),
+  :global(.sparkled-avatar__avatar--foam) {
+    background: var(--sparkled-avatar-tint-neutral);
+  }
+
+  :global(.sparkled-avatar__avatar--rose) {
+    background: var(--sparkled-avatar-tint-rose);
+  }
+
+  :global(.sparkled-avatar__avatar--iris) {
+    background: var(--sparkled-avatar-tint-iris);
+  }
+</style>

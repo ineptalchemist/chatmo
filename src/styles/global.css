@@ -215,6 +215,7 @@ textarea {
 /* Chrome and cards opt out of text selection; readable content stays
    selectable (comments, captions, alt text, errors, form inputs). */
 .topbar,
+.landing-header,
 .error-topbar,
 .dock,
 .story-indicator,

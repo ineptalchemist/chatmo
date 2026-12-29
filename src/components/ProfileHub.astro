@@ -1,0 +1,356 @@
+---
+// D46 prototype profile hub surface: a three-tab in-page switcher (profile /
+// friends / settings) driven by button press, replacing the profile button in
+// the top bar with icon tabs. The profile tab renders the public-facing
+// HomePage (what a visitor sees on /home/<did>); friends renders
+// ProfileFriendsPanel; settings renders ProfileSettingsPanel.
+// Props: view (ProfileView), homeView (HomeView), settingsView (SettingsView),
+// defaultTab, idPrefix, showHeader (false when AppTopBar owns ProfileTabs),
+// syncUrl (live page tab -> ?tab=). Fixtures: /dev/profile-prototype.
+// Tests: profile-hub-tabs, d46-refactor units.
+import SparkleGroup from './SparkleGroup.astro';
+import HomePage from './HomePage.astro';
+import ProfileTabs from './ProfileTabs.astro';
+import ProfileFriendsPanel from './ProfileFriendsPanel.astro';
+import ProfileSettingsPanel from './ProfileSettingsPanel.astro';
+import type { HomeView } from '../server/views/home-view';
+import type { ProfileView } from '../server/views/profile-view';
+import type { SettingsView } from '../server/views/settings-view';
+
+type TabKey = 'profile' | 'friends' | 'settings';
+const TABS: TabKey[] = ['profile', 'friends', 'settings'];
+
+interface Props {
+  view: ProfileView;
+  homeView: HomeView;
+  settingsView: SettingsView;
+  defaultTab?: TabKey;
+  idPrefix?: string;
+  showHeader?: boolean;
+  syncUrl?: boolean;
+}
+
+const {
+  view,
+  homeView,
+  settingsView,
+  defaultTab = 'profile',
+  idPrefix = '',
+  showHeader = true,
+  syncUrl = false,
+} = Astro.props;
+const activeTab: TabKey = TABS.includes(defaultTab) ? defaultTab : 'profile';
+---
+
+<div
+  class="profile-hub"
+  data-profile-hub
+  data-active-tab={activeTab}
+  {...(syncUrl ? { 'data-profile-hub-sync-url': 'true' } : {})}
+>
+  {showHeader && (
+    <header class="profile-topbar">
+      <a class="profile-brand" href="/stories" aria-label="chatmo stories">
+        <span class="profile-brand__wordmark">
+          <span>chatmo</span>
+          <SparkleGroup variant="wordmark" />
+        </span>
+        <span class="profile-brand__meta">for atmosphere</span>
+      </a>
+
+      <ProfileTabs activeTab={activeTab} idPrefix={idPrefix} />
+    </header>
+  )}
+
+  <section
+    class="profile-panel profile-panel--profile"
+    id={`${idPrefix}profile-panel-profile`}
+    role="tabpanel"
+    aria-labelledby={`${idPrefix}profile-tab-profile`}
+    tabindex="0"
+    hidden={activeTab !== 'profile'}
+  >
+    <HomePage view={homeView} />
+    {homeView.isOwner && (
+      <div class="profile-owner-links">
+        <a
+          class="d45-pill-btn d45-pill-btn--ghost profile-owner-link"
+          href="/profile/home#profile-editor"
+        >
+          edit profile
+        </a>
+        <a class="d45-pill-btn d45-pill-btn--ghost profile-owner-link" href="/profile/home">
+          edit home
+        </a>
+        <a
+          class="d45-pill-btn d45-pill-btn--ghost profile-owner-link"
+          href={`/home/${view.identity.did}`}
+        >
+          view page <span aria-hidden="true">↗</span>
+        </a>
+      </div>
+    )}
+  </section>
+
+  <section
+    class="profile-panel profile-panel--friends"
+    id={`${idPrefix}profile-panel-friends`}
+    role="tabpanel"
+    aria-labelledby={`${idPrefix}profile-tab-friends`}
+    tabindex="0"
+    hidden={activeTab !== 'friends'}
+  >
+    {view.alerts.length > 0 && (
+      <div class="friends-alerts">
+        {view.alerts.map((message) => (
+          <p class="friends-alert" role="alert">
+            {message}
+          </p>
+        ))}
+      </div>
+    )}
+
+    <ProfileFriendsPanel view={view} />
+  </section>
+
+  <section
+    class="profile-panel profile-panel--settings"
+    id={`${idPrefix}profile-panel-settings`}
+    role="tabpanel"
+    aria-labelledby={`${idPrefix}profile-tab-settings`}
+    tabindex="0"
+    hidden={activeTab !== 'settings'}
+  >
+    <ProfileSettingsPanel view={settingsView} />
+  </section>
+</div>
+
+<script>
+  import { initProfileHub } from './profile-hub';
+
+  initProfileHub();
+</script>
+
+<style>
+  /* D46 ProfileHub design handles — shell/brand/panel spacing and alerts.
+     Tab handles live in ProfileTabs.astro; shared list/action/preview handles
+     live in d46.css; friends/settings handles live in their components. */
+  .profile-hub {
+    --profile-hub-max-w: 1180px;
+    --profile-hub-gap: 16px;
+    --profile-brand-gap: 2px;
+    --profile-brand-wordmark-size: 20px;
+    --profile-brand-wordmark-weight: 700;
+    --profile-brand-wordmark-leading: 1.2;
+    --profile-brand-wordmark-tracking: -0.2px;
+    --profile-brand-meta-pad-left: 1px;
+    --profile-brand-meta-size: 9px;
+    --profile-brand-meta-leading: 1.15;
+    --profile-brand-meta-tracking: 0.045em;
+    --profile-brand-meta-opacity: 0.84;
+    --profile-focus-ring: 2px solid var(--focus-ring-shell);
+    --profile-focus-offset: 2px;
+    --profile-brand-focus-radius: 4px;
+    --profile-panel-profile-mt: 12px;
+    --profile-panel-friends-mt: 14px;
+    --profile-panel-settings-mt: 10px;
+    --profile-panel-profile-wide-mt: 18px;
+    --profile-panel-friends-wide-mt: 20px;
+    --profile-panel-settings-wide-mt: 14px;
+    --profile-alerts-gap: var(--space-2);
+    --profile-alerts-max-w: var(--size-profile-column-w);
+    --profile-alerts-mb: 16px;
+    --profile-alerts-wide-max-w: var(--size-messages-column-w);
+    --profile-alerts-wide-mb: var(--space-4);
+    --profile-alert-pad: var(--space-3) var(--space-4);
+    --profile-alert-border: var(--border-width) solid var(--color-danger);
+    --profile-alert-radius: var(--radius-control);
+    --profile-alert-bg: var(--color-danger-bg);
+    --profile-alert-color: var(--color-danger);
+    --profile-alert-size: var(--typography-size-body);
+    --profile-alert-leading: var(--typography-line-height-body);
+    --profile-home-identity-gap: 14px;
+    --profile-home-identity-pad: 20px 18px 18px;
+    --profile-home-bio-size: 13px;
+    --profile-home-bio-leading: 1.55;
+    --profile-home-content-gap: 14px;
+    --profile-home-content-pad: 18px 18px 20px;
+    --profile-home-description-size: 13px;
+    --profile-home-description-leading: 1.6;
+    --profile-home-link-min-h: 46px;
+    --profile-home-link-pad: 0 14px;
+    --profile-home-link-size: 13px;
+    --profile-home-photos-gap: 10px;
+    --profile-home-photo-radius: 14px;
+    --profile-owner-mt: 14px;
+    --profile-owner-gap: 2px;
+    --profile-owner-size: 11px;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    width: 100%;
+  }
+
+  /* Shared-style top bar; the three quiet icon tabs replace the profile button
+     on the right so the content can start directly beneath the top bar. */
+  .profile-topbar {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--profile-hub-gap);
+    width: 100%;
+    max-width: var(--profile-hub-max-w);
+    margin-inline: auto;
+  }
+
+  .profile-brand {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--profile-brand-gap);
+    min-width: 0;
+    color: var(--ink);
+    text-decoration: none;
+  }
+
+  .profile-brand__wordmark {
+    position: relative;
+    display: inline-flex;
+    align-items: flex-start;
+    gap: 0;
+    color: var(--ink);
+    font-family: var(--font-wordmark);
+    font-size: var(--profile-brand-wordmark-size);
+    font-weight: var(--profile-brand-wordmark-weight);
+    line-height: var(--profile-brand-wordmark-leading);
+    letter-spacing: var(--profile-brand-wordmark-tracking);
+  }
+
+  .profile-brand__meta {
+    padding-left: var(--profile-brand-meta-pad-left);
+    color: var(--muted);
+    font-size: var(--profile-brand-meta-size);
+    line-height: var(--profile-brand-meta-leading);
+    letter-spacing: var(--profile-brand-meta-tracking);
+    opacity: var(--profile-brand-meta-opacity);
+  }
+
+  .profile-brand:focus-visible {
+    outline: var(--profile-focus-ring);
+    outline-offset: var(--profile-focus-offset);
+    border-radius: var(--profile-brand-focus-radius);
+  }
+
+  .profile-panel {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .profile-panel:focus-visible {
+    outline: var(--profile-focus-ring);
+    outline-offset: var(--profile-focus-offset);
+  }
+
+  .profile-panel--profile {
+    margin-top: var(--profile-panel-profile-mt);
+  }
+
+  .profile-panel--friends {
+    margin-top: var(--profile-panel-friends-mt);
+  }
+
+  .profile-panel--settings {
+    margin-top: var(--profile-panel-settings-mt);
+  }
+
+  /* Alerts in the new look (role="alert" stays for assistive tech) */
+  .friends-alerts {
+    display: flex;
+    flex-direction: column;
+    gap: var(--profile-alerts-gap);
+    width: 100%;
+    max-width: var(--profile-alerts-max-w);
+    margin: 0 auto var(--profile-alerts-mb);
+  }
+
+  .friends-alerts .friends-alert {
+    margin: 0;
+    padding: var(--profile-alert-pad);
+    border: var(--profile-alert-border);
+    border-radius: var(--profile-alert-radius);
+    background: var(--profile-alert-bg);
+    color: var(--profile-alert-color);
+    font-size: var(--profile-alert-size);
+    line-height: var(--profile-alert-leading);
+  }
+
+  /* Mobile formatting pass: give each tab room to breathe. */
+
+  /* Profile tab — roomier home card padding, rhythm and readable body copy. */
+  .profile-panel--profile :global(.home-identity-block) {
+    gap: var(--profile-home-identity-gap);
+    padding: var(--profile-home-identity-pad);
+  }
+
+  .profile-panel--profile :global(.home-bio) {
+    font-size: var(--profile-home-bio-size);
+    line-height: var(--profile-home-bio-leading);
+  }
+
+  .profile-panel--profile :global(.home-content) {
+    gap: var(--profile-home-content-gap);
+    padding: var(--profile-home-content-pad);
+  }
+
+  .profile-panel--profile :global(.home-description) {
+    font-size: var(--profile-home-description-size);
+    line-height: var(--profile-home-description-leading);
+  }
+
+  .profile-panel--profile :global(.home-link) {
+    min-height: var(--profile-home-link-min-h);
+    padding: var(--profile-home-link-pad);
+    font-size: var(--profile-home-link-size);
+  }
+
+  .profile-panel--profile :global(.home-photos) {
+    gap: var(--profile-home-photos-gap);
+  }
+
+  .profile-panel--profile :global(.home-photo) {
+    border-radius: var(--profile-home-photo-radius);
+  }
+
+  .profile-owner-links {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: var(--profile-owner-gap);
+    margin-top: var(--profile-owner-mt);
+  }
+
+  .profile-owner-link {
+    font-size: var(--profile-owner-size);
+  }
+
+  @media (min-width: 1100px) {
+    .profile-panel--profile {
+      margin-top: var(--profile-panel-profile-wide-mt);
+    }
+
+    .profile-panel--friends {
+      margin-top: var(--profile-panel-friends-wide-mt);
+    }
+
+    .profile-panel--settings {
+      margin-top: var(--profile-panel-settings-wide-mt);
+    }
+
+    .friends-alerts {
+      max-width: var(--profile-alerts-wide-max-w);
+      margin: 0 auto var(--profile-alerts-wide-mb);
+    }
+  }
+</style>

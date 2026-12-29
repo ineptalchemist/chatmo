@@ -1,0 +1,335 @@
+---
+// Development-only D46 profile prototype: deterministic fixture cast (fixed
+// data, no network) rendering the three-tab ProfileHub surface (profile /
+// friends / settings; `&tab=` selects one) with shared d46 preview chrome.
+// `/dev/profile` remains the untouched reference preview.
+import '../../styles/tokens.css';
+import '../../styles/theme.css';
+import '../../styles/primitives.css';
+import '../../styles/global.css';
+import '../../styles/d46.css';
+import '../../styles/profile.css';
+import DevThemeToolbar from '../../components/DevThemeToolbar.astro';
+import ProfileHub from '../../components/ProfileHub.astro';
+import type { FriendsState, HomeItem, PublicProfile } from '../../server/space-view';
+import { buildProfileView } from '../../server/views/profile-view';
+import { buildHomeView } from '../../server/views/home-view';
+import { buildSettingsView } from '../../server/views/settings-view';
+
+const VIEWER_DID = 'did:plc:youyouyouyouyouyouyouyou';
+const viewerProfile: PublicProfile = {
+  displayName: 'you',
+  handle: 'you.bsky.social',
+  bio: 'Balcony gardener, soup bringer, slow morning person.',
+};
+
+const populatedFriends: FriendsState = {
+  friends: [
+    { did: 'did:plc:bobbobbobbobbobbobbobbobb', displayName: 'Bob', handle: 'bob.bsky.social' },
+    { did: 'did:plc:carolcarolcarolcarolcaro', displayName: 'Carol', handle: 'carol.bsky.social' },
+    { did: 'did:plc:ariariariariariariariari', displayName: 'Ari', handle: 'ari.bsky.social' },
+    { did: 'did:plc:danadanadanadanadanadana', displayName: 'Dana', handle: 'dana.bsky.social' },
+    { did: 'did:plc:elieliieliieliieliieliell', displayName: 'Eli', handle: 'eli.bsky.social' },
+    { did: 'did:plc:gusgusgusgusgusgusgusgusg', displayName: 'Gus', handle: 'gus.bsky.social' },
+  ],
+  incoming: [
+    {
+      did: 'did:plc:theotheotheotheotheotheo',
+      displayName: 'Theo',
+      handle: 'theo.bsky.social',
+      createdAt: '2026-12-17T16:00:00.000Z',
+    },
+  ],
+  outgoing: [
+    {
+      did: 'did:plc:julesjulesjulesjulesjules',
+      displayName: 'Jules',
+      handle: 'jules.bsky.social',
+      createdAt: '2026-12-15T10:00:00.000Z',
+    },
+  ],
+};
+
+const emptyFriends: FriendsState = { friends: [], incoming: [], outgoing: [] };
+
+const populatedView = buildProfileView({
+  viewerDid: VIEWER_DID,
+  viewerProfile,
+  friends: populatedFriends,
+});
+
+const emptyView = buildProfileView({
+  viewerDid: VIEWER_DID,
+  viewerProfile,
+  friends: emptyFriends,
+});
+
+const viewerHomeBanner = { cid: 'bafkreiprofilehomebanner', mimeType: 'image/png', size: 74 };
+const viewerHomePhotoA = { cid: 'bafkreiprofilehomephotoa', mimeType: 'image/png', size: 74 };
+const viewerHomePhotoB = { cid: 'bafkreiprofilehomephotob', mimeType: 'image/png', size: 74 };
+const previewScenes: Record<string, string> = {
+  [viewerHomeBanner.cid]: '/dev/story-scenes/dusk.png',
+  [viewerHomePhotoA.cid]: '/dev/story-scenes/garden.png',
+  [viewerHomePhotoB.cid]: '/dev/story-scenes/sea.png',
+};
+const viewerHome: HomeItem = {
+  did: VIEWER_DID,
+  rkey: 'self',
+  updatedAt: '2026-12-14T12:00:00.000Z',
+  payload: {
+    v: 1,
+    theme: 'chatmo',
+    headline: 'Balcony garden',
+    status: 'Watering at dusk',
+    description: 'Tomatoes, herbs and a stubborn courgette on the third-floor balcony.',
+    links: [{ title: 'Community garden', url: 'https://example.org/garden' }],
+    photosAlt: ['Coral tomato seedlings', 'Teal watering can'],
+  },
+  banner: viewerHomeBanner,
+  photos: [viewerHomePhotoA, viewerHomePhotoB],
+};
+
+const populatedHomeView = buildHomeView({
+  viewerDid: VIEWER_DID,
+  subjectDid: VIEWER_DID,
+  profile: viewerProfile,
+  home: viewerHome,
+  mediaUrl: (_repo, cid) => previewScenes[cid] ?? '/dev/story-scenes/dusk.png',
+});
+
+const emptyHomeView = buildHomeView({
+  viewerDid: VIEWER_DID,
+  subjectDid: VIEWER_DID,
+  profile: viewerProfile,
+  home: null,
+});
+
+const settingsView = buildSettingsView();
+
+type ScreenKey =
+  | 'mobile-populated'
+  | 'mobile-empty'
+  | 'desktop-populated'
+  | 'desktop-empty';
+
+interface ScreenDef {
+  key: ScreenKey;
+  frame: 'mobile' | 'desktop';
+  state: 'populated' | 'empty';
+  title: string;
+  note: string;
+}
+
+const ALL_SCREENS: ScreenDef[] = [
+  {
+    key: 'mobile-populated',
+    frame: 'mobile',
+    state: 'populated',
+    title: 'Mobile · populated profile',
+    note: '390×844 · 3-tab profile hub: profile tab (public HomePage view) active; friends and settings tabs wired',
+  },
+  {
+    key: 'mobile-empty',
+    frame: 'mobile',
+    state: 'empty',
+    title: 'Mobile · empty profile',
+    note: '390×844 · profile tab default identity view; friends tab has empty circle',
+  },
+  {
+    key: 'desktop-populated',
+    frame: 'desktop',
+    state: 'populated',
+    title: 'Desktop · populated profile',
+    note: '1440×900 · 3-tab profile hub with the public profile page centered at 720px',
+  },
+  {
+    key: 'desktop-empty',
+    frame: 'desktop',
+    state: 'empty',
+    title: 'Desktop · empty profile',
+    note: '1440×900 · profile tab default identity view',
+  },
+];
+
+const TAB_KEYS = ['profile', 'friends', 'settings'] as const;
+type TabKey = (typeof TAB_KEYS)[number];
+const requestedTab = Astro.url.searchParams.get('tab');
+const selectedTab: TabKey = TAB_KEYS.includes(requestedTab as TabKey)
+  ? (requestedTab as TabKey)
+  : 'profile';
+
+const DEFAULT_KEYS = new Set<ScreenKey>(['mobile-populated', 'desktop-populated']);
+const selectedKey = Astro.url.searchParams.get('screen');
+const selected = ALL_SCREENS.find((screen) => screen.key === selectedKey) ?? null;
+const solo = selected !== null;
+const shownScreens = (selected
+  ? [selected]
+  : ALL_SCREENS.filter((screen) => DEFAULT_KEYS.has(screen.key))
+).map((screen) => ({
+  screen,
+  view: screen.state === 'empty' ? emptyView : populatedView,
+  homeView: screen.state === 'empty' ? emptyHomeView : populatedHomeView,
+}));
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <link rel="icon" href="data:," />
+    <title>chatmo - profile prototype</title>
+    <link rel="preload" href="/fonts/SpaceMono-Bold.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/DMMono-Regular.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/DMMono-Medium.woff2" as="font" type="font/woff2" crossorigin />
+  </head>
+  <body class:list={['preview', { 'preview--solo': solo }]}>
+    {!solo && <DevThemeToolbar active="profile-proto" />}
+    {!solo && (
+      <header class="preview-head">
+        <p class="preview-kicker">Development preview · profile prototype</p>
+        <h1>Profile hub · 3-tab redesign prototype</h1>
+        <p class="preview-intro">
+          Deterministic D46 profile prototype using the real
+          <code>buildProfileView</code>/<code>buildHomeView</code>/<code>buildSettingsView</code>
+          view models and the <code>ProfileHub</code> surface. The page is split into three
+          button-driven icon tabs sitting in the top bar where the profile button usually lives
+          (giving the content the full height beneath the wordmark): <strong>profile</strong>
+          (the public-facing page a visitor sees on
+          <code>/home/&lt;did&gt;</code>, rendered with <code>HomePage</code>),
+          <strong>friends</strong> (minimal invite + list management) and
+          <strong>settings</strong> (minimal palette, gentle-motion, sessions and sign-out
+          controls). The other tabs are wired so switching can be tried. Add
+          <code>&amp;tab=friends</code> or <code>&amp;tab=settings</code> to preview another tab;
+          <code>/profile</code> and <code>/dev/profile</code> stay untouched as the reference.
+        </p>
+        <p class="preview-links">
+          Single screens:
+          {ALL_SCREENS.map((screen, index) => (
+            <>
+              {index > 0 && <span aria-hidden="true"> · </span>}
+              <a href={`/dev/profile-prototype?screen=${screen.key}`}>{screen.key}</a>
+            </>
+          ))}
+          <br />
+          Tab views:
+          {TAB_KEYS.map((tab, index) => (
+            <>
+              {index > 0 && <span aria-hidden="true"> · </span>}
+              <a href={`/dev/profile-prototype?screen=mobile-populated&tab=${tab}`}>{tab}</a>
+            </>
+          ))}
+        </p>
+      </header>
+    )}
+
+    <div class="screens">
+      {shownScreens.map(({ screen, view, homeView }) => (
+        <section
+          class:list={['screen-block', `screen-block--${screen.frame}`]}
+          id={`screen-${screen.key}`}
+          aria-label={screen.title}
+        >
+          {!solo && (
+            <h2 class="screen-label">
+              {screen.title}
+              <span class="screen-note">{screen.note}</span>
+            </h2>
+          )}
+          <div
+            class:list={['frame', `frame--${screen.frame}`, { 'frame--solo': solo }]}
+            data-frame={screen.frame}
+          >
+            <div class="app-shell preview-shell">
+              <div class="page">
+                <ProfileHub
+                  view={view}
+                  homeView={homeView}
+                  settingsView={settingsView}
+                  defaultTab={selectedTab}
+                  idPrefix={`${screen.key}-`}
+                />
+              </div>
+            </div>
+          </div>
+        </section>
+      ))}
+    </div>
+  </body>
+</html>
+
+<style>
+  :global(html) {
+    background: var(--color-bg);
+  }
+
+  /* D46 profile preview page handles. Shared preview chrome/primitives live
+     in d46.css; hub/friends/settings handles live in their components. */
+  .preview {
+    --d46-preview-intro-max: 52rem;
+    --profile-preview-page-pad-top: calc(22px + var(--safe-top));
+    --profile-preview-page-pad-x: var(--space-5);
+    --profile-preview-page-pad-bottom: var(--space-6);
+    --profile-preview-page-wide-pad-top: calc(var(--space-8) + var(--safe-top));
+    --profile-preview-page-wide-pad-x: var(--size-gutter-desktop);
+    --profile-preview-page-wide-pad-bottom: calc(var(--space-12) + var(--safe-bottom));
+  }
+
+  .preview--solo {
+    min-height: 0;
+    height: 100vh;
+    overflow: hidden;
+  }
+
+  .preview--solo .screens {
+    display: block;
+  }
+
+  .preview--solo .screen-block {
+    width: 100%;
+    max-width: none;
+  }
+
+  .preview--solo .screen-block--mobile,
+  .preview--solo .screen-block--desktop {
+    flex: none;
+  }
+
+  /* The live /profile page anchors `.app-shell` to the viewport; inside a
+     preview frame anchor the same shell to the frame instead. */
+  .preview-shell {
+    position: absolute;
+    inset: 0;
+    top: 0;
+    width: 100%;
+    height: 100%;
+    max-height: none;
+    min-height: 0;
+    overflow: hidden;
+    background: var(--color-bg);
+    font-family: var(--typography-family-ui);
+  }
+
+  /* Layout rules shared verbatim with src/pages/profile.astro. */
+  .page {
+    flex: 1 1 auto;
+    min-height: 0;
+    width: 100%;
+    max-width: var(--size-viewport-desktop);
+    margin: 0 auto;
+    padding: var(--profile-preview-page-pad-top) var(--profile-preview-page-pad-x)
+      var(--profile-preview-page-pad-bottom);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+    scroll-padding-bottom: var(--profile-preview-page-pad-bottom);
+    font-family: var(--typography-family-ui);
+  }
+
+  @media (min-width: 1100px) {
+    .page {
+      padding: var(--profile-preview-page-wide-pad-top) var(--profile-preview-page-wide-pad-x)
+        var(--profile-preview-page-wide-pad-bottom);
+    }
+  }
+</style>

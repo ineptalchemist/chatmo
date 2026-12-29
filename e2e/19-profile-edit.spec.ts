@@ -7,7 +7,15 @@
 // both Alice and Bob across the earlier specs) with Bob as the mutual viewer,
 // and resets Carol's identity first so retries are deterministic.
 import { test, expect, type Page } from '@playwright/test';
-import { ORIGIN, fixtureMembers, signIn, signOut } from './helpers';
+import {
+  ORIGIN,
+  fixtureMembers,
+  openProfileFriends,
+  openStoryChat,
+  profileFriendRow,
+  signIn,
+  signOut,
+} from './helpers';
 
 // Distinct valid 8×8 PNGs from the fixture blob set: teal for uploads.
 const TEAL_PNG = Buffer.from(
@@ -136,8 +144,8 @@ test('profile editing: builder section, validation, avatar keep/replace/remove a
   await page.locator('#profile-bio').fill('Garden club and soup.');
   await page.getByRole('button', { name: 'Save profile' }).click();
   await expect(page).toHaveURL(`${ORIGIN}/profile`);
-  await expect(page.locator('.identity__name')).toHaveText('Carol Edited');
-  await expect(page.locator('.identity__handle')).toHaveText('@carol.test');
+  await expect(page.locator('.home-identity__name')).toHaveText('Carol Edited');
+  await expect(page.locator('.home-identity__handle')).toHaveText('@carol.test');
   await page.goto(`/home/${carolDid}`);
   await expect(page.locator('.home-identity__name')).toHaveText('Carol Edited');
   await expect(page.locator('.home-bio')).toHaveText('Garden club and soup.');
@@ -157,7 +165,7 @@ test('profile editing: builder section, validation, avatar keep/replace/remove a
   expect(uploaded.status).toBe(200);
   expect(uploaded.bytes).toBe(TEAL_PNG.length);
   expect(uploaded.etag).toBeTruthy();
-  const hubAvatar = page.locator('img.identity__avatar--img');
+  const hubAvatar = page.locator('img.home-avatar--img');
   await expect(hubAvatar).toHaveAttribute('src', `/avatar/${carolDid}`);
   await expect
     .poll(() => hubAvatar.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0))
@@ -180,7 +188,7 @@ test('profile editing: builder section, validation, avatar keep/replace/remove a
   await page.locator('#profile-displayName').fill('Carol Edited Two');
   await page.getByRole('button', { name: 'Save profile' }).click();
   await expect(page).toHaveURL(`${ORIGIN}/profile`);
-  await expect(page.locator('.identity__name')).toHaveText('Carol Edited Two');
+  await expect(page.locator('.home-identity__name')).toHaveText('Carol Edited Two');
   const kept = await avatarState(page, carolDid);
   expect(kept).toMatchObject({ status: 200, etag: uploaded.etag, bytes: TEAL_PNG.length });
 
@@ -199,19 +207,17 @@ test('profile editing: builder section, validation, avatar keep/replace/remove a
     )
     .toBe(true);
 
-  await page.goto('/profile');
-  const carolRow = page
-    .locator('.person-row--mutual')
-    .filter({ has: page.locator(`.person__handle[title="${carolDid}"]`) });
-  await expect(carolRow.locator('.person__name')).toHaveText('Carol Edited Two');
-  await expect(carolRow.locator('img.avatar--img')).toHaveAttribute(
+  await openProfileFriends(page);
+  const carolRow = profileFriendRow(page, 'mutual', carolDid);
+  await expect(carolRow.locator('.friend-name')).toHaveText('Carol Edited Two');
+  await expect(carolRow.locator('img.friend-avatar--img')).toHaveAttribute(
     'src',
     `/avatar/${carolDid}`,
   );
 
   await page.goto(`/messages/${carolDid}`);
   await expect(page.locator('.peer-name')).toHaveText('Carol Edited Two');
-  const peerAvatar = page.locator('img.peer-avatar--img');
+  const peerAvatar = page.locator('.peer-card img.d45-avatar-spark__img');
   await expect(peerAvatar).toHaveAttribute('src', `/avatar/${carolDid}`);
   await expect
     .poll(() => peerAvatar.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0))
@@ -221,9 +227,10 @@ test('profile editing: builder section, validation, avatar keep/replace/remove a
   // refreshed profile copy.
   await page.goto(`/stories?story=${encodeURIComponent(bobStory)}`);
   await expect(page).toHaveURL(/\/stories\?story=.*&carousel=1#story-slide-/);
+  await openStoryChat(page);
   const commentAuthor = page
-    .locator('.expanded-slide--selected a.comment-author-link')
-    .filter({ has: page.locator('.comment-name:text-is("Carol Edited Two")') });
+    .locator('.story-carousel__card[data-active="true"] .story-carousel__chat-author')
+    .filter({ hasText: 'Carol Edited Two' });
   await expect(commentAuthor.first()).toBeVisible();
 
   // Remove avatar: falls back to the initials chip everywhere and the proxy
@@ -234,8 +241,8 @@ test('profile editing: builder section, validation, avatar keep/replace/remove a
   await page.locator('#profile-avatar-remove').check();
   await page.getByRole('button', { name: 'Save profile' }).click();
   await expect(page).toHaveURL(`${ORIGIN}/profile`);
-  await expect(page.locator('img.identity__avatar--img')).toHaveCount(0);
-  await expect(page.locator('span.identity__avatar')).toBeVisible();
+  await expect(page.locator('img.home-avatar--img')).toHaveCount(0);
+  await expect(page.locator('span.home-avatar')).toBeVisible();
   expect((await avatarState(page, carolDid)).status).toBe(404);
   await page.goto(`/home/${carolDid}`);
   await expect(page.locator('img.home-avatar--img')).toHaveCount(0);
@@ -249,6 +256,6 @@ test('profile editing: builder section, validation, avatar keep/replace/remove a
   await page.locator('#profile-bio').fill('Repair club organiser.');
   await page.getByRole('button', { name: 'Save profile' }).click();
   await expect(page).toHaveURL(`${ORIGIN}/profile`);
-  await expect(page.locator('.identity__name')).toHaveText('Carol');
+  await expect(page.locator('.home-identity__name')).toHaveText('Carol');
   await signOut(page);
 });

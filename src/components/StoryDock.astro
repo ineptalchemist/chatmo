@@ -34,6 +34,8 @@ interface Props {
   // D43: recipient rows for the /messages compose popover (streamed promise on
   // the live inbox; resolved view in previews/gallery).
   recipients?: ComposeRecipientsView | Promise<ComposeRecipientsView>;
+  // D46 prototype opt-in: add the contact search field to the recipient popover.
+  recipientSearch?: boolean;
   // Preview-only: server-render the recipient popover open.
   composeOpen?: boolean;
 }
@@ -45,6 +47,7 @@ const {
   active = 'stories',
   chooserOpen = false,
   recipients,
+  recipientSearch = false,
   composeOpen = false,
 } = Astro.props;
 
@@ -115,13 +118,22 @@ const resolvedRecipients = streamedRecipients === null ? (recipients as ComposeR
       popover
       class="dock-recipients"
       data-dock-popover="compose"
+      data-recipient-searchable={recipientSearch ? 'true' : undefined}
       aria-label="New message"
       {...(composeOpen ? { open: true, 'data-compose-open': '' } : {})}
     >
       {streamedRecipients
-        ? streamedRecipients.then((view) => <ComposeRecipientList view={view} />)
+        ? streamedRecipients.then((view) => (
+            <ComposeRecipientList view={view} searchable={recipientSearch} idPrefix={idPrefix} />
+          ))
         : resolvedRecipients
-          ? <ComposeRecipientList view={resolvedRecipients} />
+          ? (
+              <ComposeRecipientList
+                view={resolvedRecipients}
+                searchable={recipientSearch}
+                idPrefix={idPrefix}
+              />
+            )
           : null}
     </div>
   )}
@@ -271,6 +283,17 @@ const resolvedRecipients = streamedRecipients === null ? (recipients as ComposeR
 
 <style>
   .story-dock {
+    /* StoryDock design handles */
+    --dock-border: 1px solid var(--line, var(--glass-border));
+    --dock-bg: color-mix(in srgb, var(--shell) 78%, transparent);
+    --dock-shadow: var(--shadow-dock), inset 0 1px rgba(255, 244, 232, 0.2);
+    --dock-blur: blur(var(--blur-glass-strong));
+    --dock-popover-border: 1px solid var(--line, var(--glass-border));
+    --dock-popover-radius: var(--radius-card-md);
+    --dock-popover-bg: color-mix(in srgb, var(--shell) 92%, transparent);
+    --dock-popover-shadow: var(--shadow-dock);
+    --dock-popover-blur: blur(var(--blur-glass-strong));
+    --dock-popover-max-h: min(22rem, 50dvh);
     position: relative;
     display: flex;
     flex-direction: column;
@@ -285,14 +308,14 @@ const resolvedRecipients = streamedRecipients === null ? (recipients as ComposeR
     align-items: stretch;
     width: var(--size-dock-w);
     height: var(--size-dock-h);
-    border: 1px solid var(--line, var(--glass-border));
+    border: var(--dock-border);
     border-radius: var(--radius-dock);
-    background-color: color-mix(in srgb, var(--shell) 78%, transparent);
+    background-color: var(--dock-bg);
     background-image: var(--grain);
     background-blend-mode: soft-light;
     background-size: var(--grain-tile);
-    box-shadow: var(--shadow-dock), inset 0 1px rgba(255, 244, 232, 0.2);
-    backdrop-filter: blur(var(--blur-glass-strong));
+    box-shadow: var(--dock-shadow);
+    backdrop-filter: var(--dock-blur);
     user-select: none;
     anchor-name: --dock-chooser;
     view-transition-name: dock;
@@ -385,12 +408,12 @@ const resolvedRecipients = streamedRecipients === null ? (recipients as ComposeR
     gap: var(--space-1);
     width: var(--size-dock-w);
     padding: 10px;
-    border: 1px solid var(--line, var(--glass-border));
-    border-radius: var(--radius-card-md);
-    background: color-mix(in srgb, var(--shell) 92%, transparent);
+    border: var(--dock-popover-border);
+    border-radius: var(--dock-popover-radius);
+    background: var(--dock-popover-bg);
     color: var(--ink, var(--color-text));
-    box-shadow: var(--shadow-dock);
-    backdrop-filter: blur(var(--blur-glass-strong));
+    box-shadow: var(--dock-popover-shadow);
+    backdrop-filter: var(--dock-popover-blur);
     overflow: visible;
     opacity: 0;
     transition:
@@ -402,11 +425,23 @@ const resolvedRecipients = streamedRecipients === null ? (recipients as ComposeR
   .dock-recipients {
     gap: 2px;
     padding: 10px 6px;
-    max-height: min(22rem, 50dvh);
+    max-height: var(--dock-popover-max-h);
     overflow-y: auto;
     overscroll-behavior: contain;
     -webkit-overflow-scrolling: touch;
     scroll-padding-block: var(--space-2);
+  }
+
+  /* Searchable compose popover (D46 prototype): the panel owns an inner
+     scroller so the search field stays pinned while results scroll. The cap
+     follows the visible app shell (--shell-height tracks visualViewport on
+     mobile) so the popover still fits above the dock when the keyboard is up. */
+  .dock-recipients[data-recipient-searchable='true'] {
+    overflow: hidden;
+    max-height: min(
+      var(--dock-popover-max-h),
+      max(11rem, calc(var(--shell-height, 100dvh) - var(--size-dock-h) - 88px))
+    );
   }
 
   .dock-chooser:popover-open,

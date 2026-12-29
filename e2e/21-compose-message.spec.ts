@@ -1,14 +1,16 @@
-// D43 compose-message from the messages tab: the persisted `<nav class="dock">`
+// D43/D46 compose-message from the messages tab: the persisted `<nav class="dock">`
 // centre swaps camera <-> compose across swaps/back-forward while the
 // page-owned recipient popover is replaced per render (fresh after a mutual
 // change); the empty inbox `new message` CTA and the centre both open the
-// recipient popover, rows link to `/messages/<did>?compose=1`, and the thread
+// searchable recipient popover. Choosing an existing conversation expands that
+// card in place and focuses the morph composer; a mutual with no thread (or
+// no-JS) still follows `/messages/<did>?compose=1` to the native thread, which
 // lands at latest with `#message-text` focused, the compose marker stripped
 // (no extra history entry) and scroll memory overridden. A non-mutual/error
 // peer ignores the marker; reduced-motion swaps stay clean and the native
 // popover/autofocus work without JavaScript.
 import { test, expect, type BrowserContext, type Page } from '@playwright/test';
-import { ORIGIN, fixtureMembers, signIn } from './helpers';
+import { ORIGIN, fixtureMembers, openProfileFriends, profileFriendRow, signIn } from './helpers';
 
 type MarkerWindow = Window & { __chatmoComposeMarker?: string };
 
@@ -248,9 +250,9 @@ test('compose handoff lands at the newest message over scroll memory', async ({ 
     .poll(() => page.evaluate((key) => sessionStorage.getItem(key), scrollKey))
     .toEqual(expect.stringContaining('.thread-scroll'));
 
-  // From the inbox compose popover, choose Bob: the thread lands at the
-  // bottom, focuses the composer, strips the marker and ignores the saved
-  // offset (compose landing wins).
+  // From the inbox compose popover, choose Bob: the existing conversation
+  // expands in place, the morph composer takes focus and the embedded chat
+  // log lands at its newest message.
   await page.goto('/messages');
   await expect(page.locator('[data-messages-stage="ready"]')).toBeVisible();
   const nav = page.getByRole('navigation', { name: 'Main menu' });
@@ -260,6 +262,23 @@ test('compose handoff lands at the newest message over scroll memory', async ({ 
   await composePopover
     .locator(`a.recipient-row[href="/messages/${bobDid}?compose=1"]`)
     .click();
+  await expect(page).toHaveURL(`${ORIGIN}/messages`);
+  await expect(page.locator('.messages-hub[data-state="expanded"]')).toBeVisible();
+  await expect(page.locator('.friend-item[data-active="true"]')).toContainText('Bob');
+  await expect(page.locator('#morph-message')).toBeFocused();
+  const chatScroll = page.locator('.friend-item[data-active="true"] [data-chat-scroll]');
+  await expect
+    .poll(() =>
+      chatScroll.evaluate(
+        (element) =>
+          element.scrollHeight - element.clientHeight - element.scrollTop,
+      ),
+    )
+    .toBeLessThanOrEqual(1);
+
+  // The native thread route still owns the one-shot ?compose=1 landing:
+  // latest scroll + composer focus + marker strip + ignores scroll memory.
+  await page.goto(`${threadPath}?compose=1`);
   await expect(page).toHaveURL(`${ORIGIN}${threadPath}`);
   await expect(page.locator('[data-thread-stage="thread"]')).toBeVisible();
   await expect(page.locator('#message-text')).toBeFocused();
@@ -393,18 +412,12 @@ test('recipient popover is fresh after a mutual state change (no-mutuals copy)',
 
     // Unfriend Carol: the next inbox render must replace the page-owned popover
     // with fresh rows (no-mutuals) while the persisted nav survives.
-    await page.goto('/profile');
-    const carolRow = page
-      .locator('.person-row--mutual')
-      .filter({ has: page.locator(`.person__handle[title="${carolDid}"]`) });
+    await openProfileFriends(page);
+    const carolRow = profileFriendRow(page, 'mutual', carolDid);
     await expect(carolRow).toBeVisible();
-    await carolRow.getByRole('button', { name: 'remove' }).click();
-    await expect(page).toHaveURL(`${ORIGIN}/profile`);
-    await expect(
-      page
-        .locator('.person-row--mutual')
-        .filter({ has: page.locator(`.person__handle[title="${carolDid}"]`) }),
-    ).toHaveCount(0);
+    await carolRow.getByRole('button', { name: 'Remove Carol' }).click();
+    await expect(page).toHaveURL(`${ORIGIN}/profile?tab=friends`);
+    await expect(profileFriendRow(page, 'mutual', carolDid)).toHaveCount(0);
     await page.goto('/messages');
   }
   await expect(page.locator('[data-messages-stage="no-mutuals"]')).toBeVisible();
