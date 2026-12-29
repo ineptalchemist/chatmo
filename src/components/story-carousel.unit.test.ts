@@ -200,6 +200,7 @@ describe('D46 single-component StoryCarousel', () => {
     expect(runtime).toContain('function setFocusDirection(');
     expect(runtime).toContain("root.dataset.focusDirection = delta > 0 ? 'ltr' : 'rtl';");
     expect(runtime).toContain('setFocusDirection(');
+    expect(runtime).toContain("root.dataset.carouselReady = 'true';");
     expect(runtime).toContain('if (count === 2) return index - selected;');
     expect(runtime).toContain('if (count <= 2) return [];');
     expect(runtime).toContain('if (count <= 2) return 0;');

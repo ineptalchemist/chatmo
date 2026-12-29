@@ -1890,6 +1890,7 @@ function setupCarousel(root: HTMLElement): void {
     else scrollChatToModeEdge(selectedIndex);
   }
   liveReady = true;
+  root.dataset.carouselReady = 'true';
   if (live && state === 'expanded') void ensureComments(selectedIndex);
 }
 

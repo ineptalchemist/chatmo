@@ -36,11 +36,13 @@ test('client navigation swaps app pages without a full reload; back/forward and 
   expect(await windowMarker(page)).toBe('kept');
 
   // Base visualViewport sync re-runs on astro:page-load after the swap
-  // replaced <html> attributes.
-  const appHeight = await page.evaluate(() =>
-    document.documentElement.style.getPropertyValue('--app-height'),
-  );
-  expect(appHeight).toMatch(/^\d+px$/);
+  // replaced <html> attributes. Poll: the swapped DOM can become visible a
+  // tick before astro:page-load re-publishes the style vars.
+  await expect
+    .poll(() =>
+      page.evaluate(() => document.documentElement.style.getPropertyValue('--app-height')),
+    )
+    .toMatch(/^\d+px$/);
 
   // Back/forward traverse through the router, still without reloading.
   await page.goBack();
@@ -61,6 +63,7 @@ test('client navigation swaps app pages without a full reload; back/forward and 
   await expect(page).toHaveURL(`${ORIGIN}/stories`);
   await expect(page.locator('[data-stories-stage]')).toBeVisible();
   expect(await windowMarker(page)).toBe('kept');
+  await expect(page.locator('.story-carousel')).toHaveAttribute('data-carousel-ready', 'true');
   await expect(page.locator('.story-composer')).toHaveAttribute(
     'data-composer-ready',
     'true',
@@ -146,8 +149,10 @@ test('live story reply posts the D44 JSON boundary without a full-document reloa
   expect(response.status()).toBe(201);
   expect(response.request().headers()['x-chatmo-mutation']).toBe('1');
   await expect(
-    page.locator('.story-carousel__card[data-active="true"] .story-carousel__chat-item p'),
-  ).toContainText(text);
+    page
+      .locator('.story-carousel__card[data-active="true"] .story-carousel__chat-item p')
+      .filter({ hasText: text }),
+  ).toHaveCount(1);
   expect(await windowMarker(page)).toBe('kept');
 });
 
