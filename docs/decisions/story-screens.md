@@ -249,6 +249,19 @@ the approved desktop composition and all protocol/record contracts.
 Revisit when: real presence/typing lands, the floating comment bar is
 reconsidered as docked, or the desktop chat panel's compact geometry changes.
 
+Amended by D45 (2026-12-28): the separate mobile/desktop expanded layouts are
+replaced by the unified `<dialog class="story-viewer">` (D45 in
+`docs/decisions/visual-design.md`). Its underlay chat keeps the chronological
+comments presentation as the default and replaces the chat-header
+author/`your story` pill with a small comment icon toggle
+(`aria-pressed`, `data-chat-mode="comments|room"`) that switches to a
+DM/group chat-room presentation: own comments (matched by the signed-in viewer
+DID or newly submitted) align right in tinted bubbles without avatar/name,
+other speakers align left with avatar/name, and room mode scrolls to the
+newest message. The toggle is JS-enhanced (hidden without JS, comments remain
+the fallback); comments JSON shapes, routes, the composer/footer/gesture
+contract and slide navigation are unchanged.
+
 ## D35 - Stories dock opens native capture/gallery; composer popup; profile hub at /profile (2026-12-25)
 
 Decision (2026-12-25, owner direction): the story dock posts photos the way a

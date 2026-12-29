@@ -1,9 +1,11 @@
 ---
 // D45 unified expanded story viewer (<dialog class="story-viewer">): one
 // responsive 306:480 deck across mobile and desktop with 42% vertical underlay
-// chat, FLIP open animation, horizontal carousel swipe/Shift+wheel navigation
-// with neighboring story previews, and native no-JS form/link fallbacks.
-// Props: slides, now, selectedIndex, closeHref, initialChatOpen.
+// chat (chronological comments list or right/left chat-room bubbles toggled
+// from the header), FLIP open animation, horizontal carousel swipe/Shift+wheel
+// navigation with neighboring story previews, and native no-JS form/link
+// fallbacks.
+// Props: slides, now, selectedIndex, closeHref, initialChatOpen, viewerDid.
 // Runtime in story-viewer.ts; covered by stories-rail/viewer units and e2e.
 import type { ListError, StoryCommentItem, StoryItem } from '../server/space-view';
 import { avatarUrl, blobUrl } from '../server/space-view';
@@ -32,6 +34,8 @@ interface Props {
   selectedIndex?: number;
   closeHref?: string;
   initialChatOpen?: boolean;
+  /** Signed-in viewer DID, used to mark their own comments on the right in chat-room mode. */
+  viewerDid?: string;
 }
 
 const {
@@ -40,6 +44,7 @@ const {
   selectedIndex = 0,
   closeHref = '/stories',
   initialChatOpen = false,
+  viewerDid = '',
 } = Astro.props;
 
 const safeSelected =
@@ -98,6 +103,7 @@ const serializedSlides: ViewerSlideData[] = slides.map((slide, idx) => {
       tone: avatarToneFor(c.repo),
       timeLabel: commentTime(c.createdAt, now),
       text: c.text,
+      own: Boolean(viewerDid && c.repo === viewerDid),
     };
   });
 
@@ -141,6 +147,7 @@ const submissionId = newStorySubmissionId();
     aria-describedby="expanded-story-caption expanded-story-gestures"
     data-selected-index={safeSelected}
     data-close-href={closeHref}
+    data-viewer-did={viewerDid}
   >
     <p class="visually-hidden" id="expanded-story-gestures">
       Swipe left or right, scroll horizontally, or use Shift plus the mouse wheel to browse stories.
@@ -176,6 +183,7 @@ const submissionId = newStorySubmissionId();
               aria-labelledby="expanded-chat-heading"
               aria-hidden={initialChatOpen ? 'false' : 'true'}
               inert={!initialChatOpen ? true : undefined}
+              data-chat-mode="comments"
             >
               <header class="story-viewer__chat-header">
                 <button
@@ -197,9 +205,27 @@ const submissionId = newStorySubmissionId();
                   </p>
                   <h3 id="expanded-chat-heading">{countLabel}</h3>
                 </div>
-                <span class="story-viewer__chat-author" id="expanded-chat-author">
-                  {active.authorName}
-                </span>
+                <button
+                  class="story-viewer__chat-mode"
+                  type="button"
+                  id="expanded-chat-mode"
+                  aria-label="Chat room view"
+                  aria-controls="expanded-story-chat-list"
+                  aria-pressed="false"
+                  title="Switch to chat room"
+                  hidden
+                >
+                  <span class="d45-icon-surface story-viewer__chat-mode-surface" aria-hidden="true">
+                    <svg class="story-viewer__chat-mode-icon story-viewer__chat-mode-icon--room" viewBox="0 0 24 24">
+                      <path d="M5 5.5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H11l-4.5 3v-3H5a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2Z" />
+                      <path d="M8 10.5h.01M12 10.5h.01M16 10.5h.01" />
+                    </svg>
+                    <svg class="story-viewer__chat-mode-icon story-viewer__chat-mode-icon--comments" viewBox="0 0 24 24">
+                      <path d="M8 7h11M8 12h11M8 17h7" />
+                      <path d="M4.5 7h.01M4.5 12h.01M4.5 17h.01" />
+                    </svg>
+                  </span>
+                </button>
               </header>
 
               <ol
@@ -215,7 +241,7 @@ const submissionId = newStorySubmissionId();
                   <li class="story-viewer__chat-empty">no replies yet — say hi.</li>
                 ) : (
                   active.comments.map((c) => (
-                    <li class="story-viewer__chat-item">
+                    <li class="story-viewer__chat-item" data-own={c.own ? 'true' : 'false'}>
                       <span
                         class="story-viewer__chat-avatar"
                         data-tone={c.tone}
@@ -759,19 +785,58 @@ const submissionId = newStorySubmissionId();
     white-space: nowrap;
   }
 
-  .story-viewer__chat-author {
-    max-width: 108px;
-    padding: 4px 9px;
-    overflow: hidden;
-    border: 1px solid var(--glass-surface-border);
+  .story-viewer__chat-mode[hidden] {
+    display: none;
+  }
+
+  .story-viewer__chat-mode {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    min-height: 44px;
+    margin-right: -7px;
+    padding: 0;
+    border: 0;
+    border-radius: 12px;
+    color: var(--ink);
+    background: transparent;
+    cursor: pointer;
+  }
+
+  .story-viewer__chat-mode-surface {
+    width: 30px;
+    height: 30px;
     border-radius: 999px;
-    background: color-mix(in srgb, var(--ink) 5%, transparent);
-    color: var(--muted);
-    font-size: 8.5px;
-    line-height: 1.1;
-    letter-spacing: 0.02em;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+  }
+
+  .story-viewer__chat-mode-icon {
+    grid-area: 1 / 1;
+    width: 15px;
+    height: 15px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.7;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .story-viewer__chat-mode-icon--comments {
+    display: none;
+  }
+
+  .story-viewer__chat[data-chat-mode="room"] .story-viewer__chat-mode-surface {
+    border-color: color-mix(in srgb, var(--accent) 54%, var(--icon-surface-border));
+    color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 15%, var(--icon-surface-bg));
+  }
+
+  .story-viewer__chat[data-chat-mode="room"] .story-viewer__chat-mode-icon--room {
+    display: none;
+  }
+
+  .story-viewer__chat[data-chat-mode="room"] .story-viewer__chat-mode-icon--comments {
+    display: block;
   }
 
   .story-viewer__chat-error {
@@ -933,6 +998,62 @@ const submissionId = newStorySubmissionId();
     font-size: 11px;
     line-height: 1.42;
     overflow-wrap: anywhere;
+  }
+
+  /* DM/group chat-room presentation: own comments anchor right with a tinted
+     bubble, everyone else stays left with their avatar and name. */
+  .story-viewer__chat[data-chat-mode="room"] .story-viewer__chat-list {
+    gap: 6px;
+  }
+
+  .story-viewer__chat[data-chat-mode="room"] .story-viewer__chat-list :global(.story-viewer__chat-item) {
+    display: flex;
+    align-items: flex-end;
+    justify-content: flex-start;
+    gap: 8px;
+  }
+
+  .story-viewer__chat[data-chat-mode="room"] .story-viewer__chat-list :global(.story-viewer__chat-item[data-own="true"]) {
+    flex-direction: row-reverse;
+  }
+
+  .story-viewer__chat[data-chat-mode="room"] .story-viewer__chat-list :global(.story-viewer__chat-avatar) {
+    margin-top: 0;
+    margin-bottom: 2px;
+  }
+
+  .story-viewer__chat[data-chat-mode="room"] .story-viewer__chat-list :global(.story-viewer__chat-item[data-own="true"] .story-viewer__chat-avatar) {
+    display: none;
+  }
+
+  .story-viewer__chat[data-chat-mode="room"] .story-viewer__chat-list :global(.story-viewer__chat-item-copy) {
+    flex: 0 1 auto;
+    width: fit-content;
+    max-width: 82%;
+    border-radius: 16px 16px 16px 5px;
+  }
+
+  .story-viewer__chat[data-chat-mode="room"] .story-viewer__chat-list :global(.story-viewer__chat-item[data-own="true"] .story-viewer__chat-item-copy) {
+    border-color: color-mix(in srgb, var(--accent) 44%, var(--line));
+    border-radius: 16px 16px 5px 16px;
+    background-color: color-mix(in srgb, var(--shell) 76%, transparent);
+    background-image:
+      var(--grain),
+      linear-gradient(
+        135deg in oklab,
+        color-mix(in srgb, var(--action-a) 22%, transparent) 0%,
+        color-mix(in srgb, var(--action-b) 16%, transparent) 100%
+      );
+    background-blend-mode: soft-light, normal;
+    background-size: var(--grain-tile), auto;
+  }
+
+  .story-viewer__chat[data-chat-mode="room"] .story-viewer__chat-list :global(.story-viewer__chat-item[data-own="true"] .story-viewer__chat-item-head) {
+    justify-content: flex-end;
+  }
+
+  .story-viewer__chat[data-chat-mode="room"] .story-viewer__chat-list :global(.story-viewer__chat-item[data-own="true"] .story-viewer__chat-item-head strong) {
+    display: none;
   }
 
   .story-viewer__chat-composer {
@@ -1228,7 +1349,8 @@ const submissionId = newStorySubmissionId();
   @media (hover: hover) and (pointer: fine) {
     .story-viewer__close:hover > span,
     .story-viewer__arrow:hover > span,
-    .story-viewer__chat-close:hover > span {
+    .story-viewer__chat-close:hover > span,
+    .story-viewer__chat-mode:hover > span {
       border-color: color-mix(in srgb, var(--ink) 34%, transparent);
       transform: translateY(-1px);
     }

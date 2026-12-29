@@ -2,6 +2,7 @@
 // - FLIP open animation from saved source rail-card rect (sessionStorage)
 // - Carousel horizontal swipe (neighbor previews + weighted detent settle), touchpad horizontal wheel, Shift+wheel, arrows, dots, keyboard
 // - Vertical lift-to-reveal 42% underlay chat (swipe up / scroll down / footer)
+// - Comment icon toggle between chronological comments and left/right speakers
 // - Two-step Escape (close chat first, then close viewer -> /stories) & backdrop click
 // - Async comment fetch for unloaded slides + D44 idempotent JSON comment POST
 // Bundled via StoryViewerDialog.astro; ClientRouter-safe with AbortController teardown.
@@ -18,6 +19,8 @@ export interface ViewerCommentData {
   tone?: string;
   timeLabel: string;
   text: string;
+  /** True when the signed-in viewer wrote this comment (right-side speaker). */
+  own: boolean;
 }
 
 export interface ViewerSlideData {
@@ -137,6 +140,7 @@ function renderCommentList(listEl: HTMLElement, comments: ViewerCommentData[]): 
   for (const item of comments) {
     const li = document.createElement('li');
     li.className = 'story-viewer__chat-item';
+    li.dataset.own = item.own ? 'true' : 'false';
 
     const avatar = document.createElement('span');
     avatar.className = 'story-viewer__chat-avatar';
@@ -271,7 +275,7 @@ function setupViewer(dialog: HTMLDialogElement): void {
   const chat = dialog.querySelector<HTMLElement>('.story-viewer__chat');
   const chatList = dialog.querySelector<HTMLElement>('.story-viewer__chat-list');
   const chatHeading = dialog.querySelector<HTMLElement>('#expanded-chat-heading');
-  const chatAuthor = dialog.querySelector<HTMLElement>('#expanded-chat-author');
+  const chatModeBtn = dialog.querySelector<HTMLButtonElement>('.story-viewer__chat-mode');
   const chatForm = dialog.querySelector<HTMLFormElement>('.story-viewer__chat-composer');
   const chatInput = chatForm?.querySelector<HTMLInputElement>('input[name="text"]') ?? null;
   const chatUriInput = chatForm?.querySelector<HTMLInputElement>('input[name="storyUri"]') ?? null;
@@ -290,11 +294,13 @@ function setupViewer(dialog: HTMLDialogElement): void {
   if (!deck || !card || !chat || !chatList) return;
 
   const closeHref = dialog.dataset.closeHref || '/stories';
+  const viewerDid = dialog.dataset.viewerDid || '';
   let activeIndex = Math.max(
     0,
     Math.min(slides.length - 1, Number(dialog.dataset.selectedIndex ?? 0) || 0),
   );
   let chatOpen = deck.dataset.chatOpen === 'true';
+  let chatMode: 'comments' | 'room' = chat.dataset.chatMode === 'room' ? 'room' : 'comments';
   let wheelLockedUntil = 0;
   let submitting = false;
 
@@ -329,6 +335,25 @@ function setupViewer(dialog: HTMLDialogElement): void {
     }
   }
 
+  function scrollChatToModeEdge(): void {
+    if (!chatList) return;
+    chatList.scrollTop = chatMode === 'room' ? chatList.scrollHeight : 0;
+  }
+
+  function setChatMode(mode: 'comments' | 'room'): void {
+    if (!chat || !chatList) return;
+    chatMode = mode;
+    chat.dataset.chatMode = mode;
+    const inRoom = mode === 'room';
+    if (chatModeBtn) {
+      chatModeBtn.hidden = false;
+      chatModeBtn.setAttribute('aria-pressed', inRoom ? 'true' : 'false');
+      chatModeBtn.title = inRoom ? 'Switch to comments' : 'Switch to chat room';
+    }
+    chatList.setAttribute('aria-label', inRoom ? 'Story chat' : 'Story comments');
+    scrollChatToModeEdge();
+  }
+
   function setChatOpen(open: boolean, immediate = false): void {
     chatOpen = open;
     if (!deck || !chat) return;
@@ -343,6 +368,7 @@ function setupViewer(dialog: HTMLDialogElement): void {
       deck.classList.remove('is-chat-immediate');
     }
     if (open) {
+      scrollChatToModeEdge();
       const slide = slides[activeIndex];
       if (slide && !slide.commentsLoaded) {
         void loadSlideComments(activeIndex);
@@ -355,12 +381,16 @@ function setupViewer(dialog: HTMLDialogElement): void {
     if (!slide || slide.commentsLoaded) return;
     slide.commentsLoaded = true;
     try {
-      const url = `/stories/comments?story=${encodeURIComponent(slide.key)}`;
+      const url = `/api/stories/comments?uri=${encodeURIComponent(slide.uri)}&cid=${encodeURIComponent(slide.cid)}`;
       const res = await fetch(url, {
+        credentials: 'same-origin',
         headers: { Accept: 'application/json' },
         signal,
       });
-      if (!res.ok) return;
+      if (!res.ok) {
+        slide.commentsLoaded = false;
+        return;
+      }
       const data = (await res.json()) as {
         comments?: Array<{
           rkey?: string;
@@ -382,6 +412,7 @@ function setupViewer(dialog: HTMLDialogElement): void {
           tone: commentToneFor(c.repo || name),
           timeLabel: c.createdAt ? formatCommentTime(c.createdAt) : 'now',
           text: c.text ?? '',
+          own: Boolean(viewerDid && c.repo === viewerDid),
         };
       });
       slide.comments = items;
@@ -396,9 +427,11 @@ function setupViewer(dialog: HTMLDialogElement): void {
   function updateCommentChrome(slide: ViewerSlideData): void {
     const label = commentCountLabel(slide.comments.length);
     if (chatHeading) chatHeading.textContent = label;
-    if (chatAuthor) chatAuthor.textContent = slide.authorName;
     if (footerCommentsBtn) footerCommentsBtn.textContent = label;
-    if (chatList) renderCommentList(chatList, slide.comments);
+    if (chatList) {
+      renderCommentList(chatList, slide.comments);
+      if (chatMode === 'room') scrollChatToModeEdge();
+    }
   }
 
   function syncPeers(): void {
@@ -707,6 +740,7 @@ function setupViewer(dialog: HTMLDialogElement): void {
 
   // Initial state sync.
   renderSlide(activeIndex);
+  setChatMode(chatMode);
   setChatOpen(chatOpen, true);
 
   // Controls
@@ -717,6 +751,11 @@ function setupViewer(dialog: HTMLDialogElement): void {
   });
 
   chatCloseBtn?.addEventListener('click', () => setChatOpen(false), { signal });
+  chatModeBtn?.addEventListener(
+    'click',
+    () => setChatMode(chatMode === 'comments' ? 'room' : 'comments'),
+    { signal },
+  );
   footerCommentsBtn?.addEventListener('click', () => setChatOpen(!chatOpen), { signal });
 
   closeLink?.addEventListener(
@@ -977,10 +1016,12 @@ function setupViewer(dialog: HTMLDialogElement): void {
                     : undefined,
                 timeLabel: 'now',
                 text: created?.text ?? text,
+                own: true,
               },
             ];
             updateCommentChrome(slide);
-            chatList.scrollTop = chatList.scrollHeight;
+            if (chatMode === 'room') scrollChatToModeEdge();
+            else chatList.scrollTop = chatList.scrollHeight;
           },
           rollback: (err) => {
             if (chatError) {

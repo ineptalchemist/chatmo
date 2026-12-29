@@ -515,7 +515,13 @@ Decision (2026-12-28, owner direction for the whole-app UI/design pass):
 - **Unified expanded story viewer:** Replace separate mobile and desktop
   expanded story layouts with one unified `<dialog class="story-viewer">`
   across mobile and desktop, supporting horizontal swipe/touchpad/Shift+wheel
-  navigation and vertical lift-to-reveal underlay chat (`42%`).
+  navigation and vertical lift-to-reveal underlay chat (`42%`). The chat
+  header uses a small comment icon toggle (`aria-pressed`,
+  `data-chat-mode="comments|room"`) instead of an author/`your story` pill:
+  comments mode stays the default chronological list, and room mode presents a
+  DM/group chat with the signed-in viewer's own comments tinted on the right and
+  other speakers on the left; it is hidden without JS (comments fallback) and
+  scrolls to the newest message on entry.
 - **Deferred to a later pass:** `#92` story deletion UI (backend already on
   `main`) and deeper redesigns of `/messages/<did>`, `/profile/home`, and
   `/home/<actor>` (harmonize with the new shell, tokens, and glass primitives in

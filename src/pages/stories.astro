@@ -384,6 +384,7 @@ const viewPromise: Promise<StoriesView> = (async () => {
             now={now}
             selectedIndex={view.selectedIndex}
             closeHref={closeHref}
+            viewerDid={did}
           />
         )}
         {view.kind === 'expired' && (

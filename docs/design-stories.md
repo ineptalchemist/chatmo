@@ -2,6 +2,8 @@
 
 Status: settled
 
+> **D45 update (2026-12-28):** Production `/stories` uses the unified `<dialog class="story-viewer">` (`docs/design/stories-mobile.md` §12.2, D45) rather than the separate legacy expanded components described below. In its underlay chat, the header's author/`your story` pill is replaced by a small comment icon toggle: the default mode is the chronological comments list, and toggling it switches to a DM/group chat room where the signed-in viewer's own comments (`repo === viewerDid`, or newly submitted) sit right in tinted bubbles and other speakers sit left with their avatar and name. The toggle is progressive enhancement (hidden without JS, comments fallback), keeps the composer/footer/vertical gesture intact, and persists across slides within the open viewer. `#92` deletion UI remains deferred.
+
 The implementable spec for the stories screen: the rail, expanded story
 views and bottom dock. Target: **v1.7 mobile + v1.8 desktop v2** (owner,
 2026-12-22). Visual tokens are [`design/tokens.json`](../design/tokens.json)
