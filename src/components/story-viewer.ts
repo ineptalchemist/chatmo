@@ -193,7 +193,7 @@ function populateCard(root: HTMLElement, slide: ViewerSlideData): void {
     handle.textContent = slide.authorHandle;
     handle.hidden = !slide.authorHandle;
   }
-  const caption = root.querySelector<HTMLElement>('.story-viewer__copy span');
+  const caption = root.querySelector<HTMLElement>('.story-viewer__caption');
   if (caption) {
     caption.textContent = slide.caption;
     caption.hidden = !slide.caption;

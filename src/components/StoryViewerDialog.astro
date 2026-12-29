@@ -272,6 +272,10 @@ const submissionId = newStorySubmissionId();
                 </span>
               </a>
               <span class="story-viewer__scrim" aria-hidden="true"></span>
+              <span
+                class="story-viewer__scrim story-viewer__scrim--top"
+                aria-hidden="true"
+              ></span>
               <div class="story-viewer__author" id="expanded-story-author-wrap">
                 <span class="story-viewer__avatar" id="expanded-story-avatar" aria-hidden="true">
                   {active.avatarSrc ? (
@@ -291,11 +295,11 @@ const submissionId = newStorySubmissionId();
                   <p id="expanded-story-handle" hidden={!active.authorHandle}>
                     {active.authorHandle}
                   </p>
-                  <span id="expanded-story-caption" hidden={!active.caption}>
-                    {active.caption}
-                  </span>
                 </div>
               </div>
+              <p id="expanded-story-caption" class="story-viewer__caption" hidden={!active.caption}>
+                {active.caption}
+              </p>
               <button
                 class="story-viewer__chat-hint"
                 type="button"
@@ -575,6 +579,10 @@ const submissionId = newStorySubmissionId();
   .story-viewer__deck {
     --viewer-chat-y: 0%;
     --viewer-chat-reveal: 44%;
+    --viewer-close-inset: 8px;
+    --viewer-close-hit: 44px;
+    --viewer-top-center: calc(var(--viewer-close-inset) + var(--viewer-close-hit) / 2);
+    --viewer-avatar-size: 38px;
     position: relative;
     isolation: isolate;
     width: var(--viewer-card-width);
@@ -1076,23 +1084,29 @@ const submissionId = newStorySubmissionId();
     pointer-events: none;
   }
 
+  .story-viewer__scrim--top {
+    inset: 0 0 auto;
+    height: 32%;
+    background: linear-gradient(to bottom, var(--scrim-mid), transparent);
+  }
+
   .story-viewer__author {
     position: absolute;
     z-index: 4;
-    right: 16px;
-    bottom: 16px;
+    top: calc(var(--viewer-top-center) - var(--viewer-avatar-size) / 2);
+    right: calc(var(--viewer-close-inset) + var(--viewer-close-hit) + 12px);
     left: 16px;
     display: flex;
-    align-items: flex-end;
+    align-items: center;
     gap: 11px;
   }
 
   .story-viewer__avatar {
     display: grid;
     place-items: center;
-    flex: 0 0 38px;
-    width: 38px;
-    height: 38px;
+    flex: 0 0 var(--viewer-avatar-size);
+    width: var(--viewer-avatar-size);
+    height: var(--viewer-avatar-size);
     overflow: hidden;
     border-radius: 50%;
     color: var(--ink-on-accent);
@@ -1119,8 +1133,7 @@ const submissionId = newStorySubmissionId();
   }
 
   .story-viewer__copy h2,
-  .story-viewer__copy p,
-  .story-viewer__copy span {
+  .story-viewer__copy p {
     margin: 0;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -1140,10 +1153,21 @@ const submissionId = newStorySubmissionId();
     line-height: 1.2;
   }
 
-  .story-viewer__copy span {
+  .story-viewer__caption {
+    position: absolute;
+    z-index: 4;
+    right: 16px;
+    bottom: 16px;
+    left: 16px;
+    margin: 0;
     color: var(--ink-on-scene);
-    font-size: 11px;
-    line-height: 1.25;
+    font-family: var(--font-ui);
+    font-size: 13px;
+    line-height: 1.35;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    -webkit-user-select: text;
+    user-select: text;
   }
 
   .story-viewer__arrow {
@@ -1294,17 +1318,16 @@ const submissionId = newStorySubmissionId();
       bottom: 72px;
     }
 
+    .story-viewer__deck {
+      --viewer-avatar-size: 42px;
+    }
+
     .story-viewer__author {
-      right: 20px;
-      bottom: 18px;
       left: 20px;
       gap: 13px;
     }
 
     .story-viewer__avatar {
-      flex-basis: 42px;
-      width: 42px;
-      height: 42px;
       font-size: 16px;
     }
 
@@ -1312,8 +1335,10 @@ const submissionId = newStorySubmissionId();
       font-size: 18px;
     }
 
-    .story-viewer__copy span {
-      font-size: 12px;
+    .story-viewer__caption {
+      right: 20px;
+      bottom: 18px;
+      left: 20px;
     }
 
     .story-viewer__arrow > span {

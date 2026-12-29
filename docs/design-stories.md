@@ -66,7 +66,7 @@ native scroll-snap, fragment-anchor arrows, forms and the CSS
 selected/`:target` styling all still work without JS (owner, 2026-12-22;
 D18 confirmations 2026-12-24). D18 (#91, 2026-12-24) replaces the mobile
 expanded scrollport/sticky bar with a near-full-height photo detent, floating
-close, compact time pill, chat handle and 72% story-chat sheet, and presents
+close pill, chat handle and 72% story-chat sheet, and presents
 every story as a temporary chat room on mobile and in the desktop echo
 (D30/D31). D41 (2026-12-26) adds Astro's `<ClientRouter />` in `Base.astro`
 with `prefetch: false`, so same-origin app-page links/forms swap client-side;
@@ -246,13 +246,16 @@ no
     (`--glass-pill-time`), fixed `surface` `#FFFAF3` text — worst case over a
     pure white photo 5.86:1 (AA); urgent `<1h` uses the 78% token
     (`--glass-pill-time-urgent`, 8.37:1 worst case). Label from `expiresAt`
-    minus now via `timeLeftLabel`; mobile expanded moves the same pill
-    top-left inside the photo.
-  - Author row, bottom: 36px avatar (proxied `/avatar/<did>` image when the
+    minus now via `timeLeftLabel`; rail cards keep the pill, while expanded
+    cards omit it in favor of the close pill.
+  - Author row, top-left: 36px avatar (proxied `/avatar/<did>` image when the
     member has one, otherwise the initial chip on `rose`/`iris`/`foam` tints),
     name (16px bold, fixed light `surface` on scrim; displayName → `@handle`
-    → short DID) with a secondary `@handle` line when a display name is shown,
-    caption excerpt (13px, truncated to one line).
+    → short DID) with a secondary `@handle` line when a display name is shown.
+  - Post caption, bottom: 13px fixed light `surface` text reserved for the
+    story caption, clamped to two lines on rail cards and wrapping freely on
+    the mobile expanded card (the desktop expanded overlay keeps its
+    bottom-left `ALT TEXT` block for the same story text).
   - Caption scrim: ink 63% alpha (`--glass-scrim-card`, the AA floor), 32% of
     the card height (~153px on the 480 mobile card / ~179px on the 560
     desktop card) with full alpha through its lower 60% (bottom ~19% of the
@@ -441,9 +444,9 @@ order); the photo expands over it with a floating ×.
 +--------------------------------------+
 | +----------------------------------+ |
 | |        374 x 828 at (8, 8)       | |  near-full photo over hidden top bar
-| | [3h]                      (x)    | |  compact time pill top-left, × top-right
+| | [avatar name]              (x)   | |  author row top-left, close pill top-right
 | |                                  | |
-| |   author / caption (wraps)       | |  author row bottom 154px inside photo
+| |   caption (wraps)                | |  post caption bottom 154px inside photo
 | |              [ 8 messages ^ ]    | |  chat handle 146x44 at y=694
 | +----------------------------------+ |
 |      ( write a message…       (send) )|  floating bar 350x64 at y=750
@@ -457,13 +460,14 @@ header STORY CHAT + 8 messages; grouped bubbles scroll inside .chat-scroll.
 - **Photo card:** `.story-card--expanded` is `position: absolute` inset 8px
   plus safe insets (`--photo-inset: var(--space-2)`): **374×828 at (8,8)** on
   390×844, 26px radius, no drop shadow, full-bleed image (`object-fit: cover`,
-  `-webkit-user-drag: none`, `draggable="false"`), 32% bottom scrim. The
-  author row sits `bottom: 154px` inside the photo (bottom edge y=681 for the
-  reference 4-line caption) with 12px padding; the caption wraps with
-  `overflow-wrap: anywhere`. Time pill is compact (`3h`, `1h`, `<1h`,
-  `expired` from the shared `timeLeftLabel`) and moves to top-left inside the
-  photo (`top/left: var(--space-3)` → 21,21, ~36×24 for `3h`) opposite × so
-  they never overlap at any width.
+  `-webkit-user-drag: none`, `draggable="false"`), 32% bottom scrim plus a
+  28% top scrim behind the top-left author row. The author row (avatar +
+  name/handle) sits top-left at `top: 9px; left: var(--space-3)` (21,18 at
+  390×844), vertically centered on the floating close hit target. The post
+  caption sits `bottom: 154px` inside the photo (bottom edge y=682) with
+  16px side insets and wraps with `overflow-wrap: anywhere`. Expanded cards
+  omit the rail's compact time pill; the floating close pill owns the
+  top-right.
 - **Floating close `.photo-close`:** 44×44 hit at (332,14) on 390×844
   (`top/right = inset + safe + 6px`), visual 32px glass circle centered in it
   (338,20), inline 13px × SVG; `href` closes the story (top bar close
@@ -648,8 +652,8 @@ header STORY CHAT + 8 messages; grouped bubbles scroll inside .chat-scroll.
   `opacity(size.inactiveSlideHoverOpacity 0.84)` to signal click-to-focus.
   Inactive neighbors' chrome (`.stories-comments`, `.alt-block`,
   `.comment-bar`) fades to `opacity: 0;
-  pointer-events: none` so they read as clean story cards showing the image,
-  author plate and time pill; active chrome fades back in. Transitions use
+  pointer-events: none` so they read as clean story cards showing the image
+  and author plate; active chrome fades back in. Transitions use
   `motion.focusFade` 240ms ease and `motion.focusMove` 320ms
   `motion.easeOut`; `prefers-reduced-motion: reduce` removes scale/smooth
   motion while keeping the opacity/focus distinction.
@@ -672,8 +676,8 @@ header STORY CHAT + 8 messages; grouped bubbles scroll inside .chat-scroll.
   corners, no shadow) and the matching-width comment bar remains directly
   below it inside the viewport (1320×64 at y=816 at 1440; 976×64 at y=816 at
   1024, bottom 880). A 44px glass collapse button (`aria-label="Exit
-  fullscreen"`, `title="Exit fullscreen (Esc)"`) sits top-right next to the
-  time pill. Clicking the card/backdrop again, clicking that button, or
+  fullscreen"`, `title="Exit fullscreen (Esc)"`) sits top-right. Clicking the
+  card/backdrop again, clicking that button, or
   pressing Escape restores the track cleanly and returns focus sensibly; body
   scrolling is not locked and focus is not trapped. `?screen=desktop-expanded`
   opens on the track, never fullscreen.
@@ -699,10 +703,10 @@ header STORY CHAT + 8 messages; grouped bubbles scroll inside .chat-scroll.
     `-webkit-mask-image`) to `#000` through `size.scrimTopMaskSolid` 45% =
     414px at the 920px card width (360px at 800px) and `transparent` from
     `size.scrimTopMaskFade` 80% = 736px (640px at 800px): the scrim stays
-    behind the name plate and the top-center/right image is clear (the
-    top-right time pill has its own 0.68 fill).
-  - **Top-right time pill:** `3h left` style, 32px tall / 92px minimum width
-    (`size.timePillDesktopH/W`), text from existing `timeLeftLabel`.
+    behind the name plate and the top-center/right image is clear.
+  - **Top-right control:** expanded cards omit the rail's time pill
+    (`size.timePillDesktopH/W` remains reserved for rail cards); the desktop
+    top bar / fullscreen collapse owns the close affordance.
   - **Bottom-left description:** 2px rose vertical rule + 9px `ALT TEXT`
     eyebrow (`sizeEyebrow`) + two-line 13px description (`sizeDescription`,
     line-height 1.55) at left 30px / bottom 36px (`size.altTextLeft/Bottom`),
@@ -773,7 +777,7 @@ header STORY CHAT + 8 messages; grouped bubbles scroll inside .chat-scroll.
     (`elevation.desktop.arrow`) and the main-menu dock (`elevation.desktop.dock` /
     `camera`). In near-fullscreen the slide also shows a 44px glass collapse
     button (`aria-label="Exit fullscreen"`, `title="Exit fullscreen (Esc)"`)
-    just left of the time pill. No new sign-out control: sign-out is reached
+    at the top-right. No new sign-out control: sign-out is reached
     via the profile button → `/profile` (D35).
   - **Overlay scrims and text meet WCAG AA** like mobile: the reference's
     low-alpha text/gradients (e.g. 55% eyebrow, 42% timestamp, faint scrims)
@@ -783,7 +787,7 @@ header STORY CHAT + 8 messages; grouped bubbles scroll inside .chat-scroll.
     `size.scrimTopSolid/BottomSolid` 60%/30%, horizontally masked behind the
     name plate / ALT TEXT via `size.scrimTopMaskSolid/Fade` 45%/80% and
     `size.scrimBottomMaskSolid/Fade` 62%/86% so the right side is clear except
-    the time pill and panel) and the `glass.scrim.panel`
+    the panel) and the `glass.scrim.panel`
     comments-panel fill; worst-case ratios over a pure white photo are
     **4.92:1** (name plate) / **4.92:1** (ALT TEXT; the 4-line block starts
     66.6px into the 200px scrim at 1024, past the 60px hold) / **6.76:1**
@@ -929,8 +933,8 @@ read-only identity header, the friends content (POST intents), Settings with
 | `src/components/StoryRail.astro` | `items: StoryCardItem[]`, `now: TimeInput`, `hrefFor?: (item) => string`, `imageFor?: (item) => {src, alt?}`, `activeIndex?: number` (default 0), `idPrefix?: string` | centered scroll-snap track (symmetric `--rail-pad`, centered items/cards), card anchors, inline-SVG prev/next arrows at the 48px viewport edges (desktop shadow token); default card links use the canonical expanded URL; no `desktop` prop — CSS breakpoint only |
 | `src/components/StoryExpandedCarousel.astro` (J8/J11/D18) | `slides: ExpandedCarouselSlide[]` (`story`, `own?`, `comments?`, `commentErrors?`, `imageSrc?`, `imageAlt?`), `now: TimeInput`, `selectedIndex?: number` (default 0), `idPrefix?: string`, `commentInputId?` (`comment-text`), `commentsHeadingId?` (`comments-heading`), `closeHref?` (`/stories`), `initialDetent?: 'photo' \| 'comments'` (default `photo`) | browser-native expanded carousel: labelled region (`Expanded stories`) + focusable `x mandatory` track; one slide per active story with `id="<prefix>story-slide-<slug>"`, per-slide photo/chat anchors, `aria-roledescription="slide"` and `Story N of M: <author>` label; mobile slides are full-width, desktop slides are continuous `min(920px, 100% - 224px)` cards with 28px gap and symmetric padding; scroll auto-focus (`data-active`/`data-selected`, active chrome vs recessed neighbors), carousel-level clamped `a.expanded-arrow--prev/next` anchors (24px viewport edges, hidden/`aria-disabled` at ends), click inactive neighbor to center, click active card to near-fullscreen (`data-fullscreen`, matching-width comment bar visible, 44px `Exit fullscreen` collapse button, Escape/backdrop/collapse restore); its `<script>` imports the sibling progressive-enhancement TS module `src/components/story-expanded-carousel.ts` (no deps/network, live `/stories` hash only; D41 initializes it idempotently on `astro:page-load` and the comment form carries `data-astro-reload`) that resolves all three anchor kinds, manages the D18 sheet detent/inert/focus/gestures and posts-landing; composes `StoryExpandedDesktop` per slide with unique input/heading/photo/chat ids; no `.expanded-peeks` |
 | `src/components/story-expanded-carousel.ts` (D37 extracted module) | `initStoryExpandedCarousels(root?)`, `resolveInitialSlide`, `settleDetent`, `progressForDetent`, `axisLock`, `arrowStatesAt`, `resolveDesktopLayout`, `isLiveStoriesPath`, `clampIndex`, `clampProgress` + D18 constants | documented DOM contract (`.expanded-carousel`, `.expanded-track`/`.expanded-slide`, arrows/collapse, `.expanded-inner`/`.stories-comments` sheet) and the behavior extracted from the former inline script; D41 runs init from `astro:page-load` with a per-root `data-enhanced` guard and single document `keydown`/window `resize` listeners (no duplicate per-root hooks); pure helpers unit-tested in `story-expanded-carousel.unit.test.ts` (axis lock/snap/flick math, hash/comment-landing target resolution, clamped arrows, no-framework/no-haptics contract) |
-| `src/components/StoryCard.astro` | `story: StoryItem`, `variant?: 'rail' \| 'expanded'`, `own?: boolean`, `now: TimeInput`, `href?: string`, `imageSrc?`, `imageAlt?`, `id?: string` | 306×480 / 350×624 rail-mobile, 360×560 rail-desktop cards and the desktop expanded card filling its track slide (920×584 at 1440, 800×584 at 1024 across `expanded` ≥720px container): image, time pill, author row, scrim, anchor `id`; desktop v2 cards use 30px radius, rail cards keep the lighter `elevation.desktop.card` (`0 6px 16px`, D26) while the expanded card is `box-shadow: none` (D25); the card scrim is 32% of the card height with 63% ink (`glass.scrim.card`, solid through its lower 60%, D26); the expanded variant carries the desktop v2 name plate, time pill, top/bottom scrims (112px solid 60% / 200px solid 30%, `rgba(25,23,36,0.63)`, horizontally masked behind the name plate / ALT TEXT at 45%→80% / 62%→86% with the right side clear, no right scrim, D25/D26) and `ALT TEXT` section whose max-width reserves the bottom-right comments panel (all inside the `expanded` container query; hidden on mobile), while mobile keeps the 36px author row + caption; composed by `StoryExpandedDesktop` |
-| `src/components/StoryExpandedDesktop.astro` (J5/D18) | `story: StoryItem`, `comments: StoryCommentItem[]`, `commentErrors?: ListError[]`, `now: TimeInput`, `commentAction: string`, `storyUri?`, `storyCid?`, `ownStory?: boolean`, `imageSrc?`, `imageAlt?`, `commentInputId?` (`comment-text`), `commentsHeadingId?` (`comments-heading`), `photoAnchorId?`, `chatAnchorId?`, `closeHref?`, `initialDetent?: 'photo' \| 'comments'` | responsive expanded composition with one DOM: `StoryCard variant="expanded"` + floating close pill + `StoriesComments` + `CommentBar`, wrapped in `.expanded-stage` (size container `expanded-mobile`; D18 `.expanded-inner` with detent vars and `data-detent`/`data-dragging`); mobile D18 = 374×828 photo at (8,8) over hidden top bar, floating ×, top-left compact pill, author bottom 154px, chat handle, floating 350×64 bar, 72% chat sheet (390×608 at y=236; 28% peek) with `.chat-scroll` inner scroll; desktop `@container expanded (min-width: 720px)` = unchanged D25/D27 overlay (920×584/800×584, fullscreen 1320×780/976×780, ALT TEXT, compact 320×220 story-chat panel right-24/bottom-20, matching bar y=716) |
+| `src/components/StoryCard.astro` | `story: StoryItem`, `variant?: 'rail' \| 'expanded'`, `own?: boolean`, `now: TimeInput`, `href?: string`, `imageSrc?`, `imageAlt?`, `id?: string` | 306×480 / 350×624 rail-mobile, 360×560 rail-desktop cards and the desktop expanded card filling its track slide (920×584 at 1440, 800×584 at 1024 across `expanded` ≥720px container): image, author row, scrim, anchor `id` (rail cards also carry the top-right time pill; expanded cards omit it); desktop v2 cards use 30px radius, rail cards keep the lighter `elevation.desktop.card` (`0 6px 16px`, D26) while the expanded card is `box-shadow: none` (D25); the card scrim is 32% of the card height with 63% ink (`glass.scrim.card`, solid through its lower 60%, D26); the expanded variant carries the desktop v2 name plate, top/bottom scrims (112px solid 60% / 200px solid 30%, `rgba(25,23,36,0.63)`, horizontally masked behind the name plate / ALT TEXT at 45%→80% / 62%→86% with the right side clear, no right scrim, D25/D26) and `ALT TEXT` section whose max-width reserves the bottom-right comments panel (all inside the `expanded` container query; hidden on mobile), while mobile keeps the top-left 36px author row and bottom post caption; composed by `StoryExpandedDesktop` |
+| `src/components/StoryExpandedDesktop.astro` (J5/D18) | `story: StoryItem`, `comments: StoryCommentItem[]`, `commentErrors?: ListError[]`, `now: TimeInput`, `commentAction: string`, `storyUri?`, `storyCid?`, `ownStory?: boolean`, `imageSrc?`, `imageAlt?`, `commentInputId?` (`comment-text`), `commentsHeadingId?` (`comments-heading`), `photoAnchorId?`, `chatAnchorId?`, `closeHref?`, `initialDetent?: 'photo' \| 'comments'` | responsive expanded composition with one DOM: `StoryCard variant="expanded"` + floating close pill + `StoriesComments` + `CommentBar`, wrapped in `.expanded-stage` (size container `expanded-mobile`; D18 `.expanded-inner` with detent vars and `data-detent`/`data-dragging`); mobile D18 = 374×828 photo at (8,8) over hidden top bar, floating × pill (expanded cards omit the time pill), top-left author row centered on the close, bottom post caption at 154px, chat handle, floating 350×64 bar, 72% chat sheet (390×608 at y=236; 28% peek) with `.chat-scroll` inner scroll; desktop `@container expanded (min-width: 720px)` = unchanged D25/D27 overlay (920×584/800×584, fullscreen 1320×780/976×780, ALT TEXT, compact 320×220 story-chat panel right-24/bottom-20, matching bar y=716) |
 | `src/components/StoryIndicator.astro` | `count: number`, `active: number` | rose pill + muted dots row (decorative, clamped `active`, `role="img"` label) |
 | `src/components/StoryDock.astro` | `idPrefix?: string`, `formId?: string` (default `<prefix>story-composer-form`), `composerId?: string` (default `<prefix>story-composer`), `active?: 'stories' \| 'messages'`, `chooserOpen?: boolean`, `recipients?: ComposeRecipientsView \| Promise<ComposeRecipientsView>`, `composeOpen?: boolean` | main-menu tab bar on `/stories` and the `/messages` inbox only (D40/D43; no dock on `/profile`, message threads or expanded stories): `<nav>` glass pill with `stories` link → `/stories`, centre action, `messages` link → `/messages`; active link gets `aria-current="page"`, `color.text` label and a centered `0.25rem` berry dot, inactive label `color.muted`; rem geometry (label `0.875rem`, pill `4rem` high, radius `2rem`, centre button `3.5rem`, dot `0.25rem`), width `min(15.5rem, calc(100vw - 2rem))`, grid `1fr auto 1fr`. D43: centre is the camera button on `/stories` (native `popover`/`popovertarget` trigger; CSS chooser card with two `<label>` rows wrapping hidden file inputs `accept="image/jpeg,image/png,image/webp"`/`name="image"`/`form` linked to the composer: `take a photo` with `capture="environment"`, `choose from gallery` without capture; desktop opens the normal file dialog) and a foam → iris pencil compose button on the inbox (`New message`, native recipient popover with verified-mutual rows - threads first by recent activity then remaining mutuals by name - linking to `/messages/<did>?compose=1`; no-mutuals copy + `invite friends` → `/profile`; no search v1; capped card with inner scroll). Only `<nav class="dock">` carries `transition:persist="dock"`; the `.story-dock` wrapper and the `[data-dock-popover]` popovers are page-owned siblings outside it, so contents stay fresh per render; `view-transition-name: dock` on the pill and `dock-centre-icon` on the camera/pencil icon group (toggled by `data-centre-mode`); the dock runtime syncs tabs + centre mode (`popovertarget`, `aria-label`, mode) from `location.pathname` on initial load/`astro:after-swap`/`astro:page-load` and closes open dock popovers on `astro:before-swap` (`/dev/*` keeps server markup); no hint copy, no `friends`/`gallery` labels; desktop v2 dock/camera shadows, mobile keeps dock/glow; one hidden `.dock-file-input` rule and the global `.visually-hidden` utility (#106); D43 retires the `/messages` inbox static `StoryComposer` root and camera chooser |
 | `src/components/StoryComposer.astro` | `id?: string` (`story-composer`), `formId?: string` (`story-composer-form`), `action?: string`, `cancelHref?: string` (default `/stories`), `headingId?`, `imageId?` (`story-image`), `captionId?` (`story-caption`), `submissionId?: string`, `open?: boolean`, `error?: string`, `previewSrc?: string`, `previewAlt?`, `captionValue?: string` | D35 in-page composer popup over `/stories` (`role="dialog"`, `aria-modal="true"`, `data-open="true"` grid overlay with `glass.scrim.card` scrim and 350px surface panel, 26px mobile / 30px desktop corners, inner `.composer-scroll`): 4:3 object-URL preview, desktop file selector, optional caption (200 maxlength, 16px mobile/touch floor), hidden D32 submission id, `Post story` / `Cancel`; progressive inline script opens from chooser/file changes, closes on Cancel/Escape/backdrop, clears previews, and on fine-pointer desktops opens the popup and clicks the popup's normal file selector (D40 chooser feeds the same inputs); validation errors render inside the open popup as `role="alert"`; submit lock (`data-submitting`, `aria-busy`, disabled `Post story` while pending) and bfcache reset; JPEG/PNG/WebP only; D41 initializes its script idempotently on `astro:page-load` (delegation/current-root lookup; D43 keeps the chooser page-owned on `/stories`, so its inputs/labels travel with the page) and the form carries `data-astro-reload` |
@@ -1047,8 +1051,7 @@ inbox dock frames — the implementation slice refreshes baselines from CI).
   treatment (the close focus ring draws around its padded 44×44px hit box).
   On desktop the active centered slide is full opacity/scale/chrome while
   unfocused neighbors recede and fade their chrome (J11/D27); the
-  near-fullscreen collapse button sits top-right beside the time pill with a
-  44px hit target.
+  near-fullscreen collapse button sits top-right with a 44px hit target.
   The comment bar draws a single ring around the whole bar on `:focus-within`
   (the inner input has no second ring); the comments panel (desktop overlay
   and mobile capped list) shows the ring around the focusable scroll region.

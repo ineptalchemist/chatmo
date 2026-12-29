@@ -25,12 +25,10 @@ test('desktop expanded chat room panel keeps 1440x900 geometry, grouping and AA'
   const cardBox = await card.boundingBox();
   const panelBox = await panel.boundingBox();
   const barBox = await slide.locator('.comment-bar').boundingBox();
-  const pillBox = await slide.locator('.time-pill').boundingBox();
   expect(cardBox).not.toBeNull();
   expect(panelBox).not.toBeNull();
   expect(barBox).not.toBeNull();
-  expect(pillBox).not.toBeNull();
-  if (cardBox && panelBox && barBox && pillBox) {
+  if (cardBox && panelBox && barBox) {
     near(cardBox.x, 260, 'desktop card x', 1);
     near(cardBox.y, 112, 'desktop card y', 1);
     near(cardBox.width, 920, 'desktop card w', 1);
@@ -43,14 +41,12 @@ test('desktop expanded chat room panel keeps 1440x900 geometry, grouping and AA'
     near(barBox.y, 716, 'desktop bar y', 1);
     near(barBox.width, 920, 'desktop bar w', 1);
     near(barBox.height, 64, 'desktop bar h', 1);
-    expect(pillBox.x + pillBox.width, 'compact pill top-right').toBeGreaterThan(cardBox.x + cardBox.width - 120);
-    expect(pillBox.y, 'pill top inset').toBeGreaterThan(cardBox.y);
   }
   await expect(slide.locator('.photo-close')).toHaveCSS('display', 'none');
   await expect(slide.locator('.chat-handle')).toHaveCSS('display', 'none');
   await expect(slide.locator('.expanded-collapse')).toHaveCSS('display', 'none');
-  await expect(slide.locator('.time-pill')).toHaveText('3h');
-  await expect(slide.locator('.time-pill')).not.toContainText('left');
+  // Expanded cards omit the rail time pill; the top bar/collapse owns close.
+  await expect(slide.locator('.time-pill')).toHaveCount(0);
 
   // Chat room echo: story chat header/count, 8 messages, 6 group starts + 2
   // continuation bubbles, relative times and datetime attributes.

@@ -154,7 +154,7 @@ Decision (2026-12-24, owner-approved; design handoff D18 in
 `/srv/buddy/codebuddy/repositories/yapchat-design/design/exports/html/mobile-native/README.md`
 §10 and `docs/decisions.md` D18, read-only reference): the mobile expanded
 story becomes a near-full-height photo detent over the hidden top bar with a
-floating close and compact time pill, a floating comment bar, and a 72% chat
+floating close pill, a floating comment bar, and a 72% chat
 sheet (28% photo peek) opened by swiping the photo up or tapping the chat
 handle. Every story is presented as a temporary chat room on mobile and in
 the desktop echo. Lexicons, record shapes and routes stay unchanged (D30
@@ -164,11 +164,12 @@ carries the own-story permission and `.comment-note` removal).
   focusable; the photo card fills the shell minus 8px + safe insets
   (374×828 at (8,8) on 390×844), 26px radius, no drop shadow; the floating
   × is a 44px hit at (332,14) with a 32px glass circle; the author row sits
-  bottom 154px inside the photo. The time pill is top-left inside the photo
-  (21,21) opposite × so they never overlap.
-- **Compact time pill everywhere:** `timeLeftLabel` emits `3h`, `1h`, `<1h`
-  (urgent) and `expired` (no ` left`), shared by rail and mobile/desktop
-  expanded cards.
+  top-left inside the photo centered on the × pill (expanded cards omit the
+  rail time pill), and the post caption sits bottom 154px inside the photo
+  above the handle/bar stack.
+- **Compact time pill on rail cards:** `timeLeftLabel` emits `3h`, `1h`, `<1h`
+  (urgent) and `expired` (no ` left`), shared by story cards; rail cards keep
+  the pill top-right while expanded cards replace it with the close pill.
 - **Floating comment bar kept:** 350×64 at (20,750) on 390×844,
   `min(350px, 100% - 40px)`, above both photo and sheet (z-index 6); a docked
   bar remains a future consideration only. Copy: `write a message…`,

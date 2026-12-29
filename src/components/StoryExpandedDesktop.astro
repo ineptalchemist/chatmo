@@ -60,8 +60,8 @@ const detent = initialDetent === 'comments' ? 'comments' : 'photo';
 
 <!--
   Responsive expanded story composition (D18): mobile is the near-full-height
-  photo detent with a floating ×, compact time pill, chat handle, floating
-  comment bar and a 72% chat sheet (photo → sheet → floating bar; sheet closed
+  photo detent with a floating × pill, chat handle, floating comment bar and
+  a 72% chat sheet (photo → sheet → floating bar; sheet closed
   with visibility:hidden until opened by data-detent=comments, :target or the
   progressive script). Desktop v2 overlay is unchanged structurally: card fills
   its continuous-track slide (920×584 at 1440 / 800×584 at 1024, no drop
@@ -226,8 +226,8 @@ const detent = initialDetent === 'comments' ? 'comments' : 'photo';
   }
 
   /* D18 mobile expanded (<=1023px carousel): near-full-height photo over the
-     hidden top bar, floating × and compact time pill, chat handle, floating
-     comment bar and the 72% chat sheet (28% photo peek). Fluid: geometry
+     hidden top bar, floating × pill, chat handle, floating comment bar and the
+     72% chat sheet (28% photo peek). Fluid: geometry
      derives from the shell height/width and safe-area insets only. */
   @container expanded-viewport (max-width: 1023px) {
     .expanded-stage {
@@ -292,25 +292,28 @@ const detent = initialDetent === 'comments' ? 'comments' : 'photo';
       height: 32%;
     }
 
-    /* Time pill moves to the top-left; close floats top-right. They cannot
-       overlap at any width. Compact copy is `3h` / `1h` / `<1h` (D18). */
-    .expanded-inner > :global(.story-card--expanded) :global(.time-pill) {
-      top: var(--space-3);
-      left: var(--space-3);
-      right: auto;
-      padding: 4px 10px;
-    }
-
-    /* Author/caption sit above the chat handle + floating bar stack.
-       Screen stack: bar 64 + bottom 30 + gap 12 + handle 44 + gap 12 = 162px;
-       relative to the photo's bottom (8 + safe) that is a 154px offset. */
+    /* Expanded cards replace the rail time pill with the floating close, so
+       the author row takes the top-left and centers on the close's 44px hit
+       target (6px top inset + 22px center minus the 36px avatar half). */
     .expanded-inner > :global(.story-card--expanded) :global(.author-row) {
-      bottom: 154px;
-      padding: var(--space-3);
+      top: calc(
+        6px + (var(--size-hit-target) - 36px) / 2 - var(--border-width)
+      );
+      right: calc(var(--space-3) + var(--size-hit-target) + 4px);
+      bottom: auto;
+      left: var(--space-3);
+      padding: 0;
     }
 
+    /* Caption/post copy sits at the bottom above the chat handle + floating
+       bar stack. Screen stack: bar 64 + bottom 30 + gap 12 + handle 44 +
+       gap 12 = 162px; relative to the photo's bottom (8 + safe) that is a
+       154px offset. */
     .expanded-inner > :global(.story-card--expanded) :global(.caption) {
       display: block;
+      right: var(--space-4);
+      bottom: 154px;
+      left: var(--space-4);
       overflow: visible;
       overflow-wrap: anywhere;
       text-overflow: clip;

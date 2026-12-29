@@ -136,8 +136,8 @@ profile navigation entry.
   `Session` (`sizeBody` 14px mobile / `sizeAuthor` 16px desktop, `color.text`)
   + `End this session on this device.` (`sizeHint` 11px, `color.muted`), and
   the moved glass `Sign out` pill on the right (native `POST /logout`, 44px
-  hit target, `glass.fill`/`glass.border`, `elevation.dock` / desktop
-  `elevation.desktop.close`, `color.text` caption bold). The section stays on
+  hit target, `glass.fill`/`glass.border`, light lift
+  `0 3px 10px -4px var(--action-shadow)`, `color.text` caption bold). The section stays on
   `/profile`; it is not an entry to the separate `/settings` framework. The
   framework now contains only a ready `sessions` row at its own direct URL;
   account deletion remains reserved. The profile row still performs ordinary
@@ -197,7 +197,7 @@ profile navigation entry.
   `size.profileSparkleSmall` 6px (generated into `src/styles/tokens.css`).
   No new colour, radius or elevation tokens; identity/settings reuse
   `radius.card`/`radius.cardDesktop`, `elevation.friends.row`,
-  `elevation.dock`/`elevation.desktop.close`.
+  `elevation.desktop.card` (invite card) and the light sign-out lift.
 - **Verification:** `src/components/profile-hub.unit.test.ts` guards the
   ProfileButton/AppTopBar/StoriesTopBar/profile/friends-redirect/invite/body-path
   contract (including the D37 profile component split and Nav removal);
@@ -268,7 +268,7 @@ profile navigation entry.
   `max-width 350px` with 20px gutters, `margin-top 32px`; eyebrow row height
   12px; title `sizeDisplay` 28px (`lineHeightDisplay`); lede `sizeCaption`
   13px; invite card at `y=188` `350×120` (radius 26, padding `16px 16px 12px`,
-  `elevation.login.card`); input 52px tall (radius 26, `color.bg` fill,
+  `elevation.desktop.card`); input 52px tall (radius 26, `color.bg` fill,
   `color.boundary` border); submit circle 44×44; groups at `y=326/432/524`
   (18px top margin, 11px head + 9px gap), cards at `y=346/452/544`
   (rows-card radius 26 + `elevation.friends.row`; incoming row min-height 68,
@@ -326,8 +326,8 @@ profile navigation entry.
   `color.ink` label/arrow in both themes; input control boundary
   `color.boundary` (focus `color.focus`); danger alert `color.danger` on
   `color.danger-bg`; row separators decorative `color.hairline`; glass sign-out
-  pill `glass.fill`/`glass.border` + `elevation.dock` (desktop
-  `elevation.desktop.close`), text `color.text`; avatar fills fixed dark
+  pill `glass.fill`/`glass.border` + light lift
+  `0 3px 10px -4px var(--action-shadow)`, text `color.text`; avatar fills fixed dark
   pastels `palette.dark.gold/foam/rose/iris` with `palette.light.ink`;
   sparkles decorative `color.rose` / `color.iris` / `color.gold`.
   Type mapping: eyebrows/labels/group headings `sizeEyebrow` 9px (0.8px

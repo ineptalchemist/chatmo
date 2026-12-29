@@ -85,16 +85,14 @@ const AuthorTag = authorLink ? 'a' : 'div';
     alt={alt}
     draggable="false"
   />
-  <span class="time-pill" data-urgent={timeLeft.urgent ? 'true' : 'false'}>
-    {timeLeft.label}
-  </span>
-  <span class="scrim" aria-hidden="true"></span>
-  {variant === 'expanded' && (
-    <>
-      <span class="scrim scrim--top" aria-hidden="true"></span>
-      <span class="scrim scrim--bottom" aria-hidden="true"></span>
-    </>
+  {variant === 'rail' && (
+    <span class="time-pill" data-urgent={timeLeft.urgent ? 'true' : 'false'}>
+      {timeLeft.label}
+    </span>
   )}
+  <span class="scrim" aria-hidden="true"></span>
+  <span class="scrim scrim--top" aria-hidden="true"></span>
+  {variant === 'expanded' && <span class="scrim scrim--bottom" aria-hidden="true"></span>}
   <AuthorTag
     class:list={['author-row', { 'author-row--link': Boolean(authorLink) }]}
     href={authorLink}
@@ -113,9 +111,9 @@ const AuthorTag = authorLink ? 'a' : 'div';
     <div class="author-text">
       <span class="author-name">{authorName}</span>
       {authorHandle && <span class="author-handle">{authorHandle}</span>}
-      {caption && <span class="caption">{caption}</span>}
     </div>
   </AuthorTag>
+  {caption && <span class="caption">{caption}</span>}
   {variant === 'expanded' && caption && (
     <section class="alt-block" aria-label="Alt text">
       <span class="alt-rule" aria-hidden="true"></span>
@@ -215,7 +213,9 @@ const AuthorTag = authorLink ? 'a' : 'div';
 
   .time-pill {
     position: absolute;
-    top: var(--pill-inset);
+    /* Center the 28px pill on the 36px author avatar that sits at
+       --card-pad from the top edge. */
+    top: calc(var(--card-pad) + 4px);
     right: var(--pill-inset);
     z-index: 5;
     display: grid;
@@ -257,19 +257,25 @@ const AuthorTag = authorLink ? 'a' : 'div';
   /* Desktop v2 overlay scrims stay out of the mobile layout (enabled by the
      expanded container query below); the card scrim above still serves
      rail cards and the mobile expanded card. */
-  .scrim--top,
+  .scrim--top {
+    inset: 0 0 auto 0;
+    height: 28%;
+    background: linear-gradient(to bottom, var(--scrim-mid), transparent);
+  }
+
   .scrim--bottom {
     display: none;
   }
 
   .author-row {
     position: absolute;
-    left: 16px;
-    right: 16px;
-    bottom: 10px;
+    top: var(--card-pad);
+    left: var(--card-pad);
+    right: calc(var(--card-pad) + 52px);
+    bottom: auto;
     z-index: 4;
     display: flex;
-    align-items: flex-end;
+    align-items: center;
     gap: 11px;
     min-width: 0;
     padding: 0;
@@ -328,6 +334,7 @@ const AuthorTag = authorLink ? 'a' : 'div';
     gap: 2px;
     flex: 1;
     min-width: 0;
+    max-width: 100%;
     font-size: 12px;
     line-height: 1.2;
   }
@@ -358,13 +365,21 @@ const AuthorTag = authorLink ? 'a' : 'div';
   }
 
   .caption {
+    position: absolute;
+    z-index: 4;
+    right: var(--card-pad);
+    bottom: var(--card-pad);
+    left: var(--card-pad);
+    display: -webkit-box;
     overflow: hidden;
     color: var(--ink-on-scene, var(--palette-light-surface));
     font-family: var(--font-ui, var(--typography-family-ui));
     font-size: 12px;
-    line-height: 1.2;
+    line-height: 1.3;
     text-overflow: ellipsis;
-    white-space: nowrap;
+    white-space: normal;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
   }
 
   .story-card--expanded .caption {
@@ -373,6 +388,9 @@ const AuthorTag = authorLink ? 'a' : 'div';
     overflow-wrap: anywhere;
     text-overflow: clip;
     white-space: pre-wrap;
+    font-size: 13px;
+    line-height: 1.35;
+    -webkit-line-clamp: unset;
   }
 
   /* Desktop v2 ALT TEXT block is only painted by the expanded container
@@ -478,8 +496,7 @@ const AuthorTag = authorLink ? 'a' : 'div';
         transparent 100%
       );
       /* D26 follow-up: localize the top scrim horizontally behind the name
-         plate so the top-center/right image stays clear (the time pill keeps
-         its own fill). */
+         plate so the top-center/right image stays clear. */
       -webkit-mask-image: linear-gradient(
         to right,
         #000 0%,
@@ -523,21 +540,9 @@ const AuthorTag = authorLink ? 'a' : 'div';
       );
     }
 
-    .story-card--expanded .time-pill {
-      top: var(--space-5);
-      right: var(--space-5);
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      min-width: var(--size-time-pill-desktop-w);
-      height: var(--size-time-pill-desktop-h);
-      padding: 0 var(--space-3);
-      line-height: 1;
-    }
-
     .story-card--expanded .author-row {
       top: var(--size-nameplate-inset-y);
-      right: calc(var(--space-5) + var(--size-time-pill-desktop-w) + var(--space-4));
+      right: var(--space-5);
       bottom: auto;
       left: var(--size-nameplate-inset-x);
       gap: var(--space-3);

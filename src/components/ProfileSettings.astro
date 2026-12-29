@@ -47,7 +47,7 @@
     font-size: var(--typography-size-caption);
     font-weight: var(--typography-weight-bold);
     line-height: var(--typography-line-height-tight);
-    box-shadow: var(--elevation-dock);
+    box-shadow: 0 3px 10px -4px var(--action-shadow);
     backdrop-filter: blur(var(--glass-blur));
   }
 
@@ -103,10 +103,6 @@
   }
 
   @media (min-width: 1100px) {
-    .sign-out {
-      box-shadow: var(--elevation-desktop-close);
-    }
-
     .settings {
       max-width: var(--size-profile-layout-w);
       margin: 40px 0 0;

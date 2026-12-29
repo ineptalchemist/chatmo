@@ -868,7 +868,7 @@ describe('friends page AA guards (docs/design/profile.md section 10)', () => {
       'var(--color-danger)',
       'var(--color-danger-bg)',
       'var(--glass-fill)',
-      'var(--elevation-login-card)',
+      'var(--elevation-desktop-card)',
       'var(--elevation-login-button)',
       'var(--elevation-friends-row)',
       'var(--typography-size-display)',
