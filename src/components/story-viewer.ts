@@ -1,6 +1,6 @@
 // D45 Unified StoryViewerDialog client runtime:
 // - FLIP open animation from saved source rail-card rect (sessionStorage)
-// - Horizontal swipe, touchpad horizontal wheel, Shift+wheel, arrows, dots, keyboard
+// - Carousel horizontal swipe (neighbor previews + weighted detent settle), touchpad horizontal wheel, Shift+wheel, arrows, dots, keyboard
 // - Vertical lift-to-reveal 42% underlay chat (swipe up / scroll down / hint / footer)
 // - Two-step Escape (close chat first, then close viewer -> /stories) & backdrop click
 // - Async comment fetch for unloaded slides + D44 idempotent JSON comment POST
@@ -49,8 +49,10 @@ interface ViewerRuntime {
 const COMMENT_TIMEOUT_MS = 12_000;
 const COMMENT_ERROR = "Couldn't add your comment. Try again.";
 const AXIS_THRESHOLD = 10;
-const SWIPE_COMMIT_PX = 56;
-const WHEEL_LOCK_MS = 380;
+const SLIDE_SNAP_RATIO = 0.18;
+const SWIPE_PROJECTION_MS = 160;
+const VELOCITY_WINDOW_MS = 100;
+const WHEEL_LOCK_MS = 420;
 
 function viewerRuntime(): ViewerRuntime {
   const win = window as typeof window & { __chatmoViewerRuntime?: ViewerRuntime };
@@ -177,6 +179,78 @@ function renderCommentList(listEl: HTMLElement, comments: ViewerCommentData[]): 
   }
 }
 
+function populateCard(root: HTMLElement, slide: ViewerSlideData): void {
+  const img = root.querySelector<HTMLImageElement>('.story-viewer__img');
+  if (img) {
+    img.src = slide.imageSrc;
+    img.alt = slide.imageAlt;
+  }
+  const title = root.querySelector<HTMLElement>('.story-viewer__copy h2');
+  if (title) title.textContent = slide.authorName;
+  const handle = root.querySelector<HTMLElement>('.story-viewer__copy p');
+  if (handle) {
+    handle.textContent = slide.authorHandle;
+    handle.hidden = !slide.authorHandle;
+  }
+  const caption = root.querySelector<HTMLElement>('.story-viewer__copy span');
+  if (caption) {
+    caption.textContent = slide.caption;
+    caption.hidden = !slide.caption;
+  }
+  const avatar = root.querySelector<HTMLElement>('.story-viewer__avatar');
+  if (avatar) {
+    avatar.innerHTML = '';
+    if (slide.avatarSrc) {
+      const avatarImg = document.createElement('img');
+      avatarImg.src = slide.avatarSrc;
+      avatarImg.alt = '';
+      avatarImg.width = 42;
+      avatarImg.height = 42;
+      avatarImg.className = 'story-viewer__avatar-img';
+      avatar.appendChild(avatarImg);
+    } else {
+      avatar.textContent = slide.initial;
+    }
+  }
+  const author = root.querySelector<HTMLElement>('.story-viewer__author');
+  if (author) {
+    if (slide.authorHref) author.dataset.authorHref = slide.authorHref;
+    else delete author.dataset.authorHref;
+  }
+}
+
+function preparePeerCard(source: HTMLElement, dir: 'prev' | 'next'): HTMLElement {
+  const peer = source.cloneNode(true) as HTMLElement;
+  peer.removeAttribute('id');
+  peer.querySelectorAll('[id]').forEach((el) => el.removeAttribute('id'));
+  peer.classList.remove('story-viewer__card');
+  peer.classList.add('story-viewer__peer');
+  peer.dataset.peerDir = dir;
+  peer.setAttribute('aria-hidden', 'true');
+  peer.setAttribute('inert', '');
+  peer.querySelectorAll('.story-viewer__close').forEach((el) => {
+    el.classList.remove('story-viewer__close');
+    el.classList.add('story-viewer__peer-close');
+    el.removeAttribute('data-viewer-close');
+    el.removeAttribute('href');
+  });
+  peer.querySelectorAll('.story-viewer__chat-hint').forEach((el) => {
+    el.classList.remove('story-viewer__chat-hint');
+    el.classList.add('story-viewer__peer-hint');
+    el.removeAttribute('aria-controls');
+    el.removeAttribute('aria-expanded');
+  });
+  peer.hidden = true;
+  return peer;
+}
+
+function rubberBand(offset: number, dimension: number): number {
+  if (offset === 0 || dimension <= 0) return 0;
+  const sign = Math.sign(offset);
+  const abs = Math.abs(offset);
+  return sign * (1 - 1 / ((abs * 0.55) / dimension + 1)) * dimension;
+}
+
 function setupViewer(dialog: HTMLDialogElement): void {
   const runtime = viewerRuntime();
   if (runtime.roots.has(dialog)) return;
@@ -197,6 +271,7 @@ function setupViewer(dialog: HTMLDialogElement): void {
   runtime.roots.set(dialog, controller);
 
   const deck = dialog.querySelector<HTMLElement>('.story-viewer__deck');
+  const slidesEl = dialog.querySelector<HTMLElement>('.story-viewer__slides');
   const card = dialog.querySelector<HTMLElement>('.story-viewer__card');
   const chat = dialog.querySelector<HTMLElement>('.story-viewer__chat');
   const chatList = dialog.querySelector<HTMLElement>('.story-viewer__chat-list');
@@ -209,12 +284,6 @@ function setupViewer(dialog: HTMLDialogElement): void {
   const chatSubInput = chatForm?.querySelector<HTMLInputElement>('input[name="submissionId"]') ?? null;
   const chatError = dialog.querySelector<HTMLElement>('.story-viewer__chat-error');
 
-  const imgEl = dialog.querySelector<HTMLImageElement>('#expanded-story-image');
-  const authorWrap = dialog.querySelector<HTMLElement>('#expanded-story-author-wrap');
-  const avatarEl = dialog.querySelector<HTMLElement>('#expanded-story-avatar');
-  const titleEl = dialog.querySelector<HTMLElement>('#expanded-story-title');
-  const handleEl = dialog.querySelector<HTMLElement>('#expanded-story-handle');
-  const captionEl = dialog.querySelector<HTMLElement>('#expanded-story-caption');
   const hintBtn = dialog.querySelector<HTMLButtonElement>('.story-viewer__chat-hint');
   const chatCloseBtn = dialog.querySelector<HTMLButtonElement>('.story-viewer__chat-close');
   const footerCommentsBtn = dialog.querySelector<HTMLButtonElement>('#expanded-story-comments');
@@ -233,6 +302,17 @@ function setupViewer(dialog: HTMLDialogElement): void {
   let chatOpen = deck.dataset.chatOpen === 'true';
   let wheelLockedUntil = 0;
   let submitting = false;
+
+  // Neighboring story previews keep the next/previous card loaded beside the
+  // active one, so swiping behaves like a continuous carousel rather than
+  // swapping the same card in place.
+  const peerPrev = slidesEl ? preparePeerCard(card, 'prev') : null;
+  const peerNext = slidesEl ? preparePeerCard(card, 'next') : null;
+  if (slidesEl && peerPrev && peerNext) slidesEl.append(peerPrev, peerNext);
+
+  let slideOffsetX = 0;
+  let slidesAnimation: Animation | null = null;
+  let slideAnimating = false;
 
   // Upgrade open dialog to top-layer modal when supported so ::backdrop &
   // native Escape/focus-trap work cleanly.
@@ -326,46 +406,122 @@ function setupViewer(dialog: HTMLDialogElement): void {
     if (chatList) renderCommentList(chatList, slide.comments);
   }
 
-  function renderSlide(index: number, { animateDir = 0 } = {}): void {
+  function syncPeers(): void {
+    if (peerPrev) {
+      const prevSlide = slides[activeIndex - 1];
+      peerPrev.hidden = !prevSlide;
+      if (prevSlide) populateCard(peerPrev, prevSlide);
+    }
+    if (peerNext) {
+      const nextSlide = slides[activeIndex + 1];
+      peerNext.hidden = !nextSlide;
+      if (nextSlide) populateCard(peerNext, nextSlide);
+    }
+  }
+
+  function setSlideOffset(x: number): void {
+    slideOffsetX = x;
+    if (slidesEl) slidesEl.style.transform = `translate3d(${x}px, 0, 0)`;
+  }
+
+  function slideStepDistance(): number {
+    if (!slidesEl) return card?.getBoundingClientRect().width ?? 0;
+    const gap = Number.parseFloat(
+      getComputedStyle(slidesEl).getPropertyValue('--viewer-slide-gap'),
+    );
+    return slidesEl.getBoundingClientRect().width + (Number.isFinite(gap) ? gap : 0);
+  }
+
+  function cancelSlideAnimation(): void {
+    const animation = slidesAnimation;
+    slidesAnimation = null;
+    if (animation) {
+      animation.onfinish = null;
+      animation.oncancel = null;
+      animation.cancel();
+    }
+    slideAnimating = false;
+  }
+
+  // Carousel detent settle. Slow releases ease in and out into the notch so
+  // they never launch; a fast flick uses a velocity-matched ease-out so it
+  // keeps its momentum and glides to rest without overshoot.
+  function animateSlidesTo(
+    target: number,
+    velocityMs: number,
+    onSettled?: () => void,
+  ): void {
+    cancelSlideAnimation();
+    const start = slideOffsetX;
+    const distance = target - start;
+    if (
+      !slidesEl ||
+      prefersReducedMotion() ||
+      (Math.abs(distance) < 0.5 && Math.abs(velocityMs) < 0.05)
+    ) {
+      setSlideOffset(target);
+      onSettled?.();
+      return;
+    }
+
+    const speed = Math.abs(velocityMs);
+    const towardTarget =
+      Math.sign(velocityMs) === Math.sign(distance) && speed >= 0.25;
+    const duration = towardTarget
+      ? Math.min(380, Math.max(170, Math.abs(distance) / Math.max(speed, 0.9)))
+      : Math.min(380, Math.max(210, 200 + Math.abs(distance) * 0.42));
+    const easing = towardTarget
+      ? 'cubic-bezier(0.2, 0.2, 0.2, 1)'
+      : 'cubic-bezier(0.42, 0, 0.58, 1)';
+
+    slideAnimating = true;
+    setSlideOffset(target);
+    const animation = slidesEl.animate(
+      [
+        { transform: `translate3d(${start}px, 0, 0)` },
+        { transform: `translate3d(${target}px, 0, 0)` },
+      ],
+      { duration, easing, fill: 'both' },
+    );
+    slidesAnimation = animation;
+    const finish = () => {
+      if (slidesAnimation !== animation) return;
+      slidesAnimation = null;
+      slideAnimating = false;
+      animation.onfinish = null;
+      animation.oncancel = null;
+      animation.cancel();
+      setSlideOffset(target);
+      onSettled?.();
+    };
+    animation.onfinish = finish;
+    animation.oncancel = () => {
+      if (slidesAnimation === animation) {
+        slidesAnimation = null;
+        slideAnimating = false;
+      }
+    };
+  }
+
+  function completeSlideStep(delta: number): void {
+    const next = Math.max(0, Math.min(slides.length - 1, activeIndex + delta));
+    if (next === activeIndex) {
+      setSlideOffset(0);
+      return;
+    }
+    renderSlide(next);
+    setSlideOffset(0);
+  }
+
+  function renderSlide(index: number): void {
     const clamped = Math.max(0, Math.min(slides.length - 1, index));
     activeIndex = clamped;
+    dialog.dataset.selectedIndex = String(clamped);
     const slide = slides[clamped];
     if (!slide) return;
 
-    if (imgEl) {
-      imgEl.src = slide.imageSrc;
-      imgEl.alt = slide.imageAlt;
-    }
-    if (titleEl) titleEl.textContent = slide.authorName;
-    if (handleEl) {
-      handleEl.textContent = slide.authorHandle;
-      handleEl.hidden = !slide.authorHandle;
-    }
-    if (captionEl) {
-      captionEl.textContent = slide.caption;
-      captionEl.hidden = !slide.caption;
-    }
-    if (avatarEl) {
-      avatarEl.innerHTML = '';
-      if (slide.avatarSrc) {
-        const img = document.createElement('img');
-        img.src = slide.avatarSrc;
-        img.alt = '';
-        img.width = 42;
-        img.height = 42;
-        img.className = 'story-viewer__avatar-img';
-        avatarEl.appendChild(img);
-      } else {
-        avatarEl.textContent = slide.initial;
-      }
-    }
-    if (authorWrap) {
-      if (slide.authorHref) {
-        authorWrap.dataset.authorHref = slide.authorHref;
-      } else {
-        delete authorWrap.dataset.authorHref;
-      }
-    }
+    populateCard(card!, slide);
+    syncPeers();
 
     if (chatForm) {
       chatForm.action = slide.commentAction;
@@ -397,26 +553,40 @@ function setupViewer(dialog: HTMLDialogElement): void {
       // Ignore history errors in restricted contexts.
     }
 
-    if (animateDir !== 0 && card && !prefersReducedMotion()) {
-      card.animate(
-        [
-          { opacity: 0.72, transform: `translate3d(${animateDir * 36}px, ${chatOpen ? '-44%' : '0%'}, 0)` },
-          { opacity: 1, transform: `translate3d(0px, ${chatOpen ? '-44%' : '0%'}, 0)` },
-        ],
-        { duration: 240, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
-      );
-    }
-
     if (!slide.commentsLoaded) {
       void loadSlideComments(clamped);
     }
   }
 
   function stepSlide(delta: number): void {
+    if (slideAnimating) return;
     const next = activeIndex + delta;
     if (next < 0 || next >= slides.length) return;
     if (chatOpen) setChatOpen(false);
-    renderSlide(next, { animateDir: delta > 0 ? 1 : -1 });
+    if (!slidesEl) {
+      renderSlide(next);
+      return;
+    }
+    const distance = slideStepDistance();
+    const target = delta > 0 ? -distance : distance;
+    animateSlidesTo(target, 0, () => completeSlideStep(delta));
+  }
+
+  function jumpToSlide(index: number): void {
+    if (slideAnimating || index === activeIndex) return;
+    const delta = index - activeIndex;
+    if (Math.abs(delta) === 1) {
+      stepSlide(delta);
+      return;
+    }
+    if (chatOpen) setChatOpen(false);
+    renderSlide(index);
+    if (!prefersReducedMotion()) {
+      card?.animate([{ opacity: 0.78 }, { opacity: 1 }], {
+        duration: 200,
+        easing: 'cubic-bezier(0.22, 0.61, 0.36, 1)',
+      });
+    }
   }
 
   function closeViewer(): void {
@@ -460,16 +630,7 @@ function setupViewer(dialog: HTMLDialogElement): void {
   prevBtn?.addEventListener('click', () => stepSlide(-1), { signal });
   nextBtn?.addEventListener('click', () => stepSlide(1), { signal });
   dots.forEach((dot, idx) => {
-    dot.addEventListener(
-      'click',
-      () => {
-        if (idx === activeIndex) return;
-        const dir = idx > activeIndex ? 1 : -1;
-        if (chatOpen) setChatOpen(false);
-        renderSlide(idx, { animateDir: dir });
-      },
-      { signal },
-    );
+    dot.addEventListener('click', () => jumpToSlide(idx), { signal });
   });
 
   hintBtn?.addEventListener('click', () => setChatOpen(true), { signal });
@@ -556,22 +717,40 @@ function setupViewer(dialog: HTMLDialogElement): void {
     { passive: false, signal },
   );
 
-  // Pointer swipe gestures on the card: horizontal = prev/next, vertical = 42% chat reveal/hide.
+  // Pointer swipe gestures: horizontal = carousel prev/next, vertical = 42% chat reveal/hide.
   let pointerId: number | null = null;
   let startX = 0;
   let startY = 0;
   let axis: 'pending' | 'horizontal' | 'vertical' = 'pending';
+  let pointerSamples: Array<{ x: number; t: number }> = [];
+
+  function resetPointerState(): void {
+    pointerId = null;
+    axis = 'pending';
+    pointerSamples = [];
+    deck?.classList.remove('is-gesturing', 'is-vertical-drag');
+  }
+
+  function releaseVelocity(endX: number, endTime: number): number {
+    const recent = pointerSamples.filter((sample) => endTime - sample.t <= VELOCITY_WINDOW_MS);
+    if (recent.length === 0) return 0;
+    const first = recent[0];
+    const dt = endTime - first.t;
+    if (dt <= 0) return 0;
+    return (endX - first.x) / dt;
+  }
 
   card.addEventListener(
     'pointerdown',
     (event) => {
-      if (event.button !== 0) return;
+      if (event.button !== 0 || slideAnimating) return;
       const target = event.target as HTMLElement | null;
       if (target?.closest('a, button, input')) return;
       pointerId = event.pointerId;
       startX = event.clientX;
       startY = event.clientY;
       axis = 'pending';
+      pointerSamples = [{ x: event.clientX, t: performance.now() }];
       card.setPointerCapture?.(pointerId);
       deck.classList.add('is-gesturing');
     },
@@ -584,15 +763,19 @@ function setupViewer(dialog: HTMLDialogElement): void {
       if (pointerId !== event.pointerId) return;
       const dx = event.clientX - startX;
       const dy = event.clientY - startY;
+      const now = performance.now();
+      pointerSamples.push({ x: event.clientX, t: now });
+      if (pointerSamples.length > 8) pointerSamples.shift();
       if (axis === 'pending') {
         if (Math.abs(dx) < AXIS_THRESHOLD && Math.abs(dy) < AXIS_THRESHOLD) return;
         axis = Math.abs(dx) >= Math.abs(dy) ? 'horizontal' : 'vertical';
         if (axis === 'vertical') deck.classList.add('is-vertical-drag');
       }
-      if (axis === 'horizontal' && !chatOpen) {
-        const atEdge = (dx > 0 && activeIndex === 0) || (dx < 0 && activeIndex === slides.length - 1);
-        const damped = atEdge ? dx * 0.25 : dx;
-        deck.style.setProperty('--viewer-drag-x', `${damped}px`);
+      if (axis === 'horizontal' && !chatOpen && slidesEl) {
+        const distance = slideStepDistance();
+        const atEdge =
+          (dx > 0 && activeIndex === 0) || (dx < 0 && activeIndex === slides.length - 1);
+        setSlideOffset(atEdge ? rubberBand(dx, distance) : dx);
       } else if (axis === 'vertical') {
         const cardH = Math.max(1, deck.getBoundingClientRect().height);
         const basePct = chatOpen ? -42 : 0;
@@ -608,23 +791,44 @@ function setupViewer(dialog: HTMLDialogElement): void {
     if (pointerId !== event.pointerId) return;
     const dx = event.clientX - startX;
     const dy = event.clientY - startY;
-    pointerId = null;
-    deck?.classList.remove('is-gesturing', 'is-vertical-drag');
-    deck?.style.removeProperty('--viewer-drag-x');
+    const endedAxis = axis;
+    const now = performance.now();
+    pointerSamples.push({ x: event.clientX, t: now });
+    const velocityX = releaseVelocity(event.clientX, now);
+    resetPointerState();
     deck?.style.removeProperty('--viewer-chat-y');
 
-    if (axis === 'horizontal' && !chatOpen) {
-      if (dx <= -SWIPE_COMMIT_PX && activeIndex < slides.length - 1) stepSlide(1);
-      else if (dx >= SWIPE_COMMIT_PX && activeIndex > 0) stepSlide(-1);
-    } else if (axis === 'vertical') {
+    if (endedAxis === 'horizontal' && !chatOpen && slidesEl) {
+      const distance = slideStepDistance();
+      const projected = dx + velocityX * SWIPE_PROJECTION_MS;
+      const snapLimit = distance * SLIDE_SNAP_RATIO;
+      let dir = 0;
+      if (projected <= -snapLimit && activeIndex < slides.length - 1) dir = 1;
+      else if (projected >= snapLimit && activeIndex > 0) dir = -1;
+
+      if (dir !== 0) {
+        animateSlidesTo(dir > 0 ? -distance : distance, velocityX, () =>
+          completeSlideStep(dir),
+        );
+      } else {
+        animateSlidesTo(0, velocityX);
+      }
+    } else if (endedAxis === 'vertical') {
       if (!chatOpen && dy <= -36) setChatOpen(true);
       else if (chatOpen && dy >= 36) setChatOpen(false);
     }
-    axis = 'pending';
+  }
+
+  function cancelPointer(event: PointerEvent): void {
+    if (pointerId !== event.pointerId) return;
+    const endedAxis = axis;
+    resetPointerState();
+    deck?.style.removeProperty('--viewer-chat-y');
+    if (endedAxis === 'horizontal' && !chatOpen) animateSlidesTo(0, 0);
   }
 
   card.addEventListener('pointerup', finishPointer, { signal });
-  card.addEventListener('pointercancel', finishPointer, { signal });
+  card.addEventListener('pointercancel', cancelPointer, { signal });
 
   // D44 JSON comment submission with progressive fallback.
   chatForm?.addEventListener(
@@ -714,6 +918,7 @@ function setupViewer(dialog: HTMLDialogElement): void {
   );
 
   signal.addEventListener('abort', () => {
+    cancelSlideAnimation();
     document.body.classList.remove('story-viewer-open');
     if (dialog.open) {
       try {
