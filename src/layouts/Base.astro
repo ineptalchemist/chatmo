@@ -189,6 +189,9 @@ const ssrReducedMotion =
         function sync() {
           frame = 0;
           if (Math.abs(vv.scale - 1) > 0.01) return;
+          // The expanded story viewer pins its own height and lifts the reply
+          // bar above the keyboard; keep the page behind it static too.
+          if (document.body?.classList.contains("story-viewer-open")) return;
           root.style.setProperty("--app-height", `${Math.max(0, Math.round(vv.height))}px`);
           root.style.setProperty("--app-offset-top", `${Math.max(0, Math.round(vv.offsetTop))}px`);
         }

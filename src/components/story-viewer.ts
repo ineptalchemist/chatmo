@@ -53,6 +53,7 @@ const SLIDE_SNAP_RATIO = 0.18;
 const SWIPE_PROJECTION_MS = 160;
 const VELOCITY_WINDOW_MS = 100;
 const WHEEL_LOCK_MS = 420;
+const KEYBOARD_MIN_INSET = 80;
 
 function viewerRuntime(): ViewerRuntime {
   const win = window as typeof window & { __chatmoViewerRuntime?: ViewerRuntime };
@@ -283,6 +284,7 @@ function setupViewer(dialog: HTMLDialogElement): void {
   const chatCidInput = chatForm?.querySelector<HTMLInputElement>('input[name="storyCid"]') ?? null;
   const chatSubInput = chatForm?.querySelector<HTMLInputElement>('input[name="submissionId"]') ?? null;
   const chatError = dialog.querySelector<HTMLElement>('.story-viewer__chat-error');
+  const replyInput = dialog.querySelector<HTMLInputElement>('#expanded-story-reply');
 
   const hintBtn = dialog.querySelector<HTMLButtonElement>('.story-viewer__chat-hint');
   const chatCloseBtn = dialog.querySelector<HTMLButtonElement>('.story-viewer__chat-close');
@@ -622,6 +624,73 @@ function setupViewer(dialog: HTMLDialogElement): void {
     });
   }
 
+  // Visual viewport / keyboard handling: pin the viewer to the pre-keyboard
+  // page height and lift only the reply bar above the keyboard. The page
+  // behind stays static instead of resizing when the software keyboard opens.
+  let keyboardBaseline = 0;
+  let keyboardBaselineWidth = 0;
+  let keyboardActive = false;
+  let viewportFrame = 0;
+  const viewport = window.visualViewport;
+
+  function syncViewport(): void {
+    viewportFrame = 0;
+    if (viewport && Math.abs(viewport.scale - 1) > 0.01) return;
+    const visibleBottom = viewport
+      ? viewport.height + viewport.offsetTop
+      : window.innerHeight;
+    const visibleWidth = viewport ? viewport.width : window.innerWidth;
+    const focusedReply = document.activeElement === replyInput;
+    if (!keyboardBaseline || Math.abs(visibleWidth - keyboardBaselineWidth) > 20) {
+      keyboardBaseline = visibleBottom;
+      keyboardBaselineWidth = visibleWidth;
+      keyboardActive = false;
+    } else {
+      const shrink = keyboardBaseline - visibleBottom;
+      if (focusedReply && shrink >= KEYBOARD_MIN_INSET) {
+        keyboardActive = true;
+      } else if (keyboardActive) {
+        if (shrink <= 1) {
+          keyboardActive = false;
+          keyboardBaseline = visibleBottom;
+          keyboardBaselineWidth = visibleWidth;
+        }
+      } else if (!focusedReply && Math.abs(shrink) > 1) {
+        keyboardBaseline = visibleBottom;
+      } else if (focusedReply && shrink < -1) {
+        keyboardBaseline = visibleBottom;
+      }
+    }
+    const inset = Math.max(0, keyboardBaseline - visibleBottom);
+    const lifted = keyboardActive ? inset : 0;
+    dialog.style.setProperty('--viewer-height', `${Math.round(keyboardBaseline)}px`);
+    dialog.style.setProperty(
+      '--viewer-composer-shift',
+      lifted > 0 ? `${-Math.round(lifted)}px` : '0px',
+    );
+    if (lifted > 0) dialog.dataset.keyboardOpen = 'true';
+    else delete dialog.dataset.keyboardOpen;
+    // On Android the layout viewport itself shrinks with the keyboard, which
+    // would trip the short-viewport media query and resize the card. Ignore
+    // that query while the keyboard is up if the page was not short before.
+    if (keyboardActive && keyboardBaseline > 559) {
+      dialog.dataset.keyboardPinned = 'true';
+    } else {
+      delete dialog.dataset.keyboardPinned;
+    }
+  }
+
+  function queueViewportSync(): void {
+    if (!viewportFrame) viewportFrame = requestAnimationFrame(syncViewport);
+  }
+
+  viewport?.addEventListener('resize', queueViewportSync, { passive: true, signal });
+  viewport?.addEventListener('scroll', queueViewportSync, { passive: true, signal });
+  window.addEventListener('resize', queueViewportSync, { passive: true, signal });
+  dialog.addEventListener('focusin', queueViewportSync, { signal });
+  dialog.addEventListener('focusout', queueViewportSync, { signal });
+  syncViewport();
+
   // Initial state sync.
   renderSlide(activeIndex);
   setChatOpen(chatOpen, true);
@@ -918,6 +987,7 @@ function setupViewer(dialog: HTMLDialogElement): void {
   );
 
   signal.addEventListener('abort', () => {
+    if (viewportFrame) cancelAnimationFrame(viewportFrame);
     cancelSlideAnimation();
     document.body.classList.remove('story-viewer-open');
     if (dialog.open) {

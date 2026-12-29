@@ -70,7 +70,7 @@ approved 390×844 geometry and desktop 1440×900 stay unchanged.
 
 ### 12.2 Expanded story (D18, #91; supersedes slice 3 #83)
 
-> **D45 update (2026-12-28):** Both mobile and desktop use the unified `<dialog class="story-viewer">` with FLIP open/close, a horizontal carousel swipe/touchpad/Shift+wheel with neighboring story previews and velocity-aware detent settling, and vertical lift-to-reveal underlay chat (`--viewer-chat-reveal: 42%`). `#92` story deletion UI is deferred to a later pass.
+> **D45 update (2026-12-28):** Both mobile and desktop use the unified `<dialog class="story-viewer">` with FLIP open/close, a horizontal carousel swipe/touchpad/Shift+wheel with neighboring story previews and velocity-aware detent settling, and vertical lift-to-reveal underlay chat (`--viewer-chat-reveal: 42%`). When the reply input raises the software keyboard, the viewer keeps the page height and card geometry pinned while only the reply bar lifts above the keyboard. `#92` story deletion UI is deferred to a later pass.
 
 Implemented from handoff README §10 (D18, 2026-12-24), replacing D17's mobile
 `.expanded-inner` vertical scrollport and sticky comment bar while keeping the

@@ -29,6 +29,9 @@ describe('mobile app shell foundation (#81, docs/design/mobile-shell.md section 
     expect(head).toContain('--app-offset-top');
     expect(head).toContain('vv.addEventListener("resize"');
     expect(head).toContain('vv.addEventListener("scroll"');
+    expect(head).toContain(
+      'document.body?.classList.contains("story-viewer-open")',
+    );
     // D41: one document astro:page-load listener re-runs sync after swaps
     // (Astro replaces the <html> attributes, wiping the inline vars).
     expect(head).toContain('document.addEventListener("astro:page-load"');

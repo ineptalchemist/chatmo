@@ -23,7 +23,9 @@ This supersedes the earlier "no `theme-color`" handoff notes in
   `theme-color` metas `#FAF4ED` / `#191724`; one inline
   progressive-enhancement script syncs `--app-height` and `--app-offset-top`
   from `visualViewport` on `resize`/`scroll`, skipping while
-  `visualViewport.scale !== 1` so pinch zoom is untouched; under D41 it is
+  `visualViewport.scale !== 1` so pinch zoom is untouched and pausing while
+  the expanded story viewer owns the viewport (it pins its own height and
+  lifts the reply bar above the keyboard); under D41 it is
   also re-invoked on `astro:page-load`, because a ClientRouter swap replaces
   every `<html>` attribute (wiping the inline styles) and does not re-run the
   inline script. Without JavaScript the `100dvh` fallback keeps every screen
