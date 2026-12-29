@@ -300,17 +300,6 @@ const submissionId = newStorySubmissionId();
               <p id="expanded-story-caption" class="story-viewer__caption" hidden={!active.caption}>
                 {active.caption}
               </p>
-              <button
-                class="story-viewer__chat-hint"
-                type="button"
-                aria-controls={active.chatAnchorId}
-                aria-expanded={initialChatOpen ? 'true' : 'false'}
-              >
-                <svg viewBox="0 0 16 16" aria-hidden="true">
-                  <path d="M8 13V3M4.5 6.5 8 3l3.5 3.5" />
-                </svg>
-                <span>scroll or swipe for chat</span>
-              </button>
               </article>
             </div>
           </div>
@@ -707,12 +696,6 @@ const submissionId = newStorySubmissionId();
     transition: none;
   }
 
-  .story-viewer__deck[data-chat-open="true"] .story-viewer__chat-hint,
-  .story-viewer__deck[data-chat-open="true"] .story-viewer__peer-hint {
-    opacity: 0;
-    pointer-events: none;
-  }
-
   .story-viewer__deck[data-chat-open="false"]:not(.is-vertical-drag):not(:has(.story-viewer__chat:target))
     .story-viewer__chat {
     opacity: 0;
@@ -1039,42 +1022,6 @@ const submissionId = newStorySubmissionId();
     stroke-linejoin: round;
   }
 
-  .story-viewer__chat-hint,
-  .story-viewer__peer-hint {
-    position: absolute;
-    z-index: 6;
-    bottom: 64px;
-    left: 50%;
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    min-height: 28px;
-    padding: 0 10px;
-    border: 1px solid rgba(255, 250, 243, 0.18);
-    border-radius: 999px;
-    color: rgba(255, 250, 243, 0.88);
-    background: rgba(20, 18, 31, 0.32);
-    font: inherit;
-    font-size: 8px;
-    letter-spacing: 0.02em;
-    white-space: nowrap;
-    transform: translateX(-50%);
-    transition: opacity 180ms ease;
-    backdrop-filter: blur(10px);
-    cursor: pointer;
-  }
-
-  .story-viewer__chat-hint svg,
-  .story-viewer__peer-hint svg {
-    width: 12px;
-    height: 12px;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 1.5;
-    stroke-linecap: round;
-    stroke-linejoin: round;
-  }
-
   .story-viewer__scrim {
     position: absolute;
     z-index: 3;
@@ -1160,10 +1107,14 @@ const submissionId = newStorySubmissionId();
     bottom: 16px;
     left: 16px;
     margin: 0;
+    padding-left: 10px;
+    border-left: 2px solid var(--color-rose);
     color: var(--ink-on-scene);
     font-family: var(--font-ui);
     font-size: 13px;
-    line-height: 1.35;
+    font-weight: 500;
+    line-height: 1.4;
+    text-wrap: pretty;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
     -webkit-user-select: text;
@@ -1311,11 +1262,6 @@ const submissionId = newStorySubmissionId();
 
     .story-viewer__chat {
       padding-inline: 14px;
-    }
-
-    .story-viewer__chat-hint,
-    .story-viewer__peer-hint {
-      bottom: 72px;
     }
 
     .story-viewer__deck {

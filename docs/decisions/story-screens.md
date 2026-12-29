@@ -165,8 +165,10 @@ carries the own-story permission and `.comment-note` removal).
   (374×828 at (8,8) on 390×844), 26px radius, no drop shadow; the floating
   × is a 44px hit at (332,14) with a 32px glass circle; the author row sits
   top-left inside the photo centered on the × pill (expanded cards omit the
-  rail time pill), and the post caption sits bottom 154px inside the photo
-  above the handle/bar stack.
+  rail time pill), and the rose-ruled post caption sits bottom 154px inside
+  the photo above the handle/bar stack. Expanded cards carry no visible
+  scroll/swipe chat hint; the footer comments button, vertical gesture and
+  keyboard remain the affordances.
 - **Compact time pill on rail cards:** `timeLeftLabel` emits `3h`, `1h`, `<1h`
   (urgent) and `expired` (no ` left`), shared by story cards; rail cards keep
   the pill top-right while expanded cards replace it with the close pill.

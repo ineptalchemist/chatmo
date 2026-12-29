@@ -1,7 +1,7 @@
 // D45 Unified StoryViewerDialog client runtime:
 // - FLIP open animation from saved source rail-card rect (sessionStorage)
 // - Carousel horizontal swipe (neighbor previews + weighted detent settle), touchpad horizontal wheel, Shift+wheel, arrows, dots, keyboard
-// - Vertical lift-to-reveal 42% underlay chat (swipe up / scroll down / hint / footer)
+// - Vertical lift-to-reveal 42% underlay chat (swipe up / scroll down / footer)
 // - Two-step Escape (close chat first, then close viewer -> /stories) & backdrop click
 // - Async comment fetch for unloaded slides + D44 idempotent JSON comment POST
 // Bundled via StoryViewerDialog.astro; ClientRouter-safe with AbortController teardown.
@@ -235,12 +235,6 @@ function preparePeerCard(source: HTMLElement, dir: 'prev' | 'next'): HTMLElement
     el.removeAttribute('data-viewer-close');
     el.removeAttribute('href');
   });
-  peer.querySelectorAll('.story-viewer__chat-hint').forEach((el) => {
-    el.classList.remove('story-viewer__chat-hint');
-    el.classList.add('story-viewer__peer-hint');
-    el.removeAttribute('aria-controls');
-    el.removeAttribute('aria-expanded');
-  });
   peer.hidden = true;
   return peer;
 }
@@ -286,7 +280,6 @@ function setupViewer(dialog: HTMLDialogElement): void {
   const chatError = dialog.querySelector<HTMLElement>('.story-viewer__chat-error');
   const replyInput = dialog.querySelector<HTMLInputElement>('#expanded-story-reply');
 
-  const hintBtn = dialog.querySelector<HTMLButtonElement>('.story-viewer__chat-hint');
   const chatCloseBtn = dialog.querySelector<HTMLButtonElement>('.story-viewer__chat-close');
   const footerCommentsBtn = dialog.querySelector<HTMLButtonElement>('#expanded-story-comments');
   const closeLink = dialog.querySelector<HTMLAnchorElement>('.story-viewer__close');
@@ -315,6 +308,7 @@ function setupViewer(dialog: HTMLDialogElement): void {
   let slideOffsetX = 0;
   let slidesAnimation: Animation | null = null;
   let slideAnimating = false;
+  let slideSwapping = false;
 
   // Upgrade open dialog to top-layer modal when supported so ::backdrop &
   // native Escape/focus-trap work cleanly.
@@ -343,7 +337,6 @@ function setupViewer(dialog: HTMLDialogElement): void {
     chat.setAttribute('aria-hidden', open ? 'false' : 'true');
     if (open) chat.removeAttribute('inert');
     else chat.setAttribute('inert', '');
-    hintBtn?.setAttribute('aria-expanded', open ? 'true' : 'false');
     footerCommentsBtn?.setAttribute('aria-expanded', open ? 'true' : 'false');
     if (immediate) {
       void deck.offsetHeight;
@@ -511,18 +504,39 @@ function setupViewer(dialog: HTMLDialogElement): void {
       setSlideOffset(0);
       return;
     }
-    renderSlide(next);
-    setSlideOffset(0);
+    const nextSlide = slides[next];
+    if (!card || !nextSlide) {
+      renderSlide(next);
+      setSlideOffset(0);
+      return;
+    }
+    // The active card is offscreen at the settled carousel offset while the
+    // incoming peer is centered. Populate and decode the active card there,
+    // then snap the track home in the same task so the old image can never
+    // paint at offset 0 for a frame between swipes.
+    slideSwapping = true;
+    populateCard(card, nextSlide);
+    const finishSwap = () => {
+      renderSlide(next, { cardPrepared: true });
+      setSlideOffset(0);
+      slideSwapping = false;
+    };
+    const img = card.querySelector<HTMLImageElement>('.story-viewer__img');
+    if (img && typeof img.decode === 'function') {
+      img.decode().then(finishSwap, finishSwap);
+    } else {
+      finishSwap();
+    }
   }
 
-  function renderSlide(index: number): void {
+  function renderSlide(index: number, options: { cardPrepared?: boolean } = {}): void {
     const clamped = Math.max(0, Math.min(slides.length - 1, index));
     activeIndex = clamped;
     dialog.dataset.selectedIndex = String(clamped);
     const slide = slides[clamped];
     if (!slide) return;
 
-    populateCard(card!, slide);
+    if (!options.cardPrepared) populateCard(card!, slide);
     syncPeers();
 
     if (chatForm) {
@@ -561,7 +575,7 @@ function setupViewer(dialog: HTMLDialogElement): void {
   }
 
   function stepSlide(delta: number): void {
-    if (slideAnimating) return;
+    if (slideAnimating || slideSwapping) return;
     const next = activeIndex + delta;
     if (next < 0 || next >= slides.length) return;
     if (chatOpen) setChatOpen(false);
@@ -575,7 +589,7 @@ function setupViewer(dialog: HTMLDialogElement): void {
   }
 
   function jumpToSlide(index: number): void {
-    if (slideAnimating || index === activeIndex) return;
+    if (slideAnimating || slideSwapping || index === activeIndex) return;
     const delta = index - activeIndex;
     if (Math.abs(delta) === 1) {
       stepSlide(delta);
@@ -702,7 +716,6 @@ function setupViewer(dialog: HTMLDialogElement): void {
     dot.addEventListener('click', () => jumpToSlide(idx), { signal });
   });
 
-  hintBtn?.addEventListener('click', () => setChatOpen(true), { signal });
   chatCloseBtn?.addEventListener('click', () => setChatOpen(false), { signal });
   footerCommentsBtn?.addEventListener('click', () => setChatOpen(!chatOpen), { signal });
 
@@ -812,7 +825,7 @@ function setupViewer(dialog: HTMLDialogElement): void {
   card.addEventListener(
     'pointerdown',
     (event) => {
-      if (event.button !== 0 || slideAnimating) return;
+      if (event.button !== 0 || slideAnimating || slideSwapping) return;
       const target = event.target as HTMLElement | null;
       if (target?.closest('a, button, input')) return;
       pointerId = event.pointerId;

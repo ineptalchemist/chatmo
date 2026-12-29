@@ -252,8 +252,10 @@ no
     member has one, otherwise the initial chip on `rose`/`iris`/`foam` tints),
     name (16px bold, fixed light `surface` on scrim; displayName → `@handle`
     → short DID) with a secondary `@handle` line when a display name is shown.
-  - Post caption, bottom: 13px fixed light `surface` text reserved for the
-    story caption, clamped to two lines on rail cards and wrapping freely on
+  - Post caption, bottom: formatted as a rose-ruled note — a 2px
+    `color.rose` left rule with a 9px inset (10px on expanded) and 500-weight
+    12.5px/1.38 fixed light `surface` text (`13px/1.4` expanded), clamped to
+    two lines on rail cards with `text-wrap: pretty` and wrapping freely on
     the mobile expanded card (the desktop expanded overlay keeps its
     bottom-left `ALT TEXT` block for the same story text).
   - Caption scrim: ink 63% alpha (`--glass-scrim-card`, the AA floor), 32% of

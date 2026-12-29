@@ -70,7 +70,7 @@ approved 390×844 geometry and desktop 1440×900 stay unchanged.
 
 ### 12.2 Expanded story (D18, #91; supersedes slice 3 #83)
 
-> **D45 update (2026-12-28):** Both mobile and desktop use the unified `<dialog class="story-viewer">` with FLIP open/close, a horizontal carousel swipe/touchpad/Shift+wheel with neighboring story previews and velocity-aware detent settling, and vertical lift-to-reveal underlay chat (`--viewer-chat-reveal: 42%`). When the reply input raises the software keyboard, the viewer keeps the page height and card geometry pinned while only the reply bar lifts above the keyboard. Story cards put the profile icon/name top-left, rail cards keep the time pill top-right while expanded cards replace it with the close pill, and reserve the bottom for the post caption. `#92` story deletion UI is deferred to a later pass.
+> **D45 update (2026-12-28):** Both mobile and desktop use the unified `<dialog class="story-viewer">` with FLIP open/close, a horizontal carousel swipe/touchpad/Shift+wheel with neighboring story previews and velocity-aware detent settling, and vertical lift-to-reveal underlay chat (`--viewer-chat-reveal: 42%`). When the reply input raises the software keyboard, the viewer keeps the page height and card geometry pinned while only the reply bar lifts above the keyboard. Story cards put the profile icon/name top-left, rail cards keep the time pill top-right while expanded cards replace it with the close pill, and reserve the bottom for the post caption. The post caption is formatted as a rose-ruled note (2px `color.rose` rule, 9–10px inset) on rail and expanded cards. The expanded viewer has no visible swipe/scroll chat hint pill; the footer comments button, vertical swipe/scroll gesture and keyboard arrow remain. `#92` story deletion UI is deferred to a later pass.
 
 Implemented from handoff README §10 (D18, 2026-12-24), replacing D17's mobile
 `.expanded-inner` vertical scrollport and sticky comment bar while keeping the
@@ -93,8 +93,9 @@ block; overflow: hidden; isolation: isolate`) carries `data-detent="photo|commen
   rail time pill, so the close pill is the top-right control. The author row
   (avatar + name/handle) sits top-left at `top: 9px; left: var(--space-3)`
   (21,18 at 390×844), vertically centered on the close hit target. The post
-  caption sits bottom 154px inside the photo, wrapping above the handle +
-  floating bar stack.
+  caption is formatted as a rose-ruled note and sits bottom 154px inside the
+  photo, wrapping above the handle + floating bar stack. Expanded cards carry
+  no visible swipe/scroll chat hint pill.
 - **Chat handle:** 44px glass pill centered above the bar
   (`bottom = bar bottom 30 + bar 64 + gap 12` → y=694 at 390×844), speech
   bubble icon + `N messages` (`start the chat` when empty) + up chevron,

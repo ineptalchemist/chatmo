@@ -372,11 +372,15 @@ const AuthorTag = authorLink ? 'a' : 'div';
     left: var(--card-pad);
     display: -webkit-box;
     overflow: hidden;
+    padding-left: 9px;
+    border-left: 2px solid var(--color-rose);
     color: var(--ink-on-scene, var(--palette-light-surface));
     font-family: var(--font-ui, var(--typography-family-ui));
-    font-size: 12px;
-    line-height: 1.3;
+    font-size: 12.5px;
+    font-weight: 500;
+    line-height: 1.38;
     text-overflow: ellipsis;
+    text-wrap: pretty;
     white-space: normal;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
@@ -385,11 +389,12 @@ const AuthorTag = authorLink ? 'a' : 'div';
   .story-card--expanded .caption {
     display: block;
     overflow: visible;
+    padding-left: 10px;
     overflow-wrap: anywhere;
     text-overflow: clip;
     white-space: pre-wrap;
     font-size: 13px;
-    line-height: 1.35;
+    line-height: 1.4;
     -webkit-line-clamp: unset;
   }
 
