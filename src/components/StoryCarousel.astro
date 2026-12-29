@@ -178,6 +178,7 @@ const submissionId = newStorySubmissionId();
     data-selected-index={safeSelected}
     data-chat-open={initialActiveChatOpen ? 'true' : 'false'}
     data-chat-mode="comments"
+    data-focus-direction="ltr"
     data-viewer-did={viewerDid}
     data-id-prefix={idPrefix}
     data-carousel-live={live ? 'true' : undefined}
@@ -369,6 +370,8 @@ const submissionId = newStorySubmissionId();
                       class="story-carousel__image"
                       src={slide.imageSrc}
                       alt={slide.imageAlt}
+                      loading="lazy"
+                      decoding="async"
                       draggable="false"
                     />
                     <span
@@ -545,7 +548,10 @@ const submissionId = newStorySubmissionId();
     --sc-expanded-w: min(
       460px,
       calc(100cqw - 20px),
-      calc((var(--sc-viewport-h) - 260px) * 306 / 480)
+      max(
+        calc((var(--sc-viewport-h) - 260px) * 306 / 480),
+        min(408px, calc((var(--sc-viewport-h) - 160px) * 306 / 480))
+      )
     );
     --sc-expanded-h: calc(var(--sc-expanded-w) * 480 / 306);
     --sc-gap: 12px;
@@ -553,6 +559,14 @@ const submissionId = newStorySubmissionId();
     --sc-chat-reveal: 42%;
     --sc-duration: 460ms;
     --sc-ease: cubic-bezier(0.22, 1, 0.36, 1);
+    --sc-focus-fade: 760ms;
+    --sc-focus-fade-return: 240ms;
+    --sc-image-zoom: 1.04;
+    --sc-reveal-mask-size: 300% 100%;
+    --sc-reveal-edge-start: 54%;
+    --sc-reveal-edge-end: 64%;
+    --sc-reveal-visible: 0% 0;
+    --sc-reveal-hidden: 100% 0;
     --sc-active-w: var(--sc-rail-w);
     --sc-expanded-top: 8px;
 
@@ -879,6 +893,9 @@ const submissionId = newStorySubmissionId();
     transform: rotate(2deg);
   }
 
+  /* Unfocused cards and ghost peeks keep the planet/hill scene (with the
+     author avatar row on top); the photo sweeps in over it on focus through a
+     soft directional mask, so the rail never flashes empty mid-scroll. */
   .story-carousel__image {
     position: absolute;
     z-index: 1;
@@ -888,14 +905,121 @@ const submissionId = newStorySubmissionId();
     height: 100%;
     object-fit: cover;
     opacity: 1;
-    transition: opacity 0.24s ease;
+    transform: scale(1);
+    transform-origin: center;
+    -webkit-mask-image: linear-gradient(
+      90deg,
+      #000 0%,
+      #000 var(--sc-reveal-edge-start),
+      transparent var(--sc-reveal-edge-end),
+      transparent 100%
+    );
+    mask-image: linear-gradient(
+      90deg,
+      #000 0%,
+      #000 var(--sc-reveal-edge-start),
+      transparent var(--sc-reveal-edge-end),
+      transparent 100%
+    );
+    -webkit-mask-size: var(--sc-reveal-mask-size);
+    mask-size: var(--sc-reveal-mask-size);
+    -webkit-mask-repeat: no-repeat;
+    mask-repeat: no-repeat;
+    -webkit-mask-position: var(--sc-reveal-visible);
+    mask-position: var(--sc-reveal-visible);
+    transition:
+      opacity var(--sc-focus-fade) var(--sc-ease),
+      transform var(--sc-focus-fade) var(--sc-ease),
+      mask-position var(--sc-focus-fade) var(--sc-ease),
+      -webkit-mask-position var(--sc-focus-fade) var(--sc-ease);
     -webkit-user-drag: none;
     -webkit-user-select: none;
     user-select: none;
   }
 
+  .story-carousel[data-focus-direction='rtl'] {
+    --sc-reveal-visible: 100% 0;
+    --sc-reveal-hidden: 0% 0;
+  }
+
+  .story-carousel[data-focus-direction='rtl'] .story-carousel__image,
+  .story-carousel[data-focus-direction='rtl'] .story-carousel__caption {
+    -webkit-mask-image: linear-gradient(
+      270deg,
+      #000 0%,
+      #000 var(--sc-reveal-edge-start),
+      transparent var(--sc-reveal-edge-end),
+      transparent 100%
+    );
+    mask-image: linear-gradient(
+      270deg,
+      #000 0%,
+      #000 var(--sc-reveal-edge-start),
+      transparent var(--sc-reveal-edge-end),
+      transparent 100%
+    );
+  }
+
+  .story-carousel__card:not([data-current='true']) .story-carousel__image,
+  .story-carousel__ghost .story-carousel__image {
+    opacity: 0;
+    transform: scale(var(--sc-image-zoom));
+    -webkit-mask-position: var(--sc-reveal-hidden);
+    mask-position: var(--sc-reveal-hidden);
+    transition:
+      opacity var(--sc-focus-fade-return) var(--sc-ease),
+      transform var(--sc-focus-fade-return) var(--sc-ease),
+      mask-position var(--sc-focus-fade-return) var(--sc-ease),
+      -webkit-mask-position var(--sc-focus-fade-return) var(--sc-ease);
+  }
+
   .story-carousel__image.is-image-loading {
     opacity: 0;
+    -webkit-mask-position: var(--sc-reveal-hidden);
+    mask-position: var(--sc-reveal-hidden);
+  }
+
+  /* Focus reveal is an animation, not a transition, so the opposite swipe
+     direction starts from its own hidden mask offset and always sweeps in. */
+  .story-carousel__card[data-current='true']:has(.story-carousel__image.is-image-ready)
+    .story-carousel__image:not(.is-image-loading):not(.is-image-error) {
+    animation: story-carousel-reveal-ltr var(--sc-focus-fade) var(--sc-ease) both;
+  }
+
+  .story-carousel[data-focus-direction='rtl']
+    .story-carousel__card[data-current='true']:has(.story-carousel__image.is-image-ready)
+    .story-carousel__image:not(.is-image-loading):not(.is-image-error) {
+    animation-name: story-carousel-reveal-rtl;
+  }
+
+  @keyframes story-carousel-reveal-ltr {
+    from {
+      opacity: 0;
+      transform: scale(var(--sc-image-zoom));
+      -webkit-mask-position: 100% 0;
+      mask-position: 100% 0;
+    }
+    to {
+      opacity: 1;
+      transform: scale(1);
+      -webkit-mask-position: 0% 0;
+      mask-position: 0% 0;
+    }
+  }
+
+  @keyframes story-carousel-reveal-rtl {
+    from {
+      opacity: 0;
+      transform: scale(var(--sc-image-zoom));
+      -webkit-mask-position: 0% 0;
+      mask-position: 0% 0;
+    }
+    to {
+      opacity: 1;
+      transform: scale(1);
+      -webkit-mask-position: 100% 0;
+      mask-position: 100% 0;
+    }
   }
 
   .story-carousel__image.is-image-error {
@@ -1167,6 +1291,84 @@ const submissionId = newStorySubmissionId();
     white-space: normal;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
+    opacity: 1;
+    -webkit-mask-image: linear-gradient(
+      90deg,
+      #000 0%,
+      #000 var(--sc-reveal-edge-start),
+      transparent var(--sc-reveal-edge-end),
+      transparent 100%
+    );
+    mask-image: linear-gradient(
+      90deg,
+      #000 0%,
+      #000 var(--sc-reveal-edge-start),
+      transparent var(--sc-reveal-edge-end),
+      transparent 100%
+    );
+    -webkit-mask-size: var(--sc-reveal-mask-size);
+    mask-size: var(--sc-reveal-mask-size);
+    -webkit-mask-repeat: no-repeat;
+    mask-repeat: no-repeat;
+    -webkit-mask-position: var(--sc-reveal-visible);
+    mask-position: var(--sc-reveal-visible);
+    transition:
+      opacity var(--sc-focus-fade) var(--sc-ease),
+      mask-position var(--sc-focus-fade) var(--sc-ease),
+      -webkit-mask-position var(--sc-focus-fade) var(--sc-ease);
+  }
+
+  /* Post text stays hidden until the focused card's photo is ready, then
+     sweeps in with the photo in the same direction. */
+  .story-carousel__card:not([data-current='true']) .story-carousel__caption,
+  .story-carousel__ghost .story-carousel__caption,
+  html.js
+    .story-carousel__card[data-current='true']:not(:has(.story-carousel__image.is-image-ready))
+    .story-carousel__caption {
+    opacity: 0;
+    -webkit-mask-position: var(--sc-reveal-hidden);
+    mask-position: var(--sc-reveal-hidden);
+    transition:
+      opacity var(--sc-focus-fade-return) var(--sc-ease),
+      mask-position var(--sc-focus-fade-return) var(--sc-ease),
+      -webkit-mask-position var(--sc-focus-fade-return) var(--sc-ease);
+  }
+
+  .story-carousel__card[data-current='true']:has(.story-carousel__image.is-image-ready)
+    .story-carousel__caption {
+    animation: story-carousel-caption-reveal-ltr var(--sc-focus-fade) var(--sc-ease) both;
+  }
+
+  .story-carousel[data-focus-direction='rtl']
+    .story-carousel__card[data-current='true']:has(.story-carousel__image.is-image-ready)
+    .story-carousel__caption {
+    animation-name: story-carousel-caption-reveal-rtl;
+  }
+
+  @keyframes story-carousel-caption-reveal-ltr {
+    from {
+      opacity: 0;
+      -webkit-mask-position: 100% 0;
+      mask-position: 100% 0;
+    }
+    to {
+      opacity: 1;
+      -webkit-mask-position: 0% 0;
+      mask-position: 0% 0;
+    }
+  }
+
+  @keyframes story-carousel-caption-reveal-rtl {
+    from {
+      opacity: 0;
+      -webkit-mask-position: 0% 0;
+      mask-position: 0% 0;
+    }
+    to {
+      opacity: 1;
+      -webkit-mask-position: 100% 0;
+      mask-position: 100% 0;
+    }
   }
 
   .story-carousel__card[data-active='true'] .story-carousel__caption {

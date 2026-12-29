@@ -1,7 +1,9 @@
 // In-memory SpaceView backed by fixtures/*.json. Development only: selected
 // when CHATMO_DATA=fake under `astro dev`; never reachable in a build.
 // Tests: fake-viewer.unit.test.ts, fake-social.unit.test.ts, fake-home.unit.test.ts, stories.unit.test.ts, timeline.unit.test.ts.
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { cidForRawHash } from '@atproto/lex';
 import {
   buildReplyRef,
   HomeUploadError,
@@ -397,13 +399,17 @@ function nextTimestamp(): string {
 function fakeWrite(collection: string, did: string, rkey: string): SpaceWriteOutput {
   return {
     uri: `at://${did}/${collection}/${rkey}`,
-    cid: `bafybeifake${did.length}${rkey}`,
+    cid: fakeCidFor(`at://${did}/${collection}/${rkey}`),
     validationStatus: 'valid',
   };
 }
 
+// Fake records still need valid CIDv1 strings: the same-origin comments API
+// validates the strong-ref CID with validateCidString. A shorter/arbitrary
+// placeholder makes every lazy comment read fail with 400 in fake mode.
 function fakeCidFor(uri: string): string {
-  return `bafybeifake${uri.replace(/[^a-zA-Z0-9]/g, '').slice(-24)}`;
+  const digest = createHash('sha256').update(uri).digest();
+  return cidForRawHash(digest).toString();
 }
 
 function postUri(item: Pick<FeedItem, 'repo' | 'rkey'>): string {

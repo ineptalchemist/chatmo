@@ -20,18 +20,52 @@ full stories screen spec is [`design-stories.md`](../design-stories.md).
 > while expanded. The live reply input is the floating persisted
 > `StoryDock` + `MorphComposer` morph dock (`#morph-reply`); the inline
 > composer remains server-rendered for no-JS and is hidden when JS owns the
-> morph dock. When the story count is sparse for the viewport, the carousel
-> clones runtime-only `aria-hidden` ghost cards (no duplicate ids or controls)
-> to fill the peek offsets on both sides of the collapsed rail and expanded
-> sibling row, so arrow, wheel, keyboard and swipe steps translate the ring
-> continuously instead of teleporting the wrapped card across the screen.
-> Ghost copies are assigned per slide and reused across steps (no DOM/image
-> churn while scrolling). Every card carries a token-driven planet/hill scene
-> placeholder behind its image, with JS load/error hydration so pending or
-> failed images leave the scene instead of a blank card. Wheel input accumulates
+> morph dock. With three or more stories the carousel is circular; when the
+> count is sparse for the viewport it clones runtime-only `aria-hidden` ghost
+> cards (no duplicate ids or controls) to fill the peek offsets on both sides of
+> the collapsed rail and expanded sibling row, so arrow, wheel, keyboard and
+> swipe steps translate the ring continuously instead of teleporting the wrapped
+> card across the screen. Ghost copies are assigned per slide and reused across
+> steps (no DOM/image churn while scrolling). A two-story rail is linear instead
+> of circular: previous/next stop at the ends (end arrows disabled, no wrap, no
+> ghost peeks), because a two-card ring has no distinct left/right neighbor and
+> wrapping backwards would animate the other real slot away from center before
+> snapping. Every card carries a token-driven planet/hill scene
+> placeholder with the author avatar row on top. The scene is the default
+> presentation of unfocused cards (peeks and ghost copies) and of a focused
+> card whose image is still loading or failed; the post caption is hidden until
+> the focused card has a ready photo. The loaded photo (lazy/async, tracked by
+> `is-image-loading`/`is-image-ready`/`is-image-error`) then sweeps in over the
+> scene through a soft directional mask (`760ms`; edge at 54%→64% of a `300%`
+> mask, animated per direction so the mirrored direction starts from its own
+> hidden mask offset), with the caption sweeping in alongside it. Next
+> navigation reveals left→right (`data-focus-direction="ltr"`); the opposite
+> direction mirrors right→left (`rtl`). Unfocusing returns a card to the scene
+> quickly (`240ms`),
+> so scrolling never flashes empty cards or swaps peek photos mid-scroll;
+> without JS the focused card still shows its photo and caption over the scene.
+> Wheel input accumulates
 > small trackpad deltas, browses the collapsed rail with vertical wheel too,
 > and uses a short lock so rapid scrolling steps through cards easily; pointer
-> drags can interrupt in-flight steps. The
+> drags can interrupt in-flight steps. Responsive metrics match the
+> `/dev/story-carousel` workshop frames: the live shell caps the rail card at
+> `306px` below `1024px` and allows the `350px` desktop card at `1024px+`, the
+> story topbar uses the same `20px` mobile / `56px` desktop gutters and
+> `20px`/`24px` wordmark metrics, the streamed active count aligns with the
+> card-centered active row, and the dock uses the same collapsed/expanded
+> width, morph timing (`380ms`) and reply fade as the prototype. The
+> collapsed rail card is sized from the remaining rail height (`63.75dvh -
+> 200px`, capped at the workshop `306px` mobile / `350px` desktop cards), and
+> the expanded card fills the available space above the footer/dock (capped at
+> `408px` until the original >900px height scaling takes over), so expanding
+> always grows the center card instead of only lifting the carousel at
+> intermediate viewport heights. Canonical `390×844` and `1440×900` sizes stay
+> unchanged. Short viewports (`max-height: 559px`) cap the rail card at the
+> workshop `153×240` minimum and scroll the rail body without clipping the card
+> top. When the software keyboard opens, the live shell pins its pre-keyboard
+> layout height (`--stories-layout-h`, suppressed short-viewport rules) so the
+> expanded card and dock width stay fixed while only the reply dock lifts above
+> the keyboard; closing the keyboard restores the resting layout. The
 > D45 `/dev/stories` `StoryViewerDialog` /
 > `StoryExpandedCarousel` and the detailed D18–D45 sections below remain the
 > legacy reference contract.

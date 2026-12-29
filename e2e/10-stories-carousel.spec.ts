@@ -1,5 +1,5 @@
-// D46 live expanded StoryCarousel: deep links, circular navigation, lazy
-// comments, in-place collapse and desktop expanded chat behavior.
+// D46 live expanded StoryCarousel: deep links, linear two-card vs circular
+// 3+ navigation, lazy comments, in-place collapse and desktop expanded chat.
 import { test, expect } from '@playwright/test';
 import {
   ORIGIN,
@@ -13,7 +13,7 @@ import {
 const BOB_RKEY = '3n4tvsdxz2222';
 const CAROL_RKEY = '3n4tzyhj4c222';
 
-test('deep links open the selected story; circular arrows wrap; close returns to the rail URL', async ({
+test('deep links open the selected story; two cards stop at the ends while 3+ wrap; close returns to the rail URL', async ({
   page,
 }) => {
   const members = fixtureMembers();
@@ -34,11 +34,20 @@ test('deep links open the selected story; circular arrows wrap; close returns to
   const bobHash = await page.evaluate(() => window.location.hash);
   expect(bobHash).toMatch(/^#story-slide-/);
 
-  // Circular arrows always stay enabled and hand expansion to neighbors.
+  // With 3+ cards the ring wraps and both arrows stay enabled; a two-card
+  // rail is linear, so end arrows disable and no ghost peeks are cloned.
+  const slideCount = await carousel.locator('.story-carousel__card').count();
+  const initialIndex = Number(await bobSlot.getAttribute('data-index'));
   const prev = carousel.locator('.story-carousel__arrow--previous');
   const next = carousel.locator('.story-carousel__arrow--next');
-  await expect(prev).toBeEnabled();
-  await expect(next).toBeEnabled();
+  if (slideCount === 2) {
+    await expect(carousel.locator('.story-carousel__slot--clone')).toHaveCount(0);
+    expect(await prev.isDisabled()).toBe(initialIndex === 0);
+    expect(await next.isDisabled()).toBe(initialIndex === slideCount - 1);
+  } else {
+    await expect(prev).toBeEnabled();
+    await expect(next).toBeEnabled();
+  }
   const initialKey = await bobSlot.getAttribute('data-story-key');
   await next.click();
   await expect
@@ -57,8 +66,12 @@ test('deep links open the selected story; circular arrows wrap; close returns to
   );
   expect(nextKey).not.toBe(initialKey);
   await expect(page).toHaveURL(new RegExp(`story=${encodeURIComponent(nextKey).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`));
+  if (slideCount === 2) {
+    await expect(next).toBeDisabled();
+    await expect(prev).toBeEnabled();
+  }
 
-  // Previous wraps back to the Bob slot and updates the canonical hash.
+  // Previous returns to the Bob slot and updates the canonical hash.
   await prev.click();
   await expect
     .poll(() =>
@@ -70,6 +83,10 @@ test('deep links open the selected story; circular arrows wrap; close returns to
   await expect
     .poll(() => page.evaluate(() => window.location.hash))
     .toBe(bobHash);
+  if (slideCount === 2) {
+    await expect(prev).toBeDisabled();
+    await expect(next).toBeEnabled();
+  }
 
   // Close collapses in place and restores /stories.
   await active.locator('[data-carousel-close]').click();

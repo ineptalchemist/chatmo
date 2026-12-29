@@ -87,6 +87,14 @@
       "storyRkey": "3lbc8a1s2d3f",
       "text": "Saved me a walk, thanks!",
       "createdMinutesAgo": 2
+    },
+    {
+      "repo": "did:plc:p4n7w3x2q6z5v4b3m2k7r6yf",
+      "rkey": "comment0012",
+      "storyRepo": "did:plc:f1i2n3f4i5n6f7i8n9f0i1n2",
+      "storyRkey": "3lbc8e3f4g5h",
+      "text": "The frost caught the light so nicely.",
+      "createdMinutesAgo": 35
     }
   ]
 }

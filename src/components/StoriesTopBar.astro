@@ -109,7 +109,7 @@ const safeCount =
     width: calc(100% - 40px);
     max-width: 1180px;
     margin-inline: auto;
-    padding: max(clamp(21px, 6.2vw, 28px), calc(var(--safe-top) + 12px)) 0 0;
+    padding: max(clamp(21px, 6.2vw, 28px), calc(var(--safe-top) + 12px)) var(--space-5) 0;
     font-family: var(--font-ui, var(--typography-family-ui));
   }
 
@@ -266,6 +266,14 @@ const safeCount =
   }
 
   @media (min-width: 1024px) {
+    .topbar {
+      padding: max(var(--space-8), calc(var(--safe-top) + 12px)) var(--size-gutter-desktop) 0;
+    }
+
+    .wordmark {
+      font-size: var(--typography-size-wordmark);
+    }
+
     .close-link {
       --close-visual: var(--size-close-button);
     }

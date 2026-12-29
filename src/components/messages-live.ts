@@ -139,7 +139,7 @@ function setupShell(shell: HTMLElement, signal: AbortSignal): void {
   // visual viewport).
   const vv = window.visualViewport;
   let frame = 0;
-  let baseline = vv?.height ?? window.innerHeight;
+  let baseline = (vv?.height ?? window.innerHeight) + (vv?.offsetTop ?? 0);
   let baselineWidth = vv?.width ?? window.innerWidth;
   let keyboardOpen = false;
 
@@ -163,12 +163,13 @@ function setupShell(shell: HTMLElement, signal: AbortSignal): void {
     if (Math.abs(vv.scale - 1) > 0.01) return;
     const width = vv.width;
     const height = vv.height;
+    const visibleBottom = height + (vv.offsetTop ?? 0);
     if (!baseline || Math.abs(width - baselineWidth) > 20) {
-      baseline = height;
+      baseline = visibleBottom;
       baselineWidth = width;
       keyboardOpen = false;
     }
-    const shrink = baseline - height;
+    const shrink = baseline - visibleBottom;
     const narrow =
       (window.matchMedia?.('(hover: none), (pointer: coarse)').matches ?? false) ||
       window.innerWidth <= 640;
@@ -176,13 +177,13 @@ function setupShell(shell: HTMLElement, signal: AbortSignal): void {
       keyboardOpen = true;
     } else if (keyboardOpen && shrink <= 1) {
       keyboardOpen = false;
-      baseline = height;
+      baseline = visibleBottom;
       baselineWidth = width;
     } else if (!keyboardOpen && !editableFocused() && shrink > 1) {
-      baseline = height;
+      baseline = visibleBottom;
       baselineWidth = width;
     } else if (!keyboardOpen && shrink < -1) {
-      baseline = height;
+      baseline = visibleBottom;
       baselineWidth = width;
     }
     shell.dataset.keyboardOpen = keyboardOpen ? 'true' : 'false';

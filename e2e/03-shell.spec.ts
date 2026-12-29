@@ -44,7 +44,7 @@ test('mobile app shell locks the document and tracks the viewport on every route
   const expectHead = async () => {
     await expect(page.locator('meta[name="viewport"]')).toHaveAttribute(
       'content',
-      'width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content',
+      'width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-visual',
     );
     const themeColors = await page
       .locator('meta[name="theme-color"]')

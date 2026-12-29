@@ -450,6 +450,11 @@ const viewPromise: Promise<StoriesView> = (async () => {
   .stories-screen {
     /* D46 live stories shell handles. Shared dock/search/action primitives
        live in d46.css; carousel handles live in StoryCarousel.astro. */
+    --stories-layout-h: var(--shell-height, var(--app-height, 100dvh));
+    --story-card-width: min(
+      calc(100cqw - 40px),
+      clamp(120px, calc(var(--stories-layout-h) * 0.6375 - 200px), 306px)
+    );
     --stories-dock-bottom: max(clamp(28px, 4.5dvh, 40px), calc(var(--safe-bottom) + 20px));
     --stories-dock-bottom-keyboard: max(8px, calc(var(--safe-bottom) + 4px));
     --story-morph-duration: 380ms;
@@ -457,7 +462,7 @@ const viewPromise: Promise<StoriesView> = (async () => {
     --story-morph-open-w: min(
       460px,
       calc(100% - 20px),
-      calc((var(--shell-height, var(--app-height, 100dvh)) - 260px) * 306 / 480)
+      calc((var(--stories-layout-h) - 260px) * 306 / 480)
     );
     --story-morph-tab-motion: 220ms var(--motion-ease-out);
     --story-morph-reply-motion: 280ms var(--motion-ease-out);
@@ -469,7 +474,11 @@ const viewPromise: Promise<StoriesView> = (async () => {
   }
 
   .stories-screen :global(.story-carousel) {
-    --sc-viewport-h: var(--shell-height, var(--app-height, 100dvh));
+    --sc-viewport-h: var(--stories-layout-h);
+    /* Keep the carousel at its layout height when the visual viewport
+       shrinks for the keyboard (or an alert); the expanded card is pinned
+       above the lifted dock instead of being flex-shrunk. */
+    flex: 0 0 auto;
   }
 
   /* D37 streaming response order: the synchronous shell (top bar, skeleton,
@@ -510,7 +519,11 @@ const viewPromise: Promise<StoriesView> = (async () => {
      positioning lets it arrive after the shell without shifting layout. */
   .stories-active-count {
     position: absolute;
-    top: calc(max(clamp(21px, 6.2vw, 28px), calc(var(--safe-top) + 12px)) + 37px + 22px);
+    /* Matches the topbar padding + wordmark/brand-meta row height + the
+       active-row margin so the streamed count aligns with the workshop row. */
+    top: calc(
+      max(clamp(21px, 6.2vw, 28px), calc(var(--safe-top) + 12px)) + 36.35px + 22px
+    );
     right: calc(max(20px, (100% - var(--story-card-width)) / 2) + 4px + var(--safe-right));
     z-index: 7;
     color: var(--muted, var(--color-muted));
@@ -519,6 +532,7 @@ const viewPromise: Promise<StoriesView> = (async () => {
     letter-spacing: 0.05em;
     line-height: var(--typography-line-height-tight);
     white-space: nowrap;
+    transition: opacity 0.16s ease;
   }
 
   /* Once streamed stage content is in the DOM the shell skeleton is hidden. */
@@ -681,10 +695,35 @@ const viewPromise: Promise<StoriesView> = (async () => {
     }
   }
 
+  @media (min-width: 1024px) {
+    .stories-screen {
+      --story-card-width: min(
+        calc(100cqw - 40px),
+        clamp(120px, calc(var(--stories-layout-h) * 0.6375 - 200px), 350px)
+      );
+    }
+
+    .stories-active-count {
+      top: calc(
+        max(var(--space-8), calc(var(--safe-top) + 12px)) + 41.15px + 22px
+      );
+    }
+
+    .stories-dock {
+      padding-bottom: var(--stories-dock-bottom);
+    }
+  }
+
   /* Short viewports (phones in landscape or small windows): keep the shell
-     locked and let the rail body scroll inside it. */
+     locked and let the rail body scroll inside it. The card matches the
+     workshop 240px-high minimum (153px wide) instead of shrinking the stage
+     around an oversized rail card. */
   @media (max-height: 559px) {
-    .rail-body {
+    .stories-screen:not([data-keyboard-open='true']) {
+      --story-card-width: min(calc(100cqw - 40px), calc(240px * 306 / 480));
+    }
+
+    .stories-screen:not([data-keyboard-open='true']) .rail-body {
       flex: 1 1 0;
       height: auto;
       overflow-y: auto;
@@ -692,11 +731,9 @@ const viewPromise: Promise<StoriesView> = (async () => {
       -webkit-overflow-scrolling: touch;
       scroll-padding-bottom: calc(var(--space-8) + var(--safe-bottom));
     }
-  }
 
-  @media (min-width: 1024px) {
-    .stories-dock {
-      padding-bottom: var(--stories-dock-bottom);
+    .stories-screen:not([data-keyboard-open='true']) .rail-body :global(.story-carousel) {
+      flex: 0 0 auto;
     }
   }
 </style>

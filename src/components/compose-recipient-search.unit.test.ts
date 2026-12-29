@@ -134,7 +134,7 @@ describe('D46 compose recipient search', () => {
     expect(live).toContain("registerPageRuntime('messages-live'");
 
     const page = await read('src/pages/dev/messages-prototype.astro');
-    expect(page).toContain('interactive-widget=resizes-content');
+    expect(page).toContain('interactive-widget=resizes-visual');
     expect(page).toContain('viewport-fit=cover');
     expect(page).toContain('window.visualViewport');
     expect(page).toContain("root.classList.toggle('keyboard-open', keyboardOpen)");

@@ -1,3 +1,4 @@
+import { validateCidString } from '@atproto/lex';
 import { describe, expect, it } from 'vitest';
 import { fakeSpaceView } from './fake-space';
 import { directMessageUriFor, pairDirectKey } from './space';
@@ -28,6 +29,8 @@ describe('fake personal story space methods (D17/D18)', () => {
     });
     expect(feed.own[0]?.uri).toBe(storyRecordUri(bob, '3lbc8a1s2d3f'));
     expect(feed.own[0]?.cid).toEqual(expect.any(String));
+    expect(validateCidString(feed.own[0]!.cid!)).toBe(true);
+    expect(validateCidString(feed.mutuals[0]!.cid!)).toBe(true);
     expect(feed.mutuals).toHaveLength(6);
     // Newest active mutual story first: Gia (6h old), then Hugo, Erin, Alice,
     // Carol and Fin (oldest).

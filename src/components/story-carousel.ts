@@ -2,6 +2,7 @@
 // - rail <-> expanded state machine on one set of cards (no page switch)
 // - FLIP growth in place, siblings slide aside, collapse re-centers the slot
 // - expanded swipe/arrows/dots hand the expansion card-to-card
+// - circular ring for 3+ cards; a 2-card rail is linear (no wrap/ghost peeks)
 // - vertical lift-to-reveal underlay chat, comment mode toggle, local comment append
 // Bundled via StoryCarousel.astro; ClientRouter-safe with AbortController teardown.
 import { newSubmissionId } from '../../shared/story-submission';
@@ -394,9 +395,12 @@ function setupCarousel(root: HTMLElement): void {
 
   // Real cards form a balanced block around the active card; ghost slots fill
   // the rest of the visible rail so sparse rings still read as one continuous
-  // strip on wide screens.
+  // strip on wide screens. Two-card rails stay linear: a two-card ring has no
+  // distinct left/right neighbor, so wrapping backwards would animate the
+  // other real slot away from center before snapping.
   function restOffsetForReal(index: number, selected: number, count: number): number {
     if (count <= 1) return 0;
+    if (count === 2) return index - selected;
     if (count % 2 === 1) return cyclicOffset(index, selected, count);
     const leftCount = Math.floor((count - 1) / 2);
     const rightCount = count - 1 - leftCount;
@@ -437,7 +441,7 @@ function setupCarousel(root: HTMLElement): void {
   }
 
   function missingOffsetsForReal(count: number, buffer: number): number[] {
-    if (count <= 1) return [];
+    if (count <= 2) return [];
     const leftCount = Math.floor((count - 1) / 2);
     const rightCount = count - 1 - leftCount;
     const missing: number[] = [];
@@ -448,7 +452,7 @@ function setupCarousel(root: HTMLElement): void {
   }
 
   function ghostCopiesPerSlide(metrics: RingMetrics, count: number): number {
-    if (count <= 1) return 0;
+    if (count <= 2) return 0;
     const counts = new Array<number>(count).fill(0);
     for (const offset of missingOffsetsForReal(count, metrics.buffer)) {
       const residue = wrapIndex(offset, count);
@@ -486,6 +490,7 @@ function setupCarousel(root: HTMLElement): void {
       else failed();
       return;
     }
+    image.classList.remove('is-image-ready', 'is-image-error');
     image.classList.add('is-image-loading');
     image.addEventListener('load', ready, { once: true, signal });
     image.addEventListener('error', failed, { once: true, signal });
@@ -1053,9 +1058,14 @@ function setupCarousel(root: HTMLElement): void {
     syncCommentsChrome(selectedIndex);
     syncChatAccessibility();
 
-    // Circular carousel: both arrows stay available and wrap at the ends.
-    if (prevButton) prevButton.disabled = slides.length <= 1;
-    if (nextButton) nextButton.disabled = slides.length <= 1;
+    // Three+ cards wrap circularly; two-card rails stop at either end.
+    const linearTwo = slides.length === 2;
+    if (prevButton) {
+      prevButton.disabled = slides.length <= 1 || (linearTwo && selectedIndex === 0);
+    }
+    if (nextButton) {
+      nextButton.disabled = slides.length <= 1 || (linearTwo && selectedIndex === slides.length - 1);
+    }
     dots.forEach((dot) => {
       const idx = Number(dot.dataset.carouselIndex);
       if (idx === selectedIndex) dot.setAttribute('aria-current', 'true');
@@ -1126,6 +1136,11 @@ function setupCarousel(root: HTMLElement): void {
     });
   }
 
+  function setFocusDirection(delta: number): void {
+    if (!delta) return;
+    root.dataset.focusDirection = delta > 0 ? 'ltr' : 'rtl';
+  }
+
   function applyState(
     nextState: 'collapsed' | 'expanded',
     nextIndex: number,
@@ -1140,6 +1155,15 @@ function setupCarousel(root: HTMLElement): void {
     cancelAnimations();
     const targetIndex = clampIndex(nextIndex, slides.length);
     const ringDelta = options.ringDelta ?? 0;
+    setFocusDirection(
+      ringDelta !== 0
+        ? ringDelta
+        : targetIndex === selectedIndex
+          ? 0
+          : targetIndex > selectedIndex
+            ? 1
+            : -1,
+    );
 
     if (
       animate &&
@@ -1365,10 +1389,18 @@ function setupCarousel(root: HTMLElement): void {
     if (hadFocus) triggers[selectedIndex]?.focus({ preventScroll: true });
   }
 
+  function indexForDelta(delta: number): number | null {
+    if (slides.length <= 1) return null;
+    const raw = selectedIndex + delta;
+    if (slides.length === 2) {
+      return raw >= 0 && raw < slides.length ? raw : null;
+    }
+    return wrapIndex(raw);
+  }
+
   function step(delta: number): void {
-    if (slides.length <= 1) return;
-    const next = wrapIndex(selectedIndex + delta);
-    if (next === selectedIndex) return;
+    const next = indexForDelta(delta);
+    if (next === null || next === selectedIndex) return;
     if (state === 'expanded') {
       applyState('expanded', next, { animate: true, openChat: false, ringDelta: delta });
     } else {
@@ -1719,8 +1751,9 @@ function setupCarousel(root: HTMLElement): void {
         let dir = 0;
         if (projected <= -stepWidth) dir = 1;
         else if (projected >= stepWidth) dir = -1;
-        if (slides.length > 1 && dir !== 0) {
-          applyState('collapsed', wrapIndex(selectedIndex + dir), {
+        const next = dir !== 0 ? indexForDelta(dir) : null;
+        if (next !== null) {
+          applyState('collapsed', next, {
             animate: true,
             ringDelta: dir,
           });
@@ -1846,6 +1879,7 @@ function setupCarousel(root: HTMLElement): void {
   }
 
   // Initial paint
+  root.dataset.focusDirection = root.dataset.focusDirection || 'ltr';
   cards.forEach((card) =>
     hydrateCardImage(card.querySelector<HTMLImageElement>('.story-carousel__image')),
   );

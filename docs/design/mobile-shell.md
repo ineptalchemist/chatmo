@@ -18,22 +18,35 @@ This supersedes the earlier "no `theme-color`" handoff notes in
 
 - **Head (`src/layouts/Base.astro`):** viewport meta (D41 mounts
   `<ClientRouter />` here with `prefetch: false`)
-  `width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content`
-  (zoom stays enabled: never `maximum-scale` or `user-scalable=no`); light/dark
+  `width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-visual`
+  (zoom stays enabled: never `maximum-scale` or `user-scalable=no`);
+  `resizes-visual` keeps the layout viewport (and therefore responsive
+  breakpoints/dvh layout) stable while the software keyboard resizes only
+  `visualViewport` on both iOS Safari and Android Chrome. Light/dark
   `theme-color` metas `#FAF4ED` / `#191724`; one inline
-  progressive-enhancement script syncs `--app-height` and `--app-offset-top`
-  from `visualViewport` on `resize`/`scroll`, skipping while
-  `visualViewport.scale !== 1` so pinch zoom is untouched and pausing while
-  the expanded story viewer owns the viewport (it pins its own height and
-  lifts the reply bar above the keyboard); under D41 it is
-  also re-invoked on `astro:page-load`, because a ClientRouter swap replaces
-  every `<html>` attribute (wiping the inline styles) and does not re-run the
-  inline script. Without JavaScript the `100dvh` fallback keeps every screen
-  usable. `Base.astro` also mounts the D41 `<ClientRouter />` (`prefetch:
-  false`); `/invite/[id]` and `/native/callback` do not use `Base`.
+  progressive-enhancement script adds `html.js` (re-applied after D41 swaps)
+  and syncs `--app-height`, `--app-offset-top`,
+  `--keyboard-inset` (px of visible viewport covered by the keyboard) and
+  `html[data-keyboard-open]` from `visualViewport` on `resize`/`scroll` and
+  focus changes, skipping while `visualViewport.scale !== 1` so pinch zoom is
+  untouched and pausing while the expanded legacy story viewer owns the
+  viewport (it pins its own height and lifts the reply bar above the
+  keyboard). Under D41 it is also re-invoked on `astro:page-load`, because a
+  ClientRouter swap replaces every `<html>` attribute (wiping the inline
+  styles) and does not re-run the inline script. Without JavaScript the
+  `100dvh` fallback keeps every screen usable. `Base.astro` also mounts the
+  D41 `<ClientRouter />` (`prefetch: false`) and `keyboard-reveal.ts`
+  (`startKeyboardReveal`) which scrolls focused fields into view inside their
+  inner scroller and keeps bottom-pinned scrollers (threads, chats, composer
+  and form pages) anchored to their newest/end content when the keyboard
+  opens. Live D46 `/stories` pins its card/dock/dvh geometry to the
+  pre-keyboard shell height (`.stories-screen[data-keyboard-open]`,
+  `--stories-layout-h`) and lifts only the reply dock above the keyboard;
+  `/messages` keeps the expanded card fitted 8px above the lifted composer.
+  `/invite/[id]` and `/native/callback` do not use `Base`.
 - **Root contract (`src/styles/global.css`):** `:root` defines
   `--safe-top/right/bottom/left` from `env(safe-area-inset-*, 0px)`,
-  `--app-height: 100dvh` and `--app-offset-top: 0px`. `html` and `body` are
+  `--app-height: 100dvh`, `--app-offset-top: 0px` and `--keyboard-inset: 0px`. `html` and `body` are
   `block-size: 100%`, `background: var(--color-bg)` and
   `overscroll-behavior: none`; `body` is `overflow: hidden`; `html` keeps
   `-webkit-text-size-adjust: 100%`, `-webkit-tap-highlight-color: transparent`
@@ -244,8 +257,11 @@ This supersedes the earlier "no `theme-color`" handoff notes in
   implementation slice updates that guard). `src/layouts/shell.unit.test.ts`
   and `src/components/stories-rail.unit.test.ts` keep the shell and rail
   contracts. `e2e/03-shell.spec.ts`, `e2e/04-profile.spec.ts`,
-  `e2e/07-stories-expanded-mobile.spec.ts` and `e2e/09-stories-rail.spec.ts`
-  check `/`, 404 and 500 (signed in/out),
+  `e2e/07-stories-expanded-mobile.spec.ts`, `e2e/09-stories-rail.spec.ts` and
+  `e2e/10-keyboard.spec.ts`
+  check `/`, 404 and 500 (signed in/out), keyboard viewport behavior across
+  the landing form, story reply/composer, messages composer/thread and profile
+  forms (390×844 shrunken to a 390×544 keyboard viewport),
   `/stories` (rail, empty/no-mutuals, expired, composer and expanded
   `?story=`) and `/profile` at 390×844, 375×667, 360×640, 320×568, 844×390
   and 1440×900 for document/body scroll lock, root/body/shell

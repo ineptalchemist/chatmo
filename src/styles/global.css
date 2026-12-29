@@ -66,6 +66,7 @@
   --safe-left: env(safe-area-inset-left, 0px);
   --app-height: 100dvh;
   --app-offset-top: 0px;
+  --keyboard-inset: 0px;
 }
 
 html {

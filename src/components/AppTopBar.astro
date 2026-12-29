@@ -251,6 +251,10 @@ const renderProfileTabs = showProfileTabs && !Astro.url.pathname.startsWith('/de
   }
 
   @media (min-width: 1024px) {
+    .app-topbar--stories .wordmark {
+      font-size: var(--typography-size-wordmark);
+    }
+
     .app-topbar--stories .profile-slot {
       margin-block: -7.6px;
     }

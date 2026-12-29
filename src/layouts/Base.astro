@@ -49,7 +49,7 @@ const ssrReducedMotion =
     <meta charset="utf-8" />
     <meta
       name="viewport"
-      content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content"
+      content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-visual"
     />
     <meta name="theme-color" content="#FAF4ED" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#191724" media="(prefers-color-scheme: dark)" />
@@ -135,6 +135,7 @@ const ssrReducedMotion =
         }
 
         function applyTheme() {
+          root.classList.add("js");
           const palette = resolvePalette();
           const reduced = resolveReducedMotion();
           root.dataset.palette = palette;
@@ -179,12 +180,28 @@ const ssrReducedMotion =
 
         // Progressive enhancement for the mobile-native app shell (D16/D17):
         // keep --app-height/--app-offset-top tied to the visible viewport when
-        // iOS Safari shows the keyboard or pans the visual viewport. Skips
-        // pinch-zoom changes; the 100dvh fallback works without JavaScript.
-        // D41: re-sync on astro:page-load after ClientRouter swaps.
+        // iOS Safari or Android Chrome shows the keyboard or pans the visual
+        // viewport. Keyboard-open state and --keyboard-inset let pages pin
+        // geometry or lift only their focused composer. Skips pinch-zoom
+        // changes; the 100dvh fallback works without JavaScript. D41: re-sync
+        // on astro:page-load after ClientRouter swaps.
         const vv = window.visualViewport;
         if (!vv) return;
         let frame = 0;
+        let keyboardBaseline = 0;
+        let keyboardBaselineWidth = 0;
+        let keyboardOpen = false;
+
+        function editableFocused() {
+          const el = document.activeElement;
+          return Boolean(
+            el &&
+              (el.tagName === "INPUT" ||
+                el.tagName === "TEXTAREA" ||
+                el.tagName === "SELECT" ||
+                el.isContentEditable),
+          );
+        }
 
         function sync() {
           frame = 0;
@@ -192,8 +209,35 @@ const ssrReducedMotion =
           // The expanded story viewer pins its own height and lifts the reply
           // bar above the keyboard; keep the page behind it static too.
           if (document.body?.classList.contains("story-viewer-open")) return;
-          root.style.setProperty("--app-height", `${Math.max(0, Math.round(vv.height))}px`);
-          root.style.setProperty("--app-offset-top", `${Math.max(0, Math.round(vv.offsetTop))}px`);
+          const height = Math.max(0, Math.round(vv.height));
+          const offsetTop = Math.max(0, Math.round(vv.offsetTop));
+          const visibleBottom = height + offsetTop;
+          const visibleWidth = Math.round(vv.width);
+          if (!keyboardBaseline || Math.abs(visibleWidth - keyboardBaselineWidth) > 20) {
+            keyboardBaseline = visibleBottom;
+            keyboardBaselineWidth = visibleWidth;
+            keyboardOpen = false;
+          } else {
+            const shrink = keyboardBaseline - visibleBottom;
+            if (editableFocused() && shrink >= 120) {
+              keyboardOpen = true;
+            } else if (keyboardOpen && shrink <= 1) {
+              keyboardOpen = false;
+              keyboardBaseline = visibleBottom;
+              keyboardBaselineWidth = visibleWidth;
+            } else if (!keyboardOpen && !editableFocused() && shrink > 1) {
+              keyboardBaseline = visibleBottom;
+              keyboardBaselineWidth = visibleWidth;
+            } else if (!keyboardOpen && shrink < -1) {
+              keyboardBaseline = visibleBottom;
+              keyboardBaselineWidth = visibleWidth;
+            }
+          }
+          const inset = keyboardOpen ? Math.max(0, keyboardBaseline - visibleBottom) : 0;
+          root.style.setProperty("--app-height", `${height}px`);
+          root.style.setProperty("--app-offset-top", `${offsetTop}px`);
+          root.style.setProperty("--keyboard-inset", `${inset}px`);
+          root.dataset.keyboardOpen = keyboardOpen ? "true" : "false";
         }
 
         function queue() {
@@ -202,8 +246,14 @@ const ssrReducedMotion =
 
         vv.addEventListener("resize", queue, { passive: true });
         vv.addEventListener("scroll", queue, { passive: true });
+        window.addEventListener("resize", queue, { passive: true });
+        document.addEventListener("focusin", queue);
+        document.addEventListener("focusout", queue);
         document.addEventListener("astro:page-load", () => {
           frame = 0;
+          keyboardBaseline = 0;
+          keyboardBaselineWidth = 0;
+          keyboardOpen = false;
           sync();
         });
         sync();
@@ -228,8 +278,12 @@ const ssrReducedMotion =
       // when nothing survived in persisted chrome. Same module pattern,
       // same once-guarded document listeners.
       import { startSwapPolish } from './swap-polish';
+      // Keyboard / visual-viewport polish: keep bottom-pinned scrollers
+      // anchored and reveal focused fields above the software keyboard.
+      import { startKeyboardReveal } from './keyboard-reveal';
       startScrollMemory();
       startSwapPolish();
+      startKeyboardReveal();
     </script>
   </body>
 </html>

@@ -12,7 +12,7 @@ describe('mobile app shell foundation (#81, docs/design/mobile-shell.md section 
     const head = base.slice(0, base.indexOf('</head>'));
 
     expect(head).toMatch(
-      /<meta\s+name="viewport"\s+content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content"\s*\/>/,
+      /<meta\s+name="viewport"\s+content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-visual"\s*\/>/,
     );
     expect(head).not.toMatch(/maximum-scale|user-scalable\s*=\s*no|user-scalable=no/i);
     expect(head).toContain(
@@ -25,8 +25,11 @@ describe('mobile app shell foundation (#81, docs/design/mobile-shell.md section 
     expect(head).toMatch(/<script\s+is:inline>/);
     expect(head).toContain('window.visualViewport');
     expect(head).toContain('Math.abs(vv.scale - 1) > 0.01');
+    expect(head).toContain('root.classList.add("js");');
     expect(head).toContain('--app-height');
     expect(head).toContain('--app-offset-top');
+    expect(head).toContain('--keyboard-inset');
+    expect(head).toContain('root.dataset.keyboardOpen');
     expect(head).toContain('vv.addEventListener("resize"');
     expect(head).toContain('vv.addEventListener("scroll"');
     expect(head).toContain(
@@ -38,10 +41,55 @@ describe('mobile app shell foundation (#81, docs/design/mobile-shell.md section 
     expect(head).toContain('frame = 0;');
   });
 
+  it('keeps focused fields visible and bottom-pinned scrollers anchored across keyboards', async () => {
+    const base = await read('src/layouts/Base.astro');
+    expect(base).toContain("import { startKeyboardReveal } from './keyboard-reveal';");
+    expect(base).toContain('startKeyboardReveal();');
+    expect(base).toContain('document.addEventListener("focusin", queue);');
+    expect(base).toContain('root.dataset.keyboardOpen = keyboardOpen ? "true" : "false";');
+
+    const reveal = await read('src/layouts/keyboard-reveal.ts');
+    expect(reveal).toContain("document.addEventListener('focusin'");
+    expect(reveal).toContain("window.visualViewport?.addEventListener('resize'");
+    expect(reveal).toContain('function revealFocusedField');
+    expect(reveal).toContain('function restorePinned');
+    expect(reveal).toContain('nearBottom(el)');
+    for (const selector of [
+      '.page',
+      '.thread-scroll',
+      '.chat-scroll',
+      '.composer-scroll',
+      '.messages-hub__chat-scroll',
+      '.story-carousel__chat-list',
+    ]) {
+      expect(reveal, selector).toContain(selector);
+    }
+    expect(reveal).not.toContain('.messages-hub__rail');
+    expect(reveal).not.toContain('.rail-body');
+
+    const stories = await read('src/pages/stories.astro');
+    expect(stories).toContain("--stories-layout-h: var(--shell-height, var(--app-height, 100dvh));");
+    expect(stories).toContain('--sc-viewport-h: var(--stories-layout-h);');
+    expect(stories).toContain(".stories-screen:not([data-keyboard-open='true'])");
+    expect(stories).toContain('flex: 0 0 auto;');
+
+    const storiesLive = await read('src/components/stories-live.ts');
+    expect(storiesLive).toContain('pinnedLayoutHeight');
+    expect(storiesLive).toContain('restingShellHeight');
+    expect(storiesLive).toContain('--stories-layout-h');
+    expect(storiesLive).toContain('--sc-host-h');
+
+    const messagesLive = await read('src/components/messages-live.ts');
+    expect(messagesLive).toContain('visibleBottom');
+    expect(messagesLive).toContain('keyboardOpen');
+  });
+
   it('wires the inner-scroll memory entry after main (#138, S0)', async () => {
     const base = await read('src/layouts/Base.astro');
     expect(base).toContain("import { startScrollMemory } from './scroll-memory';");
+    expect(base).toContain("import { startKeyboardReveal } from './keyboard-reveal';");
     expect(base).toContain('startScrollMemory();');
+    expect(base).toContain('startKeyboardReveal();');
     const memory = await read('src/layouts/scroll-memory.ts');
     expect(memory).toContain('sessionStorage');
     for (const selector of [
@@ -73,6 +121,7 @@ describe('mobile app shell foundation (#81, docs/design/mobile-shell.md section 
       '--safe-left: env(safe-area-inset-left, 0px);',
       '--app-height: 100dvh;',
       '--app-offset-top: 0px;',
+      '--keyboard-inset: 0px;',
       'block-size: 100%;',
       'overflow: hidden;',
       'overscroll-behavior: none;',

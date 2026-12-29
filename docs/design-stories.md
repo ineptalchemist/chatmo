@@ -1093,7 +1093,7 @@ story scrollport and sticky bar, and slice 5 (#85) completes the touch,
 keyboard and selection polish (section 12.4).
 
 - `src/layouts/Base.astro` serves the edge-to-edge viewport meta
-  (`viewport-fit=cover, interactive-widget=resizes-content`; zoom enabled),
+  (`viewport-fit=cover, interactive-widget=resizes-visual`; zoom enabled),
   the light/dark `theme-color` metas, the inline `visualViewport` sync
   script (`--app-height`, `--app-offset-top`, skipped while scale !== 1; D41
   re-runs it on `astro:page-load` after swaps) and the D41

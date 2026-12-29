@@ -6,8 +6,8 @@ import { chooseStoryFile, expectDocumentLocked, signIn } from './helpers';
 test('story carousel first card starts centered at desktop and mobile widths', async ({ page }) => {
   await signIn(page, 'alice');
   for (const viewport of [
-    { width: 1440, height: 900 },
-    { width: 390, height: 844 },
+    { width: 1440, height: 900, cardWidth: 350, cardHeight: 549, wordmarkX: 186, wordmarkSize: '24px' },
+    { width: 390, height: 844, cardWidth: 306, cardHeight: 480, wordmarkX: 40, wordmarkSize: '20px' },
   ]) {
     await page.setViewportSize(viewport);
     await page.goto('/stories');
@@ -23,6 +23,207 @@ test('story carousel first card starts centered at desktop and mobile widths', a
         return Math.abs(box.x + box.width / 2 - viewport.width / 2);
       })
       .toBeLessThan(2);
+    const box = await first.boundingBox();
+    expect(Math.round(box?.width ?? 0)).toBe(viewport.cardWidth);
+    expect(Math.round(box?.height ?? 0)).toBe(viewport.cardHeight);
+
+    const wordmark = page.locator('.topbar .wordmark');
+    await expect(wordmark).toHaveCSS('font-size', viewport.wordmarkSize);
+    const wordmarkBox = await wordmark.boundingBox();
+    expect(Math.round(wordmarkBox?.x ?? 0)).toBe(viewport.wordmarkX);
+  }
+});
+
+test('unfocused rail cards keep the scene placeholder and hide post text until current', async ({
+  page,
+}) => {
+  await signIn(page, 'alice');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/stories');
+  const carousel = page.locator('.story-carousel');
+  await expect(carousel).toBeVisible();
+  const current = carousel.locator('.story-carousel__card[data-current="true"]');
+  await expect(current).toHaveCount(1);
+  const currentImage = current.locator('.story-carousel__image');
+  const currentCaption = current.locator('.story-carousel__caption');
+  await expect
+    .poll(() => currentImage.evaluate((el) => el.classList.contains('is-image-ready')))
+    .toBe(true);
+  await expect
+    .poll(() => currentImage.evaluate((el) => Number(getComputedStyle(el).opacity)))
+    .toBeGreaterThan(0.99);
+  if ((await currentCaption.count()) > 0) {
+    await expect
+      .poll(() => currentCaption.evaluate((el) => Number(getComputedStyle(el).opacity)))
+      .toBeGreaterThan(0.99);
+  }
+  await expect(current.locator('.story-carousel__avatar').first()).toBeVisible();
+
+  const unfocused = carousel.locator(
+    '.story-carousel__card:not([data-current="true"]), .story-carousel__ghost',
+  );
+  const unfocusedCount = await unfocused.count();
+  expect(unfocusedCount).toBeGreaterThan(0);
+  for (let index = 0; index < unfocusedCount; index += 1) {
+    const card = unfocused.nth(index);
+    await expect
+      .poll(() =>
+        card.locator('.story-carousel__image').evaluate((el) => Number(getComputedStyle(el).opacity)),
+      )
+      .toBe(0);
+    await expect
+      .poll(() =>
+        card
+          .locator('.story-carousel__placeholder')
+          .evaluate((el) => Number(getComputedStyle(el).opacity)),
+      )
+      .toBe(1);
+    const caption = card.locator('.story-carousel__caption');
+    if ((await caption.count()) > 0) {
+      await expect
+        .poll(() => caption.evaluate((el) => Number(getComputedStyle(el).opacity)))
+        .toBe(0);
+    }
+    if (await card.isVisible()) {
+      await expect(card.locator('.story-carousel__avatar').first()).toBeVisible();
+    }
+  }
+
+  const initialSlot = current.locator('xpath=ancestor::li[contains(@class,"story-carousel__slot")]');
+  const initialKey = await initialSlot.getAttribute('data-story-key');
+  expect(initialKey).toBeTruthy();
+  await carousel.locator('.story-carousel__arrow--next').click();
+  await expect
+    .poll(() =>
+      carousel
+        .locator('.story-carousel__card[data-current="true"]')
+        .evaluate(
+          (el) => el.closest('.story-carousel__slot')?.getAttribute('data-story-key') ?? '',
+        ),
+    )
+    .not.toBe(initialKey);
+  await expect(carousel).toHaveAttribute('data-focus-direction', 'ltr');
+  const next = carousel.locator('.story-carousel__card[data-current="true"]');
+  await expect
+    .poll(() => next.locator('.story-carousel__image').evaluate((el) => el.classList.contains('is-image-ready')))
+    .toBe(true);
+  await expect
+    .poll(() =>
+      next.locator('.story-carousel__image').evaluate((el) => Number(getComputedStyle(el).opacity)),
+    )
+    .toBeGreaterThan(0.99);
+  await expect
+    .poll(() =>
+      next.locator('.story-carousel__image').evaluate((el) => getComputedStyle(el).maskImage),
+    )
+    .toContain('90deg');
+  if ((await next.locator('.story-carousel__caption').count()) > 0) {
+    await expect
+      .poll(() =>
+        next
+          .locator('.story-carousel__caption')
+          .evaluate((el) => Number(getComputedStyle(el).opacity)),
+      )
+      .toBeGreaterThan(0.99);
+  }
+
+  const previous = carousel.locator(
+    `.story-carousel__slot[data-story-key="${initialKey}"] .story-carousel__card`,
+  );
+  await expect
+    .poll(() =>
+      previous
+        .locator('.story-carousel__image')
+        .evaluate((el) => Number(getComputedStyle(el).opacity)),
+    )
+    .toBeLessThan(0.01);
+  if ((await previous.locator('.story-carousel__caption').count()) > 0) {
+    await expect
+      .poll(() =>
+        previous
+          .locator('.story-carousel__caption')
+          .evaluate((el) => Number(getComputedStyle(el).opacity)),
+      )
+      .toBe(0);
+  }
+
+  await carousel.locator('.story-carousel__arrow--previous').click();
+  await expect(carousel).toHaveAttribute('data-focus-direction', 'rtl');
+  const restored = carousel.locator('.story-carousel__card[data-current="true"]');
+  await expect
+    .poll(() =>
+      restored.locator('.story-carousel__image').evaluate((el) => getComputedStyle(el).maskImage),
+    )
+    .toContain('270deg');
+  await expect
+    .poll(() =>
+      restored
+        .locator('.story-carousel__image')
+        .evaluate((el) => Number(getComputedStyle(el).opacity)),
+    )
+    .toBeGreaterThan(0.99);
+  await expect
+    .poll(() =>
+      restored
+        .locator('.story-carousel__image')
+        .evaluate((el) => getComputedStyle(el).maskPosition),
+    )
+    .toMatch(/^100% 0/);
+  if ((await restored.locator('.story-carousel__caption').count()) > 0) {
+    await expect
+      .poll(() =>
+        restored
+          .locator('.story-carousel__caption')
+          .evaluate((el) => Number(getComputedStyle(el).opacity)),
+      )
+      .toBeGreaterThan(0.99);
+    await expect
+      .poll(() =>
+        restored
+          .locator('.story-carousel__caption')
+          .evaluate((el) => getComputedStyle(el).maskPosition),
+      )
+      .toMatch(/^100% 0/);
+  }
+});
+
+test('focused story keeps the scene placeholder visible while its photo is still loading', async ({
+  page,
+}) => {
+  await signIn(page, 'alice');
+  await page.setViewportSize({ width: 390, height: 844 });
+  let releaseMedia: (() => void) | undefined;
+  const mediaGate = new Promise<void>((resolve) => {
+    releaseMedia = resolve;
+  });
+  await page.route('**/media/**', async (route) => {
+    await mediaGate;
+    await route.continue();
+  });
+  await page.goto('/stories', { waitUntil: 'domcontentloaded' });
+  const current = page.locator('.story-carousel__card[data-current="true"]');
+  await expect(current).toBeVisible();
+  const image = current.locator('.story-carousel__image');
+  const placeholder = current.locator('.story-carousel__placeholder');
+  const caption = current.locator('.story-carousel__caption');
+  await expect(image).toHaveClass(/is-image-loading/);
+  await expect(placeholder).toHaveCSS('opacity', '1');
+  await expect(image).toHaveCSS('opacity', '0');
+  if ((await caption.count()) > 0) {
+    await expect(caption).toHaveCSS('opacity', '0');
+  }
+
+  releaseMedia?.();
+  await expect
+    .poll(() => image.evaluate((el) => el.classList.contains('is-image-ready')))
+    .toBe(true);
+  await expect
+    .poll(() => image.evaluate((el) => Number(getComputedStyle(el).opacity)))
+    .toBeGreaterThan(0.99);
+  if ((await caption.count()) > 0) {
+    await expect
+      .poll(() => caption.evaluate((el) => Number(getComputedStyle(el).opacity)))
+      .toBeGreaterThan(0.99);
   }
 });
 
@@ -113,6 +314,52 @@ test('story carousel scales fluidly without scrolling the document or overflowin
     );
     if (size.height <= 559) {
       expect(geometry.railBodyOverflowY, `${label}: short viewport rail scrolls`).toBe('auto');
+      expect(geometry.railBody, `${label}: rail body`).not.toBeNull();
+      if (geometry.railBody) {
+        expect(geometry.card.y, `${label}: short card not clipped above rail`).toBeGreaterThanOrEqual(
+          geometry.railBody.y - 1,
+        );
+      }
+      expect(geometry.card.w, `${label}: short card follows workshop 153px floor`).toBeLessThanOrEqual(
+        154,
+      );
+    }
+  }
+});
+
+test('expanding grows the card from the rail at intermediate viewport heights', async ({ page }) => {
+  test.setTimeout(180_000);
+  await signIn(page, 'alice');
+  for (const viewport of [
+    { width: 1440, height: 800 },
+    { width: 375, height: 667 },
+  ]) {
+    const label = `${viewport.width}x${viewport.height}`;
+    await page.setViewportSize(viewport);
+    await page.goto('/stories');
+    const collapsed = page.locator('.story-carousel__card[data-current="true"]');
+    await expect(collapsed).toBeVisible();
+    const before = await collapsed.boundingBox();
+    expect(before, `${label}: collapsed card`).not.toBeNull();
+    await page.locator('.story-carousel__open').first().click();
+    const carousel = page.locator('.story-carousel');
+    await expect(carousel).toHaveAttribute('data-state', 'expanded');
+    const active = page.locator('.story-carousel__card[data-active="true"]');
+    await expect(active).toBeVisible();
+    await expect
+      .poll(async () => (await active.boundingBox())?.width ?? 0)
+      .toBeGreaterThan((before?.width ?? 0) + 40);
+    await expect
+      .poll(async () => (await active.boundingBox())?.height ?? 0)
+      .toBeGreaterThan((before?.height ?? 0) + 60);
+    const after = await active.boundingBox();
+    const dock = await page.locator('.morph-dock').boundingBox();
+    expect(after, `${label}: expanded card`).not.toBeNull();
+    if (after && dock) {
+      expect(after.y, `${label}: expanded card top`).toBeGreaterThanOrEqual(0);
+      expect(after.y + after.height, `${label}: expanded card above dock`).toBeLessThanOrEqual(
+        dock.y + 1,
+      );
     }
   }
 });

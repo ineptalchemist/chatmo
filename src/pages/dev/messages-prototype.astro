@@ -253,7 +253,7 @@ const shownScreens = selected ? [selected] : ALL_SCREENS.filter((screen) => DEFA
     <meta charset="utf-8" />
     <meta
       name="viewport"
-      content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content"
+      content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-visual"
     />
     <link rel="icon" href="data:," />
     <title>chatmo - messages prototype</title>
@@ -264,8 +264,8 @@ const shownScreens = selected ? [selected] : ALL_SCREENS.filter((screen) => DEFA
       // Mobile keyboard shell sync: keep --app-height/--app-offset-top tied to
       // the visible viewport and flag html.keyboard-open when an editable field
       // is focused while the visual viewport is shortened by the keyboard.
-      // interactive-widget=resizes-content covers Android Chrome; iOS Safari
-      // only resizes visualViewport, so the shared shell follows it here.
+      // interactive-widget=resizes-visual keeps the layout height stable on
+      // Android Chrome; the shared shell follows the visual viewport here.
       (() => {
         const root = document.documentElement;
         const vv = window.visualViewport;

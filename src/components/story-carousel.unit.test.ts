@@ -133,6 +133,7 @@ describe('D46 single-component StoryCarousel', () => {
 
     const component = await read('src/components/StoryCarousel.astro');
     expect(component).toContain('margin-top: calc(var(--sc-expanded-lift, 0px) * -1);');
+    expect(component).toContain('min(408px, calc((var(--sc-viewport-h) - 160px) * 306 / 480))');
     expect(component).toContain('.story-carousel__progress');
     expect(component).toContain('data-carousel-live=');
     expect(component).toContain('data-carousel-chat-alert');
@@ -153,13 +154,58 @@ describe('D46 single-component StoryCarousel', () => {
     );
   });
 
-  it('keeps the scene placeholder under pending images and loosens wheel scrolling', async () => {
+  it('keeps the scene placeholder and hides post text until focus sweeps the photo in', async () => {
     const component = await read('src/components/StoryCarousel.astro');
     expect(component).toContain('story-carousel__placeholder');
     expect(component).toContain('story-carousel__placeholder-planet');
     expect(component).toContain('.story-carousel__image.is-image-loading');
+    expect(component).toContain('loading="lazy"');
+    expect(component).toContain('decoding="async"');
+    expect(component).toContain('--sc-focus-fade: 760ms;');
+    expect(component).toContain('--sc-focus-fade-return: 240ms;');
+    expect(component).toContain('--sc-image-zoom: 1.04;');
+    expect(component).toContain('--sc-reveal-mask-size: 300% 100%;');
+    expect(component).toContain('--sc-reveal-edge-start: 54%;');
+    expect(component).toContain('--sc-reveal-edge-end: 64%;');
+    expect(component).toContain('--sc-reveal-visible: 0% 0;');
+    expect(component).toContain('--sc-reveal-hidden: 100% 0;');
+    expect(component).toContain('--sc-reveal-visible: 100% 0;');
+    expect(component).toContain('--sc-reveal-hidden: 0% 0;');
+    expect(component).toContain('data-focus-direction="ltr"');
+    expect(component).toContain('.story-carousel[data-focus-direction=\'rtl\'] .story-carousel__image');
+    expect(component).toContain('.story-carousel[data-focus-direction=\'rtl\'] .story-carousel__caption');
+    expect(component).toContain('animation: story-carousel-reveal-ltr');
+    expect(component).toContain('animation-name: story-carousel-reveal-rtl;');
+    expect(component).toContain('@keyframes story-carousel-reveal-rtl');
+    expect(component).toContain('animation: story-carousel-caption-reveal-ltr');
+    expect(component).toContain('animation-name: story-carousel-caption-reveal-rtl;');
+    expect(component).toContain(
+      ".story-carousel__card:not([data-current='true']) .story-carousel__image",
+    );
+    expect(component).toContain('.story-carousel__ghost .story-carousel__image');
+    expect(component).toContain(
+      ".story-carousel__card:not([data-current='true']) .story-carousel__caption",
+    );
+    expect(component).toContain('.story-carousel__ghost .story-carousel__caption');
+    expect(component).toContain(
+      "html.js\n    .story-carousel__card[data-current='true']:not(:has(.story-carousel__image.is-image-ready))\n    .story-carousel__caption",
+    );
+    expect(component).toContain('mask-position: var(--sc-reveal-hidden);');
+    expect(component).toContain('.story-carousel__image.is-image-error');
     const runtime = await read('src/components/story-carousel.ts');
     expect(runtime).toContain('function hydrateCardImage(');
+    expect(runtime).toContain(
+      "image.classList.remove('is-image-ready', 'is-image-error');",
+    );
+    expect(runtime).toContain('function setFocusDirection(');
+    expect(runtime).toContain("root.dataset.focusDirection = delta > 0 ? 'ltr' : 'rtl';");
+    expect(runtime).toContain('setFocusDirection(');
+    expect(runtime).toContain('if (count === 2) return index - selected;');
+    expect(runtime).toContain('if (count <= 2) return [];');
+    expect(runtime).toContain('if (count <= 2) return 0;');
+    expect(runtime).toContain('const linearTwo = slides.length === 2;');
+    expect(runtime).toContain('function indexForDelta(');
+    expect(runtime).toContain('const raw = selectedIndex + delta;');
     expect(runtime).toContain('WHEEL_STEP_DELTA');
     expect(runtime).toContain('wheelAccumulator');
     expect(runtime).not.toContain('const WHEEL_LOCK_MS = 380;');
@@ -204,5 +250,29 @@ describe('D46 single-component StoryCarousel', () => {
     expect(page).toContain('initialChatOpen={screen.chatOpen ?? false}');
     const index = await read('src/pages/dev/index.astro');
     expect(index).toContain("href: '/dev/story-carousel'");
+  });
+
+  it('keeps live /stories card, topbar and dock metrics aligned with the workshop frames', async () => {
+    const stories = await read('src/pages/stories.astro');
+    expect(stories).toContain('clamp(120px, calc(var(--stories-layout-h) * 0.6375 - 200px), 306px)');
+    expect(stories).toContain('clamp(120px, calc(var(--stories-layout-h) * 0.6375 - 200px), 350px)');
+    expect(stories).toContain('min(calc(100cqw - 40px), calc(240px * 306 / 480))');
+    expect(stories).toContain('--stories-dock-bottom');
+    expect(stories).toContain('--story-morph-open-w');
+    expect(stories).toContain('transition: opacity 0.16s ease;');
+
+    const topbar = await read('src/components/StoriesTopBar.astro');
+    expect(topbar).toContain(
+      'padding: max(clamp(21px, 6.2vw, 28px), calc(var(--safe-top) + 12px)) var(--space-5) 0;',
+    );
+    expect(topbar).toContain(
+      'padding: max(var(--space-8), calc(var(--safe-top) + 12px)) var(--size-gutter-desktop) 0;',
+    );
+    expect(topbar).toContain('font-size: var(--typography-size-wordmark);');
+
+    const appTopbar = await read('src/components/AppTopBar.astro');
+    expect(appTopbar).toMatch(
+      /@media \(min-width: 1024px\) \{[\s\S]*?\.app-topbar--stories \.wordmark \{[\s\S]*?font-size: var\(--typography-size-wordmark\);/,
+    );
   });
 });

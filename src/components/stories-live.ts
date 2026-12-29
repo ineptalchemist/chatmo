@@ -185,9 +185,11 @@ function setupShell(shell: HTMLElement, signal: AbortSignal): void {
 
   const vv = window.visualViewport;
   let frame = 0;
-  let baseline = vv?.height ?? window.innerHeight;
+  let baseline = (vv?.height ?? window.innerHeight) + (vv?.offsetTop ?? 0);
   let baselineWidth = vv?.width ?? window.innerWidth;
   let keyboardOpen = false;
+  let restingShellHeight = Math.round(shell.getBoundingClientRect().height) || Math.round(baseline);
+  let pinnedLayoutHeight = 0;
 
   function editableFocused(): boolean {
     const el = document.activeElement;
@@ -201,6 +203,14 @@ function setupShell(shell: HTMLElement, signal: AbortSignal): void {
     const height = Math.round(shell.getBoundingClientRect().height);
     shell.style.setProperty('--shell-height', `${height}px`);
     shell.style.setProperty('--sc-host-h', `${height}px`);
+    if (keyboardOpen && pinnedLayoutHeight > 0) {
+      shell.style.setProperty('--stories-layout-h', `${pinnedLayoutHeight}px`);
+      return;
+    }
+    shell.style.removeProperty('--stories-layout-h');
+    if (!keyboardOpen) {
+      restingShellHeight = Math.max(1, Math.round(baseline || height));
+    }
   }
 
   function syncKeyboard(): void {
@@ -211,28 +221,38 @@ function setupShell(shell: HTMLElement, signal: AbortSignal): void {
     if (Math.abs(vv.scale - 1) > 0.01) return;
     const width = vv.width;
     const height = vv.height;
+    const visibleBottom = height + (vv.offsetTop ?? 0);
     if (!baseline || Math.abs(width - baselineWidth) > 20) {
-      baseline = height;
+      baseline = visibleBottom;
       baselineWidth = width;
       keyboardOpen = false;
     }
-    const shrink = baseline - height;
+    const shrink = baseline - visibleBottom;
     const narrow =
       (window.matchMedia?.('(hover: none), (pointer: coarse)').matches ?? false) ||
       window.innerWidth <= 640;
+    let nextKeyboardOpen = keyboardOpen;
     if (narrow && editableFocused() && shrink >= 120) {
-      keyboardOpen = true;
+      nextKeyboardOpen = true;
     } else if (keyboardOpen && shrink <= 1) {
-      keyboardOpen = false;
-      baseline = height;
+      nextKeyboardOpen = false;
+      baseline = visibleBottom;
       baselineWidth = width;
     } else if (!keyboardOpen && !editableFocused() && shrink > 1) {
-      baseline = height;
+      baseline = visibleBottom;
       baselineWidth = width;
     } else if (!keyboardOpen && shrink < -1) {
-      baseline = height;
+      baseline = visibleBottom;
       baselineWidth = width;
     }
+    if (nextKeyboardOpen && !keyboardOpen) {
+      pinnedLayoutHeight = restingShellHeight || Math.round(baseline);
+      shell.style.setProperty('--stories-layout-h', `${pinnedLayoutHeight}px`);
+    } else if (!nextKeyboardOpen && keyboardOpen) {
+      pinnedLayoutHeight = 0;
+      shell.style.removeProperty('--stories-layout-h');
+    }
+    keyboardOpen = nextKeyboardOpen;
     shell.dataset.keyboardOpen = keyboardOpen ? 'true' : 'false';
     syncShellHeight();
   }
