@@ -52,9 +52,12 @@ full stories screen spec is [`design-stories.md`](../design-stories.md).
 > card whose image is still loading or failed; the post caption is hidden until
 > the focused card has a ready photo. The loaded photo (lazy/async, tracked by
 > `is-image-loading`/`is-image-ready`/`is-image-error`) then sweeps in over the
-> scene through a soft directional mask (`760ms`; edge at 54%→64% of a `300%`
-> mask, animated per direction so the mirrored direction starts from its own
-> hidden mask offset), with the caption sweeping in alongside it. Next
+> scene through a soft directional mask across the full `760ms` with a gentle
+> cross-fade ease (`cubic-bezier(0.4, 0, 0.2, 1)`); the scene stays underneath
+> for the whole reveal, so the placeholder dissolves gradually under the photo
+> instead of vanishing in the first fraction. Edge at 54%→64% of a `300%` mask,
+> animated per direction so the mirrored direction starts from its own hidden
+> mask offset, with the caption sweeping in alongside it. Next
 > navigation reveals left→right (`data-focus-direction="ltr"`); the opposite
 > direction mirrors right→left (`rtl`). Unfocusing returns a card to the scene
 > quickly (`240ms`),

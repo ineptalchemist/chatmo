@@ -184,6 +184,13 @@ describe('D46 single-component StoryCarousel', () => {
     expect(component).toContain('decoding="async"');
     expect(component).toContain('--sc-focus-fade: 760ms;');
     expect(component).toContain('--sc-focus-fade-return: 240ms;');
+    expect(component).toContain('--sc-focus-fade-ease: cubic-bezier(0.4, 0, 0.2, 1);');
+    expect(component).toContain(
+      'animation: story-carousel-reveal-ltr var(--sc-focus-fade) var(--sc-focus-fade-ease) both;',
+    );
+    expect(component).toContain(
+      'animation: story-carousel-caption-reveal-ltr var(--sc-focus-fade) var(--sc-focus-fade-ease) both;',
+    );
     expect(component).toContain('--sc-image-zoom: 1.04;');
     expect(component).toContain('--sc-reveal-mask-size: 300% 100%;');
     expect(component).toContain('--sc-reveal-edge-start: 54%;');

@@ -204,6 +204,73 @@ test('unfocused rail cards keep the scene placeholder and hide post text until c
   }
 });
 
+test('focused story cross-fades its scene placeholder gradually over the full photo reveal', async ({
+  page,
+}) => {
+  await signIn(page, 'alice');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/stories');
+  const current = page.locator('.story-carousel__card[data-current="true"]');
+  const image = current.locator('.story-carousel__image');
+  await expect
+    .poll(() => image.evaluate((el) => el.classList.contains('is-image-ready')))
+    .toBe(true);
+  await expect
+    .poll(() =>
+      image.evaluate((el) =>
+        el
+          .getAnimations()
+          .some(
+            (animation) =>
+              animation instanceof CSSAnimation &&
+              animation.animationName.startsWith('story-carousel-reveal-'),
+          ),
+      ),
+    )
+    .toBe(true);
+
+  const reveal = await image.evaluate((el) => {
+    const animation = el
+      .getAnimations()
+      .find(
+        (candidate): candidate is CSSAnimation =>
+          candidate instanceof CSSAnimation &&
+          candidate.animationName.startsWith('story-carousel-reveal-'),
+      );
+    if (!animation) return null;
+    animation.pause();
+    const duration = Number(animation.effect?.getComputedTiming().duration);
+    const opacityAt = (time: number) => {
+      animation.currentTime = time;
+      return Number(getComputedStyle(el).opacity);
+    };
+    const samples = {
+      duration,
+      start: opacityAt(0),
+      quarter: opacityAt(duration * 0.25),
+      half: opacityAt(duration * 0.5),
+      threeQuarter: opacityAt(duration * 0.75),
+      end: opacityAt(duration),
+    };
+    animation.currentTime = duration;
+    return samples;
+  });
+
+  expect(reveal).not.toBeNull();
+  expect(reveal?.duration).toBe(760);
+  expect(reveal?.start).toBeLessThan(0.05);
+  // The old expo-like ease had nearly covered the placeholder by 25%.
+  expect(reveal?.quarter).toBeLessThan(0.4);
+  expect(reveal?.half).toBeGreaterThan(0.55);
+  expect(reveal?.half).toBeLessThan(0.9);
+  expect(reveal?.threeQuarter).toBeGreaterThan(0.85);
+  expect(reveal?.threeQuarter).toBeLessThan(1);
+  expect(reveal?.end).toBeGreaterThan(0.99);
+  await expect
+    .poll(() => image.evaluate((el) => Number(getComputedStyle(el).opacity)))
+    .toBeGreaterThan(0.99);
+});
+
 test('focused story keeps the scene placeholder visible while its photo is still loading', async ({
   page,
 }) => {

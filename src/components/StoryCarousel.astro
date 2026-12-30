@@ -559,6 +559,7 @@ function placeholderVariantFor(index: number): PlaceholderVariant {
     --sc-ease: cubic-bezier(0.22, 1, 0.36, 1);
     --sc-focus-fade: 760ms;
     --sc-focus-fade-return: 240ms;
+    --sc-focus-fade-ease: cubic-bezier(0.4, 0, 0.2, 1);
     --sc-image-zoom: 1.04;
     --sc-reveal-mask-size: 300% 100%;
     --sc-reveal-edge-start: 54%;
@@ -1318,10 +1319,10 @@ function placeholderVariantFor(index: number): PlaceholderVariant {
     -webkit-mask-position: var(--sc-reveal-visible);
     mask-position: var(--sc-reveal-visible);
     transition:
-      opacity var(--sc-focus-fade) var(--sc-ease),
-      transform var(--sc-focus-fade) var(--sc-ease),
-      mask-position var(--sc-focus-fade) var(--sc-ease),
-      -webkit-mask-position var(--sc-focus-fade) var(--sc-ease);
+      opacity var(--sc-focus-fade) var(--sc-focus-fade-ease),
+      transform var(--sc-focus-fade) var(--sc-focus-fade-ease),
+      mask-position var(--sc-focus-fade) var(--sc-focus-fade-ease),
+      -webkit-mask-position var(--sc-focus-fade) var(--sc-focus-fade-ease);
     -webkit-user-drag: none;
     -webkit-user-select: none;
     user-select: none;
@@ -1370,10 +1371,13 @@ function placeholderVariantFor(index: number): PlaceholderVariant {
   }
 
   /* Focus reveal is an animation, not a transition, so the opposite swipe
-     direction starts from its own hidden mask offset and always sweeps in. */
+     direction starts from its own hidden mask offset and always sweeps in.
+     The gentle focus-fade curve keeps the placeholder visible under the photo
+     across the whole reveal instead of letting the expo-like layout ease cover
+     it in the first few frames. */
   .story-carousel__card[data-current='true']:has(.story-carousel__image.is-image-ready)
     .story-carousel__image:not(.is-image-loading):not(.is-image-error) {
-    animation: story-carousel-reveal-ltr var(--sc-focus-fade) var(--sc-ease) both;
+    animation: story-carousel-reveal-ltr var(--sc-focus-fade) var(--sc-focus-fade-ease) both;
   }
 
   .story-carousel[data-focus-direction='rtl']
@@ -1700,9 +1704,9 @@ function placeholderVariantFor(index: number): PlaceholderVariant {
     -webkit-mask-position: var(--sc-reveal-visible);
     mask-position: var(--sc-reveal-visible);
     transition:
-      opacity var(--sc-focus-fade) var(--sc-ease),
-      mask-position var(--sc-focus-fade) var(--sc-ease),
-      -webkit-mask-position var(--sc-focus-fade) var(--sc-ease);
+      opacity var(--sc-focus-fade) var(--sc-focus-fade-ease),
+      mask-position var(--sc-focus-fade) var(--sc-focus-fade-ease),
+      -webkit-mask-position var(--sc-focus-fade) var(--sc-focus-fade-ease);
   }
 
   /* Post text stays hidden until the focused card's photo is ready, then
@@ -1723,7 +1727,7 @@ function placeholderVariantFor(index: number): PlaceholderVariant {
 
   .story-carousel__card[data-current='true']:has(.story-carousel__image.is-image-ready)
     .story-carousel__caption {
-    animation: story-carousel-caption-reveal-ltr var(--sc-focus-fade) var(--sc-ease) both;
+    animation: story-carousel-caption-reveal-ltr var(--sc-focus-fade) var(--sc-focus-fade-ease) both;
   }
 
   .story-carousel[data-focus-direction='rtl']
