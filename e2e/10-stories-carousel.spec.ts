@@ -500,3 +500,112 @@ test('mobile full-width story chat keeps the bottom anchored through drag and cl
   await expect(carousel).toHaveAttribute('data-chat-full', 'false');
   await expect(page).toHaveURL(`${ORIGIN}/stories`);
 });
+
+test('live collapsed rail scrolls continuously and settles back to even card spacing', async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signIn(page, 'alice');
+  await page.goto('/stories');
+  const carousel = page.locator('.story-carousel');
+  await expect(carousel).toHaveAttribute('data-state', 'collapsed');
+  await expect(page.locator('.story-carousel__card')).toHaveCount(2);
+  await expect(carousel).toHaveAttribute('data-selected-index', '0');
+
+  const metrics = () =>
+    page.evaluate(() => {
+      const root = document.querySelector<HTMLElement>('.story-carousel');
+      const active = root?.querySelector<HTMLElement>(
+        '.story-carousel__card[data-current="true"]',
+      );
+      const cards = Array.from(
+        root?.querySelectorAll<HTMLElement>(
+          '.story-carousel__slot:not(.story-carousel__slot--clone) .story-carousel__card',
+        ) ?? [],
+      );
+      const rect = (el: Element | null) => {
+        const r = el?.getBoundingClientRect();
+        return {
+          x: r?.x ?? 0,
+          y: r?.y ?? 0,
+          w: r?.width ?? 0,
+          h: r?.height ?? 0,
+          right: r?.right ?? 0,
+        };
+      };
+      return {
+        index: root?.dataset.selectedIndex ?? null,
+        trackTransform: root?.querySelector<HTMLElement>('.story-carousel__track')?.style.transform,
+        active: rect(active ?? null),
+        cards: cards.map((card) => ({
+          ...rect(card),
+          inlineTransform: card.style.transform,
+        })),
+      };
+    });
+
+  const drag = async (dx: number) => {
+    const box = await page
+      .locator('.story-carousel__card[data-current="true"]')
+      .boundingBox();
+    if (!box) throw new Error('missing current card');
+    const x = box.x + box.width / 2;
+    const y = box.y + box.height / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    for (let step = 1; step <= 20; step += 1) {
+      await page.mouse.move(x + (dx * step) / 20, y);
+      await page.waitForTimeout(10);
+    }
+    await page.mouse.up();
+  };
+
+  // A single long drag crosses the rail continuously to the next card.
+  await drag(-420);
+  await page.waitForTimeout(550);
+  await expect(carousel).toHaveAttribute('data-selected-index', '1');
+  let after = await metrics();
+  expect(after.active).not.toBeNull();
+  if (after.active) {
+    expect(Math.round(after.active.w)).toBe(306);
+    expect(Math.round(after.active.x + after.active.w / 2)).toBe(195);
+    for (const card of after.cards) {
+      expect(card.inlineTransform).toBe('');
+      if (card.right <= after.active.x) {
+        expect(after.active.x - card.right).toBeCloseTo(12, 0);
+      }
+    }
+  }
+  expect(after.trackTransform).toBe('translate3d(0px, 0px, 0px)');
+
+  // Dragging back returns to the first card with the same even spacing.
+  await drag(420);
+  await page.waitForTimeout(550);
+  await expect(carousel).toHaveAttribute('data-selected-index', '0');
+  after = await metrics();
+  if (after.active) {
+    expect(Math.round(after.active.x + after.active.w / 2)).toBe(195);
+    for (const card of after.cards) {
+      expect(card.inlineTransform).toBe('');
+      if (card.x >= after.active.x + after.active.w) {
+        expect(card.x - after.active.right).toBeCloseTo(12, 0);
+      }
+    }
+  }
+
+  // Continuous small horizontal wheel deltas move the rail smoothly and snap.
+  await page.mouse.move(195, 420);
+  for (let tick = 0; tick < 10; tick += 1) {
+    await page.mouse.wheel(30, 0);
+    await page.waitForTimeout(18);
+  }
+  await page.waitForTimeout(650);
+  await expect(carousel).toHaveAttribute('data-selected-index', '1');
+  after = await metrics();
+  expect(after.trackTransform).toBe('translate3d(0px, 0px, 0px)');
+  if (after.active) {
+    expect(Math.round(after.active.x + after.active.w / 2)).toBe(195);
+    expect(after.cards.every((card) => card.inlineTransform === '')).toBe(true);
+  }
+});

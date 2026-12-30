@@ -122,6 +122,10 @@ describe('D46 single-component StoryCarousel', () => {
     );
     expect(runtime).toContain('function measureRailDragGeometry(');
     expect(runtime).toContain('function applyRailDragVisuals(');
+    expect(runtime).toContain('function railScrollTarget(');
+    expect(runtime).toContain('function applyCollapsedRailDrag(');
+    expect(runtime).toContain('function finishCollapsedRailDrag(');
+    expect(runtime).toContain('function animateRailSnap(');
     expect(runtime).toContain('VERTICAL_DETENT_SNAP_FRACTION');
     expect(runtime).toContain('--sc-rail-drag-p');
     expect(runtime).toContain("expand(index, state === 'collapsed' ? { openChat: false } : { openChat: chatOpen })");

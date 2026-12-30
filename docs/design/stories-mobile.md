@@ -60,10 +60,14 @@ full stories screen spec is [`design-stories.md`](../design-stories.md).
 > quickly (`240ms`),
 > so scrolling never flashes empty cards or swaps peek photos mid-scroll;
 > without JS the focused card still shows its photo and caption over the scene.
-> Wheel input accumulates
-> small trackpad deltas, browses the collapsed rail with vertical wheel too,
-> and uses a short lock so rapid scrolling steps through cards easily; pointer
-> drags can interrupt in-flight steps. Responsive metrics match the
+> Collapsed-rail horizontal drags translate the ring 1:1 with the pointer
+> across cards, re-center on the nearest midpoint, and FLIP-snap the residual
+> offset back to zero; horizontal wheel/trackpad deltas drive the same
+> continuous offset and settle after a short idle. Rapid steps settle the
+> canonical ring offsets before the next step so spacing never drifts, and
+> expanded drags clear any pull transform before FLIP-stepping. Vertical wheel
+> browses the collapsed rail into expansion too; pointer drags can interrupt
+> in-flight steps. Responsive metrics match the
 > `/dev/story-carousel` workshop frames: the live shell caps the rail card at
 > `306px` below `1024px` and allows the `350px` desktop card at `1024px+`, the
 > story topbar uses the same `20px` mobile / `56px` desktop gutters and

@@ -81,7 +81,14 @@ interface GestureState {
   chatCanScrollUp: boolean;
   chatCanScrollDown: boolean;
   startedFull: boolean;
+  railStartIndex: number;
   railGeom: RailDragGeometry | null;
+}
+
+interface RailWheelState {
+  startIndex: number;
+  px: number;
+  timer: number | null;
 }
 
 interface GhostSlotEntry {
@@ -355,6 +362,7 @@ function setupCarousel(root: HTMLElement): void {
   let wheelLockedUntil = 0;
   let wheelLastAt = 0;
   let wheelAccumulator = 0;
+  let railWheel: RailWheelState | null = null;
   let suppressClick = false;
   let gesture: GestureState | null = null;
   let animations: Animation[] = [];
@@ -1191,7 +1199,12 @@ function setupCarousel(root: HTMLElement): void {
     } = {},
   ): void {
     const animate = options.animate === true && !prefersReducedMotion();
+    const hadAnimations = animations.length > 0;
     cancelAnimations();
+    if (hadAnimations) {
+      resetDragVisuals();
+      applyRingLayout();
+    }
     const targetIndex = clampIndex(nextIndex, slides.length);
     const ringDelta = options.ringDelta ?? 0;
     setFocusDirection(
@@ -1485,8 +1498,7 @@ function setupCarousel(root: HTMLElement): void {
 
   function resetDragVisuals(): void {
     track!.style.transform = 'translate3d(0, 0, 0)';
-    const card = activeCard();
-    if (card) {
+    for (const card of cards) {
       card.style.removeProperty('--sc-chat-drag');
       card.style.removeProperty('--sc-rail-chat-p');
       card.style.removeProperty('--sc-chat-reveal');
@@ -1515,6 +1527,136 @@ function setupCarousel(root: HTMLElement): void {
     root.classList.remove('is-rail-dragging');
     root.classList.remove('is-chat-full-dragging');
     root.dataset.chatFull = chatFull ? 'true' : 'false';
+  }
+
+  // Continuous collapsed-rail scrolling: translate the whole ring with the
+  // pointer/scroll offset, re-centering on the nearest card as it crosses the
+  // midpoint, then FLIP-snap the residual offset back to zero.
+  function railScrollTarget(startIndex: number, px: number): {
+    targetIndex: number;
+    residual: number;
+  } {
+    const step = Math.max(1, ringMetrics().step);
+    const count = slides.length;
+    if (count <= 0) return { targetIndex: startIndex, residual: px * 0.35 };
+    const rawK = Math.round(-px / step);
+    let k = rawK;
+    let clamped = false;
+    if (count <= 2) {
+      const minK = -startIndex;
+      const maxK = count - 1 - startIndex;
+      const clampedK = Math.max(minK, Math.min(maxK, k));
+      clamped = clampedK !== k;
+      k = clampedK;
+    }
+    const targetIndex = count <= 2 ? startIndex + k : wrapIndex(startIndex + k, count);
+    const rawResidual = px + k * step;
+    return { targetIndex, residual: clamped ? rawResidual * 0.35 : rawResidual };
+  }
+
+  function applyCollapsedRailDrag(startIndex: number, px: number): void {
+    if (state !== 'collapsed') return;
+    const { targetIndex, residual } = railScrollTarget(startIndex, px);
+    if (targetIndex !== selectedIndex) {
+      setFocusDirection(targetIndex > selectedIndex ? 1 : -1);
+      selectedIndex = targetIndex;
+      chatOpen = false;
+      chatFull = false;
+      syncStateChrome();
+      applyRingLayout();
+    }
+    track!.style.transform = `translate3d(${residual}px, 0, 0)`;
+  }
+
+  function snapshotRailLefts(): Map<HTMLElement, number> {
+    const result = new Map<HTMLElement, number>();
+    for (const slot of slots) {
+      const rect = slot.getBoundingClientRect();
+      if (rect.width > 0) result.set(slot, rect.left);
+    }
+    for (const ghost of ghostSlots) {
+      if (ghost.el.hidden) continue;
+      const rect = ghost.el.getBoundingClientRect();
+      if (rect.width > 0) result.set(ghost.el, rect.left);
+    }
+    return result;
+  }
+
+  function animateRailSnap(before: Map<HTMLElement, number>): void {
+    const visuals = [
+      ...slots,
+      ...ghostSlots.filter((ghost) => !ghost.el.hidden).map((ghost) => ghost.el),
+    ];
+    for (const el of visuals) {
+      const beforeLeft = before.get(el);
+      if (beforeLeft === undefined) continue;
+      const afterLeft = el.getBoundingClientRect().left;
+      const dx = afterLeft - beforeLeft;
+      if (Math.abs(dx) < 0.5) continue;
+      const x = Number.parseFloat(el.style.getPropertyValue('--sc-offset-x')) || 0;
+      const animation = el.animate(
+        [
+          { transform: `translate3d(${x - dx}px, 0, 0)` },
+          { transform: `translate3d(${x}px, 0, 0)` },
+        ],
+        { duration: SETTLE_DURATION_MS, easing: SETTLE_EASING, fill: 'none' },
+      );
+      animations.push(animation);
+    }
+  }
+
+  function commitRailWheel(): void {
+    const current = railWheel;
+    railWheel = null;
+    if (!current) return;
+    if (current.timer !== null) window.clearTimeout(current.timer);
+    if (state !== 'collapsed') return;
+    const before = snapshotRailLefts();
+    resetDragVisuals();
+    syncStateChrome();
+    emitStateChange();
+    applyRingLayout();
+    animateRailSnap(before);
+  }
+
+  function finishCollapsedRailDrag(
+    startIndex: number,
+    dx: number,
+    velocityX: number,
+    cancelled: boolean,
+  ): void {
+    const step = Math.max(1, ringMetrics().step);
+    if (cancelled) {
+      resetDragVisuals();
+      const restored =
+        selectedIndex === startIndex ? selectedIndex : startIndex;
+      if (selectedIndex !== restored) {
+        setFocusDirection(restored > selectedIndex ? 1 : -1);
+        selectedIndex = restored;
+      }
+      state = 'collapsed';
+      chatOpen = false;
+      chatFull = false;
+      syncStateChrome();
+      emitStateChange();
+      applyRingLayout();
+      return;
+    }
+    const projected = Math.max(-step * 2, Math.min(step * 2, dx + velocityX * 160));
+    const { targetIndex } = railScrollTarget(startIndex, projected);
+    const before = snapshotRailLefts();
+    resetDragVisuals();
+    if (targetIndex !== selectedIndex) {
+      setFocusDirection(targetIndex > selectedIndex ? 1 : -1);
+      selectedIndex = targetIndex;
+    }
+    state = 'collapsed';
+    chatFull = false;
+    chatOpen = false;
+    syncStateChrome();
+    emitStateChange();
+    applyRingLayout();
+    animateRailSnap(before);
   }
 
   // Measure the rail and expanded boxes so a vertical drag can interpolate
@@ -1860,6 +2002,7 @@ function setupCarousel(root: HTMLElement): void {
         return;
       }
       if (!isHorizontal) {
+        if (railWheel) commitRailWheel();
         if (Math.abs(event.deltaY) < 18) return;
         event.preventDefault();
         if (now < wheelLockedUntil) return;
@@ -1893,6 +2036,24 @@ function setupCarousel(root: HTMLElement): void {
       const delta = horizontalDelta;
       if (Math.abs(delta) < 0.5) return;
       event.preventDefault();
+      if (state === 'collapsed') {
+        if (!railWheel) {
+          if (hasRunningAnimations()) {
+            cancelAnimations();
+            resetDragVisuals();
+            applyRingLayout();
+          }
+          railWheel = { startIndex: selectedIndex, px: 0, timer: null };
+        }
+        const current = railWheel;
+        current.px -= delta;
+        applyCollapsedRailDrag(current.startIndex, current.px);
+        if (current.timer !== null) window.clearTimeout(current.timer);
+        current.timer = window.setTimeout(() => {
+          if (railWheel === current) commitRailWheel();
+        }, WHEEL_IDLE_MS);
+        return;
+      }
       if (now - wheelLastAt > WHEEL_IDLE_MS) wheelAccumulator = 0;
       wheelLastAt = now;
       if (Math.sign(delta) !== Math.sign(wheelAccumulator)) wheelAccumulator = 0;
@@ -1920,6 +2081,7 @@ function setupCarousel(root: HTMLElement): void {
       if (event.button !== 0 || gesture) return;
       const target = event.target instanceof Element ? event.target : null;
       if (target?.closest('button, input, textarea, select')) return;
+      if (railWheel) commitRailWheel();
       let fromChatList = false;
       let chatCanScrollUp = false;
       let chatCanScrollDown = false;
@@ -1940,6 +2102,7 @@ function setupCarousel(root: HTMLElement): void {
       }
       if (hasRunningAnimations()) {
         cancelAnimations();
+        resetDragVisuals();
         applyRingLayout();
       }
       suppressClick = false;
@@ -1958,6 +2121,7 @@ function setupCarousel(root: HTMLElement): void {
         chatCanScrollUp,
         chatCanScrollDown,
         startedFull: chatFull,
+        railStartIndex: selectedIndex,
         railGeom: null,
       };
     },
@@ -1983,6 +2147,7 @@ function setupCarousel(root: HTMLElement): void {
       }
       if (hasRunningAnimations()) {
         cancelAnimations();
+        resetDragVisuals();
         applyRingLayout();
       }
       suppressClick = false;
@@ -2001,6 +2166,7 @@ function setupCarousel(root: HTMLElement): void {
         chatCanScrollUp: false,
         chatCanScrollDown: false,
         startedFull: chatFull,
+        railStartIndex: selectedIndex,
         railGeom: null,
       };
       try {
@@ -2139,11 +2305,15 @@ function setupCarousel(root: HTMLElement): void {
           }
         }
       } else if (gesture.axis === 'horizontal') {
-        const card = activeCard();
-        if (!card) return;
-        card.classList.add('is-gesturing');
-        const offset = Math.max(-44, Math.min(44, dx * 0.28));
-        card.style.transform = `translate3d(${offset}px, 0, 0)`;
+        if (state === 'collapsed') {
+          applyCollapsedRailDrag(gesture.railStartIndex, dx);
+        } else {
+          const card = activeCard();
+          if (!card) return;
+          card.classList.add('is-gesturing');
+          const offset = Math.max(-44, Math.min(44, dx * 0.28));
+          card.style.transform = `translate3d(${offset}px, 0, 0)`;
+        }
       }
     },
     { signal },
@@ -2424,21 +2594,13 @@ function setupCarousel(root: HTMLElement): void {
     }
 
     if (state === 'collapsed') {
-      if (endedAxis === 'horizontal' && !cancelled) {
-        const stepWidth = Math.max(240, slots[selectedIndex]?.offsetWidth ?? 306) * 0.13;
-        const projected = dx + finished.velocityX * 160;
-        let dir = 0;
-        if (projected <= -stepWidth) dir = 1;
-        else if (projected >= stepWidth) dir = -1;
-        const next = dir !== 0 ? indexForDelta(dir) : null;
-        if (next !== null) {
-          applyState('collapsed', next, {
-            animate: true,
-            ringDelta: dir,
-          });
-        } else {
-          applyState('collapsed', selectedIndex, { animate: true });
-        }
+      if (endedAxis === 'horizontal') {
+        finishCollapsedRailDrag(
+          finished.railStartIndex,
+          dx,
+          finished.velocityX,
+          cancelled,
+        );
       } else {
         resetDragVisuals();
       }
@@ -2613,6 +2775,10 @@ function setupCarousel(root: HTMLElement): void {
     signal.addEventListener('abort', () => observer.disconnect());
   }
 
+  signal.addEventListener('abort', () => {
+    if (railWheel?.timer) window.clearTimeout(railWheel.timer);
+    railWheel = null;
+  });
   // Initial paint
   root.dataset.focusDirection = root.dataset.focusDirection || 'ltr';
   cards.forEach((card) =>
