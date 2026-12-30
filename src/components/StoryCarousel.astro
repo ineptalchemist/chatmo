@@ -810,6 +810,10 @@ function placeholderVariantFor(index: number): PlaceholderVariant {
     height: var(--sc-expanded-h);
   }
 
+  .story-carousel.is-rail-dragging .story-carousel__slot {
+    height: var(--sc-rail-drag-slot-h, auto);
+  }
+
   .story-carousel__slot[hidden] {
     display: none;
   }
@@ -859,6 +863,13 @@ function placeholderVariantFor(index: number): PlaceholderVariant {
     filter: saturate(0.82) brightness(0.9);
   }
 
+  .story-carousel.is-rail-dragging .story-carousel__card:not([data-current='true']),
+  .story-carousel.is-rail-dragging .story-carousel__ghost {
+    opacity: calc(1 - 0.48 * var(--sc-rail-drag-p, 0));
+    filter: saturate(calc(1 - 0.18 * var(--sc-rail-drag-p, 0)))
+      brightness(calc(1 - 0.1 * var(--sc-rail-drag-p, 0)));
+  }
+
   .story-carousel__card[data-active='true'] {
     z-index: 3;
     width: var(--sc-expanded-w);
@@ -869,6 +880,13 @@ function placeholderVariantFor(index: number): PlaceholderVariant {
     touch-action: none;
   }
 
+  /* The current rail card is a vertical drag surface too (swipe up expands
+     the card, then opens the underlay chat), so vertical swipes never scroll
+     the rail instead. */
+  .story-carousel__card[data-current='true'] {
+    touch-action: none;
+  }
+
   .story-carousel__card-surface {
     position: absolute;
     z-index: 2;
@@ -876,7 +894,7 @@ function placeholderVariantFor(index: number): PlaceholderVariant {
     overflow: hidden;
     border-radius: inherit;
     transform: translate3d(0, var(--sc-chat-y, 0%), 0);
-    transition: transform 390ms cubic-bezier(0.2, 0.78, 0.24, 1);
+    transition: transform var(--sc-duration) var(--sc-ease);
     will-change: transform;
   }
 
@@ -1725,7 +1743,7 @@ function placeholderVariantFor(index: number): PlaceholderVariant {
     opacity: 0;
     visibility: hidden;
     pointer-events: none;
-    transition: opacity 160ms ease;
+    transition: opacity 140ms ease;
   }
 
   .story-carousel[data-chat-open='true']
@@ -1735,6 +1753,23 @@ function placeholderVariantFor(index: number): PlaceholderVariant {
     opacity: 1;
     visibility: visible;
     pointer-events: auto;
+    transition: opacity 180ms ease 20ms;
+  }
+
+  .story-carousel.is-rail-dragging
+    .story-carousel__card[data-current='true']
+    .story-carousel__chat {
+    visibility: visible;
+    opacity: var(--sc-rail-chat-p, 0);
+    pointer-events: none;
+    transition: none;
+  }
+
+  .story-carousel.is-rail-dragging
+    .story-carousel__card[data-current='true']
+    .story-carousel__card-surface {
+    transform: translate3d(0, calc(var(--sc-chat-y, 0%) + var(--sc-chat-drag, 0px)), 0);
+    transition: none;
   }
 
   .story-carousel:has(.story-carousel__card[data-active='true'] .story-carousel__chat:target)
@@ -2064,6 +2099,24 @@ function placeholderVariantFor(index: number): PlaceholderVariant {
     color: var(--muted, var(--color-muted));
     font-size: 9.5px;
     letter-spacing: 0.025em;
+    transition: opacity 140ms ease;
+  }
+
+  .story-carousel.is-dismissing .story-carousel__controls,
+  .story-carousel.is-dismissing .story-carousel__arrow {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .story-carousel.is-rail-dragging .story-carousel__meta {
+    opacity: calc(1 - var(--sc-rail-drag-p, 0));
+    transition: none;
+  }
+
+  .story-carousel.is-rail-dragging[data-state='expanded']
+    .story-carousel__comments-toggle {
+    opacity: var(--sc-rail-drag-p, 0);
+    transition: none;
   }
 
   .story-carousel[data-state='expanded'] .story-carousel__controls {
@@ -2292,6 +2345,7 @@ function placeholderVariantFor(index: number): PlaceholderVariant {
     color: var(--ink);
     transform: translateY(-50%);
     cursor: pointer;
+    transition: opacity 140ms ease;
   }
 
   .story-carousel__arrow-face {

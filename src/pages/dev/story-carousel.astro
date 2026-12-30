@@ -1,9 +1,10 @@
 ---
 // Development-only interactive preview of the D46 single-component StoryCarousel.
 // Deterministic fixture cast (same stories/scenes as /dev/stories), no network.
-// Click a card to expand it in place, swipe/drag or use arrows/dots to move,
-// swipe up / scroll down or use the comments button to reveal the underlay chat,
-// Escape or the close button to collapse. Never wire production content here.
+// Vertical swipe/wheel walks rail -> expanded card -> underlay chat (and
+// reverses on swipe down); horizontal drag/arrows/dots move between stories.
+// Tap expands the card photo-only in one smooth motion; swipe up further to
+// reveal chat (or use the comments toggle). Never wire production content here.
 import '../../styles/tokens.css';
 import '../../styles/theme.css';
 import '../../styles/primitives.css';
@@ -265,13 +266,13 @@ const ALL_SCREENS: ScreenDef[] = [
     key: 'mobile',
     frame: 'mobile',
     title: 'Mobile · single carousel (rail)',
-    note: '390×844 · 10 active stories: your latest pinned first, the rest oldest→newest · circular swipe/arrows wrap both ways · click a card to grow it upward while the story dock morphs into the reply bar; scroll or swipe up for chat; Escape, close, or double tap collapses to the centered slot',
+    note: '390×844 · 10 active stories: your latest pinned first, the rest oldest→newest · horizontal swipe/arrows wrap both ways · swipe up to expand the card first, keep swiping up to open story chat; swipe down closes chat first, keep swiping down to collapse to the rail (short pulls spring back) · vertical swipes/wheel never scroll to other stories · tap a card to expand it photo-only · swipe up further or use the comments toggle to open chat · the comments toggle hides chat again · Escape, close, or double tap also collapses to the centered slot',
   },
   {
     key: 'desktop',
     frame: 'desktop',
     title: 'Desktop · single carousel (rail)',
-    note: '1440×900 · one card per story in circular order; swipe/arrows/dots hand expansion around the ring; expanded card covers the top bar and the dock morphs into the reply bar',
+    note: '1440×900 · one card per story in circular order; horizontal swipe/arrows/dots hand the open card with its chat around the ring; expanded card covers the top bar and the dock morphs into the reply bar; swipe down closes chat then collapses the card to the rail as it continues; vertical swipes/wheel never scroll the rail',
   },
   {
     key: 'mobile-expanded',
@@ -334,10 +335,14 @@ const shownScreens = selected ? [selected] : ALL_SCREENS.filter((screen) => DEFA
           is pinned first, and every other story (including the viewer's older stories) follows
           oldest-posted to newest-posted. The rail is circular: prev/swipe right from the pinned
           first card wraps to the newest story at the end, and next/swipe left wraps back to the
-          pinned card. Click a card to grow it upward in place over the top bar while siblings slide
-          aside; the selected card hands off to neighbors with swipe/drag, arrows, dots, or horizontal
-          wheel/Shift+wheel; scroll down or swipe up to reveal the 42% underlay chat; Escape, the close
-          button, or double click / double tap on the card collapses it back to its slot, re-centered.
+          pinned card. Horizontal swipe/drag, arrows, dots, or horizontal wheel/Shift+wheel hand
+          the card to its neighbors while vertical gestures stay on the open/chat axis: swipe up to
+          expand the card first, then keep swiping up to drag the 42% underlay chat open; swipe down
+          to close chat first and collapse the card back to the rail as the swipe continues (short
+          pulls spring back). Vertical swipes/wheel never scroll the rail to another story. Clicking
+          a card expands it photo-only in one smooth motion; swipe up further or use the comments
+          toggle to open story chat. Escape, the
+          close button, or double click / double tap also collapses it back to its slot, re-centered.
           Expanding also morphs the story dock into the reply bar at the bottom; sending opens chat
           and appends a local comment. The scroll indicator bar lives inside the component with the
           cards and footer controls.
@@ -529,6 +534,12 @@ const shownScreens = selected ? [selected] : ALL_SCREENS.filter((screen) => DEFA
     pointer-events: none;
   }
 
+  .screen:has(:global(.story-carousel.is-rail-dragging)) :global(.topbar) {
+    transition: none;
+    opacity: calc(1 - var(--sc-rail-drag-p, 0));
+    pointer-events: none;
+  }
+
   /* Story dock <-> reply bar morph: one shared pill surface whose width
      grows while the dock tabs/camera fade out and the reply input fades in. */
   .morph-dock {
@@ -608,5 +619,34 @@ const shownScreens = selected ? [selected] : ALL_SCREENS.filter((screen) => DEFA
       opacity 220ms ease 40ms,
       transform var(--story-morph-reply-motion) 20ms,
       visibility 0s linear 0s;
+  }
+
+  .screen:has(:global(.story-carousel.is-rail-dragging)) .morph-dock {
+    transition: none;
+    width: calc(
+      var(--size-dock-w) +
+        (var(--story-morph-open-w) - var(--size-dock-w)) * var(--sc-rail-drag-p, 0)
+    );
+  }
+
+  .screen:has(:global(.story-carousel.is-rail-dragging))
+    .morph-dock
+    :global(.story-dock .dock-tab),
+  .screen:has(:global(.story-carousel.is-rail-dragging))
+    .morph-dock
+    :global(.story-dock .dock-camera) {
+    transition: none;
+    opacity: clamp(0, calc(1 - var(--sc-rail-drag-p, 0) * 2.5), 1);
+    visibility: visible;
+    pointer-events: none;
+    transform: scale(calc(1 - 0.1 * var(--sc-rail-drag-p, 0)));
+  }
+
+  .screen:has(:global(.story-carousel.is-rail-dragging)) .morph-dock__reply {
+    transition: none;
+    opacity: clamp(0, calc(var(--sc-rail-drag-p, 0) * 2.5 - 1), 1);
+    visibility: visible;
+    pointer-events: none;
+    transform: translateY(0);
   }
 </style>

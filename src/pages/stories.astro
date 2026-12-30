@@ -498,6 +498,14 @@ const viewPromise: Promise<StoriesView> = (async () => {
     pointer-events: none;
   }
 
+  .stories-screen:has(:global(.story-carousel.is-rail-dragging)) > :global(.topbar),
+  .stories-screen:has(:global(.story-carousel.is-rail-dragging))
+    > :where(.stories-active-count) {
+    transition: none;
+    opacity: calc(1 - var(--sc-rail-drag-p, 0));
+    pointer-events: none;
+  }
+
   .stories-screen > :where(.stories-alerts) {
     order: 2;
   }
@@ -655,6 +663,35 @@ const viewPromise: Promise<StoriesView> = (async () => {
       opacity 220ms ease 40ms,
       transform var(--story-morph-reply-motion) 20ms,
       visibility 0s linear 0s;
+  }
+
+  .stories-screen:has(:global(.story-carousel.is-rail-dragging)) .morph-dock {
+    transition: none;
+    width: calc(
+      var(--size-dock-w) +
+        (var(--story-morph-open-w) - var(--size-dock-w)) * var(--sc-rail-drag-p, 0)
+    );
+  }
+
+  .stories-screen:has(:global(.story-carousel.is-rail-dragging))
+    .morph-dock
+    :global(.story-dock .dock-tab),
+  .stories-screen:has(:global(.story-carousel.is-rail-dragging))
+    .morph-dock
+    :global(.story-dock .dock-camera) {
+    transition: none;
+    opacity: clamp(0, calc(1 - var(--sc-rail-drag-p, 0) * 2.5), 1);
+    visibility: visible;
+    pointer-events: none;
+    transform: scale(calc(1 - 0.1 * var(--sc-rail-drag-p, 0)));
+  }
+
+  .stories-screen:has(:global(.story-carousel.is-rail-dragging)) .morph-dock__reply {
+    transition: none;
+    opacity: clamp(0, calc(var(--sc-rail-drag-p, 0) * 2.5 - 1), 1);
+    visibility: visible;
+    pointer-events: none;
+    transform: translateY(0);
   }
 
   .stories-empty-wrap {

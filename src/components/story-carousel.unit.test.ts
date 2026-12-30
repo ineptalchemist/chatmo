@@ -118,8 +118,14 @@ describe('D46 single-component StoryCarousel', () => {
     expect(runtime).toContain('function expand(');
     expect(runtime).toContain('function collapse(');
     expect(runtime).toContain(
-      "applyState('expanded', next, { animate: true, openChat: false, ringDelta: delta })",
+      "applyState('expanded', next, { animate: true, openChat: chatOpen, ringDelta: delta })",
     );
+    expect(runtime).toContain('function measureRailDragGeometry(');
+    expect(runtime).toContain('function applyRailDragVisuals(');
+    expect(runtime).toContain('VERTICAL_DETENT_SNAP_FRACTION');
+    expect(runtime).toContain('--sc-rail-drag-p');
+    expect(runtime).toContain("expand(index, state === 'collapsed' ? { openChat: false } : { openChat: chatOpen })");
+    expect(runtime).toContain("'is-rail-dragging'");
     expect(runtime).toContain("applyState('collapsed', selectedIndex, { animate: true })");
     expect(runtime).toContain('isDoubleTap');
     expect(runtime).toContain('suppressClick = true;');

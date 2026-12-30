@@ -53,15 +53,28 @@ interface CarouselRuntime {
   roots: Map<HTMLElement, AbortController>;
 }
 
+interface RailDragGeometry {
+  S: { left: number; top: number; width: number; height: number };
+  E: { left: number; top: number; width: number; height: number };
+  lift: number;
+  expandDistance: number;
+  revealPx: number;
+  railWidth: number;
+  gap: number;
+}
+
 interface GestureState {
   pointerId: number;
   startX: number;
   startY: number;
   lastX: number;
+  lastY: number;
   lastTime: number;
   axis: 'pending' | 'horizontal' | 'vertical';
   velocityX: number;
+  velocityY: number;
   moved: boolean;
+  railGeom: RailDragGeometry | null;
 }
 
 interface GhostSlotEntry {
@@ -87,6 +100,9 @@ const WHEEL_STEP_DELTA = 22;
 const WHEEL_IDLE_MS = 180;
 const CHAT_WHEEL_LOCK_MS = 260;
 const CHAT_REVEAL_FRACTION = 0.42;
+const CHAT_SWIPE_THRESHOLD_PX = 44;
+const VERTICAL_DETENT_SNAP_FRACTION = 0.45;
+const DISMISS_VELOCITY_PROJECTION_MS = 140;
 const COMMENT_TONES = ['rose', 'iris', 'foam', 'gold'] as const;
 const COMMENT_TIMEOUT_MS = 12_000;
 const COMMENT_ERROR = "Couldn't add your comment. Try again.";
@@ -1200,11 +1216,13 @@ function setupCarousel(root: HTMLElement): void {
       const oldRealOffsets = [...slotOffsets];
       const oldGhostOffsets = activeGhosts.map((ghost) => ghost.offset);
 
+      const nextChatOpen = options.openChat ?? chatOpen;
       state = nextState;
       selectedIndex = targetIndex;
-      chatOpen = false;
+      chatOpen = nextChatOpen;
       syncStateChrome();
       emitStateChange();
+      if (chatOpen) scrollChatToModeEdge(targetIndex);
 
       const metrics = ringMetrics();
       slots.forEach((slot, index) => {
@@ -1301,6 +1319,11 @@ function setupCarousel(root: HTMLElement): void {
             left: ghost.el.getBoundingClientRect().left,
           }))
       : null;
+
+    // A pull-down dismiss leaves the active card translated under the
+    // pointer. Keep that box for the FLIP start, then clear the drag visuals
+    // so the settled layout is measured cleanly.
+    if (animate) resetDragVisuals();
 
     if (nextState === 'expanded') updateExpandedLift();
     state = nextState;
@@ -1402,7 +1425,7 @@ function setupCarousel(root: HTMLElement): void {
     const next = indexForDelta(delta);
     if (next === null || next === selectedIndex) return;
     if (state === 'expanded') {
-      applyState('expanded', next, { animate: true, openChat: false, ringDelta: delta });
+      applyState('expanded', next, { animate: true, openChat: chatOpen, ringDelta: delta });
     } else {
       applyState('collapsed', next, { animate: true, ringDelta: delta });
     }
@@ -1417,7 +1440,7 @@ function setupCarousel(root: HTMLElement): void {
       let delta = (target - selectedIndex) % count;
       if (delta > count / 2) delta -= count;
       else if (delta < -count / 2) delta += count;
-      applyState('expanded', target, { animate: true, openChat: false, ringDelta: delta });
+      applyState('expanded', target, { animate: true, openChat: chatOpen, ringDelta: delta });
     } else {
       const count = slides.length;
       let delta = (target - selectedIndex) % count;
@@ -1432,10 +1455,146 @@ function setupCarousel(root: HTMLElement): void {
     const card = activeCard();
     if (card) {
       card.style.removeProperty('--sc-chat-drag');
-      card.style.transform = '';
+      card.style.removeProperty('--sc-rail-chat-p');
+      card.style.removeProperty('transform');
+      card.style.removeProperty('width');
+      card.style.removeProperty('height');
       card.classList.remove('is-gesturing');
     }
+    const controls = root.querySelector<HTMLElement>('.story-carousel__controls');
+    if (controls) controls.style.removeProperty('width');
+    root.style.removeProperty('margin-top');
+    root.style.removeProperty('--sc-rail-drag-p');
+    root.style.removeProperty('--sc-rail-drag-slot-h');
+    root.style.removeProperty('--sc-active-w');
+    const host = root.closest<HTMLElement>('.app-shell, .frame, .screen');
+    host?.style.removeProperty('--sc-rail-drag-p');
     root.classList.remove('is-gesturing');
+    root.classList.remove('is-dismissing');
+    root.classList.remove('is-rail-dragging');
+  }
+
+  // Measure the rail and expanded boxes so a vertical drag can interpolate
+  // the live card geometry 1:1 with the finger (one continuous detent axis).
+  function measureRailDragGeometry(): RailDragGeometry | null {
+    const card = cards[selectedIndex];
+    if (!card) return null;
+    const host = root.closest<HTMLElement>('.app-shell, .frame, .screen');
+    const hostTop = host?.getBoundingClientRect().top ?? 0;
+    const desiredRaw = getComputedStyle(root).getPropertyValue('--sc-expanded-top').trim();
+    const topInset = Number.parseFloat(desiredRaw) || 8;
+    const trackStyle = getComputedStyle(track!);
+    const gap = Number.parseFloat(trackStyle.columnGap || trackStyle.gap || '') || 0;
+    const sibling = cards.find((_, index) => index !== selectedIndex);
+    let S: RailDragGeometry['S'];
+    let E: RailDragGeometry['E'];
+    const prevState = root.dataset.state || state;
+
+    if (state === 'collapsed') {
+      const sr = card.getBoundingClientRect();
+      S = { left: sr.left, top: sr.top, width: sr.width, height: sr.height };
+      const lift = Math.round(Math.max(0, sr.top - hostTop - topInset));
+      const prevLift = root.style.getPropertyValue('--sc-expanded-lift');
+      const prevMarginTop = root.style.marginTop;
+      const prevActive = card.getAttribute('data-active');
+      root.style.setProperty('--sc-expanded-lift', `${lift}px`);
+      root.style.marginTop = `${-lift}px`;
+      root.dataset.state = 'expanded';
+      card.dataset.active = 'true';
+      const er = card.getBoundingClientRect();
+      E = { left: er.left, top: er.top, width: er.width, height: er.height };
+      root.dataset.state = prevState;
+      if (prevActive !== null) card.dataset.active = prevActive;
+      else delete card.dataset.active;
+      if (prevMarginTop) root.style.marginTop = prevMarginTop;
+      else root.style.removeProperty('margin-top');
+      if (prevLift) root.style.setProperty('--sc-expanded-lift', prevLift);
+      else root.style.removeProperty('--sc-expanded-lift');
+    } else {
+      const er = card.getBoundingClientRect();
+      E = { left: er.left, top: er.top, width: er.width, height: er.height };
+      const prevMarginTop = root.style.marginTop;
+      const prevActive = card.getAttribute('data-active');
+      root.style.marginTop = '0px';
+      root.dataset.state = 'collapsed';
+      card.removeAttribute('data-active');
+      const sr = card.getBoundingClientRect();
+      S = { left: sr.left, top: sr.top, width: sr.width, height: sr.height };
+      root.dataset.state = prevState;
+      if (prevActive !== null) card.dataset.active = prevActive;
+      else delete card.dataset.active;
+      if (prevMarginTop) root.style.marginTop = prevMarginTop;
+      else root.style.removeProperty('margin-top');
+    }
+
+    const topDistance = Math.max(0, S.top - E.top);
+    const expandDistance = Math.max(
+      24,
+      topDistance > 4 ? topDistance : Math.abs(E.height - S.height),
+    );
+    const railWidth = sibling?.offsetWidth ?? S.width;
+    return {
+      S,
+      E,
+      lift: topDistance,
+      expandDistance,
+      revealPx: E.height * CHAT_REVEAL_FRACTION,
+      railWidth,
+      gap,
+    };
+  }
+
+  // Drive the live card box, root lift, sibling offsets, active arrows,
+  // underlay chat and page-level chrome from one 0..1 vertical progress value.
+  function applyRailDragVisuals(
+    geom: RailDragGeometry,
+    expandP: number,
+    chatP: number,
+  ): void {
+    const card = cards[selectedIndex];
+    if (!card) return;
+    const p = Math.max(0, Math.min(1, expandP));
+    const cp = Math.max(0, Math.min(1, chatP));
+    const host = root.closest<HTMLElement>('.app-shell, .frame, .screen');
+    root.classList.add('is-rail-dragging', 'is-gesturing');
+    host?.style.setProperty('--sc-rail-drag-p', p.toFixed(4));
+    root.style.setProperty('--sc-rail-drag-p', p.toFixed(4));
+    const width = geom.S.width + (geom.E.width - geom.S.width) * p;
+    const height = geom.S.height + (geom.E.height - geom.S.height) * p;
+    card.classList.add('is-gesturing');
+    card.style.removeProperty('transform');
+    card.style.width = `${width}px`;
+    card.style.height = `${height}px`;
+    root.style.marginTop = `${-geom.lift * p}px`;
+    root.style.setProperty('--sc-active-w', `${width}px`);
+    root.style.setProperty('--sc-rail-drag-slot-h', `${height}px`);
+    const controls = root.querySelector<HTMLElement>('.story-carousel__controls');
+    if (controls) controls.style.width = `${width}px`;
+
+    const revealOffset = geom.revealPx * cp;
+    const chatBaseOpen = state === 'expanded' && chatOpen;
+    const dragPx = chatBaseOpen ? geom.revealPx - revealOffset : -revealOffset;
+    if (Math.abs(dragPx) > 0.01) card.style.setProperty('--sc-chat-drag', `${dragPx}px`);
+    else card.style.removeProperty('--sc-chat-drag');
+    card.style.setProperty('--sc-rail-chat-p', cp.toFixed(4));
+
+    const collapsedStep = geom.railWidth + geom.gap;
+    const expandedBase = (geom.E.width + geom.railWidth) / 2 + geom.gap;
+    const offsetAt = (offset: number): number => {
+      if (offset === 0) return 0;
+      const collapsedX = offset * collapsedStep;
+      const expandedX =
+        Math.sign(offset) * (expandedBase + (Math.abs(offset) - 1) * collapsedStep);
+      return collapsedX + (expandedX - collapsedX) * p;
+    };
+    slots.forEach((slot, index) => {
+      const offset = slotOffsets[index] ?? 0;
+      slot.style.setProperty('--sc-offset-x', `${offsetAt(offset)}px`);
+    });
+    ghostSlots.forEach((ghost) => {
+      if (ghost.el.hidden) return;
+      ghost.el.style.setProperty('--sc-offset-x', `${offsetAt(ghost.offset)}px`);
+    });
   }
 
   // Controls
@@ -1446,7 +1605,7 @@ function setupCarousel(root: HTMLElement): void {
         event.preventDefault();
         if (suppressClick) return;
         if (state === 'expanded' && index === selectedIndex) return;
-        expand(index);
+        expand(index, state === 'collapsed' ? { openChat: false } : { openChat: chatOpen });
       },
       { signal },
     );
@@ -1572,25 +1731,38 @@ function setupCarousel(root: HTMLElement): void {
     { signal },
   );
 
-  // Wheel: horizontal trackpad/shift-wheel browses cards at any time; vertical
-  // wheel browses the collapsed rail and toggles the expanded underlay chat.
+  // Wheel: horizontal trackpad/shift-wheel browses cards. Vertical wheel walks
+  // the vertical detents (rail -> expanded -> chat open, and back) instead of
+  // scrolling the rail to other stories.
   viewport.addEventListener(
     'wheel',
     (event) => {
       if (event.ctrlKey) return;
+      // Scrolling inside the story chat list belongs to the chat, never to the
+      // card's vertical detents: let the list scroll (and stop at its edges).
+      const wheelTarget = event.target instanceof Element ? event.target : null;
+      if (wheelTarget?.closest('.story-carousel__chat')) return;
       const horizontalDelta = event.shiftKey ? event.deltaY : event.deltaX;
       const isHorizontal = event.shiftKey || Math.abs(event.deltaX) > Math.abs(event.deltaY);
       const now = Date.now();
-      if (state === 'expanded' && !isHorizontal) {
+      if (!isHorizontal) {
         if (Math.abs(event.deltaY) < 18) return;
         event.preventDefault();
         if (now < wheelLockedUntil) return;
+        if (state === 'collapsed') {
+          if (event.deltaY > 0) {
+            wheelLockedUntil = now + CHAT_WHEEL_LOCK_MS;
+            applyState('expanded', selectedIndex, { animate: true, openChat: false });
+          }
+          return;
+        }
         wheelLockedUntil = now + CHAT_WHEEL_LOCK_MS;
         if (event.deltaY > 0 && !chatOpen) setChatOpen(true);
         else if (event.deltaY < 0 && chatOpen) setChatOpen(false);
+        else if (event.deltaY < 0 && !chatOpen) collapse();
         return;
       }
-      const delta = isHorizontal ? horizontalDelta : event.deltaY;
+      const delta = horizontalDelta;
       if (Math.abs(delta) < 0.5) return;
       event.preventDefault();
       if (now - wheelLastAt > WHEEL_IDLE_MS) wheelAccumulator = 0;
@@ -1630,10 +1802,13 @@ function setupCarousel(root: HTMLElement): void {
         startX: event.clientX,
         startY: event.clientY,
         lastX: event.clientX,
+        lastY: event.clientY,
         lastTime: performance.now(),
         axis: 'pending',
         velocityX: 0,
+        velocityY: 0,
         moved: false,
+        railGeom: null,
       };
     },
     { signal },
@@ -1647,8 +1822,12 @@ function setupCarousel(root: HTMLElement): void {
       const dy = event.clientY - gesture.startY;
       const now = performance.now();
       const dt = now - gesture.lastTime;
-      if (dt > 0) gesture.velocityX = (event.clientX - gesture.lastX) / dt;
+      if (dt > 0) {
+        gesture.velocityX = (event.clientX - gesture.lastX) / dt;
+        gesture.velocityY = (event.clientY - gesture.lastY) / dt;
+      }
       gesture.lastX = event.clientX;
+      gesture.lastY = event.clientY;
       gesture.lastTime = now;
 
       if (gesture.axis === 'pending') {
@@ -1664,27 +1843,54 @@ function setupCarousel(root: HTMLElement): void {
         }
       }
 
-      if (state === 'collapsed') {
-        if (gesture.axis === 'horizontal') {
-          track!.style.transform = `translate3d(${dx}px, 0, 0)`;
-        }
-        return;
-      }
-
       if (gesture.axis === 'vertical') {
         const card = activeCard();
         if (!card) return;
-        const height = Math.max(1, card.getBoundingClientRect().height);
-        const basePx = chatOpen ? -CHAT_REVEAL_FRACTION * height : 0;
-        const nextPx = Math.max(
-          -CHAT_REVEAL_FRACTION * height - 12,
-          Math.min(12, basePx + dy),
-        );
-        const basePercent = chatOpen ? -CHAT_REVEAL_FRACTION * 100 : 0;
-        const deltaPx = nextPx - (basePercent / 100) * height;
-        card.classList.add('is-gesturing');
-        card.style.setProperty('--sc-chat-drag', `${deltaPx}px`);
-      } else if (gesture.axis === 'horizontal' && !chatOpen) {
+        if (state === 'collapsed') {
+          if (dy < 0) {
+            const geom =
+              gesture.railGeom ?? (gesture.railGeom = measureRailDragGeometry());
+            if (!geom) return;
+            const up = -dy;
+            const expandP = Math.min(1, up / geom.expandDistance);
+            const chatP = Math.max(
+              0,
+              Math.min(1, (up - geom.expandDistance) / geom.revealPx),
+            );
+            applyRailDragVisuals(geom, expandP, chatP);
+          } else if (gesture.railGeom) {
+            applyRailDragVisuals(gesture.railGeom, 0, 0);
+          }
+        } else {
+          const geom =
+            gesture.railGeom ?? (gesture.railGeom = measureRailDragGeometry());
+          if (!geom) return;
+          if (chatOpen) {
+            if (dy <= 0) {
+              applyRailDragVisuals(geom, 1, 1);
+            } else if (dy <= geom.revealPx) {
+              // Close chat first: the photo follows the finger over the sheet.
+              applyRailDragVisuals(geom, 1, Math.max(0, 1 - dy / geom.revealPx));
+            } else {
+              // Past the sheet: keep shrinking the card toward the rail.
+              const extra = dy - geom.revealPx;
+              applyRailDragVisuals(
+                geom,
+                Math.max(0, 1 - extra / geom.expandDistance),
+                0,
+              );
+            }
+          } else if (dy < 0) {
+            // Opening chat from the photo-only card: surface follows the finger.
+            applyRailDragVisuals(geom, 1, Math.min(1, -dy / geom.revealPx));
+          } else if (dy > 0) {
+            // Shrinking the photo-only card toward the rail, 1:1 with the finger.
+            applyRailDragVisuals(geom, Math.max(0, 1 - dy / geom.expandDistance), 0);
+          } else {
+            applyRailDragVisuals(geom, 1, 0);
+          }
+        }
+      } else if (gesture.axis === 'horizontal') {
         const card = activeCard();
         if (!card) return;
         card.classList.add('is-gesturing');
@@ -1744,6 +1950,100 @@ function setupCarousel(root: HTMLElement): void {
       suppressClick = false;
     }, 0);
 
+    if (endedAxis === 'vertical') {
+      const geom = finished.railGeom;
+      if (cancelled || !geom) {
+        resetDragVisuals();
+        applyRingLayout();
+        return;
+      }
+      if (state === 'collapsed') {
+        if (dy >= 0) {
+          // Vertical down on the rail has no target; let the card settle back.
+          resetDragVisuals();
+          applyRingLayout();
+          return;
+        }
+        const up = -dy;
+        if (up < geom.expandDistance) {
+          const p = Math.min(1, up / geom.expandDistance);
+          const projectedUp =
+            up + Math.max(0, -finished.velocityY) * DISMISS_VELOCITY_PROJECTION_MS;
+          const projectedP = projectedUp / geom.expandDistance;
+          if (
+            p >= VERTICAL_DETENT_SNAP_FRACTION ||
+            projectedP >= VERTICAL_DETENT_SNAP_FRACTION
+          ) {
+            applyState('expanded', selectedIndex, { animate: true, openChat: false });
+          } else {
+            applyState('collapsed', selectedIndex, { animate: true });
+          }
+          return;
+        }
+        const chatTravel = up - geom.expandDistance;
+        const projectedChat =
+          chatTravel + Math.max(0, -finished.velocityY) * DISMISS_VELOCITY_PROJECTION_MS;
+        if (projectedChat >= CHAT_SWIPE_THRESHOLD_PX) {
+          applyState('expanded', selectedIndex, { animate: true, openChat: true });
+        } else {
+          applyState('expanded', selectedIndex, { animate: true, openChat: false });
+        }
+        return;
+      }
+
+      if (chatOpen) {
+        if (dy <= 0) {
+          resetDragVisuals();
+          applyRingLayout();
+          return;
+        }
+        const projected = dy + finished.velocityY * DISMISS_VELOCITY_PROJECTION_MS;
+        if (dy <= geom.revealPx) {
+          if (projected >= CHAT_SWIPE_THRESHOLD_PX) {
+            applyState('expanded', selectedIndex, { animate: true, openChat: false });
+          } else {
+            applyState('expanded', selectedIndex, { animate: true, openChat: true });
+          }
+          return;
+        }
+        const extra = dy - geom.revealPx;
+        const projectedExtra = Math.max(0, projected - geom.revealPx);
+        const collapseAt = geom.expandDistance * VERTICAL_DETENT_SNAP_FRACTION;
+        if (extra >= collapseAt || projectedExtra >= collapseAt) {
+          applyState('collapsed', selectedIndex, { animate: true });
+        } else {
+          applyState('expanded', selectedIndex, { animate: true, openChat: false });
+        }
+        return;
+      }
+
+      // Expanded photo-only card.
+      if (dy > 0) {
+        const projected = dy + finished.velocityY * DISMISS_VELOCITY_PROJECTION_MS;
+        const collapseAt = geom.expandDistance * VERTICAL_DETENT_SNAP_FRACTION;
+        if (dy >= collapseAt || projected >= collapseAt) {
+          applyState('collapsed', selectedIndex, { animate: true });
+        } else {
+          applyState('expanded', selectedIndex, { animate: true, openChat: false });
+        }
+        return;
+      }
+      const up = Math.max(0, -dy);
+      const projectedUp =
+        up + Math.max(0, -finished.velocityY) * DISMISS_VELOCITY_PROJECTION_MS;
+      if (up > 0) {
+        if (projectedUp >= CHAT_SWIPE_THRESHOLD_PX) {
+          applyState('expanded', selectedIndex, { animate: true, openChat: true });
+        } else {
+          applyState('expanded', selectedIndex, { animate: true, openChat: false });
+        }
+        return;
+      }
+      resetDragVisuals();
+      applyRingLayout();
+      return;
+    }
+
     if (state === 'collapsed') {
       if (endedAxis === 'horizontal' && !cancelled) {
         const stepWidth = Math.max(240, slots[selectedIndex]?.offsetWidth ?? 306) * 0.13;
@@ -1766,17 +2066,9 @@ function setupCarousel(root: HTMLElement): void {
       return;
     }
 
-    if (endedAxis === 'vertical') {
-      resetDragVisuals();
-      if (cancelled) return;
-      if (!chatOpen && dy <= -36) setChatOpen(true);
-      else if (chatOpen && dy >= 36) setChatOpen(false);
-      return;
-    }
-
     if (endedAxis === 'horizontal') {
       resetDragVisuals();
-      if (cancelled || chatOpen) return;
+      if (cancelled) return;
       const threshold = 28;
       const projected = dx + finished.velocityX * 120;
       if (slides.length > 1 && projected <= -threshold) step(1);
@@ -1805,8 +2097,8 @@ function setupCarousel(root: HTMLElement): void {
       event.preventDefault();
       const index = Number(ghost.dataset.ghostIndex);
       if (!Number.isInteger(index) || index < 0 || index >= slides.length) return;
-      if (state === 'collapsed') expand(index);
-      else if (index !== selectedIndex) expand(index);
+      if (state === 'collapsed') expand(index, { openChat: false });
+      else if (index !== selectedIndex) expand(index, { openChat: chatOpen });
     },
     { signal },
   );

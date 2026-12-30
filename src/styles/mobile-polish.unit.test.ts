@@ -121,6 +121,7 @@ describe('mobile polish contract (#85, docs/design/mobile-shell.md section 12.4)
       '.sheet-head',
       '.story-viewer__card',
       '.story-carousel__card[data-active=\'true\']',
+      '.story-carousel__card[data-current=\'true\']',
       '.showcase-card',
     ]);
     const noneRules: string[] = [];
@@ -140,6 +141,7 @@ describe('mobile polish contract (#85, docs/design/mobile-shell.md section 12.4)
       'src/components/LoginLanding.astro: .showcase-card',
       'src/components/StoriesComments.astro: .sheet-head',
       'src/components/StoryCarousel.astro: .story-carousel__card[data-active=\'true\']',
+      'src/components/StoryCarousel.astro: .story-carousel__card[data-current=\'true\']',
       'src/components/StoryViewerDialog.astro: .story-viewer__card',
     ]);
 
