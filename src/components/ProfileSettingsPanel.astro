@@ -5,6 +5,7 @@
 // production SettingsFramework and /settings page stay untouched.
 // Props: view (SettingsView). Fixtures: /dev/profile-prototype.
 import type { SettingsView } from '../server/views/settings-view';
+import { FEEDBACK_EMAIL_HREF } from '../contact';
 
 interface Props {
   view: SettingsView;
@@ -79,6 +80,17 @@ const sections = view.kind === 'ready' ? view.sections : [];
           <span class="settings-link-row__arrow" aria-hidden="true">→</span>
         </button>
       </form>
+      <a
+        class="settings-link-row settings-link-row--feedback"
+        href={FEEDBACK_EMAIL_HREF}
+        data-feedback-prompt
+      >
+        <span class="settings-link-row__copy">
+          <span class="settings-link-row__label">leave feedback</span>
+          <span class="settings-link-row__hint">bugs, ideas, or a hello — tell the creator.</span>
+        </span>
+        <span class="settings-link-row__arrow" aria-hidden="true">↗</span>
+      </a>
     </div>
   </section>
 </section>
@@ -380,6 +392,20 @@ const sections = view.kind === 'ready' ? view.sections : [];
     text-align: left;
     text-decoration: none;
     cursor: pointer;
+  }
+
+  .settings-link-row__copy {
+    display: grid;
+    gap: 3px;
+    min-width: 0;
+  }
+
+  .settings-link-row__hint {
+    color: var(--settings-label-color);
+    font-size: var(--settings-label-size);
+    font-weight: var(--settings-label-weight);
+    line-height: var(--settings-label-leading);
+    letter-spacing: var(--settings-label-tracking);
   }
 
   .settings-link-row__arrow {

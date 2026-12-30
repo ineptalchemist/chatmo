@@ -106,7 +106,8 @@ does not touch the root web package.
   public metadata document served by middleware at
   `/native/client-metadata.json` (independent of the web BFF
   `/client-metadata.json`). `client_id` is `<CHATMO_ORIGIN>/native/client-metadata.json`,
-  `client_name` `chatmo`, `client_uri` `<origin>`, `application_type`
+  `client_name` `chatmo`, `client_uri` `<origin>`, `tos_uri` `<origin>/terms`,
+  `policy_uri` `<origin>/privacy`, `application_type`
   `native`, `token_endpoint_auth_method` `none`, `dpop_bound_access_tokens`
   true, PKCE/authorization-code with refresh, redirect URIs
   `space.chatmo:/callback` and `<origin>/native/callback`, and a narrow scope

@@ -1,0 +1,189 @@
+---
+// Public privacy & trust page (/privacy): plain-language data practices based
+// on docs/trust.md; accessible signed in or out. Shared shell: LegalPage.
+import LegalPage from '../components/LegalPage.astro';
+import {
+  CHATMO_REPO_URL,
+  CHATMO_SECURITY_HREF,
+  CREATOR_BLUESKY_HREF,
+  CREATOR_BLUESKY_LABEL,
+  CREATOR_EMAIL,
+  CREATOR_EMAIL_HREF,
+} from '../contact';
+---
+
+<LegalPage
+  title="chatmo — privacy & trust"
+  eyebrow="privacy & trust"
+  heading="privacy & trust"
+  lede="the short, honest version of what chatmo can access, what it stores, and who can read your space."
+  updated="december 31, 2026"
+  current="privacy"
+>
+  <section class="d45-glass-card legal-callout" aria-labelledby="short-version">
+    <h2 id="short-version">the short version</h2>
+    <p>
+      chatmo never sees your password. your stories, comments, direct messages, profile copy and
+      home page live on your own PDS and inside members-only spaces — <strong>not in chatmo's
+      database</strong>.
+    </p>
+    <p>
+      <strong>members-only is access control, not encryption.</strong> your PDS host, the space
+      host and — on the web app — chatmo's server can read the content they serve, including
+      direct-message text. don't use chatmo for secrets.
+    </p>
+  </section>
+
+  <section class="legal-section" aria-labelledby="access">
+    <h2 id="access">what chatmo can access</h2>
+    <p>
+      you sign in through your own AT Protocol server (your PDS, like Bluesky or any other host)
+      with an OAuth grant you approve there. chatmo asks for:
+    </p>
+    <ul>
+      <li><strong>identity</strong> — the base <code>atproto</code> scope (like an openid sign-in).</li>
+      <li><strong>image uploads</strong> — jpeg, png and webp blobs for stories and avatars.</li>
+      <li>
+        <strong>chatmo spaces</strong> — create and read your own personal space; write your
+        stories and comments; keep your chatmo profile and home record; manage your friend roster;
+        read spaces and direct-message outboxes of mutuals; post comments into a story owner's
+        space.
+      </li>
+      <li>
+        <strong>public profile display</strong> — your public DID document (handle and PDS),
+        public Bluesky display name and avatar, read from public endpoints with no extra grant and
+        cached briefly in server memory.
+      </li>
+    </ul>
+    <p>
+      there is no grant for general Bluesky posting, feeds, Bluesky DMs, or changing your handle
+      or password. on the web app, chatmo's server holds the delegated OAuth grant while you are
+      signed in (encrypted at rest; your browser never receives the tokens). in the Android app,
+      tokens and the DPoP key stay on your device.
+    </p>
+  </section>
+
+  <section class="legal-section" aria-labelledby="stored">
+    <h2 id="stored">what chatmo stores</h2>
+    <p>
+      content lives on your PDS and space host, not in chatmo's app database. the web app's
+      server does keep a small amount of operational state:
+    </p>
+    <ul>
+      <li>
+        <strong>oauth session</strong> — your delegated OAuth state while signed in, encrypted
+        with a key held outside the database.
+      </li>
+      <li>
+        <strong>app session</strong> — a hash of your browser's opaque session cookie, your DID,
+        and created / last-used / expiry times (30-day absolute lifetime; a session that goes 7
+        days without activity ends). no IP address, user agent or device name.
+      </li>
+      <li>
+        <strong>sign-in state</strong> — short-lived OAuth request state (expires within 60
+        minutes) and ephemeral friend-sync cleanup observations.
+      </li>
+      <li>
+        <strong>sign-in rate-limit counters</strong> — held in server memory only, for about 10
+        minutes: a SHA-256 digest of the client IP address and of the normalized handle, never the
+        raw values.
+      </li>
+      <li>
+        <strong>invite rendezvous</strong> — a separate database holding inviter and invitee DIDs,
+        invite status, timestamps, a responder DID, a hashed capability secret, hashed IP rate
+        buckets and pair cooldowns. pending invites expire after 7 days; terminal rows are kept
+        for 7 days or until the inviter acknowledges; cancelled invites are deleted immediately.
+        rate and cooldown rows last at most 24 hours.
+      </li>
+    </ul>
+    <p>
+      browser storage: an essential <code>sid</code> session cookie, a short-lived sign-in binding
+      cookie during OAuth, and your theme preferences (<code>chatmo_palette</code> and
+      <code>chatmo_motion</code>, kept for one year). the tab keeps a little non-identifying UI
+      state in <code>sessionStorage</code> (scroll position, an invite link's secret fragment
+      until you accept). no analytics, no tracking scripts and no third-party embeds.
+    </p>
+    <p>
+      <strong>backups and logs</strong> — a daily snapshot of the web session database is kept for
+      14 days on the same VPS (no offsite copy yet). server logs (the systemd journal) hold
+      operational errors and auth failure stages, never tokens or passwords; like any service, the
+      host's system logs can include connecting IP addresses.
+    </p>
+    <p class="legal-note">
+      <strong>operational reality:</strong> the web app currently runs on one operator-controlled
+      VPS, with backups kept on the same host. a compromise of the running server or root access
+      could read active web sessions until you revoke chatmo at your PDS.
+    </p>
+  </section>
+
+  <section class="legal-section" aria-labelledby="who-can-read">
+    <h2 id="who-can-read">where your content lives and who can read it</h2>
+    <p>
+      records and images are stored as plaintext on your PDS and in the spaces you write to. your
+      PDS host and the space host can read them. mutuals can read the spaces they belong to, and
+      roster records are visible to space members.
+    </p>
+    <ul>
+      <li>
+        on the web app, chatmo's server reads content through your grant to render pages, so the
+        operator can read what it serves — including direct-message text between mutuals.
+      </li>
+      <li>
+        our hosting providers (Linode for the VPS and Cloudflare for TLS/proxying) can observe
+        what the chatmo server handles.
+      </li>
+      <li>
+        there is no end-to-end encryption. members-only means access-controlled, not confidential.
+      </li>
+    </ul>
+    <p>
+      deleting a record or unfriending someone removes it from the app's view immediately, but
+      deleted records may persist in PDS or space sync history. after unfriending, an
+      already-issued space credential can keep reading for up to about 10 minutes, and the
+      counterpart's stale roster half is cleaned up after a grace period of at least 24 hours.
+    </p>
+  </section>
+
+  <section class="legal-section" aria-labelledby="controls">
+    <h2 id="controls">your controls</h2>
+    <ul>
+      <li>
+        <strong>revoke access</strong> at any time from your PDS's connected-app settings, or from
+        <a href="/settings/sessions">settings → sessions</a> on the web app: see active web
+        sessions, revoke another one, or sign out everywhere (which revokes the web grant).
+      </li>
+      <li>
+        <strong>edit or remove content</strong> — stories, comments, profile, home page and friend
+        lists are yours to change or delete in chatmo; the underlying records are in your space.
+      </li>
+      <li>
+        <strong>account deletion</strong> — self-serve deletion of chatmo's server-side session
+        data isn't built yet. to request it, email the creator at
+        <a href={CREATOR_EMAIL_HREF}>{CREATOR_EMAIL}</a>. content on your PDS remains
+        until you remove it there.
+      </li>
+    </ul>
+  </section>
+
+  <section class="legal-section" aria-labelledby="contact">
+    <h2 id="contact">changes &amp; contact</h2>
+    <p>
+      chatmo is for people aged 13 and over (or 16 and over where local law sets a higher minimum).
+    </p>
+    <p>
+      this note is written for our alpha and updated here when our practices change; the date
+      above shows the latest revision. privacy questions, abuse or content reports, and anything
+      else go to the creator:
+      <a href={CREATOR_EMAIL_HREF}>{CREATOR_EMAIL}</a> or
+      <a href={CREATOR_BLUESKY_HREF} target="_blank" rel="noreferrer">{CREATOR_BLUESKY_LABEL}</a>
+      on Bluesky. for security reports, use
+      <a href={CHATMO_SECURITY_HREF} target="_blank" rel="noreferrer">private vulnerability reporting</a>
+      rather than a public issue.
+    </p>
+    <p class="legal-note">
+      <strong>engineering detail:</strong> the full trust boundary, scope list, storage tables
+      and known limitations live in <code>docs/trust.md</code> in the
+      <a href={CHATMO_REPO_URL} target="_blank" rel="noreferrer">chatmo repo</a>.
+    </p>
+  </section>
+</LegalPage>

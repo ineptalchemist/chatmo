@@ -4,6 +4,7 @@
 // and About groups. Reserved registry metadata is never surfaced.
 // Props: SettingsView. Tests: settings.unit.test.ts + settings-view.unit.test.ts.
 import type { SettingsView } from '../server/views/settings-view';
+import { FEEDBACK_EMAIL_HREF } from '../contact';
 
 interface Props {
   view: SettingsView;
@@ -140,6 +141,24 @@ const PALETTE_OPTIONS = [
           <span class="setting-row__arrow" aria-hidden="true">→</span>
         </button>
       </form>
+
+      <a
+        class="setting-row setting-row--link"
+        href={FEEDBACK_EMAIL_HREF}
+        data-feedback-prompt
+      >
+        <span class="setting-row__icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24">
+            <path d="M5 6h14v9H9l-4 3z"></path>
+            <path d="M8.5 9.5h7M8.5 12h4.5"></path>
+          </svg>
+        </span>
+        <span class="setting-row__copy">
+          <strong>leave feedback</strong>
+          <span>bugs, ideas, or a hello — tell the creator.</span>
+        </span>
+        <span class="setting-row__arrow" aria-hidden="true">↗</span>
+      </a>
     </section>
 
     <section class="d45-group-card settings-group" aria-labelledby="about-heading">
@@ -161,6 +180,38 @@ const PALETTE_OPTIONS = [
           <span>24-hour stories and direct messages stored in your own repo.</span>
         </div>
       </div>
+      <ul class="settings-sections" aria-label="Policies">
+        <li>
+          <a class="setting-row setting-row--link" href="/privacy">
+            <span class="setting-row__icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24">
+                <path d="M12 4l6 2.6v5.1c0 3.6-2.3 6.4-6 7.8-3.7-1.4-6-4.2-6-7.8V6.6L12 4Z"></path>
+                <path d="M9.5 12l1.8 1.8 3.4-3.6"></path>
+              </svg>
+            </span>
+            <span class="setting-row__copy">
+              <strong>privacy policy</strong>
+              <span>what chatmo can access, stores and who can read your space.</span>
+            </span>
+            <span class="setting-row__arrow" aria-hidden="true">→</span>
+          </a>
+        </li>
+        <li>
+          <a class="setting-row setting-row--link" href="/terms">
+            <span class="setting-row__icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24">
+                <path d="M7 4.5h8l3 3V19.5H7z"></path>
+                <path d="M10 10h5M10 13.5h5M10 17h3"></path>
+              </svg>
+            </span>
+            <span class="setting-row__copy">
+              <strong>acceptable use</strong>
+              <span>the house rules and reporting paths for our alpha.</span>
+            </span>
+            <span class="setting-row__arrow" aria-hidden="true">→</span>
+          </a>
+        </li>
+      </ul>
     </section>
   </div>
 </section>

@@ -13,6 +13,10 @@ public repo. Every account's stories live in its own space, membership is the
 mutual-friend relation, and space data is not rebroadcast by relays: only the
 owner and their accepted mutuals can fetch it.
 
+**Policies (alpha):** [privacy & trust](https://chatmo.space/privacy) and
+[terms & acceptable use](https://chatmo.space/terms); engineering detail lives in
+[`docs/trust.md`](docs/trust.md).
+
 **Status: Foundation complete; web app live.** The Astro app in `src/`
 renders the stories, friends, sign-in and sign-out flows; CI runs the
 typecheck, the unit/protocol/e2e tests and the stories screenshot checks;

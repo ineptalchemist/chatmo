@@ -266,8 +266,9 @@ test('decorative sparkles render as groups, never a lone sparkle', async ({ page
   const brand = page.getByRole('link', { name: 'chatmo home' });
   await expect(brand.locator('svg')).toHaveCount(1);
   await expect(brand.locator('svg path')).toHaveCount(3);
-  await expect(page.locator('.signin-card__sparkle svg')).toHaveCount(2);
-  await expect(page.locator('.signin-card__sparkle svg path')).toHaveCount(2);
+  // The landing sign-in card uses the same three-sparkle wordmark group.
+  await expect(page.locator('.signin-card__sparkle svg')).toHaveCount(1);
+  await expect(page.locator('.signin-card__sparkle svg path')).toHaveCount(3);
   await page.goto('/this-page-does-not-exist');
   await expect(page.locator('.error-topbar .wordmark svg')).toHaveCount(1);
   await expect(page.locator('.error-topbar .wordmark svg path')).toHaveCount(3);

@@ -1,0 +1,138 @@
+---
+// Public terms & acceptable use page (/terms): plain-language alpha terms,
+// abuse/security reporting links, and account/data controls. Shared shell: LegalPage.
+import LegalPage from '../components/LegalPage.astro';
+import {
+  CHATMO_REPO_URL,
+  CHATMO_SECURITY_HREF,
+  CREATOR_BLUESKY_HREF,
+  CREATOR_BLUESKY_LABEL,
+  CREATOR_EMAIL,
+  CREATOR_EMAIL_HREF,
+} from '../contact';
+---
+
+<LegalPage
+  title="chatmo — terms & acceptable use"
+  eyebrow="terms & acceptable use"
+  heading="house rules for the alpha."
+  lede="the short agreement for using chatmo while it is still an early, evolving alpha."
+  updated="december 31, 2026"
+  current="terms"
+>
+  <section class="d45-glass-card legal-callout" aria-labelledby="short-version">
+    <h2 id="short-version">the short version</h2>
+    <p>
+      chatmo is an alpha, offered as-is. be kind, only share what you have the right to share,
+      don't try to get into spaces you aren't a member of, and remember that <strong>members-only
+      is not encrypted</strong>.
+    </p>
+  </section>
+
+  <section class="legal-section" aria-labelledby="alpha">
+    <h2 id="alpha">alpha software</h2>
+    <p>
+      chatmo is under active development. it comes with no warranty and no promise of uptime,
+      and features may change, break or disappear. content can be lost or become unavailable, so
+      keep your own copy of anything you care about. we may pause, limit or end access to the
+      service at any time.
+    </p>
+  </section>
+
+  <section class="legal-section" aria-labelledby="account">
+    <h2 id="account">your account</h2>
+    <p>
+      you sign in with your own AT Protocol account and approve chatmo's scoped permissions on
+      your PDS. you are responsible for activity carried out through your grant and for keeping
+      access to your PDS secure. your PDS and space host's own rules also apply. you must be at
+      least 13 years old (or 16 where local law sets a higher minimum).
+    </p>
+  </section>
+
+  <section class="legal-section" aria-labelledby="content">
+    <h2 id="content">your content</h2>
+    <p>
+      you keep ownership of what you post. your stories, comments, profile, home page and direct
+      messages live on your PDS and in members-only spaces, and you choose who to invite into
+      your circle. only post content you have the right to share. members-only spaces are
+      access-controlled, not encrypted — don't use chatmo for secrets or sensitive information.
+    </p>
+  </section>
+
+  <section class="legal-section" aria-labelledby="acceptable-use">
+    <h2 id="acceptable-use">acceptable use</h2>
+    <p>don't use chatmo to:</p>
+    <ul>
+      <li>break the law or help others do so;</li>
+      <li>harass, threaten, abuse, hate on or harm other people;</li>
+      <li>share non-consensual intimate imagery or sexual content involving minors;</li>
+      <li>dox people or post other people's private information without permission;</li>
+      <li>impersonate someone else or misrepresent who you are;</li>
+      <li>spam, scam, distribute malware or run automated attacks;</li>
+      <li>
+        try to access spaces you aren't a member of, bypass access controls, probe or disrupt the
+        service or other members' spaces;
+      </li>
+      <li>break AT Protocol, PDS or space-host rules.</li>
+    </ul>
+  </section>
+
+  <section class="legal-section" aria-labelledby="moderation">
+    <h2 id="moderation">moderation &amp; reports</h2>
+    <p>
+      we don't monitor everything posted in chatmo. we may hide content, stop serving it, or
+      restrict or revoke access to chatmo when something breaks these rules, and we may pass
+      reports to the relevant PDS, space host or authorities where required. records already
+      written to a PDS may remain in PDS or space sync history even after we stop serving them.
+    </p>
+    <p>
+      <strong>abuse or content reports:</strong> email the creator at
+      <a href={CREATOR_EMAIL_HREF}>{CREATOR_EMAIL}</a>. each record lives in its
+      author's own account, so you can also report content to their PDS or space host (for
+      example Bluesky).
+    </p>
+    <p>
+      <strong>security problems:</strong> use
+      <a href={CHATMO_SECURITY_HREF} target="_blank" rel="noreferrer">private vulnerability reporting</a>
+      instead of a public issue.
+    </p>
+  </section>
+
+  <section class="legal-section" aria-labelledby="ending">
+    <h2 id="ending">ending your use</h2>
+    <p>
+      you can sign out, revoke chatmo's access from your PDS's connected-app settings, or use
+      <a href="/settings/sessions">settings → sessions</a> on the web app to sign out everywhere.
+      self-serve deletion of chatmo's server-side session data is not built yet — to request it,
+      email the creator at <a href={CREATOR_EMAIL_HREF}>{CREATOR_EMAIL}</a>. content on your PDS
+      remains until you remove it there.
+    </p>
+  </section>
+
+  <section class="legal-section" aria-labelledby="liability">
+    <h2 id="liability">liability</h2>
+    <p>
+      use chatmo at your own risk. to the extent allowed by law, chatmo and its operator are not
+      liable for indirect or incidental losses, lost or corrupted content, other members'
+      content, or service interruptions. nothing here limits rights you have under applicable
+      law.
+    </p>
+  </section>
+
+  <section class="legal-section" aria-labelledby="changes">
+    <h2 id="changes">changes &amp; contact</h2>
+    <p>
+      these terms are written in plain language for our alpha and will be updated here as chatmo
+      changes; the date above shows the latest revision. material changes will also be noted in
+      the app or the <a href={CHATMO_REPO_URL} target="_blank" rel="noreferrer">chatmo repo</a>.
+      questions, abuse or content reports, and privacy requests go to the creator:
+      <a href={CREATOR_EMAIL_HREF}>{CREATOR_EMAIL}</a> or
+      <a href={CREATOR_BLUESKY_HREF} target="_blank" rel="noreferrer">{CREATOR_BLUESKY_LABEL}</a>
+      on Bluesky.
+    </p>
+    <p class="legal-note">
+      <strong>not legal advice:</strong> this is an alpha draft meant to be clear and honest, not
+      a substitute for review by a lawyer.
+    </p>
+  </section>
+</LegalPage>

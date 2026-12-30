@@ -131,7 +131,8 @@ per-flow specs described below.
 | `GET /native/callback` | `src/pages/native/callback.astro` | `native-callback`, `native-metadata` | `scripts/live-check.mjs` |
 | `GET /avatar/[did]` | `src/pages/avatar/[did].ts` | `avatar-handler`, `blob`, `public-profiles`, `safe-outbound-fetch` | `e2e/02-http`, `e2e/04-profile`, `e2e/05-stories-flow` |
 | `GET /media/[repo]/[cid]` | `src/pages/media/[repo]/[cid].ts` | `media-handler`, `blob` | `e2e/01-auth`, `e2e/02-http`, `e2e/11-friends-handshake` |
-| `/.well-known/did.json`, `/.well-known/assetlinks.json` | `src/middleware.ts` + `src/server/well-known.ts`, `assetlinks.ts` | `well-known`, `assetlinks` | `scripts/live-check.mjs` |
+| `/.well-known/did.json`, `/.well-known/assetlinks.json`, `/.well-known/security.txt` | `src/middleware.ts` + `src/server/well-known.ts`, `assetlinks.ts` | `well-known`, `assetlinks` | `scripts/live-check.mjs` |
+| `/privacy`, `/terms` | `src/pages/privacy.astro`, `src/pages/terms.astro` + `src/components/LegalPage.astro`, `ContactCard.astro` | — | `e2e/02-http` (signed-out load, baseline headers, footer nav, landing and settings links, contact card trigger/popover + creator email/Bluesky contacts, feedback prompts on `/settings` and `/profile?tab=settings`) | public prose pages linked from `/` and `/settings` |
 | 404 / 500 | `src/pages/404.astro`, `src/pages/500.astro` | `shell`, `view-transitions`, `mobile-polish` | `e2e/03-shell`; `e2e/errors.spec.ts` screenshots via `/dev/errors` |
 | `/dev` | `src/pages/dev/index.astro` | `dev-gate` | dev only (preview index) |
 | `/dev/design` | `src/pages/dev/design.astro` | `design-manifest`, `dev-gate` | dev only (contact sheet over `design/manifest.json`) |

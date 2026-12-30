@@ -266,3 +266,100 @@ test('blob route refuses missing sessions, malformed requests and non-mutual rep
   expect(nonMutual.status()).toBe(404);
   expect(await nonMutual.text()).toBe('not found');
 });
+
+test('public privacy and terms pages load signed out, carry baseline headers, and are linked', async ({
+  page,
+}) => {
+  const expectBaseline = (headers: Record<string, string>) => {
+    expect(headers['content-security-policy']).toBe("frame-ancestors 'none'");
+    expect(headers['x-frame-options']).toBe('DENY');
+    expect(headers['x-content-type-options']).toBe('nosniff');
+    expect(headers['referrer-policy']).toBe('same-origin');
+    expect(headers['cache-control']).toBe('private, no-store');
+  };
+
+  for (const [path, other] of [
+    ['/privacy', '/terms'],
+    ['/terms', '/privacy'],
+  ] as const) {
+    const response = await page.goto(path);
+    expect(response?.status()).toBe(200);
+    expect(response?.headers()['content-type']).toMatch(/^text\/html/);
+    expectBaseline(response?.headers() ?? {});
+    await expect(page.locator('h1')).toHaveCount(1);
+    const nav = page.locator('.legal-footer__links');
+    await expect(nav.locator(`a[href="${path}"]`)).toHaveAttribute('aria-current', 'page');
+    await expect(nav.locator(`a[href="${other}"]`)).toBeVisible();
+    await expect(page.locator('a.brand[href="/"]')).toBeVisible();
+  }
+
+  // Signed-out landing links both policies and opens the contact card from its footer.
+  await page.goto('/');
+  await expect(page.locator('a[href="/privacy"]').first()).toBeVisible();
+  await expect(page.locator('a[href="/terms"]').first()).toBeVisible();
+  const card = page.locator('#contact-card');
+  await expect(card).toBeHidden();
+  await page.locator('[data-contact-trigger]').first().click();
+  await expect(card).toBeVisible();
+  const cardFeedback = card.locator('[data-feedback-prompt]');
+  await expect(cardFeedback).toBeVisible();
+  await expect(cardFeedback).toHaveAttribute(
+    'href',
+    'mailto:liminal.architect@proton.me?subject=chatmo%20feedback',
+  );
+  await expect(card.locator('p.contact-menu__role')).toHaveText('creator');
+  await expect(card.locator('a[href="mailto:liminal.architect@proton.me"]')).toBeVisible();
+  await expect(
+    card.locator('a[href="https://bsky.app/profile/chromacollector.bsky.social"]'),
+  ).toContainText('@chromacollector.bsky.social');
+  await expect(card.locator('a[href*="/security/advisories/new"]')).toBeVisible();
+  await expect(card.locator('a[href="https://github.com/liminal-digital"]')).toBeVisible();
+  await expect(
+    card.locator('a[href^="mailto:hello@"], a[href^="mailto:privacy@"], a[href^="mailto:abuse@"]'),
+  ).toHaveCount(0);
+  await card.locator('button[popovertargetaction="hide"]').click();
+  await expect(card).toBeHidden();
+
+  // Legal pages carry the creator contacts and the footer trigger.
+  await page.goto('/privacy');
+  await expect(page.locator('a[href="mailto:liminal.architect@proton.me"]').first()).toBeVisible();
+  await expect(
+    page.locator('a[href="https://bsky.app/profile/chromacollector.bsky.social"]').first(),
+  ).toBeVisible();
+  await page.goto('/terms');
+  await expect(page.locator('a[href="mailto:liminal.architect@proton.me"]').first()).toBeVisible();
+  await expect(
+    page.locator('a[href="https://bsky.app/profile/chromacollector.bsky.social"]').first(),
+  ).toBeVisible();
+  await expect(page.locator('[data-contact-trigger]')).toBeVisible();
+
+  // Signed-in settings links both policies and carry the feedback prompt.
+  await signIn(page, 'alice');
+  await page.goto('/settings');
+  await expect(page.locator('a[href="/privacy"]').first()).toBeVisible();
+  await expect(page.locator('a[href="/terms"]').first()).toBeVisible();
+  const settingsFeedback = page.locator('.settings-stage [data-feedback-prompt]');
+  await expect(settingsFeedback).toBeVisible();
+  await expect(settingsFeedback).toHaveAttribute(
+    'href',
+    'mailto:liminal.architect@proton.me?subject=chatmo%20feedback',
+  );
+  await page.goto('/profile?tab=settings');
+  const profileFeedback = page.locator('[data-settings-panel] [data-feedback-prompt]');
+  await expect(profileFeedback).toBeVisible();
+  await expect(profileFeedback).toHaveAttribute(
+    'href',
+    'mailto:liminal.architect@proton.me?subject=chatmo%20feedback',
+  );
+
+  // RFC 9116 security.txt is served publicly and refuses other methods.
+  const security = await page.request.get('/.well-known/security.txt');
+  expect(security.status()).toBe(200);
+  expect(security.headers()['content-type']).toBe('text/plain; charset=utf-8');
+  const securityBody = await security.text();
+  expect(securityBody).toContain('Contact: https://github.com/liminal-assembly/chatmo/security/advisories/new');
+  expect(securityBody).toMatch(/^Expires: /m);
+  const postSecurity = await page.request.post('/.well-known/security.txt', { data: 'x' });
+  expect(postSecurity.status()).toBe(405);
+  expect(postSecurity.headers()['allow']).toBe('GET, HEAD');
+});

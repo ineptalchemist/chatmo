@@ -40,8 +40,9 @@ export async function signIn(page: Page, who = 'alice') {
   const member = fixtureMembers()[who];
   if (!member) throw new Error(`unknown e2e member ${who}`);
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'come on in' })).toBeVisible();
-  await page.locator('input[name=handle]').fill(member.did);
+  const handleInput = page.locator('input[name=handle]');
+  await expect(handleInput).toBeVisible();
+  await handleInput.fill(member.did);
   await page.locator('form[action="/login"] button[type=submit]').click();
 
   const identifier = page.locator('input[name=identifier]');
@@ -334,7 +335,7 @@ export async function signOut(page: Page) {
   await expect(signOutForm).toHaveAttribute('action', '/logout');
   await signOutForm.getByRole('button', { name: /^sign out$/i }).click();
   await expect(page).toHaveURL(`${ORIGIN}/?signedout=1`);
-  await expect(page.getByRole('heading', { name: 'come on in' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'create your space' })).toBeVisible();
   await expect(page.getByRole('status')).toHaveText("you've been signed out.");
 }
 

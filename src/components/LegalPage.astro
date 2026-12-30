@@ -1,0 +1,410 @@
+---
+// Shared public prose page shell for /privacy and /terms: warm D45 atmosphere,
+// chatmo wordmark + 4-dot palette switcher, readable measure and policy links.
+// Props: title, eyebrow, heading, lede, updated, current. Pages use the slot for sections.
+import Base from '../layouts/Base.astro';
+import SparkleGroup from './SparkleGroup.astro';
+import ContactCard from './ContactCard.astro';
+
+interface Props {
+  title: string;
+  eyebrow: string;
+  heading: string;
+  lede: string;
+  updated: string;
+  current: 'privacy' | 'terms';
+}
+
+const { title, eyebrow, heading, lede, updated, current } = Astro.props;
+
+const PALETTE_DOTS = [
+  { id: 'pearl-dark', aria: 'Pearl-nebula dark' },
+  { id: 'pearl-light', aria: 'Pearl-nebula light' },
+  { id: 'sunfade-dark', aria: 'Sunfade dark' },
+  { id: 'sunfade-light', aria: 'Sunfade light' },
+] as const;
+---
+
+<Base title={title}>
+  <div class="app-shell legal-screen">
+    <div class="page">
+      <div class="legal-shell">
+        <header class="legal-header">
+          <a class="brand" href="/" aria-label="chatmo home">
+            chatmo
+            <SparkleGroup variant="wordmark" />
+          </a>
+
+          <div class="palette-strip" role="group" aria-label="Choose theme">
+            {PALETTE_DOTS.map((dot, idx) => (
+              <button
+                class="palette-dot"
+                type="button"
+                data-legal-palette={dot.id}
+                aria-pressed={idx === 0 ? 'true' : 'false'}
+                aria-label={dot.aria}
+              >
+                <span class:list={['d45-swatch', `d45-swatch--${dot.id}`]} aria-hidden="true"></span>
+              </button>
+            ))}
+          </div>
+        </header>
+
+        <main class="legal-main">
+          <header class="legal-hero">
+            <p class="d45-eyebrow legal-eyebrow">
+              <i class="d45-status-dot" aria-hidden="true"></i>
+              {eyebrow}
+            </p>
+            <h1>{heading}</h1>
+            <p class="legal-lede">{lede}</p>
+            <p class="legal-updated">last updated {updated} · alpha</p>
+          </header>
+
+          <div class="legal-body">
+            <slot />
+          </div>
+        </main>
+
+        <footer class="legal-footer">
+          <nav class="legal-footer__links" aria-label="Policies and home">
+            <a href="/privacy" aria-current={current === 'privacy' ? 'page' : undefined}>privacy policy</a>
+            <span aria-hidden="true">·</span>
+            <a href="/terms" aria-current={current === 'terms' ? 'page' : undefined}>acceptable use</a>
+            <span aria-hidden="true">·</span>
+            <a href="/">back to chatmo</a>
+          </nav>
+          <p class="legal-footer__note">
+            written in plain language for our alpha · the full engineering notes live in the chatmo repo
+          </p>
+          <p class="legal-footer__contact"><ContactCard /></p>
+        </footer>
+      </div>
+    </div>
+  </div>
+</Base>
+
+<script>
+  import { registerPageRuntime } from '../layouts/page-runtime';
+
+  interface ChatmoThemeApi {
+    getPalette(): string;
+    setPalette(name: string): void;
+  }
+
+  function themeApi(): ChatmoThemeApi | undefined {
+    return (window as unknown as { __chatmoTheme?: ChatmoThemeApi }).__chatmoTheme;
+  }
+
+  registerPageRuntime('legal-page', (doc) => {
+    const sync = () => {
+      const active = themeApi()?.getPalette() ?? doc.documentElement.dataset.palette ?? 'pearl-dark';
+      for (const btn of doc.querySelectorAll<HTMLButtonElement>('[data-legal-palette]')) {
+        btn.setAttribute('aria-pressed', String(btn.dataset.legalPalette === active));
+      }
+    };
+
+    doc.addEventListener('click', (event) => {
+      const target = event.target instanceof Element ? event.target : null;
+      const btn = target?.closest<HTMLButtonElement>('[data-legal-palette]');
+      if (!btn?.dataset.legalPalette) return;
+      const api = themeApi();
+      if (api) {
+        api.setPalette(btn.dataset.legalPalette);
+      } else {
+        doc.documentElement.dataset.palette = btn.dataset.legalPalette;
+      }
+      sync();
+    });
+
+    window.addEventListener('chatmo:palette-change', sync);
+    doc.addEventListener('astro:page-load', sync);
+    sync();
+  });
+</script>
+
+<style>
+  .page {
+    flex: 1 1 auto;
+    min-height: 0;
+    width: 100%;
+    max-width: var(--size-viewport-desktop);
+    margin: 0 auto;
+    padding: calc(22px + var(--safe-top)) var(--space-5) calc(44px + var(--safe-bottom));
+    overflow-y: auto;
+    overflow-x: hidden;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+    scroll-padding-bottom: calc(44px + var(--safe-bottom));
+    font-family: var(--font-ui);
+  }
+
+  .legal-shell {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+    width: 100%;
+    max-width: 760px;
+    margin-inline: auto;
+    color: var(--ink);
+  }
+
+  .legal-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 40px;
+  }
+
+  .brand {
+    display: inline-flex;
+    align-items: flex-start;
+    gap: 5px;
+    color: var(--ink);
+    font-family: var(--font-wordmark);
+    font-size: clamp(22px, 6vw, 28px);
+    font-weight: 700;
+    line-height: 1.05;
+    letter-spacing: -0.055em;
+    text-decoration: none;
+  }
+
+  .palette-strip {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    padding: 4px;
+    border: 1px solid var(--glass-surface-border);
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--shell) 72%, transparent);
+    backdrop-filter: blur(var(--blur-glass));
+  }
+
+  .palette-dot {
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border: 1px solid transparent;
+    border-radius: 999px;
+    background: transparent;
+    cursor: pointer;
+    transition: transform 90ms ease, border-color 160ms ease, background-color 160ms ease;
+  }
+
+  .palette-dot :global(.d45-swatch) {
+    width: 15px;
+    height: 15px;
+    border-radius: 999px;
+  }
+
+  .palette-dot[aria-pressed="true"] {
+    border-color: var(--accent);
+    background: color-mix(in srgb, var(--ink) 9%, transparent);
+  }
+
+  .palette-dot:focus-visible {
+    outline: 2px solid var(--focus-ring-shell);
+    outline-offset: 2px;
+  }
+
+  .legal-main {
+    display: grid;
+    gap: 28px;
+    padding-block: 8px 4px;
+  }
+
+  .legal-hero {
+    display: grid;
+    gap: 10px;
+  }
+
+  .legal-eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0;
+  }
+
+  .legal-hero h1 {
+    margin: 0;
+    color: var(--ink);
+    font-family: var(--font-wordmark);
+    font-size: clamp(28px, 7vw, 44px);
+    font-weight: 700;
+    line-height: 1.1;
+    letter-spacing: -0.04em;
+  }
+
+  .legal-lede {
+    max-width: 60ch;
+    margin: 2px 0 0;
+    color: var(--muted);
+    font-size: clamp(13px, 3.5vw, 14px);
+    line-height: 1.62;
+  }
+
+  .legal-updated {
+    margin: 2px 0 0;
+    color: var(--muted);
+    font-size: 10px;
+    letter-spacing: 0.04em;
+    opacity: 0.86;
+  }
+
+  .legal-body {
+    display: grid;
+    gap: 26px;
+  }
+
+  .legal-body :global(.legal-section) {
+    display: grid;
+    gap: 10px;
+  }
+
+  .legal-body :global(.legal-section h2) {
+    margin: 0;
+    color: var(--ink);
+    font-family: var(--font-wordmark);
+    font-size: clamp(16px, 4vw, 19px);
+    font-weight: 700;
+    line-height: 1.25;
+    letter-spacing: -0.025em;
+  }
+
+  .legal-body :global(.legal-section h3) {
+    margin: 6px 0 0;
+    color: var(--ink);
+    font-family: var(--font-ui);
+    font-size: 12px;
+    font-weight: 500;
+    letter-spacing: 0.02em;
+  }
+
+  .legal-body :global(.legal-section p),
+  .legal-body :global(.legal-section li) {
+    margin: 0;
+    color: color-mix(in srgb, var(--ink) 88%, var(--muted));
+    font-size: clamp(12.5px, 3.3vw, 13.5px);
+    line-height: 1.7;
+  }
+
+  .legal-body :global(.legal-section ul) {
+    display: grid;
+    gap: 7px;
+    margin: 0;
+    padding-left: 18px;
+  }
+
+  .legal-body :global(.legal-section li::marker) {
+    color: var(--accent);
+  }
+
+  .legal-body :global(.legal-section a) {
+    color: var(--accent);
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
+  }
+
+  .legal-body :global(.legal-section strong) {
+    color: var(--ink);
+    font-weight: 500;
+  }
+
+  .legal-body :global(.legal-callout) {
+    display: grid;
+    gap: 10px;
+    padding: 20px 20px 18px;
+    border-radius: var(--radius-card-md);
+  }
+
+  .legal-body :global(.legal-callout h2) {
+    margin: 0;
+    color: var(--ink);
+    font-family: var(--font-wordmark);
+    font-size: 17px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+  }
+
+  .legal-body :global(.legal-callout p) {
+    margin: 0;
+    color: color-mix(in srgb, var(--ink) 88%, var(--muted));
+    font-size: clamp(12.5px, 3.3vw, 13.5px);
+    line-height: 1.7;
+  }
+
+  .legal-body :global(.legal-callout strong) {
+    color: var(--ink);
+    font-weight: 500;
+  }
+
+  .legal-body :global(.legal-note) {
+    margin: 0;
+    padding: 12px 14px;
+    border: 1px solid var(--glass-surface-border);
+    border-radius: 14px;
+    color: var(--muted);
+    font-size: 11.5px;
+    line-height: 1.6;
+  }
+
+  .legal-body :global(.legal-note strong) {
+    color: var(--ink);
+    font-weight: 500;
+  }
+
+  .legal-footer {
+    display: grid;
+    gap: 8px;
+    padding-top: 16px;
+    border-top: 1px solid color-mix(in srgb, var(--line) 65%, transparent);
+    text-align: center;
+  }
+
+  .legal-footer__links {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    color: var(--muted);
+    font-size: 11px;
+    line-height: 1.5;
+  }
+
+  .legal-footer__links a {
+    color: var(--muted);
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
+  }
+
+  .legal-footer__links a[aria-current="page"] {
+    color: var(--accent);
+    text-decoration: none;
+  }
+
+  .legal-footer__note {
+    margin: 0;
+    color: var(--muted);
+    font-size: 9.5px;
+    line-height: 1.55;
+    opacity: 0.8;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .legal-footer__links a:hover {
+      color: var(--accent);
+    }
+
+    .palette-dot:hover {
+      transform: translateY(-1px);
+    }
+
+    .legal-body :global(.legal-section a:hover) {
+      text-decoration-thickness: 2px;
+    }
+  }
+</style>

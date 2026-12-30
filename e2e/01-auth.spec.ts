@@ -6,11 +6,11 @@ import { ORIGIN, fixtureMembers, signIn, signOut } from './helpers';
 test('signed-out visit redirects to /', async ({ page }) => {
   await page.goto('/stories');
   await expect(page).toHaveURL(`${ORIGIN}/`);
-  await expect(page.getByRole('heading', { name: 'come on in', level: 2 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'create your space', level: 2 })).toBeVisible();
   await expect(page.getByRole('link', { name: 'chatmo home' })).toContainText('chatmo');
   await expect(page).toHaveTitle('chatmo — sign in');
   await expect(page.getByLabel('Atmosphere handle')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'continue' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'blast off' })).toBeVisible();
   await expect(page.locator('form[action="/login"]')).toBeVisible();
   await expect(page.getByRole('navigation', { name: 'Primary' })).toHaveCount(0);
 
@@ -18,7 +18,7 @@ test('signed-out visit redirects to /', async ({ page }) => {
   for (const path of ['/profile', '/friends']) {
     await page.goto(path);
     await expect(page).toHaveURL(`${ORIGIN}/`);
-    await expect(page.getByRole('heading', { name: 'come on in', level: 2 })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'create your space', level: 2 })).toBeVisible();
   }
 });
 
@@ -28,14 +28,14 @@ test('a raw did cookie does not authenticate', async ({ page, context }) => {
   await context.addCookies([{ name: 'did', value: did, url: ORIGIN }]);
   await page.goto('/stories');
   await expect(page).toHaveURL(`${ORIGIN}/`);
-  await expect(page.getByRole('heading', { name: 'come on in' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'create your space' })).toBeVisible();
 });
 
 test('an unknown sid cookie does not authenticate', async ({ page, context }) => {
   await context.addCookies([{ name: 'sid', value: 'not-a-real-session', url: ORIGIN }]);
   await page.goto('/stories');
   await expect(page).toHaveURL(`${ORIGIN}/`);
-  await expect(page.getByRole('heading', { name: 'come on in' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'create your space' })).toBeVisible();
 });
 
 test('sign-in markers render fixed friendly notices and never reflect query text', async ({
