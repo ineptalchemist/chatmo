@@ -56,9 +56,12 @@ interface CarouselRuntime {
 interface RailDragGeometry {
   S: { left: number; top: number; width: number; height: number };
   E: { left: number; top: number; width: number; height: number };
+  host: { left: number; top: number; width: number; height: number };
   lift: number;
+  topInset: number;
   expandDistance: number;
   revealPx: number;
+  fullDistance: number;
   railWidth: number;
   gap: number;
 }
@@ -75,6 +78,9 @@ interface GestureState {
   velocityY: number;
   moved: boolean;
   fromChatList: boolean;
+  chatCanScrollUp: boolean;
+  chatCanScrollDown: boolean;
+  startedFull: boolean;
   railGeom: RailDragGeometry | null;
 }
 
@@ -101,6 +107,12 @@ const WHEEL_STEP_DELTA = 22;
 const WHEEL_IDLE_MS = 180;
 const CHAT_WHEEL_LOCK_MS = 260;
 const CHAT_REVEAL_FRACTION = 0.42;
+const FULL_CHAT_BOTTOM_GAP = 112;
+const FULL_CHAT_MAX_WIDTH = 800;
+const FULL_CHAT_REVEAL_FRACTION = 0.68;
+const FULL_CHAT_PAD_TOP = 14;
+const FULL_CHAT_PAD_X = 20;
+const FULL_CHAT_PAD_BOTTOM = 80;
 const CHAT_SWIPE_THRESHOLD_PX = 44;
 const VERTICAL_DETENT_SNAP_FRACTION = 0.45;
 const DISMISS_VELOCITY_PROJECTION_MS = 140;
@@ -308,11 +320,10 @@ function setupCarousel(root: HTMLElement): void {
     card.querySelector<HTMLElement>('.story-carousel__chat-list'),
   );
   const chatModeButtons = cards.map((card) =>
-    card.querySelector<HTMLButtonElement>('.story-carousel__chat-mode'),
+    Array.from(card.querySelectorAll<HTMLButtonElement>('.story-carousel__chat-mode')),
   );
 
   const metaHandle = root.querySelector<HTMLElement>('[data-carousel-handle]');
-  const openChatButton = root.querySelector<HTMLButtonElement>('[data-carousel-open-chat]');
   const commentsToggle = root.querySelector<HTMLButtonElement>('[data-carousel-chat-toggle]');
   const composer = root.querySelector<HTMLFormElement>('.story-carousel__chat-composer');
   const composerInput = composer?.querySelector<HTMLInputElement>('input[name="text"]') ?? null;
@@ -337,6 +348,8 @@ function setupCarousel(root: HTMLElement): void {
   );
   let chatOpen =
     state === 'expanded' && (root.dataset.chatOpen === 'true' || root.dataset.chatOpen === '');
+  let chatFull =
+    state === 'expanded' && chatOpen && root.dataset.chatFull === 'true';
   let chatMode: 'comments' | 'room' =
     root.dataset.chatMode === 'room' ? 'room' : 'comments';
   let wheelLockedUntil = 0;
@@ -705,7 +718,10 @@ function setupCarousel(root: HTMLElement): void {
     if (!slide) return;
     const label = commentCountLabel(slide.comments.length);
     const toggle = commentsToggle;
-    if (toggle) toggle.textContent = label;
+    if (toggle && index === selectedIndex) {
+      toggle.textContent = label;
+      toggle.setAttribute('aria-label', `Story chat: ${label}`);
+    }
     const list = chatLists[index];
     if (list) renderCommentList(list, slide.comments);
     syncChatScrollability();
@@ -1001,8 +1017,8 @@ function setupCarousel(root: HTMLElement): void {
       chat.dataset.chatMode = chatMode;
       const list = chatLists[index];
       if (list) list.setAttribute('aria-label', chatMode === 'room' ? 'Story chat' : 'Story comments');
-      const button = chatModeButtons[index];
-      if (button) {
+      const buttons = chatModeButtons[index] ?? [];
+      for (const button of buttons) {
         button.hidden = false;
         button.setAttribute('aria-pressed', chatMode === 'room' ? 'true' : 'false');
         button.title = chatMode === 'room' ? 'Switch to comments' : 'Switch to chat room';
@@ -1027,11 +1043,15 @@ function setupCarousel(root: HTMLElement): void {
   function setChatOpen(open: boolean): void {
     if (state !== 'expanded') return;
     chatOpen = open;
+    if (!open) chatFull = false;
     root.dataset.chatOpen = open ? 'true' : 'false';
+    root.dataset.chatFull = chatFull ? 'true' : 'false';
     syncChatAccessibility();
     if (open) {
       void ensureComments(selectedIndex);
       scrollChatToModeEdge(selectedIndex);
+    } else {
+      syncChatScrollability();
     }
     if (live) updateLiveUrl();
   }
@@ -1041,6 +1061,7 @@ function setupCarousel(root: HTMLElement): void {
     root.dataset.state = state;
     root.dataset.selectedIndex = String(selectedIndex);
     root.dataset.chatOpen = chatOpen ? 'true' : 'false';
+    root.dataset.chatFull = chatFull ? 'true' : 'false';
 
     cards.forEach((card, index) => {
       const current = index === selectedIndex;
@@ -1098,6 +1119,7 @@ function setupCarousel(root: HTMLElement): void {
           selectedIndex,
           slideKey: slides[selectedIndex]?.key ?? '',
           chatOpen,
+          chatFull,
         },
         bubbles: true,
       }),
@@ -1163,6 +1185,7 @@ function setupCarousel(root: HTMLElement): void {
     options: {
       animate?: boolean;
       openChat?: boolean;
+      fullChat?: boolean;
       restoreFocus?: boolean;
       ringDelta?: number;
     } = {},
@@ -1191,6 +1214,7 @@ function setupCarousel(root: HTMLElement): void {
       state = nextState;
       selectedIndex = targetIndex;
       chatOpen = false;
+      chatFull = false;
       syncStateChrome();
       emitStateChange();
       animateCollapsedRing(ringDelta);
@@ -1220,6 +1244,7 @@ function setupCarousel(root: HTMLElement): void {
       state = nextState;
       selectedIndex = targetIndex;
       chatOpen = nextChatOpen;
+      chatFull = false;
       syncStateChrome();
       emitStateChange();
       if (chatOpen) scrollChatToModeEdge(targetIndex);
@@ -1324,12 +1349,19 @@ function setupCarousel(root: HTMLElement): void {
     // pointer. Keep that box for the FLIP start, then clear the drag visuals
     // so the settled layout is measured cleanly.
     if (animate) resetDragVisuals();
+    root.dataset.chatFull = 'false';
 
     if (nextState === 'expanded') updateExpandedLift();
     state = nextState;
     selectedIndex = targetIndex;
-    if (state === 'collapsed') chatOpen = false;
-    else if (options.openChat !== undefined) chatOpen = options.openChat;
+    if (state === 'collapsed') {
+      chatOpen = false;
+      chatFull = false;
+    } else {
+      if (options.openChat !== undefined) chatOpen = options.openChat;
+      if (options.fullChat !== undefined) chatFull = options.fullChat && chatOpen;
+      else if (!chatOpen) chatFull = false;
+    }
 
     syncStateChrome();
     applyRingLayout();
@@ -1456,22 +1488,32 @@ function setupCarousel(root: HTMLElement): void {
     if (card) {
       card.style.removeProperty('--sc-chat-drag');
       card.style.removeProperty('--sc-rail-chat-p');
+      card.style.removeProperty('--sc-chat-reveal');
       card.style.removeProperty('transform');
       card.style.removeProperty('width');
       card.style.removeProperty('height');
       card.classList.remove('is-gesturing');
     }
+    const activeChat = chats[selectedIndex];
+    if (activeChat) activeChat.style.removeProperty('padding');
     const controls = root.querySelector<HTMLElement>('.story-carousel__controls');
-    if (controls) controls.style.removeProperty('width');
+    if (controls) {
+      controls.style.removeProperty('width');
+      controls.style.removeProperty('opacity');
+    }
     root.style.removeProperty('margin-top');
     root.style.removeProperty('--sc-rail-drag-p');
     root.style.removeProperty('--sc-rail-drag-slot-h');
     root.style.removeProperty('--sc-active-w');
+    root.style.removeProperty('--sc-chat-full-p');
+    root.style.removeProperty('--sc-full-chat-controls-lift');
     const host = root.closest<HTMLElement>('.app-shell, .frame, .screen');
     host?.style.removeProperty('--sc-rail-drag-p');
     root.classList.remove('is-gesturing');
     root.classList.remove('is-dismissing');
     root.classList.remove('is-rail-dragging');
+    root.classList.remove('is-chat-full-dragging');
+    root.dataset.chatFull = chatFull ? 'true' : 'false';
   }
 
   // Measure the rail and expanded boxes so a vertical drag can interpolate
@@ -1480,7 +1522,8 @@ function setupCarousel(root: HTMLElement): void {
     const card = cards[selectedIndex];
     if (!card) return null;
     const host = root.closest<HTMLElement>('.app-shell, .frame, .screen');
-    const hostTop = host?.getBoundingClientRect().top ?? 0;
+    const hostRect = host?.getBoundingClientRect() ?? root.getBoundingClientRect();
+    const hostTop = hostRect.top;
     const desiredRaw = getComputedStyle(root).getPropertyValue('--sc-expanded-top').trim();
     const topInset = Number.parseFloat(desiredRaw) || 8;
     const trackStyle = getComputedStyle(track!);
@@ -1489,6 +1532,8 @@ function setupCarousel(root: HTMLElement): void {
     let S: RailDragGeometry['S'];
     let E: RailDragGeometry['E'];
     const prevState = root.dataset.state || state;
+    const prevFull = root.dataset.chatFull;
+    if (root.dataset.chatFull === 'true') root.dataset.chatFull = 'false';
 
     if (state === 'collapsed') {
       const sr = card.getBoundingClientRect();
@@ -1526,6 +1571,7 @@ function setupCarousel(root: HTMLElement): void {
       if (prevMarginTop) root.style.marginTop = prevMarginTop;
       else root.style.removeProperty('margin-top');
     }
+    if (prevFull !== undefined) root.dataset.chatFull = prevFull;
 
     const topDistance = Math.max(0, S.top - E.top);
     const expandDistance = Math.max(
@@ -1536,50 +1582,96 @@ function setupCarousel(root: HTMLElement): void {
     return {
       S,
       E,
+      host: {
+        left: hostRect.left,
+        top: hostRect.top,
+        width: hostRect.width,
+        height: hostRect.height,
+      },
       lift: topDistance,
+      topInset,
       expandDistance,
       revealPx: E.height * CHAT_REVEAL_FRACTION,
+      fullDistance: Math.min(220, Math.max(132, hostRect.height * 0.18)),
       railWidth,
       gap,
     };
   }
 
-  // Drive the live card box, root lift, sibling offsets, active arrows,
-  // underlay chat and page-level chrome from one 0..1 vertical progress value.
+  // Drive the live card box, root lift, sibling offsets, underlay chat and
+  // page-level chrome from continuous vertical progress values.
   function applyRailDragVisuals(
     geom: RailDragGeometry,
     expandP: number,
     chatP: number,
+    fullP = 0,
   ): void {
     const card = cards[selectedIndex];
     if (!card) return;
     const p = Math.max(0, Math.min(1, expandP));
     const cp = Math.max(0, Math.min(1, chatP));
+    const f = Math.max(0, Math.min(1, fullP));
     const host = root.closest<HTMLElement>('.app-shell, .frame, .screen');
     root.classList.add('is-rail-dragging', 'is-gesturing');
+    if (f > 0) {
+      root.classList.add('is-chat-full-dragging');
+      root.dataset.chatFull = 'false';
+    } else {
+      root.classList.remove('is-chat-full-dragging');
+    }
+    root.style.setProperty('--sc-chat-full-p', f.toFixed(4));
     host?.style.setProperty('--sc-rail-drag-p', p.toFixed(4));
     root.style.setProperty('--sc-rail-drag-p', p.toFixed(4));
-    const width = geom.S.width + (geom.E.width - geom.S.width) * p;
-    const height = geom.S.height + (geom.E.height - geom.S.height) * p;
+    const baseW = geom.S.width + (geom.E.width - geom.S.width) * p;
+    const baseH = geom.S.height + (geom.E.height - geom.S.height) * p;
+    const fullW = Math.min(geom.host.width, FULL_CHAT_MAX_WIDTH);
+    const fullH = geom.host.height - geom.topInset - FULL_CHAT_BOTTOM_GAP;
+    const width = baseW + (fullW - baseW) * f;
+    const height = baseH + (fullH - baseH) * f;
     card.classList.add('is-gesturing');
     card.style.removeProperty('transform');
     card.style.width = `${width}px`;
     card.style.height = `${height}px`;
-    root.style.marginTop = `${-geom.lift * p}px`;
+    const fullLift = Math.max(0, fullH - geom.E.height);
+    root.style.setProperty('--sc-full-chat-controls-lift', `${fullLift * f}px`);
+    // Keep the card/chat bottom anchored while the full-chat phase grows
+    // upward, matching the settled full-chat geometry.
+    root.style.marginTop = `${-geom.lift * p - fullLift * f}px`;
     root.style.setProperty('--sc-active-w', `${width}px`);
     root.style.setProperty('--sc-rail-drag-slot-h', `${height}px`);
     const controls = root.querySelector<HTMLElement>('.story-carousel__controls');
-    if (controls) controls.style.width = `${width}px`;
+    if (controls) {
+      controls.style.width = `${baseW}px`;
+    }
 
-    const revealOffset = geom.revealPx * cp;
+    const revealFraction =
+      CHAT_REVEAL_FRACTION + (FULL_CHAT_REVEAL_FRACTION - CHAT_REVEAL_FRACTION) * f;
+    if (f > 0) card.style.setProperty('--sc-chat-reveal', `${revealFraction * 100}%`);
+    else card.style.removeProperty('--sc-chat-reveal');
+    const activeChat = chats[selectedIndex];
+    if (activeChat) {
+      if (f > 0) {
+        const padTop = FULL_CHAT_PAD_TOP * f;
+        const padX = 12 + (FULL_CHAT_PAD_X - 12) * f;
+        const padBottom = 10 + (FULL_CHAT_PAD_BOTTOM - 10) * f;
+        activeChat.style.padding = `${padTop}px ${padX}px ${padBottom}px`;
+      } else {
+        activeChat.style.removeProperty('padding');
+      }
+    }
+
+    const revealPxNow = height * revealFraction;
+    const revealOffset = revealPxNow * cp;
     const chatBaseOpen = state === 'expanded' && chatOpen;
-    const dragPx = chatBaseOpen ? geom.revealPx - revealOffset : -revealOffset;
+    const dragPx = chatBaseOpen ? revealPxNow - revealOffset : -revealOffset;
     if (Math.abs(dragPx) > 0.01) card.style.setProperty('--sc-chat-drag', `${dragPx}px`);
     else card.style.removeProperty('--sc-chat-drag');
     card.style.setProperty('--sc-rail-chat-p', cp.toFixed(4));
 
     const collapsedStep = geom.railWidth + geom.gap;
-    const expandedBase = (geom.E.width + geom.railWidth) / 2 + geom.gap;
+    const dragActiveWidth = geom.E.width + (fullW - geom.E.width) * f;
+    const expandedBase =
+      (dragActiveWidth + geom.railWidth) / 2 + geom.gap;
     const offsetAt = (offset: number): number => {
       if (offset === 0) return 0;
       const collapsedX = offset * collapsedStep;
@@ -1633,17 +1725,15 @@ function setupCarousel(root: HTMLElement): void {
     );
   });
 
-  openChatButton?.addEventListener(
+  commentsToggle?.addEventListener(
     'click',
     () => {
-      if (state === 'expanded') setChatOpen(true);
-      else expand(selectedIndex, { openChat: true });
+      if (state === 'collapsed') expand(selectedIndex, { openChat: true });
+      else setChatOpen(!chatOpen);
     },
     { signal },
   );
-
-  commentsToggle?.addEventListener('click', () => setChatOpen(!chatOpen), { signal });
-  chatModeButtons.forEach((button) => {
+  chatModeButtons.flat().forEach((button) => {
     button?.addEventListener(
       'click',
       () => {
@@ -1719,19 +1809,55 @@ function setupCarousel(root: HTMLElement): void {
   );
 
   // Wheel: horizontal trackpad/shift-wheel browses cards. Vertical wheel walks
-  // the vertical detents (rail -> expanded -> chat open, and back) instead of
-  // scrolling the rail to other stories.
+  // the vertical detents (rail -> expanded -> chat -> full chat, and back)
+  // instead of scrolling the rail to other stories.
   viewport.addEventListener(
     'wheel',
     (event) => {
       if (event.ctrlKey) return;
-      // Scrolling inside the story chat belongs to the chat, never to the
-      // card's vertical detents: let the list scroll natively and stop there.
       const wheelTarget = event.target instanceof Element ? event.target : null;
-      if (wheelTarget?.closest('.story-carousel__chat')) return;
       const horizontalDelta = event.shiftKey ? event.deltaY : event.deltaX;
       const isHorizontal = event.shiftKey || Math.abs(event.deltaX) > Math.abs(event.deltaY);
       const now = Date.now();
+      const chatHit = wheelTarget?.closest('.story-carousel__chat');
+      if (chatHit) {
+        // Scrolling inside the story chat belongs to the chat, never to closing
+        // the card. At a list edge it may still extend between chat and full.
+        if (isHorizontal || state !== 'expanded' || !chatOpen) return;
+        if (Math.abs(event.deltaY) < 18) return;
+        const list = chatHit.querySelector<HTMLElement>('.story-carousel__chat-list');
+        if (!list) return;
+        const scrollable = list.scrollHeight > list.clientHeight + 1;
+        const canScrollDown =
+          scrollable && list.scrollTop + list.clientHeight < list.scrollHeight - 1;
+        const canScrollUp = scrollable && list.scrollTop > 0;
+        if (
+          (event.deltaY > 0 && canScrollDown) ||
+          (event.deltaY < 0 && canScrollUp)
+        ) {
+          return;
+        }
+        if (event.deltaY > 0 && !chatFull) {
+          event.preventDefault();
+          if (now < wheelLockedUntil) return;
+          wheelLockedUntil = now + CHAT_WHEEL_LOCK_MS;
+          applyState('expanded', selectedIndex, {
+            animate: true,
+            openChat: true,
+            fullChat: true,
+          });
+        } else if (event.deltaY < 0 && chatFull) {
+          event.preventDefault();
+          if (now < wheelLockedUntil) return;
+          wheelLockedUntil = now + CHAT_WHEEL_LOCK_MS;
+          applyState('expanded', selectedIndex, {
+            animate: true,
+            openChat: true,
+            fullChat: false,
+          });
+        }
+        return;
+      }
       if (!isHorizontal) {
         if (Math.abs(event.deltaY) < 18) return;
         event.preventDefault();
@@ -1744,9 +1870,23 @@ function setupCarousel(root: HTMLElement): void {
           return;
         }
         wheelLockedUntil = now + CHAT_WHEEL_LOCK_MS;
-        if (event.deltaY > 0 && !chatOpen) setChatOpen(true);
-        else if (event.deltaY < 0 && chatOpen) setChatOpen(false);
-        else if (event.deltaY < 0 && !chatOpen) collapse();
+        if (event.deltaY > 0) {
+          if (!chatOpen) setChatOpen(true);
+          else if (!chatFull) {
+            applyState('expanded', selectedIndex, {
+              animate: true,
+              openChat: true,
+              fullChat: true,
+            });
+          }
+        } else if (chatFull) {
+          applyState('expanded', selectedIndex, {
+            animate: true,
+            openChat: true,
+            fullChat: false,
+          });
+        } else if (chatOpen) setChatOpen(false);
+        else collapse();
         return;
       }
       const delta = horizontalDelta;
@@ -1780,15 +1920,22 @@ function setupCarousel(root: HTMLElement): void {
       const target = event.target instanceof Element ? event.target : null;
       if (target?.closest('button, input, textarea, select')) return;
       let fromChatList = false;
+      let chatCanScrollUp = false;
+      let chatCanScrollDown = false;
       const chatHit = target?.closest('.story-carousel__chat');
       if (chatHit) {
         if (state !== 'expanded' || !chatOpen) return;
         const list = chatHit.querySelector<HTMLElement>('.story-carousel__chat-list');
-        if (list && list.scrollHeight > list.clientHeight + 1 && list.scrollTop > 0) {
-          // A downward drag here scrolls the comments first.
-          return;
+        if (list) {
+          const scrollable = list.scrollHeight > list.clientHeight + 1;
+          chatCanScrollUp = scrollable && list.scrollTop > 0;
+          chatCanScrollDown =
+            scrollable && list.scrollTop + list.clientHeight < list.scrollHeight - 1;
+          const touchLike =
+            event.pointerType === 'touch' || event.pointerType === 'pen';
+          fromChatList =
+            touchLike && Boolean(target?.closest('.story-carousel__chat-list'));
         }
-        fromChatList = Boolean(list && target?.closest('.story-carousel__chat-list'));
       }
       if (hasRunningAnimations()) {
         cancelAnimations();
@@ -1807,6 +1954,9 @@ function setupCarousel(root: HTMLElement): void {
         velocityY: 0,
         moved: false,
         fromChatList,
+        chatCanScrollUp,
+        chatCanScrollDown,
+        startedFull: chatFull,
         railGeom: null,
       };
     },
@@ -1847,6 +1997,9 @@ function setupCarousel(root: HTMLElement): void {
         velocityY: 0,
         moved: false,
         fromChatList: false,
+        chatCanScrollUp: false,
+        chatCanScrollDown: false,
+        startedFull: chatFull,
         railGeom: null,
       };
       try {
@@ -1875,12 +2028,17 @@ function setupCarousel(root: HTMLElement): void {
       gesture.lastTime = now;
 
       if (gesture.axis === 'pending') {
-        if (gesture.fromChatList && dy <= -AXIS_THRESHOLD) {
-          // Upward drag inside the comment list is a chat scroll, not a card
-          // dismissal; release the gesture back to native scrolling.
-          gesture = null;
-          root.classList.remove('is-gesturing');
-          return;
+        if (gesture.fromChatList) {
+          const wantsNativeScroll =
+            (dy < -AXIS_THRESHOLD && gesture.chatCanScrollDown) ||
+            (dy > AXIS_THRESHOLD && gesture.chatCanScrollUp);
+          if (wantsNativeScroll) {
+            // Let the chat list consume the scroll; only when it hits its edge
+            // (or isn't scrollable) does the drag advance the card/chat states.
+            gesture = null;
+            root.classList.remove('is-gesturing');
+            return;
+          }
         }
         if (Math.abs(dx) < AXIS_THRESHOLD && Math.abs(dy) < AXIS_THRESHOLD) return;
         gesture.moved = true;
@@ -1904,11 +2062,13 @@ function setupCarousel(root: HTMLElement): void {
             if (!geom) return;
             const up = -dy;
             const expandP = Math.min(1, up / geom.expandDistance);
-            const chatP = Math.max(
+            const remaining = Math.max(0, up - geom.expandDistance);
+            const chatP = Math.min(1, remaining / geom.revealPx);
+            const fullP = Math.max(
               0,
-              Math.min(1, (up - geom.expandDistance) / geom.revealPx),
+              Math.min(1, (remaining - geom.revealPx) / geom.fullDistance),
             );
-            applyRailDragVisuals(geom, expandP, chatP);
+            applyRailDragVisuals(geom, expandP, chatP, fullP);
           } else if (gesture.railGeom) {
             applyRailDragVisuals(gesture.railGeom, 0, 0);
           }
@@ -1916,9 +2076,38 @@ function setupCarousel(root: HTMLElement): void {
           const geom =
             gesture.railGeom ?? (gesture.railGeom = measureRailDragGeometry());
           if (!geom) return;
-          if (chatOpen) {
+          if (gesture.startedFull) {
             if (dy <= 0) {
-              applyRailDragVisuals(geom, 1, 1);
+              applyRailDragVisuals(geom, 1, 1, 1);
+            } else if (dy <= geom.fullDistance) {
+              applyRailDragVisuals(
+                geom,
+                1,
+                1,
+                Math.max(0, 1 - dy / geom.fullDistance),
+              );
+            } else if (dy <= geom.fullDistance + geom.revealPx) {
+              const cp = Math.max(
+                0,
+                1 - (dy - geom.fullDistance) / geom.revealPx,
+              );
+              applyRailDragVisuals(geom, 1, cp, 0);
+            } else {
+              const p = Math.max(
+                0,
+                1 -
+                  (dy - geom.fullDistance - geom.revealPx) / geom.expandDistance,
+              );
+              applyRailDragVisuals(geom, p, 0, 0);
+            }
+          } else if (chatOpen) {
+            if (dy <= 0) {
+              applyRailDragVisuals(
+                geom,
+                1,
+                1,
+                Math.min(1, -dy / geom.fullDistance),
+              );
             } else if (dy <= geom.revealPx) {
               // Close chat first: the photo follows the finger over the sheet.
               applyRailDragVisuals(geom, 1, Math.max(0, 1 - dy / geom.revealPx));
@@ -1932,8 +2121,15 @@ function setupCarousel(root: HTMLElement): void {
               );
             }
           } else if (dy < 0) {
-            // Opening chat from the photo-only card: surface follows the finger.
-            applyRailDragVisuals(geom, 1, Math.min(1, -dy / geom.revealPx));
+            // Opening chat from the photo-only card: surface follows the finger,
+            // then spills into the full-screen chat phase as the swipe continues.
+            const up = -dy;
+            const chatP = Math.min(1, up / geom.revealPx);
+            const fullP = Math.max(
+              0,
+              Math.min(1, (up - geom.revealPx) / geom.fullDistance),
+            );
+            applyRailDragVisuals(geom, 1, chatP, fullP);
           } else if (dy > 0) {
             // Shrinking the photo-only card toward the rail, 1:1 with the finger.
             applyRailDragVisuals(geom, Math.max(0, 1 - dy / geom.expandDistance), 0);
@@ -2016,44 +2212,149 @@ function setupCarousel(root: HTMLElement): void {
           return;
         }
         const up = -dy;
+        const projectedUp =
+          up + Math.max(0, -finished.velocityY) * DISMISS_VELOCITY_PROJECTION_MS;
         if (up < geom.expandDistance) {
           const p = Math.min(1, up / geom.expandDistance);
-          const projectedUp =
-            up + Math.max(0, -finished.velocityY) * DISMISS_VELOCITY_PROJECTION_MS;
           const projectedP = projectedUp / geom.expandDistance;
           if (
             p >= VERTICAL_DETENT_SNAP_FRACTION ||
             projectedP >= VERTICAL_DETENT_SNAP_FRACTION
           ) {
-            applyState('expanded', selectedIndex, { animate: true, openChat: false });
+            applyState('expanded', selectedIndex, {
+              animate: true,
+              openChat: false,
+              fullChat: false,
+            });
           } else {
             applyState('collapsed', selectedIndex, { animate: true });
           }
           return;
         }
-        const chatTravel = up - geom.expandDistance;
-        const projectedChat =
-          chatTravel + Math.max(0, -finished.velocityY) * DISMISS_VELOCITY_PROJECTION_MS;
-        if (projectedChat >= CHAT_SWIPE_THRESHOLD_PX) {
-          applyState('expanded', selectedIndex, { animate: true, openChat: true });
+        const projectedChat = projectedUp - geom.expandDistance;
+        const projectedFullP = Math.max(
+          0,
+          (projectedUp - geom.expandDistance - geom.revealPx) / geom.fullDistance,
+        );
+        if (projectedFullP >= VERTICAL_DETENT_SNAP_FRACTION) {
+          applyState('expanded', selectedIndex, {
+            animate: true,
+            openChat: true,
+            fullChat: true,
+          });
+        } else if (projectedChat >= CHAT_SWIPE_THRESHOLD_PX) {
+          applyState('expanded', selectedIndex, {
+            animate: true,
+            openChat: true,
+            fullChat: false,
+          });
         } else {
-          applyState('expanded', selectedIndex, { animate: true, openChat: false });
+          applyState('expanded', selectedIndex, {
+            animate: true,
+            openChat: false,
+            fullChat: false,
+          });
+        }
+        return;
+      }
+
+      if (chatFull || finished.startedFull) {
+        if (dy <= 0) {
+          applyState('expanded', selectedIndex, {
+            animate: true,
+            openChat: true,
+            fullChat: true,
+          });
+          return;
+        }
+        const projected = dy + finished.velocityY * DISMISS_VELOCITY_PROJECTION_MS;
+        if (dy <= geom.fullDistance) {
+          const projectedFullP = 1 - projected / geom.fullDistance;
+          if (projectedFullP >= VERTICAL_DETENT_SNAP_FRACTION) {
+            applyState('expanded', selectedIndex, {
+              animate: true,
+              openChat: true,
+              fullChat: true,
+            });
+          } else {
+            applyState('expanded', selectedIndex, {
+              animate: true,
+              openChat: true,
+              fullChat: false,
+            });
+          }
+          return;
+        }
+        if (dy <= geom.fullDistance + geom.revealPx) {
+          const projectedChat = projected - geom.fullDistance;
+          if (projectedChat >= CHAT_SWIPE_THRESHOLD_PX) {
+            applyState('expanded', selectedIndex, {
+              animate: true,
+              openChat: false,
+              fullChat: false,
+            });
+          } else {
+            applyState('expanded', selectedIndex, {
+              animate: true,
+              openChat: true,
+              fullChat: false,
+            });
+          }
+          return;
+        }
+        const extra = dy - geom.fullDistance - geom.revealPx;
+        const projectedExtra = Math.max(
+          0,
+          projected - geom.fullDistance - geom.revealPx,
+        );
+        const collapseAt = geom.expandDistance * VERTICAL_DETENT_SNAP_FRACTION;
+        if (extra >= collapseAt || projectedExtra >= collapseAt) {
+          applyState('collapsed', selectedIndex, { animate: true });
+        } else {
+          applyState('expanded', selectedIndex, {
+            animate: true,
+            openChat: false,
+            fullChat: false,
+          });
         }
         return;
       }
 
       if (chatOpen) {
         if (dy <= 0) {
-          resetDragVisuals();
-          applyRingLayout();
+          const up = -dy;
+          const projectedUp =
+            up + Math.max(0, -finished.velocityY) * DISMISS_VELOCITY_PROJECTION_MS;
+          const projectedFullP = projectedUp / geom.fullDistance;
+          if (projectedFullP >= VERTICAL_DETENT_SNAP_FRACTION) {
+            applyState('expanded', selectedIndex, {
+              animate: true,
+              openChat: true,
+              fullChat: true,
+            });
+          } else {
+            applyState('expanded', selectedIndex, {
+              animate: true,
+              openChat: true,
+              fullChat: false,
+            });
+          }
           return;
         }
         const projected = dy + finished.velocityY * DISMISS_VELOCITY_PROJECTION_MS;
         if (dy <= geom.revealPx) {
           if (projected >= CHAT_SWIPE_THRESHOLD_PX) {
-            applyState('expanded', selectedIndex, { animate: true, openChat: false });
+            applyState('expanded', selectedIndex, {
+              animate: true,
+              openChat: false,
+              fullChat: false,
+            });
           } else {
-            applyState('expanded', selectedIndex, { animate: true, openChat: true });
+            applyState('expanded', selectedIndex, {
+              animate: true,
+              openChat: true,
+              fullChat: false,
+            });
           }
           return;
         }
@@ -2063,7 +2364,11 @@ function setupCarousel(root: HTMLElement): void {
         if (extra >= collapseAt || projectedExtra >= collapseAt) {
           applyState('collapsed', selectedIndex, { animate: true });
         } else {
-          applyState('expanded', selectedIndex, { animate: true, openChat: false });
+          applyState('expanded', selectedIndex, {
+            animate: true,
+            openChat: false,
+            fullChat: false,
+          });
         }
         return;
       }
@@ -2075,7 +2380,11 @@ function setupCarousel(root: HTMLElement): void {
         if (dy >= collapseAt || projected >= collapseAt) {
           applyState('collapsed', selectedIndex, { animate: true });
         } else {
-          applyState('expanded', selectedIndex, { animate: true, openChat: false });
+          applyState('expanded', selectedIndex, {
+            animate: true,
+            openChat: false,
+            fullChat: false,
+          });
         }
         return;
       }
@@ -2083,10 +2392,28 @@ function setupCarousel(root: HTMLElement): void {
       const projectedUp =
         up + Math.max(0, -finished.velocityY) * DISMISS_VELOCITY_PROJECTION_MS;
       if (up > 0) {
-        if (projectedUp >= CHAT_SWIPE_THRESHOLD_PX) {
-          applyState('expanded', selectedIndex, { animate: true, openChat: true });
+        const projectedFullP = Math.max(
+          0,
+          (projectedUp - geom.revealPx) / geom.fullDistance,
+        );
+        if (projectedFullP >= VERTICAL_DETENT_SNAP_FRACTION) {
+          applyState('expanded', selectedIndex, {
+            animate: true,
+            openChat: true,
+            fullChat: true,
+          });
+        } else if (projectedUp >= CHAT_SWIPE_THRESHOLD_PX) {
+          applyState('expanded', selectedIndex, {
+            animate: true,
+            openChat: true,
+            fullChat: false,
+          });
         } else {
-          applyState('expanded', selectedIndex, { animate: true, openChat: false });
+          applyState('expanded', selectedIndex, {
+            animate: true,
+            openChat: false,
+            fullChat: false,
+          });
         }
         return;
       }
@@ -2187,8 +2514,19 @@ function setupCarousel(root: HTMLElement): void {
         return;
       }
       event.preventDefault();
-      if (chatOpen) collapse();
-      else setChatOpen(true);
+      if (!chatOpen) {
+        setChatOpen(true);
+        return;
+      }
+      if (!chatFull) {
+        applyState('expanded', selectedIndex, {
+          animate: true,
+          openChat: true,
+          fullChat: true,
+        });
+        return;
+      }
+      collapse();
     },
     { signal },
   );
@@ -2215,16 +2553,44 @@ function setupCarousel(root: HTMLElement): void {
       } else if (event.key === 'ArrowRight') {
         event.preventDefault();
         step(1);
-      } else if (event.key === 'ArrowUp' && state === 'expanded' && !chatOpen) {
+      } else if (
+        event.key === 'ArrowUp' &&
+        state === 'expanded' &&
+        (!chatOpen || !chatFull)
+      ) {
         event.preventDefault();
-        setChatOpen(true);
+        if (!chatOpen) setChatOpen(true);
+        else {
+          applyState('expanded', selectedIndex, {
+            animate: true,
+            openChat: true,
+            fullChat: true,
+          });
+        }
       } else if (event.key === 'ArrowDown' && state === 'expanded' && chatOpen) {
         event.preventDefault();
-        setChatOpen(false);
+        if (chatFull) {
+          applyState('expanded', selectedIndex, {
+            animate: true,
+            openChat: true,
+            fullChat: false,
+          });
+        } else {
+          setChatOpen(false);
+        }
       } else if (event.key === 'Escape' && state === 'expanded') {
         event.preventDefault();
-        if (chatOpen) setChatOpen(false);
-        else collapse();
+        if (chatFull) {
+          applyState('expanded', selectedIndex, {
+            animate: true,
+            openChat: true,
+            fullChat: false,
+          });
+        } else if (chatOpen) {
+          setChatOpen(false);
+        } else {
+          collapse();
+        }
       }
     },
     { signal },
@@ -2234,7 +2600,7 @@ function setupCarousel(root: HTMLElement): void {
   // expansion anchored to the host's top edge.
   const onResize = (): void => {
     if (!gesture) {
-      if (state === 'expanded') updateExpandedLift();
+      if (state === 'expanded' && root.dataset.chatFull !== 'true') updateExpandedLift();
       applyRingLayout();
       syncChatScrollability();
     }
@@ -2252,7 +2618,7 @@ function setupCarousel(root: HTMLElement): void {
     hydrateCardImage(card.querySelector<HTMLImageElement>('.story-carousel__image')),
   );
   applyChatMode();
-  applyState(state, selectedIndex, { animate: false, openChat: chatOpen });
+  applyState(state, selectedIndex, { animate: false, openChat: chatOpen, fullChat: chatFull });
   if (state === 'expanded' && chatOpen) {
     if (initialCommentLanding) scrollChatToBottom(selectedIndex);
     else scrollChatToModeEdge(selectedIndex);

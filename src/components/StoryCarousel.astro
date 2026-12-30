@@ -35,6 +35,7 @@ interface Props {
   now: TimeInput;
   initialExpandedIndex?: number | null;
   initialChatOpen?: boolean;
+  initialChatFull?: boolean;
   /** Signed-in viewer DID, used to mark their own comments on the right in room mode. */
   viewerDid?: string;
   idPrefix?: string;
@@ -51,6 +52,7 @@ const {
   now,
   initialExpandedIndex = null,
   initialChatOpen = false,
+  initialChatFull = false,
   viewerDid = '',
   idPrefix = '',
   showComposer = true,
@@ -69,6 +71,7 @@ const initialState: 'expanded' | 'collapsed' =
     ? 'expanded'
     : 'collapsed';
 const initialActiveChatOpen = initialState === 'expanded' && initialChatOpen;
+const initialActiveChatFull = initialActiveChatOpen && initialChatFull;
 
 function shortRepo(repo: string): string {
   const tail = repo.replace(/^did:(plc|web):/, '') || repo;
@@ -184,6 +187,7 @@ function placeholderVariantFor(index: number): PlaceholderVariant {
     data-state={initialState}
     data-selected-index={safeSelected}
     data-chat-open={initialActiveChatOpen ? 'true' : 'false'}
+    data-chat-full={initialActiveChatFull ? 'true' : 'false'}
     data-chat-mode="comments"
     data-focus-direction="ltr"
     data-viewer-did={viewerDid}
@@ -444,18 +448,14 @@ function placeholderVariantFor(index: number): PlaceholderVariant {
     </div>
 
     <div class="story-carousel__controls">
-      <div class="story-carousel__meta">
-        <span class="story-carousel__active-handle" data-carousel-handle>{active.authorHandle}</span>
-        <button class="story-carousel__open-chat" type="button" data-carousel-open-chat>
-          open chat
-        </button>
-      </div>
+      <span class="story-carousel__active-handle" data-carousel-handle>{active.authorHandle}</span>
       <button
         class="story-carousel__comments-toggle"
         type="button"
         data-carousel-chat-toggle
         aria-controls={active.chatAnchorId}
         aria-expanded={initialActiveChatOpen ? 'true' : 'false'}
+        aria-label={`Story chat: ${activeCommentsLabel}`}
       >
         {activeCommentsLabel}
       </button>
@@ -705,10 +705,112 @@ function placeholderVariantFor(index: number): PlaceholderVariant {
     user-select: none;
   }
 
-  .story-carousel[data-state='expanded'] {
+  .story-carousel[data-state='expanded'],
+  .story-carousel.is-rail-dragging {
     z-index: 12;
+  }
+
+  .story-carousel[data-state='expanded'] {
     margin-top: calc(var(--sc-expanded-lift, 0px) * -1);
     --sc-active-w: var(--sc-expanded-w);
+  }
+
+  /* 4th state: full-width chat with the image card bottom still on screen. */
+  .story-carousel[data-chat-full='true'] {
+    position: absolute;
+    inset: 0;
+    z-index: 12;
+    width: 100%;
+    height: 100%;
+    margin-top: 0 !important;
+  }
+
+  .story-carousel[data-chat-full='true'] .story-carousel__stage {
+    flex: 1 1 auto;
+    height: 100%;
+  }
+
+  .story-carousel[data-chat-full='true'] .story-carousel__viewport,
+  .story-carousel[data-chat-full='true'] .story-carousel__track {
+    height: 100%;
+  }
+
+  .story-carousel[data-chat-full='true'] .story-carousel__track {
+    align-items: start;
+  }
+
+  /* Keep the sibling cards on their expanded-ring track while the active
+     card alone escapes the grid to fill the anchored full-chat sheet. */
+  .story-carousel[data-chat-full='true'] .story-carousel__slot {
+    top: var(--sc-expanded-top, 8px);
+  }
+
+  .story-carousel[data-chat-full='true']
+    .story-carousel__slot:has(> .story-carousel__card[data-active='true']) {
+    position: static;
+    top: auto;
+    width: 0;
+    height: 0;
+    transform: none;
+    will-change: auto;
+  }
+
+  .story-carousel[data-chat-full='true'] .story-carousel__card[data-active='true'] {
+    position: absolute;
+    /* Anchor the bottom of the chat sheet to the expanded card's bottom
+       edge (where it already sits with chat open); grow upward by moving
+       the image card top further up instead of pushing the bottom down. */
+    top: calc(
+      var(--sc-expanded-top, 8px) * 2 + var(--sc-expanded-h) + 112px - 100%
+    );
+    /* Cap the full-chat sheet at ~800px and center it on wide screens. */
+    right: max(0px, calc(50% - 400px));
+    bottom: auto;
+    left: max(0px, calc(50% - 400px));
+    width: auto;
+    height: calc(100% - var(--sc-expanded-top, 8px) - 112px);
+    max-width: none;
+    --sc-chat-reveal: 68%;
+  }
+
+  .story-carousel[data-chat-full='true'][data-state='expanded']
+    .story-carousel__controls {
+    position: absolute;
+    top: calc(var(--sc-expanded-top, 8px) + var(--sc-expanded-h) + 8px);
+    left: 50%;
+    margin: 0;
+    transform: translateX(-50%);
+  }
+
+  .story-carousel[data-chat-full='true'] .story-carousel__chat {
+    padding: 14px 20px 80px;
+    max-width: none;
+  }
+
+  .story-carousel.is-chat-full-dragging {
+    z-index: 12;
+  }
+
+  .story-carousel.is-chat-full-dragging .story-carousel__stage {
+    align-items: flex-start;
+  }
+
+  .story-carousel[data-state='expanded'].is-chat-full-dragging
+    .story-carousel__controls {
+    position: absolute;
+    top: calc(
+      var(--sc-expanded-h) + 8px + var(--sc-full-chat-controls-lift, 0px)
+    );
+    left: 50%;
+    margin: 0;
+    transform: translateX(-50%);
+    pointer-events: none;
+  }
+
+  .story-carousel.is-chat-full-dragging .story-carousel__card[data-current='true'] {
+    border-radius: calc(
+      var(--sc-card-radius-active) * (1 - var(--sc-chat-full-p, 0))
+    );
   }
 
   .story-carousel__stage {
@@ -1694,6 +1796,7 @@ function placeholderVariantFor(index: number): PlaceholderVariant {
     pointer-events: none;
     transition:
       opacity 140ms ease,
+      height var(--sc-duration) var(--sc-ease),
       z-index 0s linear 0s;
   }
 
@@ -1707,6 +1810,7 @@ function placeholderVariantFor(index: number): PlaceholderVariant {
     pointer-events: auto;
     transition:
       opacity 180ms ease 20ms,
+      height var(--sc-duration) var(--sc-ease),
       z-index 0s linear var(--sc-duration);
   }
 
@@ -1832,8 +1936,10 @@ function placeholderVariantFor(index: number): PlaceholderVariant {
     flex: 1 1 auto;
     align-content: start;
     gap: 8px;
+    width: 100%;
+    max-width: 720px;
     min-height: 0;
-    margin: 0;
+    margin: 0 auto;
     padding: 10px 2px 8px 0;
     overflow-x: hidden;
     overflow-y: auto;
@@ -2041,7 +2147,7 @@ function placeholderVariantFor(index: number): PlaceholderVariant {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-areas:
-      'meta meta'
+      'handle comments'
       'progress progress';
     align-items: center;
     gap: 4px 12px;
@@ -2061,21 +2167,15 @@ function placeholderVariantFor(index: number): PlaceholderVariant {
     pointer-events: none;
   }
 
-  .story-carousel.is-rail-dragging .story-carousel__meta {
+  .story-carousel.is-rail-dragging .story-carousel__active-handle {
     opacity: calc(1 - var(--sc-rail-drag-p, 0));
     transition: none;
   }
 
-  .story-carousel.is-rail-dragging[data-state='expanded']
-    .story-carousel__comments-toggle {
-    opacity: var(--sc-rail-drag-p, 0);
-    transition: none;
-  }
-
   .story-carousel[data-state='expanded'] .story-carousel__controls {
-    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) auto;
     grid-template-areas:
-      'comments progress'
+      'progress comments'
       'composer composer';
     width: var(--sc-expanded-w);
     max-width: calc(100% - 20px);
@@ -2085,63 +2185,45 @@ function placeholderVariantFor(index: number): PlaceholderVariant {
 
   .story-carousel--no-composer[data-state='expanded'] .story-carousel__controls,
   .story-carousel[data-carousel-live='true'][data-state='expanded'] .story-carousel__controls {
-    grid-template-areas: 'comments progress';
+    grid-template-areas: 'progress comments';
   }
 
   .story-carousel[data-carousel-live='true'] .story-carousel__composer-wrap {
     display: none;
   }
 
-  .story-carousel__meta {
-    display: flex;
-    grid-area: meta;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 12px;
-    min-height: 14px;
-    margin-top: 0;
-  }
-
-  .story-carousel[data-state='expanded'] .story-carousel__meta {
-    display: none;
-  }
-
   .story-carousel__active-handle {
+    grid-area: handle;
     overflow: hidden;
     min-width: 0;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
 
-  .story-carousel__open-chat {
-    flex: none;
-    padding: 0;
-    border: 0;
-    color: var(--accent);
-    background: transparent;
-    font: inherit;
-    font-weight: 500;
-    cursor: pointer;
+  .story-carousel[data-state='expanded'] .story-carousel__active-handle {
+    display: none;
   }
 
   .story-carousel__comments-toggle {
-    display: none;
+    display: inline-flex;
     grid-area: comments;
     align-items: center;
-    min-height: 44px;
+    justify-content: flex-end;
+    justify-self: end;
+    min-height: 0;
     padding: 0;
     border: 0;
     color: var(--accent);
     background: transparent;
     font: inherit;
-    font-size: 10px;
     font-weight: 500;
+    line-height: inherit;
+    white-space: nowrap;
     cursor: pointer;
   }
 
   .story-carousel[data-state='expanded'] .story-carousel__comments-toggle {
-    display: inline-flex;
-    justify-self: start;
+    min-height: 44px;
   }
 
   .story-carousel__progress {
@@ -2157,9 +2239,9 @@ function placeholderVariantFor(index: number): PlaceholderVariant {
   }
 
   .story-carousel[data-state='expanded'] .story-carousel__progress {
-    justify-self: end;
+    justify-self: stretch;
     width: 100%;
-    max-width: 180px;
+    max-width: none;
     margin-inline: 0;
   }
 
@@ -2368,7 +2450,6 @@ function placeholderVariantFor(index: number): PlaceholderVariant {
       transform: scale(1.15, 1.25);
     }
 
-    .story-carousel__open-chat:hover,
     .story-carousel__comments-toggle:hover {
       text-decoration: underline;
     }

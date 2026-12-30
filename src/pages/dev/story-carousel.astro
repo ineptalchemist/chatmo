@@ -250,7 +250,9 @@ type ScreenKey =
   | 'mobile-expanded'
   | 'desktop-expanded'
   | 'mobile-expanded-chat'
-  | 'desktop-expanded-chat';
+  | 'desktop-expanded-chat'
+  | 'mobile-full-chat'
+  | 'desktop-full-chat';
 
 interface ScreenDef {
   key: ScreenKey;
@@ -259,6 +261,7 @@ interface ScreenDef {
   note: string;
   expanded?: boolean;
   chatOpen?: boolean;
+  chatFull?: boolean;
 }
 
 const ALL_SCREENS: ScreenDef[] = [
@@ -303,6 +306,24 @@ const ALL_SCREENS: ScreenDef[] = [
     note: '1440×900 · vertical lift reveals the 42% underlay chat with story comments and composer',
     expanded: true,
     chatOpen: true,
+  },
+  {
+    key: 'mobile-full-chat',
+    frame: 'mobile',
+    title: 'Mobile · full-width chat (4th state)',
+    note: '390×844 · continue up past open chat: chat spans the screen edges while the image card bottom stays visible above the reply dock',
+    expanded: true,
+    chatOpen: true,
+    chatFull: true,
+  },
+  {
+    key: 'desktop-full-chat',
+    frame: 'desktop',
+    title: 'Desktop · full-width chat (4th state)',
+    note: '1440×900 · continue up past open chat: chat spans the screen edges while the image card bottom stays visible above the reply dock',
+    expanded: true,
+    chatOpen: true,
+    chatFull: true,
   },
 ];
 
@@ -384,6 +405,7 @@ const shownScreens = selected ? [selected] : ALL_SCREENS.filter((screen) => DEFA
                   now={NOW}
                   initialExpandedIndex={screen.expanded ? 0 : null}
                   initialChatOpen={screen.chatOpen ?? false}
+                  initialChatFull={screen.chatFull ?? false}
                   viewerDid={YOU_REPO}
                   idPrefix={`${screen.key}-`}
                   showComposer={false}
@@ -513,10 +535,6 @@ const shownScreens = selected ? [selected] : ALL_SCREENS.filter((screen) => DEFA
     padding-top: 12px;
   }
 
-  .screen :global(.topbar) {
-    transition: opacity 0.16s ease;
-  }
-
   .screen-dock {
     position: relative;
     z-index: 13;
@@ -526,18 +544,6 @@ const shownScreens = selected ? [selected] : ALL_SCREENS.filter((screen) => DEFA
     width: 100%;
     margin-top: auto;
     padding-bottom: var(--story-dock-bottom);
-  }
-
-  .screen:has(:global(.story-carousel[data-state='expanded'])) :global(.topbar) {
-    opacity: 0;
-    visibility: hidden;
-    pointer-events: none;
-  }
-
-  .screen:has(:global(.story-carousel.is-rail-dragging)) :global(.topbar) {
-    transition: none;
-    opacity: calc(1 - var(--sc-rail-drag-p, 0));
-    pointer-events: none;
   }
 
   /* Story dock <-> reply bar morph: one shared pill surface whose width

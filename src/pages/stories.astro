@@ -487,23 +487,6 @@ const viewPromise: Promise<StoriesView> = (async () => {
      in the middle, dock at the bottom) without waiting for the PDS reads. */
   .stories-screen > :global(.topbar) {
     order: 1;
-    transition: opacity 0.16s ease;
-  }
-
-  .stories-screen:has(:global(.story-carousel[data-state='expanded'])) > :global(.topbar),
-  .stories-screen:has(:global(.story-carousel[data-state='expanded']))
-    > :where(.stories-active-count) {
-    opacity: 0;
-    visibility: hidden;
-    pointer-events: none;
-  }
-
-  .stories-screen:has(:global(.story-carousel.is-rail-dragging)) > :global(.topbar),
-  .stories-screen:has(:global(.story-carousel.is-rail-dragging))
-    > :where(.stories-active-count) {
-    transition: none;
-    opacity: calc(1 - var(--sc-rail-drag-p, 0));
-    pointer-events: none;
   }
 
   .stories-screen > :where(.stories-alerts) {
