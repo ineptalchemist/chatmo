@@ -71,6 +71,8 @@ export async function createOAuthClient(deps: OAuthClientDeps = {}): Promise<Nod
       client_id: config.clientId,
       client_name: 'chatmo',
       client_uri: config.origin,
+      tos_uri: `${config.origin}/terms`,
+      policy_uri: `${config.origin}/privacy`,
       redirect_uris: [config.redirectUri],
       grant_types: ['authorization_code', 'refresh_token'],
       scope: config.scope,

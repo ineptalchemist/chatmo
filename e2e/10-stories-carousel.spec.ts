@@ -577,10 +577,14 @@ test('live collapsed rail scrolls continuously and settles back to even card spa
     }
   };
 
-  // A single long drag crosses the rail continuously to the next card.
+  // A single long drag crosses the rail continuously to the next card and
+  // settles once the spring reaches the notch (poll instead of a fixed wait:
+  // the settle frame can land slightly later under CI load).
   await drag(-420);
-  await page.waitForTimeout(550);
   await expect(carousel).toHaveAttribute('data-selected-index', '1');
+  await expect
+    .poll(async () => (await metrics()).trackTransform, { timeout: 5_000 })
+    .toBe('translate3d(0px, 0px, 0px)');
   let after = await metrics();
   expect(after.active).not.toBeNull();
   if (after.active) {
@@ -593,8 +597,10 @@ test('live collapsed rail scrolls continuously and settles back to even card spa
 
   // Dragging back returns to the first card with the same even spacing.
   await drag(420);
-  await page.waitForTimeout(550);
   await expect(carousel).toHaveAttribute('data-selected-index', '0');
+  await expect
+    .poll(async () => (await metrics()).trackTransform, { timeout: 5_000 })
+    .toBe('translate3d(0px, 0px, 0px)');
   after = await metrics();
   if (after.active) {
     expect(Math.round(after.active.x + after.active.w / 2)).toBe(195);
@@ -608,8 +614,10 @@ test('live collapsed rail scrolls continuously and settles back to even card spa
     await page.mouse.wheel(30, 0);
     await page.waitForTimeout(18);
   }
-  await page.waitForTimeout(650);
   await expect(carousel).toHaveAttribute('data-selected-index', '1');
+  await expect
+    .poll(async () => (await metrics()).trackTransform, { timeout: 5_000 })
+    .toBe('translate3d(0px, 0px, 0px)');
   after = await metrics();
   expect(after.trackTransform).toBe('translate3d(0px, 0px, 0px)');
   if (after.active) {

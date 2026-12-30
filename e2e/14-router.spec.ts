@@ -118,7 +118,7 @@ test('data-astro-reload forms keep full-document navigation', async ({ page }) =
   await setWindowMarker(page);
   await page.getByRole('button', { name: /^sign out$/i }).click();
   await expect(page).toHaveURL(`${ORIGIN}/?signedout=1`);
-  await expect(page.getByRole('heading', { name: 'come on in' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'create your space' })).toBeVisible();
   await expect(page.getByRole('status')).toHaveText("you've been signed out.");
   expect(await windowMarker(page)).toBeUndefined();
   await expect(page.locator('form[action="/login"]')).toHaveAttribute('data-astro-reload', '');

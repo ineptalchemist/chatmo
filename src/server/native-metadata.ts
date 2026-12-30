@@ -31,6 +31,8 @@ export interface NativeClientMetadata {
   client_id: string;
   client_name: string;
   client_uri: string;
+  tos_uri: string;
+  policy_uri: string;
   application_type: 'native';
   token_endpoint_auth_method: 'none';
   dpop_bound_access_tokens: true;
@@ -60,6 +62,8 @@ export function nativeClientMetadata(origin: string): NativeClientMetadata {
     client_id: `${base}${NATIVE_CLIENT_ID_PATH}`,
     client_name: NATIVE_CLIENT_NAME,
     client_uri: base,
+    tos_uri: `${base}/terms`,
+    policy_uri: `${base}/privacy`,
     application_type: 'native',
     token_endpoint_auth_method: 'none',
     dpop_bound_access_tokens: true,

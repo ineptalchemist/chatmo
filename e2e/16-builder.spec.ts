@@ -14,7 +14,7 @@ test('home builder: hub entry, save, uploads, validation and reset', async ({ pa
   // Signed-out visits redirect to the sign-in landing page.
   await page.goto('/profile/home');
   await expect(page).toHaveURL(`${ORIGIN}/`);
-  await expect(page.getByRole('heading', { name: 'come on in' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'create your space' })).toBeVisible();
 
   await signIn(page, 'dave');
 

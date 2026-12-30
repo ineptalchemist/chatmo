@@ -302,7 +302,7 @@ test('direct messages: safe send/reply/delete, non-mutual denial and unfriend hi
   // Signed-out visits redirect to the sign-in landing page.
   await page.goto('/messages');
   await expect(page).toHaveURL(`${ORIGIN}/`);
-  await expect(page.getByRole('heading', { name: 'come on in' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'create your space' })).toBeVisible();
   await page.goto(`/messages/${aliceDid}`);
   await expect(page).toHaveURL(`${ORIGIN}/`);
 

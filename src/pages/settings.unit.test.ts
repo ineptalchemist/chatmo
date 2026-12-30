@@ -57,6 +57,9 @@ describe('D42 unlinked /settings framework', () => {
     expect(html).toContain('data-palette-choice="pearl-dark"');
     expect(html).toContain('data-palette-choice="sunfade-light"');
     expect(html).toContain('data-motion-toggle');
+    expect(html).toContain('data-feedback-prompt');
+    expect(html).toContain('href="mailto:liminal.architect@proton.me?subject=chatmo%20feedback"');
+    expect(html).toContain('<strong>leave feedback</strong>');
     expect(html).not.toContain('Settings sections will appear here.');
     expect(html).not.toContain('Account deletion');
   });
@@ -82,10 +85,14 @@ describe('D42 unlinked /settings framework', () => {
 
     expect(html).toContain('data-settings-state="ready"');
     expect(html).toContain('<ul');
-    expect(html.match(/<li\b/g)).toHaveLength(1);
+    // one ready section row plus the two fixed policy links
+    expect(html.match(/<li\b/g)).toHaveLength(3);
     expect(html).toContain('href="/settings/sessions"');
     expect(html).toContain('<strong>Sessions</strong>');
     expect(html).toContain('<span>Manage sessions on signed-in devices.</span>');
+    expect(html).toContain('aria-label="Policies"');
+    expect(html).toContain('href="/privacy"');
+    expect(html).toContain('href="/terms"');
     expect(html).not.toContain('Account deletion');
     expect(html).not.toContain('Permanently delete this chatmo account.');
   });

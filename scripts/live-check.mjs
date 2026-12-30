@@ -156,6 +156,14 @@ export function validateClientMetadata(metadata, origin) {
   if (metadata.jwks_uri !== expectedJwks) {
     errors.push(`jwks_uri should be ${expectedJwks}`);
   }
+  const expectedTos = `${origin}/terms`;
+  if (metadata.tos_uri !== expectedTos) {
+    errors.push(`tos_uri should be ${expectedTos}`);
+  }
+  const expectedPolicy = `${origin}/privacy`;
+  if (metadata.policy_uri !== expectedPolicy) {
+    errors.push(`policy_uri should be ${expectedPolicy}`);
+  }
   if (typeof metadata.scope !== 'string') {
     errors.push('scope should be a string');
   } else {

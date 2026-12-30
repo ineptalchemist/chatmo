@@ -19,6 +19,8 @@ function validMetadata() {
     client_id: `${ORIGIN}/client-metadata.json`,
     redirect_uris: [`${ORIGIN}/oauth/callback`],
     jwks_uri: `${ORIGIN}/jwks.json`,
+    tos_uri: `${ORIGIN}/terms`,
+    policy_uri: `${ORIGIN}/privacy`,
     scope: SCOPE,
   };
 }
@@ -95,6 +97,11 @@ describe('live-check pure validators', () => {
     expect(wrongOrigin.join('\n')).toMatch(/client_id should be https:\/\/other\.example\/client-metadata\.json/);
     expect(wrongOrigin.join('\n')).toMatch(/redirect_uris should be exactly/);
     expect(wrongOrigin.join('\n')).toMatch(/jwks_uri should be https:\/\/other\.example\/jwks\.json/);
+    expect(wrongOrigin.join('\n')).toMatch(/tos_uri should be https:\/\/other\.example\/terms/);
+    expect(wrongOrigin.join('\n')).toMatch(/policy_uri should be https:\/\/other\.example\/privacy/);
+
+    const missingPolicy = validateClientMetadata({ ...metadata, policy_uri: undefined }, ORIGIN);
+    expect(missingPolicy).toContain(`policy_uri should be ${ORIGIN}/privacy`);
 
     const missing = validateClientMetadata(
       { ...metadata, scope: SCOPE.replace('atproto', '').trim() },

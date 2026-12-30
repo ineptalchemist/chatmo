@@ -5,6 +5,7 @@
 // (native POST /login with data-astro-reload), and a quiet mantra footer.
 // Props: errorMessage, signedOut. Shared by / (src/pages/index.astro) and /dev/landing.
 import SparkleGroup from './SparkleGroup.astro';
+import ContactCard from './ContactCard.astro';
 
 interface Props {
   errorMessage?: string | null;
@@ -47,6 +48,23 @@ const PALETTE_DOTS = [
 
       <div class="landing-main">
         <section class="landing-hero" aria-label="Welcome to chatmo">
+          <div class="hero-intro">
+            <div class="hero-eyebrow">
+              <span class="d45-eyebrow hero-eyebrow__alpha">
+                <i class="d45-status-dot" aria-hidden="true"></i>
+                alpha release
+              </span>
+              <span class="hero-eyebrow__sep" aria-hidden="true">·</span>
+              <a class="hero-eyebrow__link" href="/privacy">privacy policy</a>
+              <span class="hero-eyebrow__sep" aria-hidden="true">·</span>
+              <a class="hero-eyebrow__link" href="/terms">acceptable use</a>
+            </div>
+            <h1 class="hero-title" id="sign-in-title">Hang out in your own space — directly on the Atmosphere.</h1>
+            <p class="hero-lead">
+              Share 24-hour stories and make each one a cozy, members-only chatroom for your friends, using Bluesky, or any other atmosphere PDS.
+            </p>
+          </div>
+
           <div class="hero-postcard" aria-label="Live story preview">
             <div class="showcase-viewport" id="showcase-viewport" data-chat-open="false">
               <article
@@ -140,23 +158,11 @@ const PALETTE_DOTS = [
             </div>
           </div>
 
-          <div class="hero-signin-col">
-            <div class="hero-intro">
-              <p class="d45-eyebrow hero-eyebrow">
-                <i class="d45-status-dot" aria-hidden="true"></i>
-                members-only stories
-              </p>
-              <h1 class="hero-title" id="sign-in-title">Easy chat, directly on the Atmosphere.</h1>
-              <p class="hero-lead">
-                24-hour stories and cozy chats in your own space — shared only with your circle.
-              </p>
-            </div>
-
-            <section class="d45-group-card signin-card" aria-labelledby="signin-heading">
+          <section class="d45-group-card signin-card" aria-labelledby="signin-heading">
               <div class="signin-card__head">
-                <h2 id="signin-heading">come on in</h2>
+                <h2 id="signin-heading">create your space</h2>
                 <span class="signin-card__sparkle" aria-hidden="true">
-                  <SparkleGroup variant="cluster" tone="iris" />
+                  <SparkleGroup variant="wordmark" />
                 </span>
               </div>
 
@@ -171,7 +177,7 @@ const PALETTE_DOTS = [
                 <div class="signin-field">
                   <div class="signin-field__row">
                     <label class="signin-field__label" for="handle">Atmosphere handle</label>
-                    <span class="signin-field__hint" id="handle-hint">any PDS works</span>
+                    <span class="signin-field__hint" id="handle-hint">any PDS works (we think)</span>
                   </div>
                   <input
                     class="signin-input"
@@ -179,7 +185,7 @@ const PALETTE_DOTS = [
                     name="handle"
                     type="text"
                     inputmode="url"
-                    placeholder="maya.bsky.social"
+                    placeholder="you.bsky.social"
                     autocomplete="username"
                     autocapitalize="none"
                     autocorrect="off"
@@ -190,7 +196,7 @@ const PALETTE_DOTS = [
                   />
                 </div>
                 <button class="d45-pill-btn d45-pill-btn--primary signin-submit" type="submit">
-                  continue
+                  blast off
                   <svg class="signin-arrow" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
                     <path
                       d="M5 12h13M12.5 5.5 19 12l-6.5 6.5"
@@ -203,19 +209,19 @@ const PALETTE_DOTS = [
                   </svg>
                 </button>
                 <p class="signin-note" id="handle-note">
-                  no password — approve scoped access on your own server.
+                  chatmo doesn't save your password or access your whole account — it only needs the permissions to run your chatmo space.
                 </p>
               </form>
-            </section>
-          </div>
+          </section>
         </section>
       </div>
 
       <footer class="landing-footer">
         <p class="landing-footer__mantra">no feed · no strangers · just your circle</p>
         <p class="landing-footer__alpha">
-          alpha build · access controlled by you on AT Protocol · e2e encryption not yet enabled
+          alpha build · bugs may occur · your space is members-only, but not encrypted · be careful what you post
         </p>
+        <p class="landing-footer__contact"><ContactCard /></p>
       </footer>
     </div>
   </div>
@@ -331,13 +337,13 @@ const PALETTE_DOTS = [
     flex: 1 1 auto;
     display: flex;
     align-items: center;
-    padding-block: 24px 28px;
+    padding-block: 28px 34px;
   }
 
   .landing-hero {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    gap: 22px;
+    gap: 26px;
     width: 100%;
     max-width: 380px;
     margin-inline: auto;
@@ -455,11 +461,11 @@ const PALETTE_DOTS = [
   .postcard-overlay {
     position: absolute;
     z-index: 3;
-    right: 16px;
-    bottom: 14px;
-    left: 16px;
+    right: 18px;
+    bottom: 16px;
+    left: 18px;
     display: grid;
-    gap: 10px;
+    gap: 12px;
     color: var(--ink-on-scene);
   }
 
@@ -620,12 +626,12 @@ const PALETTE_DOTS = [
     align-items: center;
     justify-content: space-between;
     width: 100%;
-    padding-inline: 6px;
+    padding-inline: 8px;
   }
 
   .showcase-caption {
     color: var(--muted);
-    font-size: 9.5px;
+    font-size: 10px;
     letter-spacing: 0.03em;
   }
 
@@ -662,40 +668,66 @@ const PALETTE_DOTS = [
   }
 
   /* Intro + cozy sign-in card */
-  .hero-signin-col {
-    display: flex;
-    flex-direction: column;
-    gap: 16px;
+  .hero-intro {
     width: 100%;
   }
 
   .hero-eyebrow {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 10px;
+    color: var(--muted);
+    font-size: 9px;
+    font-weight: 500;
+    line-height: 1.2;
+    letter-spacing: 0.11em;
+  }
+
+  .hero-eyebrow__alpha {
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    margin-bottom: 8px;
+    margin: 0;
+  }
+
+  .hero-eyebrow__sep {
+    color: color-mix(in srgb, var(--muted) 62%, transparent);
+  }
+
+  .hero-eyebrow__link {
+    color: var(--accent);
+    letter-spacing: 0.11em;
+    text-decoration: none;
+    text-transform: uppercase;
+  }
+
+  .hero-eyebrow__link:focus-visible {
+    outline: 2px solid var(--focus-ring-shell);
+    outline-offset: 2px;
   }
 
   .hero-title {
-    margin: 0 0 10px;
+    margin: 0 0 14px;
     color: var(--ink);
     font-family: var(--font-wordmark);
     font-size: clamp(24px, 6.2vw, 38px);
     font-weight: 700;
-    line-height: 1.1;
+    line-height: 1.14;
     letter-spacing: -0.04em;
   }
 
   .hero-lead {
     margin: 0;
     color: var(--muted);
-    font-size: 12.5px;
-    line-height: 1.55;
+    font-size: 13px;
+    line-height: 1.62;
   }
 
   .signin-card {
-    padding: 20px;
-    border-radius: 22px;
+    padding: 24px 22px;
+    border-radius: 24px;
   }
 
   .signin-card__head {
@@ -703,7 +735,7 @@ const PALETTE_DOTS = [
     align-items: center;
     justify-content: space-between;
     gap: 12px;
-    margin-bottom: 14px;
+    margin-bottom: 18px;
   }
 
   .signin-card__head h2 {
@@ -716,20 +748,18 @@ const PALETTE_DOTS = [
   }
 
   .signin-card__sparkle {
-    --sparkle-cluster-main: 14px;
-    --sparkle-cluster-small: 7px;
-    --sparkle-cluster-gap: 1px;
-    --sparkle-cluster-offset: 4px;
+    display: inline-flex;
+    flex: none;
     pointer-events: none;
   }
 
   .sign-in__alert,
   .sign-in__notice {
-    margin: 0 0 14px;
-    padding: 10px 14px;
-    border-radius: 12px;
+    margin: 0 0 16px;
+    padding: 12px 16px;
+    border-radius: 14px;
     font-size: 11.5px;
-    line-height: 1.45;
+    line-height: 1.5;
   }
 
   .sign-in__alert {
@@ -746,12 +776,12 @@ const PALETTE_DOTS = [
 
   .sign-in__form {
     display: grid;
-    gap: 12px;
+    gap: 16px;
   }
 
   .signin-field {
     display: grid;
-    gap: 6px;
+    gap: 8px;
   }
 
   .signin-field__row {
@@ -775,8 +805,8 @@ const PALETTE_DOTS = [
   .signin-input {
     width: 100%;
     min-width: 0;
-    height: 46px;
-    padding-inline: 16px;
+    height: 50px;
+    padding-inline: 18px;
     border: 1px solid var(--glass-surface-border);
     border-radius: 999px;
     background: color-mix(in srgb, var(--shell) 86%, var(--shell-2));
@@ -798,7 +828,7 @@ const PALETTE_DOTS = [
 
   .signin-submit {
     width: 100%;
-    height: 46px;
+    height: 50px;
     font-size: 13px;
   }
 
@@ -808,18 +838,19 @@ const PALETTE_DOTS = [
   }
 
   .signin-note {
-    margin: 2px 0 0;
+    margin: 4px 0 0;
     color: var(--muted);
     font-size: 10.5px;
-    line-height: 1.45;
+    line-height: 1.55;
     text-align: center;
   }
 
   /* Quiet footer */
   .landing-footer {
     display: grid;
-    gap: 6px;
-    padding-top: 14px;
+    gap: 8px;
+    padding-top: 18px;
+    padding-inline: 8px;
     text-align: center;
   }
 
@@ -831,10 +862,21 @@ const PALETTE_DOTS = [
   }
 
   .landing-footer__alpha {
-    margin: 0;
+    margin: 0 auto;
+    max-width: 620px;
     color: var(--muted);
     font-size: 9.5px;
-    opacity: 0.72;
+    line-height: 1.55;
+    opacity: 0.78;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .hero-eyebrow__link:hover {
+      color: var(--accent);
+      text-decoration: underline;
+      text-decoration-thickness: 1px;
+      text-underline-offset: 2px;
+    }
   }
 
   /* Atmospheric story artwork scenes (18-neon-final/scenes.css) */
@@ -1142,8 +1184,27 @@ const PALETTE_DOTS = [
 
     .landing-hero {
       grid-template-columns: 340px minmax(0, 1fr);
-      gap: 48px;
+      column-gap: 56px;
+      row-gap: 24px;
       max-width: none;
+    }
+
+    .hero-postcard {
+      grid-column: 1;
+      grid-row: 1 / span 2;
+      align-self: center;
+    }
+
+    .hero-intro {
+      grid-column: 2;
+      grid-row: 1;
+      align-self: end;
+    }
+
+    .signin-card {
+      grid-column: 2;
+      grid-row: 2;
+      align-self: start;
     }
 
     .showcase-viewport {
@@ -1151,7 +1212,7 @@ const PALETTE_DOTS = [
     }
 
     .signin-card {
-      padding: 24px;
+      padding: 28px 28px 26px;
     }
   }
 </style>

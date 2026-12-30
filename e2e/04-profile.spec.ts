@@ -42,6 +42,7 @@ test('friends, login and error screens keep geometry, inner scroll and safe-area
   // Login: 390x844 approved geometry, internal scroll and safe padding.
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
+  await page.evaluate(() => document.fonts.ready.then(() => true));
   const loginPage = await innerScroller('.page');
   expect(loginPage.overflowY).toBe('auto');
   expect(loginPage.overscrollBehavior).toBe('contain');
@@ -53,7 +54,7 @@ test('friends, login and error screens keep geometry, inner scroll and safe-area
   expect(box).not.toBeNull();
   if (box) {
     expect(Math.round(box.x)).toBe(20);
-    expect(Math.round(box.y)).toBe(100);
+    expect(Math.round(box.y)).toBe(332);
     expect(Math.round(box.width)).toBe(350);
     expect(Math.round(box.height)).toBe(340);
   }
@@ -61,7 +62,7 @@ test('friends, login and error screens keep geometry, inner scroll and safe-area
   expect(box).not.toBeNull();
   if (box) {
     expect(Math.round(box.x)).toBe(20);
-    expect(Math.round(box.y)).toBe(660);
+    expect(Math.round(box.y)).toBe(752);
     expect(Math.round(box.width)).toBe(350);
   }
   // The 390x844 frame content exceeds the shell by a few pixels: it scrolls
@@ -99,9 +100,13 @@ test('friends, login and error screens keep geometry, inner scroll and safe-area
     }
   }
 
-  // Desktop login 1440x900 geometry is unchanged.
+  // Desktop login 1440x900 geometry matches the redesigned two-column landing.
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/');
+  await page.evaluate(() => document.fonts.ready.then(() => true));
+  // Browser scroll restoration can land the inner scroller at its 12px max;
+  // reset it before asserting the top-of-page geometry.
+  await page.locator('.page').evaluate((el) => { el.scrollTop = 0; });
   const desktopLoginPage = await innerScroller('.page');
   expect(px(desktopLoginPage.paddingTop)).toBeCloseTo(22, 1);
   expect(px(desktopLoginPage.paddingLeft)).toBeCloseTo(20, 1);
@@ -110,16 +115,16 @@ test('friends, login and error screens keep geometry, inner scroll and safe-area
   expect(box).not.toBeNull();
   if (box) {
     expect(Math.round(box.x)).toBe(270);
-    expect(Math.round(box.y)).toBe(155);
+    expect(Math.round(box.y)).toBe(112);
     expect(Math.round(box.width)).toBe(340);
     expect(Math.round(box.height)).toBe(507);
   }
   box = await page.locator('.signin-card').boundingBox();
   expect(box).not.toBeNull();
   if (box) {
-    expect(Math.round(box.x)).toBe(658);
-    expect(Math.round(box.y)).toBe(401);
-    expect(Math.round(box.width)).toBe(512);
+    expect(Math.round(box.x)).toBe(666);
+    expect(Math.round(box.y)).toBe(373);
+    expect(Math.round(box.width)).toBe(504);
   }
 
   // Error 404 signed out and 500: shell lock, flex stage, centered card.

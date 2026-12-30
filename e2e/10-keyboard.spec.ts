@@ -24,7 +24,7 @@ async function waitForSettled(page: Page): Promise<void> {
 test('landing handle stays visible above the keyboard', async ({ page }) => {
   await page.setViewportSize(MOBILE);
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'come on in' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'create your space' })).toBeVisible();
   const handle = page.locator('#handle');
   await handle.focus();
   await page.waitForTimeout(50);

@@ -169,6 +169,9 @@ describe('D35 profile hub and top-bar profile button (#101)', () => {
     expect(settings).toContain('action="/logout"');
     expect(settings).toContain('data-palette-choice');
     expect(settings).toContain('data-motion-toggle');
+    expect(settings).toContain('data-feedback-prompt');
+    expect(settings).toContain('href={FEEDBACK_EMAIL_HREF}');
+    expect(settings).toContain('leave feedback');
     expect(settings).toContain("import { initProfileSettings } from './profile-settings';");
     expect(profileFiles).not.toContain('action="/friends"');
     // D40: the profile hub renders no dock (the main-menu dock lives on

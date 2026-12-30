@@ -1,0 +1,303 @@
+---
+// Shared footer contact trigger + native popover contact card (landing + legal pages).
+// One creator role (email + Bluesky), a leave-feedback prompt, and security/repo links.
+// Covered by e2e/02-http (trigger + popover + feedback + contact links).
+import {
+  CHATMO_SECURITY_HREF,
+  CONTACT_ROLE,
+  CREATOR_BLUESKY_HREF,
+  CREATOR_BLUESKY_LABEL,
+  CREATOR_EMAIL,
+  CREATOR_EMAIL_HREF,
+  FEEDBACK_EMAIL_HREF,
+  LIMINAL_DIGITAL_GITHUB_URL,
+} from '../contact';
+
+interface Props {
+  buttonClass?: string;
+}
+
+const { buttonClass = '' } = Astro.props;
+---
+
+<button
+  type="button"
+  class:list={['contact-trigger', buttonClass]}
+  popovertarget="contact-card"
+  aria-haspopup="dialog"
+  data-contact-trigger
+>
+  contact
+</button>
+
+<div
+  id="contact-card"
+  popover="auto"
+  class="d45-menu contact-menu"
+  role="dialog"
+  aria-label="Contact chatmo"
+  data-contact-card
+>
+  <header class="contact-menu__head">
+    <p class="contact-menu__title">say hi</p>
+    <button
+      type="button"
+      class="contact-menu__close"
+      popovertarget="contact-card"
+      popovertargetaction="hide"
+      aria-label="Close contact card"
+    >
+      close
+    </button>
+  </header>
+  <a
+    class="contact-menu__feedback"
+    href={FEEDBACK_EMAIL_HREF}
+    data-feedback-prompt
+  >
+    <span class="contact-menu__feedback-title">leave feedback</span>
+    <span class="contact-menu__feedback-copy">bugs, ideas, or a hello — tell the creator ↗</span>
+  </a>
+  <p class="contact-menu__role">{CONTACT_ROLE}</p>
+  <ul class="contact-menu__list" aria-label="Creator contacts">
+    <li>
+      <a class="d45-menu__item contact-menu__item" href={CREATOR_EMAIL_HREF}>
+        <span class="contact-menu__label">email</span>
+        <span class="contact-menu__value">{CREATOR_EMAIL}</span>
+      </a>
+    </li>
+    <li>
+      <a
+        class="d45-menu__item contact-menu__item"
+        href={CREATOR_BLUESKY_HREF}
+        target="_blank"
+        rel="noreferrer"
+      >
+        <span class="contact-menu__label">bluesky</span>
+        <span class="contact-menu__value">{CREATOR_BLUESKY_LABEL}</span>
+      </a>
+    </li>
+  </ul>
+  <ul class="contact-menu__list contact-menu__list--secondary" aria-label="Project links">
+    <li>
+      <a class="d45-menu__item contact-menu__item" href={CHATMO_SECURITY_HREF} target="_blank" rel="noreferrer">
+        <span class="contact-menu__label">security</span>
+        <span class="contact-menu__value">private report ↗</span>
+      </a>
+    </li>
+    <li>
+      <a
+        class="d45-menu__item contact-menu__item"
+        href={LIMINAL_DIGITAL_GITHUB_URL}
+        target="_blank"
+        rel="noreferrer"
+      >
+        <span class="contact-menu__label">github</span>
+        <span class="contact-menu__value">liminal-digital ↗</span>
+      </a>
+    </li>
+  </ul>
+</div>
+
+<style>
+  .contact-trigger {
+    appearance: none;
+    display: inline-block;
+    margin: 0;
+    padding: 4px 2px;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    color: var(--muted);
+    font-family: var(--font-ui);
+    font-size: 10px;
+    font-weight: 500;
+    line-height: 1.4;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
+    cursor: pointer;
+    opacity: 0.82;
+    transition: color 0.14s ease, opacity 0.14s ease;
+  }
+
+  .contact-trigger:focus-visible {
+    outline: 2px solid var(--focus-ring-shell);
+    outline-offset: 2px;
+    opacity: 1;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .contact-trigger:hover {
+      color: var(--accent);
+      opacity: 1;
+    }
+  }
+
+  .contact-menu {
+    position: fixed;
+    inset: auto;
+    left: 50%;
+    bottom: calc(18px + var(--safe-bottom));
+    margin: 0;
+    transform: translateX(-50%);
+    width: min(340px, calc(100% - 24px));
+    min-width: 0;
+    padding: 12px 10px 10px;
+    border-radius: var(--radius-card-md);
+    gap: 8px;
+  }
+
+  .contact-menu:popover-open {
+    display: flex;
+  }
+
+  .contact-menu__head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 0 8px 4px;
+  }
+
+  .contact-menu__title {
+    margin: 0;
+    color: var(--ink);
+    font-family: var(--font-wordmark);
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+  }
+
+  .contact-menu__close {
+    appearance: none;
+    border: 0;
+    padding: 4px 2px;
+    background: none;
+    color: var(--muted);
+    font-family: var(--font-ui);
+    font-size: 10px;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    cursor: pointer;
+  }
+
+  .contact-menu__close:focus-visible {
+    outline: 2px solid var(--focus-ring-shell);
+    outline-offset: 2px;
+    border-radius: 6px;
+  }
+
+  .contact-menu__feedback {
+    display: grid;
+    gap: 2px;
+    margin: 0 4px;
+    padding: 8px 10px;
+    border: 1px solid var(--glass-surface-border);
+    border-radius: 12px;
+    color: var(--ink);
+    background: color-mix(in srgb, var(--ink) 4%, transparent);
+    text-decoration: none;
+    transition: border-color 0.14s ease, background-color 0.14s ease;
+  }
+
+  .contact-menu__feedback:focus-visible {
+    outline: 2px solid var(--focus-ring-shell);
+    outline-offset: 2px;
+  }
+
+  .contact-menu__feedback-title {
+    font-family: var(--font-ui);
+    font-size: 11.5px;
+    font-weight: 600;
+    line-height: 1.3;
+  }
+
+  .contact-menu__feedback-copy {
+    color: var(--muted);
+    font-size: 10px;
+    line-height: 1.4;
+  }
+
+  .contact-menu__role {
+    margin: 4px 8px 0;
+    color: var(--muted);
+    font-family: var(--font-ui);
+    font-size: 9px;
+    font-weight: 600;
+    line-height: 1.2;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+
+  .contact-menu__list {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .contact-menu__list--secondary {
+    margin-top: 2px;
+    padding-top: 4px;
+    border-top: 1px solid var(--glass-surface-border);
+  }
+
+  .contact-menu__item {
+    justify-content: space-between;
+    gap: 14px;
+    min-height: 38px;
+    padding: 6px 10px;
+    text-align: left;
+  }
+
+  .contact-menu__label {
+    color: var(--muted);
+    font-size: 10px;
+    font-weight: 500;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+
+  .contact-menu__value {
+    font-size: 11.5px;
+    overflow-wrap: anywhere;
+    text-align: right;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .contact-menu__close:hover {
+      color: var(--accent);
+    }
+
+    .contact-menu__feedback:hover {
+      border-color: color-mix(in srgb, var(--accent) 42%, transparent);
+      background: color-mix(in srgb, var(--ink) 7%, transparent);
+    }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .contact-menu:popover-open {
+      animation: contact-card-in 0.16s ease-out;
+    }
+
+    @keyframes contact-card-in {
+      from {
+        opacity: 0;
+        transform: translateX(-50%) translateY(6px);
+      }
+      to {
+        opacity: 1;
+        transform: translateX(-50%) translateY(0);
+      }
+    }
+  }
+
+</style>

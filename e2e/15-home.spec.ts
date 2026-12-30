@@ -24,7 +24,7 @@ test('home page: mutual and owner access, default view, 404 gating and entry lin
   // Signed-out visits redirect to the sign-in landing page.
   await page.goto('/home/alice.test');
   await expect(page).toHaveURL(`${ORIGIN}/`);
-  await expect(page.getByRole('heading', { name: 'come on in' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'create your space' })).toBeVisible();
 
   // Carol is a mutual of Alice: handle and DID both resolve to Alice's home.
   await signIn(page, 'carol');
