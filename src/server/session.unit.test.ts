@@ -8,6 +8,7 @@ import { closeDatabase, databaseFile, getDatabase, openDatabase } from './db';
 import { randomBytes } from 'node:crypto';
 import { SessionCipher } from './session-cipher';
 import {
+  SESSION_IDLE_TTL_MS,
   SESSION_TTL_MS,
   createAppSessionStore,
   hashSid,
@@ -106,7 +107,7 @@ describe('app sessions', () => {
 
   it('creates and touches last-used time only for successful resolutions', async () => {
     let now = 1_700_000_000_000;
-    const store = createAppSessionStore({ now: () => now });
+    const store = createAppSessionStore({ now: () => now, idleTtlMs: SESSION_TTL_MS });
     const created = await store.create(DID);
     const selectLastUsed = () =>
       (
@@ -169,9 +170,9 @@ describe('app sessions', () => {
     ).toBeUndefined();
   });
 
-  it('enforces expiry and removes the expired row', async () => {
+  it('enforces the 30-day absolute expiry and removes the expired row', async () => {
     let now = 1_700_000_000_000;
-    const store = createAppSessionStore({ now: () => now });
+    const store = createAppSessionStore({ now: () => now, idleTtlMs: SESSION_TTL_MS });
     const { sid } = await store.create(DID);
 
     now += SESSION_TTL_MS - 1;
@@ -181,6 +182,58 @@ describe('app sessions', () => {
     expect(
       getDatabase().prepare('SELECT 1 FROM app_session WHERE id_hash = ?').get(hashSid(sid)),
     ).toBeUndefined();
+  });
+
+  it('expires a session after seven idle days and deletes the row', async () => {
+    let now = 1_700_000_000_000;
+    const store = createAppSessionStore({ now: () => now });
+    const { sid } = await store.create(DID);
+
+    now += SESSION_IDLE_TTL_MS - 1;
+    expect(await store.resolve(sid)).toBe(DID);
+    now += SESSION_IDLE_TTL_MS;
+    expect(await store.countForDid(DID)).toBe(0);
+    expect(await store.resolve(sid)).toBeNull();
+    expect(
+      getDatabase().prepare('SELECT 1 FROM app_session WHERE id_hash = ?').get(hashSid(sid)),
+    ).toBeUndefined();
+  });
+
+  it('slides the idle deadline on activity but still stops at 30 days absolute', async () => {
+    const createdAt = 1_700_000_000_000;
+    let now = createdAt;
+    const store = createAppSessionStore({ now: () => now });
+    const { sid } = await store.create(DID);
+    const day = 24 * 60 * 60 * 1000;
+
+    for (const days of [6, 12, 18, 24, 29]) {
+      now = createdAt + days * day;
+      expect(await store.resolve(sid), `day ${days}`).toBe(DID);
+    }
+    now = createdAt + SESSION_TTL_MS;
+    expect(await store.resolve(sid)).toBeNull();
+    expect(
+      getDatabase().prepare('SELECT 1 FROM app_session WHERE id_hash = ?').get(hashSid(sid)),
+    ).toBeUndefined();
+  });
+
+  it('omits and deletes idle-expired rows from session lists and active counts', async () => {
+    const createdAt = 1_700_000_000_000;
+    let now = createdAt;
+    const store = createAppSessionStore({ now: () => now });
+    const stale = await store.create(DID);
+    now = createdAt + 6 * 24 * 60 * 60 * 1000;
+    const current = await store.create(DID);
+    now = createdAt + 8 * 24 * 60 * 60 * 1000;
+
+    expect(await store.countForDid(DID)).toBe(1);
+    const listed = await store.listForDid(DID, current.sid);
+    expect(listed).toHaveLength(1);
+    expect(listed[0]?.isCurrent).toBe(true);
+    expect(
+      getDatabase().prepare('SELECT 1 FROM app_session WHERE id_hash = ?').get(hashSid(stale.sid)),
+    ).toBeUndefined();
+    expect(await store.resolve(stale.sid)).toBeNull();
   });
 
   it('lists only safe DID-owned active session summaries newest first', async () => {

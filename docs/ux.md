@@ -136,8 +136,8 @@ out." The visual contract, geometry, tokens and contrast ratios are in
   this browser and redirects to `/?signedout=1`. A local deletion failure keeps
   the current cookie, stays on the page and shows fixed error copy. A PDS failure
   does not restore local rows or keep this browser signed in, and the page shows
-  only fixed error copy. Web rows expire after 30 days absolute; idle expiry and
-  session management are not added. The `/profile` `Sign out` row remains
+  only fixed error copy. Web rows expire after 7 idle days or 30 days absolute;
+  device metadata and labels are not added. The `/profile` `Sign out` row remains
   one-browser sign-out. Reserved metadata and global entry links stay hidden;
   contributors follow [settings.md](settings.md).
 - Direct messages at `/messages` (D39): the signed-in inbox lists 1:1 threads

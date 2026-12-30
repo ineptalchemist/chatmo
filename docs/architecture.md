@@ -117,14 +117,17 @@ callback or app session. A native handle resolver must not default to
 - Restoring a session checks that its granted scope covers the currently
   configured scope list; otherwise the viewer is signed out and must re-consent
   (`src/server/config.ts`, `src/server/space-view.ts:337`).
-- `app_session` rows have a 30-day absolute lifetime. The session store lists only
-  unexpired rows owned by the authenticated DID and returns a separately derived,
-  compact action id rather than the stored cookie hash; the id selects a row only
-  inside that DID-scoped operation and is not an authentication credential.
+- `app_session` rows have a 30-day absolute lifetime and a 7-day idle timeout
+  (`SESSION_IDLE_TTL_MS`): inactivity for seven days deletes the row and signs
+  that browser out, while activity slides the idle deadline without extending
+  the absolute one. The session store lists only active rows owned by the
+  authenticated DID and returns a separately derived, compact action id rather
+  than the stored cookie hash; the id selects a row only inside that DID-scoped
+  operation and is not an authentication credential.
   `/settings/sessions` shows only created, last-used and absolute-expiry UTC
   timestamps, marks the row created from the current `sid`, permits revocation of
   another active row, and never offers current-row revocation.
-  There is no idle-expiry policy, device name, user agent or IP metadata.
+  There is no device name, user agent or IP metadata.
 - Signing out at `/profile` keeps the existing one-browser behavior: it drops
   that row and revokes the OAuth grant only when no other active app session
   remains. `signOutEverywhere` at `/settings/sessions` instead serializes per DID,

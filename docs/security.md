@@ -228,6 +228,18 @@ authorization code, so no OAuth grant or app session is created. The cookie is
 cleared on success and failure. A victim opening an attacker's callback URL
 therefore cannot be signed into the attacker's account.
 
+## Session lifetime
+
+Web app sessions keep the 30-day absolute lifetime and additionally expire
+after 7 days without activity (`SESSION_IDLE_TTL_MS` in
+`src/server/session.ts`). A successful resolve updates `last_used_at`; a request
+whose row has been idle for exactly 7 days (or reached its absolute expiry) is
+treated as signed out, and the row is deleted. `/settings/sessions` deletes and
+omits idle rows, and active-session counts ignore them, so signing out revokes
+the shared web OAuth grant when no active session remains. The `sid` cookie
+itself keeps its 30-day max-age; a browser can still hold an expired cookie,
+which the server rejects. No device name, user agent or IP metadata is added.
+
 ## Login rate limit
 
 `POST /login` consumes a per-client-IP and per-normalized-handle sliding-window
