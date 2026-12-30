@@ -312,8 +312,10 @@ members' repos (`src/server/public-profiles.ts`, issue #76).
 - **Handle:** the DID document's `alsoKnownAs` entries (`at://<handle>`) are
   resolved through the PLC/DID resolver (default `plc.directory` in
   production; the local fixture PLC in development), normalized and validated
-  (https://atproto.com/specs/did, checked 2026-12-24). The handle is used for
-  `@handle` display even when the member has no chatmo profile copy.
+  (https://atproto.com/specs/did, checked 2026-12-24). Production DID documents
+  and PDS profile/avatar fetches use the pinned public-HTTPS-only fetch in
+  `src/server/safe-outbound-fetch.ts` (see `docs/security.md`). The handle is
+  used for `@handle` display even when the member has no chatmo profile copy.
 - **Bluesky display name/avatar:** the DID document's `#atproto_pds` service
   endpoint yields the member's PDS. The public
   `com.atproto.repo.getRecord?repo=<did>&collection=app.bsky.actor.profile&rkey=self`
