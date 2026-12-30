@@ -157,7 +157,18 @@ describe('D46 single-component StoryCarousel', () => {
   it('keeps the scene placeholder and hides post text until focus sweeps the photo in', async () => {
     const component = await read('src/components/StoryCarousel.astro');
     expect(component).toContain('story-carousel__placeholder');
-    expect(component).toContain('story-carousel__placeholder-planet');
+    expect(component).toContain("const PLACEHOLDER_VARIANTS = ['dusk', 'tide', 'bloom'] as const;");
+    expect(component).toContain('data-placeholder-variant={placeholderVariant}');
+    expect(component).toContain('story-carousel__placeholder-sun-glow');
+    expect(component).toContain('story-carousel__placeholder-sun"');
+    expect(component).toContain('story-carousel__placeholder-star--three');
+    expect(component).toContain('story-carousel__placeholder-hill--mid');
+    expect(component).toContain('story-carousel__placeholder-tint');
+    expect(component).toContain("data-placeholder-variant='tide'");
+    expect(component).toContain("data-placeholder-variant='bloom'");
+    expect(component).toContain('--sc-placeholder-dusk-sky');
+    expect(component).toContain('--sc-placeholder-tide-sky');
+    expect(component).toContain('--sc-placeholder-bloom-sky');
     expect(component).toContain('.story-carousel__image.is-image-loading');
     expect(component).toContain('loading="lazy"');
     expect(component).toContain('decoding="async"');

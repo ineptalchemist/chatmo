@@ -44,6 +44,17 @@ test('unfocused rail cards keep the scene placeholder and hide post text until c
   await expect(carousel).toBeVisible();
   const current = carousel.locator('.story-carousel__card[data-current="true"]');
   await expect(current).toHaveCount(1);
+  const placeholderNodes = carousel.locator(
+    '.story-carousel__slot:not(.story-carousel__slot--clone) .story-carousel__placeholder',
+  );
+  const realSlots = await placeholderNodes.count();
+  const placeholderVariants = await placeholderNodes.evaluateAll((nodes) => [
+    ...new Set(nodes.map((n) => n.getAttribute('data-placeholder-variant'))),
+  ]);
+  expect(placeholderVariants.length).toBe(Math.min(realSlots, 3));
+  for (const variant of placeholderVariants) {
+    expect(['dusk', 'tide', 'bloom']).toContain(variant);
+  }
   const currentImage = current.locator('.story-carousel__image');
   const currentCaption = current.locator('.story-carousel__caption');
   await expect

@@ -169,6 +169,13 @@ function commentCountLabelFor(count: number): string {
 const active = serializedSlides[safeSelected];
 const activeCommentsLabel = active ? commentCountLabelFor(active.comments.length) : '0 comments';
 const submissionId = newStorySubmissionId();
+
+const PLACEHOLDER_VARIANTS = ['dusk', 'tide', 'bloom'] as const;
+type PlaceholderVariant = (typeof PLACEHOLDER_VARIANTS)[number];
+
+function placeholderVariantFor(index: number): PlaceholderVariant {
+  return PLACEHOLDER_VARIANTS[index % PLACEHOLDER_VARIANTS.length] ?? 'dusk';
+}
 ---
 
 {active && (
@@ -207,6 +214,7 @@ const submissionId = newStorySubmissionId();
             const slideLabel = commentCountLabelFor(slide.comments.length);
             const slideInitial = storyInitial(slide.authorName);
             const AuthorTag = slide.authorHref ? 'a' : 'div';
+            const placeholderVariant = placeholderVariantFor(index);
             return (
               <li
                 class="story-carousel__slot"
@@ -359,12 +367,50 @@ const submissionId = newStorySubmissionId();
                   </section>
 
                   <div class="story-carousel__card-surface">
-                    <span class="story-carousel__placeholder" aria-hidden="true">
-                      <span class="story-carousel__placeholder-star story-carousel__placeholder-star--one"></span>
-                      <span class="story-carousel__placeholder-star story-carousel__placeholder-star--two"></span>
-                      <span class="story-carousel__placeholder-planet"></span>
-                      <span class="story-carousel__placeholder-hill story-carousel__placeholder-hill--back"></span>
-                      <span class="story-carousel__placeholder-hill story-carousel__placeholder-hill--front"></span>
+                    <span
+                      class="story-carousel__placeholder"
+                      data-placeholder-variant={placeholderVariant}
+                      aria-hidden="true"
+                    >
+                      {placeholderVariant === 'dusk' && (
+                        <>
+                          <span class="story-carousel__placeholder-sun-glow"></span>
+                          <span class="story-carousel__placeholder-sun"></span>
+                          <span class="story-carousel__placeholder-star story-carousel__placeholder-star--one"></span>
+                          <span class="story-carousel__placeholder-star story-carousel__placeholder-star--two"></span>
+                          <span class="story-carousel__placeholder-star story-carousel__placeholder-star--three"></span>
+                          <span class="story-carousel__placeholder-hill story-carousel__placeholder-hill--back"></span>
+                          <span class="story-carousel__placeholder-hill story-carousel__placeholder-hill--mid"></span>
+                          <span class="story-carousel__placeholder-hill story-carousel__placeholder-hill--front"></span>
+                          <span class="story-carousel__placeholder-tint"></span>
+                        </>
+                      )}
+                      {placeholderVariant === 'tide' && (
+                        <>
+                          <span class="story-carousel__placeholder-moon story-carousel__placeholder-moon--large"></span>
+                          <span class="story-carousel__placeholder-moon story-carousel__placeholder-moon--small"></span>
+                          <span class="story-carousel__placeholder-craft"></span>
+                          <span class="story-carousel__placeholder-trail"></span>
+                          <span class="story-carousel__placeholder-horizon"></span>
+                          <span class="story-carousel__placeholder-water"></span>
+                          <span class="story-carousel__placeholder-band story-carousel__placeholder-band--one"></span>
+                          <span class="story-carousel__placeholder-band story-carousel__placeholder-band--two"></span>
+                          <span class="story-carousel__placeholder-band story-carousel__placeholder-band--three"></span>
+                          <span class="story-carousel__placeholder-reflection story-carousel__placeholder-reflection--wide"></span>
+                          <span class="story-carousel__placeholder-reflection story-carousel__placeholder-reflection--narrow"></span>
+                          <span class="story-carousel__placeholder-star story-carousel__placeholder-star--one"></span>
+                        </>
+                      )}
+                      {placeholderVariant === 'bloom' && (
+                        <>
+                          <span class="story-carousel__placeholder-moon story-carousel__placeholder-moon--bloom"></span>
+                          <span class="story-carousel__placeholder-stem story-carousel__placeholder-stem--one"></span>
+                          <span class="story-carousel__placeholder-stem story-carousel__placeholder-stem--two"></span>
+                          <span class="story-carousel__placeholder-leaf story-carousel__placeholder-leaf--one"></span>
+                          <span class="story-carousel__placeholder-leaf story-carousel__placeholder-leaf--two"></span>
+                          <span class="story-carousel__placeholder-star story-carousel__placeholder-star--two"></span>
+                        </>
+                      )}
                     </span>
                     <img
                       class="story-carousel__image"
@@ -648,6 +694,53 @@ const submissionId = newStorySubmissionId();
       0 0 8px color-mix(in srgb, var(--accent) 68%, transparent),
       0 0 2px color-mix(in srgb, var(--ink) 45%, transparent);
 
+    /* Card placeholder scenes (dusk / tide / bloom) */
+    --sc-placeholder-sun-glow: color-mix(in srgb, var(--glow) 16%, transparent);
+    --sc-placeholder-sun: color-mix(in srgb, var(--glow) 88%, #fff8f3);
+    --sc-placeholder-star: color-mix(in srgb, #fff8f3 75%, transparent);
+    --sc-placeholder-hill-back: color-mix(in srgb, var(--land-back) 78%, var(--scene-b));
+    --sc-placeholder-hill-mid: color-mix(in srgb, var(--land-back) 68%, var(--land-front));
+    --sc-placeholder-hill-front: var(--land-front);
+    --sc-placeholder-tint: linear-gradient(
+      135deg,
+      color-mix(in srgb, var(--scene-haze-a) 10%, transparent),
+      color-mix(in srgb, var(--scene-haze-b) 7%, transparent)
+    );
+    --sc-placeholder-dusk-sky: linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--scene-a) 92%, var(--land-back)) 0%,
+      color-mix(in srgb, var(--scene-b) 45%, var(--scene-c)) 32%,
+      var(--scene-c) 60%,
+      color-mix(in srgb, var(--scene-c) 48%, var(--scene-d)) 100%
+    );
+    --sc-placeholder-tide-sky: linear-gradient(
+      178deg,
+      color-mix(in srgb, var(--land-front) 58%, var(--scene-a)) 0%,
+      var(--scene-a) 35%,
+      var(--scene-b) 52%,
+      var(--scene-d) 53%,
+      color-mix(in srgb, var(--land-back) 64%, var(--land-front)) 100%
+    );
+    --sc-placeholder-water: linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--scene-d) 72%, var(--scene-b)),
+      color-mix(in srgb, var(--land-back) 84%, var(--scene-b)) 35%,
+      var(--land-front)
+    );
+    --sc-placeholder-moon: radial-gradient(
+      circle at 34% 27%,
+      var(--glow) 0 12%,
+      color-mix(in srgb, var(--glow) 82%, var(--scene-d)) 38%,
+      color-mix(in srgb, var(--scene-d) 64%, var(--scene-a)) 72%,
+      color-mix(in srgb, var(--land-front) 72%, var(--scene-a)) 100%
+    );
+    --sc-placeholder-bloom-sky: linear-gradient(
+      145deg,
+      var(--scene-a),
+      var(--scene-b) 44%,
+      var(--scene-c)
+    );
+
     position: relative;
     z-index: 1;
     display: flex;
@@ -809,40 +902,52 @@ const submissionId = newStorySubmissionId();
     transition: none;
   }
 
+  /* Three token-driven placeholder scenes cycle per card: `dusk` matches the
+     developed Penpot "Approximate Dusk" card art (sun + glow, three stars,
+     three layered hills, film tint); `tide` and `bloom` extend the same
+     palette-tinted atmosphere vocabulary from the landing scenes. */
   .story-carousel__placeholder {
     position: absolute;
     z-index: 0;
     inset: 0;
+    display: block;
     overflow: hidden;
-    background-image:
-      var(--grain),
-      radial-gradient(
-        circle at 75% 20%,
-        color-mix(in srgb, var(--scene-d) 40%, transparent),
-        transparent 25%
-      ),
-      radial-gradient(
-        circle at 22% 56%,
-        color-mix(in srgb, var(--scene-c) 38%, transparent),
-        transparent 30%
-      ),
-      linear-gradient(
-        154deg,
-        var(--scene-a),
-        var(--scene-b) 29%,
-        var(--scene-c) 58%,
-        var(--scene-d)
-      );
-    background-blend-mode: soft-light, screen, screen, normal;
-    background-size: var(--grain-tile), auto, auto, auto;
+    background-color: var(--scene-a);
+    background-image: var(--grain), var(--sc-placeholder-dusk-sky);
+    background-blend-mode: soft-light, normal;
+    background-size: var(--grain-tile), auto;
     pointer-events: none;
   }
 
-  .story-carousel__placeholder-star {
+  .story-carousel__placeholder > * {
     position: absolute;
-    width: 14px;
-    height: 14px;
-    background: rgba(255, 248, 232, 0.88);
+    display: block;
+  }
+
+  .story-carousel__placeholder-sun-glow {
+    top: 14.9%;
+    left: 50%;
+    width: 48%;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: var(--sc-placeholder-sun-glow);
+    transform: translateX(-50%);
+  }
+
+  .story-carousel__placeholder-sun {
+    top: 22.95%;
+    left: 50%;
+    width: 22.86%;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: var(--sc-placeholder-sun);
+    transform: translateX(-50%);
+  }
+
+  .story-carousel__placeholder-star {
+    width: 3.5%;
+    aspect-ratio: 1;
+    background: var(--sc-placeholder-star);
     clip-path: polygon(50% 0, 60% 40%, 100% 50%, 60% 60%, 50% 100%, 40% 60%, 0 50%, 40% 40%);
   }
 
@@ -854,46 +959,259 @@ const submissionId = newStorySubmissionId();
   .story-carousel__placeholder-star--two {
     top: 24%;
     right: 19%;
-    width: 8px;
-    height: 8px;
+    width: 2%;
+    background: color-mix(in srgb, #fff8f3 55%, transparent);
   }
 
-  .story-carousel__placeholder-planet {
-    position: absolute;
-    top: 22%;
-    left: 50%;
-    width: 31%;
+  .story-carousel__placeholder[data-placeholder-variant='dusk']
+    .story-carousel__placeholder-star--one {
+    top: 9.1%;
+    left: 8.6%;
+    width: 3.14%;
+    aspect-ratio: 11 / 13;
+  }
+
+  .story-carousel__placeholder[data-placeholder-variant='dusk']
+    .story-carousel__placeholder-star--two {
+    top: 5.8%;
+    right: auto;
+    left: 21.7%;
+    width: 2.29%;
+  }
+
+  .story-carousel__placeholder-star--three {
+    top: 16%;
+    left: 18.4%;
+    width: 1.1%;
     aspect-ratio: 1;
     border-radius: 50%;
-    background: var(--glow);
-    box-shadow:
-      0 0 0 24px color-mix(in srgb, var(--glow) 10%, transparent),
-      0 0 70px color-mix(in srgb, var(--glow) 34%, transparent);
-    transform: translateX(-50%);
+    background: color-mix(in srgb, #fff8f3 50%, transparent);
+    clip-path: none;
   }
 
   .story-carousel__placeholder-hill {
-    position: absolute;
-    right: -20%;
-    bottom: -24%;
-    left: -20%;
-    border-radius: 50% 50% 0 0 / 44% 44% 0 0;
+    border-radius: 50%;
   }
 
   .story-carousel__placeholder-hill--back {
-    bottom: -23%;
-    height: 48%;
-    background: var(--land-back);
+    top: 61.6%;
+    left: -34.3%;
+    width: 160%;
+    height: 49.2%;
+    background: var(--sc-placeholder-hill-back);
+    opacity: 0.95;
+  }
+
+  .story-carousel__placeholder-hill--mid {
+    top: 68.5%;
+    left: -14.3%;
+    width: 142.9%;
+    height: 45.5%;
+    background: var(--sc-placeholder-hill-mid);
+    opacity: 0.98;
   }
 
   .story-carousel__placeholder-hill--front {
-    bottom: -32%;
-    height: 43%;
-    background: var(--land-front);
-    transform: rotate(2deg);
+    top: 74.3%;
+    left: 34.3%;
+    width: 102.9%;
+    height: 34.6%;
+    background: var(--sc-placeholder-hill-front);
   }
 
-  /* Unfocused cards and ghost peeks keep the planet/hill scene (with the
+  .story-carousel__placeholder-tint {
+    inset: 0;
+    background: var(--sc-placeholder-tint);
+  }
+
+  .story-carousel__placeholder[data-placeholder-variant='tide'] {
+    background-image:
+      var(--grain),
+      radial-gradient(
+        ellipse at 73% 16%,
+        color-mix(in srgb, var(--glow) 46%, transparent),
+        transparent 25%
+      ),
+      var(--sc-placeholder-tide-sky);
+    background-blend-mode: soft-light, screen, normal;
+    background-size: var(--grain-tile), auto, auto;
+  }
+
+  .story-carousel__placeholder-moon {
+    border-radius: 50%;
+  }
+
+  .story-carousel__placeholder-moon--large {
+    top: 9%;
+    right: -3%;
+    width: 44%;
+    aspect-ratio: 1;
+    background: var(--sc-placeholder-moon);
+    box-shadow: 0 0 48px color-mix(in srgb, var(--glow) 36%, transparent);
+  }
+
+  .story-carousel__placeholder-moon--small {
+    top: 24%;
+    left: 13%;
+    width: 10%;
+    aspect-ratio: 1;
+    background: var(--glow);
+  }
+
+  .story-carousel__placeholder-moon--bloom {
+    top: 17%;
+    left: 20%;
+    width: 19%;
+    aspect-ratio: 1;
+    background: var(--glow);
+    box-shadow: 0 0 34px color-mix(in srgb, var(--glow) 28%, transparent);
+  }
+
+  .story-carousel__placeholder-craft {
+    top: 37%;
+    left: 28%;
+    width: 9.2%;
+    aspect-ratio: 32 / 13;
+    background: linear-gradient(
+      90deg,
+      color-mix(in srgb, var(--glow) 82%, var(--scene-d)),
+      var(--accent)
+    );
+    clip-path: polygon(0 55%, 42% 8%, 100% 48%, 39% 78%, 20% 100%);
+    transform: rotate(-9deg);
+  }
+
+  .story-carousel__placeholder-trail {
+    top: 39%;
+    left: -4%;
+    width: 38%;
+    height: 1px;
+    background: linear-gradient(
+      90deg,
+      transparent,
+      color-mix(in srgb, var(--glow) 52%, transparent),
+      transparent
+    );
+    transform: rotate(-9deg);
+  }
+
+  .story-carousel__placeholder-horizon {
+    top: 52%;
+    right: -5%;
+    left: -5%;
+    height: 5%;
+    border-top: 1px solid color-mix(in srgb, var(--glow) 68%, transparent);
+    border-radius: 50%;
+  }
+
+  .story-carousel__placeholder-water {
+    top: 53%;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    background: var(--sc-placeholder-water);
+  }
+
+  .story-carousel__placeholder-band {
+    left: -18%;
+    width: 136%;
+    height: 10%;
+    border-radius: 50%;
+    border-top: 2px solid color-mix(in srgb, var(--glow) 22%, transparent);
+  }
+
+  .story-carousel__placeholder-band--one {
+    bottom: 35%;
+    transform: rotate(1deg);
+  }
+
+  .story-carousel__placeholder-band--two {
+    bottom: 24%;
+    transform: rotate(-1.5deg);
+    opacity: 0.72;
+  }
+
+  .story-carousel__placeholder-band--three {
+    bottom: 12%;
+    transform: rotate(0.8deg);
+    opacity: 0.55;
+  }
+
+  .story-carousel__placeholder-reflection {
+    top: 54%;
+    background: linear-gradient(
+      to bottom,
+      color-mix(in srgb, var(--glow) 38%, transparent),
+      transparent
+    );
+    filter: blur(6px);
+    mix-blend-mode: screen;
+  }
+
+  .story-carousel__placeholder-reflection--wide {
+    right: 5%;
+    width: 38%;
+    height: 34%;
+  }
+
+  .story-carousel__placeholder-reflection--narrow {
+    left: 14%;
+    width: 15%;
+    height: 23%;
+  }
+
+  .story-carousel__placeholder[data-placeholder-variant='bloom'] {
+    background-image:
+      var(--grain),
+      radial-gradient(
+        circle at 24% 20%,
+        color-mix(in srgb, var(--glow) 42%, transparent),
+        transparent 24%
+      ),
+      var(--sc-placeholder-bloom-sky);
+    background-blend-mode: soft-light, screen, normal;
+    background-size: var(--grain-tile), auto, auto;
+  }
+
+  .story-carousel__placeholder-stem {
+    bottom: 0;
+    width: 1.15%;
+    height: 45%;
+    background: var(--land-front);
+    transform-origin: bottom;
+  }
+
+  .story-carousel__placeholder-stem--one {
+    left: 46%;
+    transform: rotate(-12deg);
+  }
+
+  .story-carousel__placeholder-stem--two {
+    left: 58%;
+    height: 35%;
+    transform: rotate(14deg);
+  }
+
+  .story-carousel__placeholder-leaf {
+    width: 18%;
+    height: 8%;
+    border-radius: 100% 0 100% 0;
+    background: var(--scene-d);
+  }
+
+  .story-carousel__placeholder-leaf--one {
+    left: 32%;
+    bottom: 28%;
+    transform: rotate(20deg);
+  }
+
+  .story-carousel__placeholder-leaf--two {
+    right: 25%;
+    bottom: 20%;
+    transform: rotate(-20deg);
+  }
+
+  /* Unfocused cards and ghost peeks keep the scene placeholder (with the
      author avatar row on top); the photo sweeps in over it on focus through a
      soft directional mask, so the rail never flashes empty mid-scroll. */
   .story-carousel__image {

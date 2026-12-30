@@ -30,8 +30,15 @@ full stories screen spec is [`design-stories.md`](../design-stories.md).
 > of circular: previous/next stop at the ends (end arrows disabled, no wrap, no
 > ghost peeks), because a two-card ring has no distinct left/right neighbor and
 > wrapping backwards would animate the other real slot away from center before
-> snapping. Every card carries a token-driven planet/hill scene
-> placeholder with the author avatar row on top. The scene is the default
+> snapping. Every card carries a token-driven atmospheric scene
+> placeholder (`data-placeholder-variant` cycles per card through `dusk`, `tide`
+> and `bloom`) with the author avatar row on top. `dusk` matches the developed
+> Penpot `Story art / Approximate Dusk` card (sun + glow, three stars, three
+> layered hills, film tint); `tide` is the twin-moon water scene and `bloom` is
+> the moon-and-stems bloom scene. Each variant is driven by the active palette's
+> `--scene-*`/`--land-*`/`--glow`/`--scene-haze-*` tokens, so pearl-dark,
+> pearl-light, sunfade-dark and sunfade-light each get three distinct tints. The
+> scene is the default
 > presentation of unfocused cards (peeks and ghost copies) and of a focused
 > card whose image is still loading or failed; the post caption is hidden until
 > the focused card has a ready photo. The loaded photo (lazy/async, tracked by
