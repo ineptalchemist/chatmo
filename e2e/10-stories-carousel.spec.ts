@@ -565,6 +565,16 @@ test('live collapsed rail scrolls continuously and settles back to even card spa
     await page.mouse.up();
   };
 
+  // Every real card sits on the continuous ring, so sorting by x shows the
+  // same 12px gap between all consecutive cards even with 4+ stories where
+  // the far side is more than one step away from the active card.
+  const expectEvenCardSpacing = (cards: Array<{ x: number; right: number }>) => {
+    const sorted = [...cards].sort((a, b) => a.x - b.x);
+    for (let index = 1; index < sorted.length; index += 1) {
+      expect(sorted[index].x - sorted[index - 1].right).toBeCloseTo(12, 0);
+    }
+  };
+
   // A single long drag crosses the rail continuously to the next card.
   await drag(-420);
   await page.waitForTimeout(550);
@@ -574,12 +584,8 @@ test('live collapsed rail scrolls continuously and settles back to even card spa
   if (after.active) {
     expect(Math.round(after.active.w)).toBe(306);
     expect(Math.round(after.active.x + after.active.w / 2)).toBe(195);
-    for (const card of after.cards) {
-      expect(card.inlineTransform).toBe('');
-      if (card.right <= after.active.x) {
-        expect(after.active.x - card.right).toBeCloseTo(12, 0);
-      }
-    }
+    expect(after.cards.every((card) => card.inlineTransform === '')).toBe(true);
+    expectEvenCardSpacing(after.cards);
   }
   expect(after.trackTransform).toBe('translate3d(0px, 0px, 0px)');
 
@@ -590,12 +596,8 @@ test('live collapsed rail scrolls continuously and settles back to even card spa
   after = await metrics();
   if (after.active) {
     expect(Math.round(after.active.x + after.active.w / 2)).toBe(195);
-    for (const card of after.cards) {
-      expect(card.inlineTransform).toBe('');
-      if (card.x >= after.active.x + after.active.w) {
-        expect(card.x - after.active.right).toBeCloseTo(12, 0);
-      }
-    }
+    expect(after.cards.every((card) => card.inlineTransform === '')).toBe(true);
+    expectEvenCardSpacing(after.cards);
   }
 
   // Continuous small horizontal wheel deltas move the rail smoothly and snap.
