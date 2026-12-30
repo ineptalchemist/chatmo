@@ -59,8 +59,9 @@ and D34 in [decisions.md](decisions.md) / [decisions/foundations.md](decisions/f
   agent, IP or device name. Revoking another row is DID-scoped and keeps the
   shared web OAuth grant while the current session remains; **Sign out
   everywhere** deletes every web app-session row, clears this browser and revokes
-  the web grant. The rows have a 30-day absolute lifetime and no separate
-  idle-expiry policy. If local deletion fails, the browser keeps its session and
+  the web grant. The rows have a 30-day absolute lifetime and a 7-day idle
+  timeout; idle rows are deleted and no longer counted as active. If local
+  deletion fails, the browser keeps its session and
   the page shows fixed error copy; if the remote revoke call fails after local
   deletion, the rows stay removed and this browser stays signed out. You can still revoke access in your PDS's connected-app settings. The
   existing `/profile` Sign out control remains one-browser sign-out; native
@@ -89,7 +90,7 @@ There is no separate chatmo password. Your identity is your AT Protocol DID.
 | Table | Contents | Protection |
 |---|---|---|
 | `oauth_session` | Web BFF only (no native sessions under D33): delegated OAuth state containing access/refresh tokens | AES-256-GCM envelope using a random per-write IV and row-sub AAD; the external versioned key is not in SQLite. Readable by a compromised live process/root with access to the key |
-| `app_session` | Web BFF only: SHA-256 hashes of browser `sid` cookies plus DID and created, last-used and 30-day absolute-expiry times; session management also derives a separate non-credential action id in memory/HTML | Opaque hashes only at rest; no raw `sid`, IP, user agent, device name or labels; action ids cannot authenticate |
+| `app_session` | Web BFF only: SHA-256 hashes of browser `sid` cookies plus DID and created, last-used and 30-day absolute-expiry times (7-day idle timeout); session management also derives a separate non-credential action id in memory/HTML | Opaque hashes only at rest; no raw `sid`, IP, user agent, device name or labels; action ids cannot authenticate |
 | `oauth_state` | Short-lived OAuth request state (expires after 60 minutes, usually minutes) | No application-level encryption |
 | `friend_local_state` | Ephemeral per-viewer web-local evidence for D34 cleanup: whether an edge was previously verified, first-denial time + sync count, accepted-pending-half expiry, and a legacy-migration marker; not authoritative friendship state; cleared on own-half removal and pruned with rows | Plain rows | 
 | `friend_invite` (legacy) | Old web BFF invite rows by DID, status, timestamps; read-only migration input after #99, no new writes, deleted on drain; table dropped after production drain check | Plain rows |
@@ -256,8 +257,8 @@ changes to architectural ones.
   `authority=*` read grants still needed for friends' spaces.
 - **Use the session controls for account recovery.** The implemented
   `/settings/sessions` view lets a member revoke another web session or confirm
-  sign-out-everywhere. Idle expiry is still deferred; absolute app-session
-  expiry remains 30 days. Clear PDS connected-app entries remain the final
+  sign-out-everywhere. Idle expiry is 7 days and absolute app-session expiry
+  remains 30 days. Clear PDS connected-app entries remain the final
   recovery path if chatmo cannot reach the provider during revocation.
 - **Protect session data at rest and in backups.** Encrypt `oauth_session`
   with a key held outside the database/backup (KMS/secret manager or

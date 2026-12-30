@@ -8,6 +8,7 @@ import { getDatabase } from './db';
 
 export const SESSION_COOKIE = 'sid';
 export const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+export const SESSION_IDLE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 export const SESSION_COOKIE_MAX_AGE = 30 * 24 * 60 * 60; // seconds
 
 export function createSid(): string {
@@ -22,6 +23,7 @@ export interface AppSessionStoreOptions {
   db?: DatabaseSync;
   now?: () => number;
   ttlMs?: number;
+  idleTtlMs?: number;
 }
 
 export interface CreatedAppSession {
@@ -56,11 +58,13 @@ export class AppSessionStore {
   #db: DatabaseSync | undefined;
   #now: () => number;
   #ttlMs: number;
+  #idleTtlMs: number;
 
   constructor(options: AppSessionStoreOptions = {}) {
     this.#db = options.db;
     this.#now = options.now ?? Date.now;
     this.#ttlMs = options.ttlMs ?? SESSION_TTL_MS;
+    this.#idleTtlMs = options.idleTtlMs ?? SESSION_IDLE_TTL_MS;
   }
 
   #database(): DatabaseSync {
@@ -72,7 +76,9 @@ export class AppSessionStore {
     const createdAt = this.#now();
     const expiresAt = createdAt + this.#ttlMs;
     const db = this.#database();
-    db.prepare('DELETE FROM app_session WHERE did = ? AND expires_at <= ?').run(did, createdAt);
+    db.prepare(
+      'DELETE FROM app_session WHERE did = ? AND (expires_at <= ? OR last_used_at <= ?)',
+    ).run(did, createdAt, createdAt - this.#idleTtlMs);
     db.prepare(
       'INSERT INTO app_session (id_hash, did, created_at, last_used_at, expires_at) VALUES (?, ?, ?, ?, ?)',
     ).run(hashSid(sid), did, createdAt, createdAt, expiresAt);
@@ -84,11 +90,11 @@ export class AppSessionStore {
     const db = this.#database();
     const idHash = hashSid(sid);
     const row = db
-      .prepare('SELECT did, expires_at FROM app_session WHERE id_hash = ?')
-      .get(idHash) as { did: string; expires_at: number } | undefined;
+      .prepare('SELECT did, expires_at, last_used_at FROM app_session WHERE id_hash = ?')
+      .get(idHash) as { did: string; expires_at: number; last_used_at: number } | undefined;
     if (!row) return null;
     const now = this.#now();
-    if (row.expires_at <= now) {
+    if (row.expires_at <= now || row.last_used_at <= now - this.#idleTtlMs) {
       db.prepare('DELETE FROM app_session WHERE id_hash = ?').run(idHash);
       return null;
     }
@@ -110,22 +116,28 @@ export class AppSessionStore {
   }
 
   async countForDid(did: string): Promise<number> {
+    const now = this.#now();
     const row = this.#database()
-      .prepare('SELECT COUNT(*) AS count FROM app_session WHERE did = ? AND expires_at > ?')
-      .get(did, this.#now()) as { count: number };
+      .prepare(
+        'SELECT COUNT(*) AS count FROM app_session WHERE did = ? AND expires_at > ? AND last_used_at > ?',
+      )
+      .get(did, now, now - this.#idleTtlMs) as { count: number };
     return Number(row.count);
   }
 
   async listForDid(did: string, currentSid: string): Promise<AppSessionSummary[]> {
     const now = this.#now();
+    const idleCutoff = now - this.#idleTtlMs;
     const db = this.#database();
-    db.prepare('DELETE FROM app_session WHERE did = ? AND expires_at <= ?').run(did, now);
+    db.prepare(
+      'DELETE FROM app_session WHERE did = ? AND (expires_at <= ? OR last_used_at <= ?)',
+    ).run(did, now, idleCutoff);
     const currentHash = hashSid(currentSid);
     const rows = db
       .prepare(
-        'SELECT id_hash, created_at, last_used_at, expires_at FROM app_session WHERE did = ? AND expires_at > ? ORDER BY created_at DESC',
+        'SELECT id_hash, created_at, last_used_at, expires_at FROM app_session WHERE did = ? AND expires_at > ? AND last_used_at > ? ORDER BY created_at DESC',
       )
-      .all(did, now) as {
+      .all(did, now, idleCutoff) as {
       id_hash: string;
       created_at: number;
       last_used_at: number;

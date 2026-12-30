@@ -60,8 +60,9 @@ v1 home pages render in the chatmo theme: the same `design/tokens.json` colour r
   DID-scoped non-current revoke, and confirmed sign-out-everywhere. The latter
   deletes all local app-session rows under the DID lock, awaits OAuth grant
   revocation, clears the browser, and remains locally signed out if remote revoke
-  fails. Rows keep the 30-day absolute lifetime; idle expiry, IP/user-agent/device
-  metadata and native device sessions remain out of scope. Account deletion
+  fails. Rows keep the 30-day absolute lifetime and, amended 2026-12-30, a 7-day
+  idle timeout; IP/user-agent/device metadata and native device sessions remain
+  out of scope. Account deletion
   stays reserved and non-rendered; `/settings` has no incoming global link.
 - chatmo profile page/mechanism (#146): a dedicated member profile surface or mechanism separate from the `/profile` hub and the home page.
 

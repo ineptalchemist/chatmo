@@ -26,7 +26,7 @@ Status: settled
 
 ## Sessions example
 
-`sessions` demonstrates the complete route: `src/pages/settings/sessions.astro` resolves the viewer, parses native GET/POST input, calls `src/server/session-management.ts`, and passes `src/server/views/settings-sessions-view.ts` safe summaries to `SettingsSessions.astro`. The route lists active web `app_session` rows, not OAuth JSON or native device credentials; it never sends the stored hash or raw `sid`. Each row shows only UTC created, last-used and expiry timestamps—no IP, user agent, device name or custom label. The component offers DID-scoped revoke for non-current rows and a required confirmation checkbox for sign-out-everywhere. The 30-day absolute expiry remains; idle expiry and device metadata are not implied by this setting.
+`sessions` demonstrates the complete route: `src/pages/settings/sessions.astro` resolves the viewer, parses native GET/POST input, calls `src/server/session-management.ts`, and passes `src/server/views/settings-sessions-view.ts` safe summaries to `SettingsSessions.astro`. The route lists active web `app_session` rows, not OAuth JSON or native device credentials; it never sends the stored hash or raw `sid`. Each row shows only UTC created, last-used and expiry timestamps—no IP, user agent, device name or custom label. The component offers DID-scoped revoke for non-current rows and a required confirmation checkbox for sign-out-everywhere. Rows expire after 7 idle days or 30 days absolute; device metadata is not implied by this setting.
 
 ## Authentication and mutations
 
