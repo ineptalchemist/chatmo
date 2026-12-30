@@ -1,8 +1,8 @@
 // D41 persistent-shell router core (S1): app links/forms swap client-side via
 // Astro's ClientRouter without a full reload (window marker survives), the
 // Base viewport sync and composer/carousel scripts re-init after swaps,
-// back/forward work, data-astro-reload forms stay full-document navigations,
-// and a no-JS context keeps native navigation.
+// back/forward work, and data-astro-reload forms stay full-document
+// navigations.
 import { test, expect, type Page } from '@playwright/test';
 import { ORIGIN, expectStoryComposerOpen, signIn } from './helpers';
 
@@ -108,9 +108,7 @@ test('data-astro-reload forms keep full-document navigation', async ({ page }) =
     .locator('.story-carousel__card[data-active="true"]')
     .locator('xpath=ancestor::li[1]');
   await expect(selectedSlot).toHaveAttribute('data-comments-loaded', 'true');
-  await expect(page.locator('.story-carousel__chat-composer')).not.toHaveAttribute(
-    'data-astro-reload',
-  );
+  await expect(page.locator('#morph-reply')).not.toHaveAttribute('data-astro-reload', '');
 
   // Sign out is a full document load: window marker is gone and the login
   // page renders the signed-out notice.
@@ -156,30 +154,3 @@ test('live story reply posts the D44 JSON boundary without a full-document reloa
   expect(await windowMarker(page)).toBe('kept');
 });
 
-test('no-JS navigation stays native', async ({ page, browser }) => {
-  test.setTimeout(120_000);
-  await signIn(page, 'alice');
-  const storageState = await page.context().storageState();
-  const noJsContext = await browser.newContext({
-    storageState,
-    javaScriptEnabled: false,
-    viewport: { width: 390, height: 844 },
-    ignoreHTTPSErrors: true,
-    baseURL: ORIGIN,
-  });
-  const noJsPage = await noJsContext.newPage();
-  await noJsPage.goto('/stories');
-  const dock = noJsPage.getByRole('navigation', { name: 'Main menu' });
-  await expect(dock).toBeVisible();
-  await dock.getByRole('link', { name: 'messages' }).click();
-  await expect(noJsPage).toHaveURL(`${ORIGIN}/messages`);
-  await expect(noJsPage.getByRole('navigation', { name: 'Main menu' })).toBeVisible();
-  await noJsPage
-    .getByRole('navigation', { name: 'Main menu' })
-    .getByRole('link', { name: 'stories' })
-    .click();
-  await expect(noJsPage).toHaveURL(`${ORIGIN}/stories`);
-  await expect(noJsPage.locator('.story-carousel')).toBeVisible();
-  await expect(noJsPage.locator('.story-carousel__slot').first()).toBeVisible();
-  await noJsContext.close();
-});

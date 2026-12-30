@@ -22,15 +22,14 @@ to share.
 3. **All mono, provisional.** One monospace family carries every text role.
    Two OFL stand-ins are chosen (section 2); the direction is revisited after
    living with it.
-4. **Browser-native interaction.** CSS scroll-snap, links and forms first — no
-   client UI framework; every flow still works without JS. The expanded
-   carousel's small progressive-enhancement script (D27) is one addition, and
-   D41 adds Astro's `<ClientRouter />` in Base (vanilla runtime, `prefetch:
-   false`) so app-page links and forms swap client-side and shared chrome can
-   persist with `transition:persist` (D40 dock first, then a shared top bar);
-   page scripts re-initialize idempotently on `astro:page-load`. D40 keeps the
-   main-menu dock controls browser-native: plain tab links, and the camera
-   chooser is a native HTML popover + CSS card.
+4. **Browser-native interaction, JavaScript allowed.** CSS scroll-snap, links
+   and forms are the base layer, and live pages may use vanilla JavaScript
+   freely to deliver interactions and state (D41 ClientRouter, D46 hubs,
+   carousel runtime); no client UI framework. Per D47, a no-JS fallback is
+   not a product contract: every flow does not need to work with JavaScript
+   disabled. D40 keeps the main-menu dock controls browser-native where that
+   is simpler: plain tab links, and the camera chooser is a native HTML
+   popover + CSS card.
 5. **Exclusivity made visible.** No public-network metrics or Bluesky chrome;
    the UI feels like a small circle, not a feed. Access is members-only and
    exclusive.
@@ -366,8 +365,8 @@ properties into `src/styles/tokens.css`.
   `data-astro-reload` and stay full-document navigations (D41). HTML stays
   `private, no-store`, streaming shells stay for cold loads (client
   navigations buffer the streamed body and keep the old screen visible until
-  it completes), and the no-JS path is unchanged. Server islands and
-  speculation prefetch remain rejected (D37/D41).
+  it completes). Server islands and speculation prefetch remain rejected
+  (D37/D41). No-JS compatibility is not required (D47).
 
 ## 5. Light / Dark
 
@@ -480,16 +479,15 @@ scene gradients in dev mode) is theme-independent by design.
   expanded slide is centered through the canonical URL
   `?story=<repo>/<rkey>&carousel=1#story-slide-<slug>` (a clean `?story=` GET
   redirects once; the marker prevents a redirect loop because fragments are
-  never sent to the server). J11/D27 adds one tiny inline vanilla script as
-  progressive enhancement only (center hash/selection, rAF scroll focus +
-  arrow/hash sync on live `/stories`, keyboard stepping, neighbor click focus,
-  near-fullscreen); without JS the anchors, snap, forms and CSS selected/
-  `:target` styling still work. The script is progressive enhancement only,
-  initialized idempotently on `astro:page-load` under D41 (per-root guard,
-  single document/window listeners); no hand-rolled fetch/router and no UI
-  framework. D41's Base ClientRouter swaps app-page links/forms with
-  `prefetch: false`; story/comment POSTs with fragment redirects stay
-  full-document (`data-astro-reload`).
+  never sent to the server). D27 adds a vanilla script for center
+  hash/selection, rAF scroll focus + arrow/hash sync, keyboard stepping,
+  neighbor click focus and near-fullscreen; D47 supersedes the old
+  "works without JS" clause, so `/stories` and its client interactions require
+  JavaScript. The script is initialized idempotently on `astro:page-load`
+  under D41 (per-root guard, single document/window listeners); no hand-rolled
+  fetch/router and no UI framework. D41's Base ClientRouter swaps app-page
+  links/forms with `prefetch: false`; story/comment POSTs with fragment
+  redirects stay full-document (`data-astro-reload`).
 - Fonts are self-hosted (Space Mono + DM Mono, OFL licences) with
   `font-display: swap` and a `ui-monospace` fallback stack; `Base.astro`
   preloads Space Mono Bold and DM Mono Regular/Medium. The wordmark

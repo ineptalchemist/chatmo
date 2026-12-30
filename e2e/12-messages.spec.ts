@@ -289,46 +289,6 @@ test.describe('D44 progressive direct-message mutations', () => {
     await page.reload();
     await expect(page.locator('.message-row').filter({ hasText: text })).toHaveCount(0);
   });
-
-  test('no-JS send and delete stay native 302 form posts', async ({ page, browser }) => {
-    const bobDid = fixtureMembers().bob.did;
-    await signIn(page, 'alice');
-    const storageState = await page.context().storageState();
-    const context = await browser.newContext({
-      storageState,
-      javaScriptEnabled: false,
-      ignoreHTTPSErrors: true,
-      baseURL: ORIGIN,
-      viewport: { width: 390, height: 844 },
-    });
-    try {
-      const noJs = await context.newPage();
-      await noJs.goto(`/messages/${bobDid}`);
-      const text = `d44 no-js message ${Date.now()}`;
-      const sendResponse = noJs.waitForResponse(
-        (response) =>
-          response.url() === `${ORIGIN}/messages/${bobDid}` &&
-          response.request().method() === 'POST',
-      );
-      await noJs.locator('#message-text').fill(text);
-      await noJs.getByRole('button', { name: 'Send message' }).click();
-      expect((await sendResponse).status()).toBe(302);
-      await expect(noJs).toHaveURL(`${ORIGIN}/messages/${bobDid}`);
-      const row = noJs.locator('.message-row').filter({ hasText: text });
-      await expect(row).toBeVisible();
-      const deleteResponse = noJs.waitForResponse(
-        (response) =>
-          response.url() === `${ORIGIN}/messages/${bobDid}` &&
-          response.request().method() === 'POST',
-      );
-      await row.getByRole('button', { name: /^Delete message:/ }).click();
-      expect((await deleteResponse).status()).toBe(302);
-      await expect(noJs).toHaveURL(`${ORIGIN}/messages/${bobDid}`);
-      await expect(noJs.locator('.message-row').filter({ hasText: text })).toHaveCount(0);
-    } finally {
-      await context.close();
-    }
-  });
 });
 
 test('direct messages: safe send/reply/delete, non-mutual denial and unfriend hide', async ({

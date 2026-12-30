@@ -51,12 +51,13 @@ This is the index. Full decision text lives in the per-topic files under `decisi
 | D43 | Compose-message from the messages tab: centre compose button, recipient popover, ?compose=1 and persisted-nav dock restructure (2026-12-26) | settled | search/filter or one-sheet compose is wanted, circle sizes make the popover list long, groups/attachments/receipts land, threads gain a composer close/cancel or drafts, page-owned popovers cannot stay fresh/simple with the persisted nav, popover/anchor-positioning or Astro swap behaviour changes, or native apps take over compose | [D43](decisions/messages.md#d43---compose-message-from-the-messages-tab-centre-compose-button-recipient-popover-compose1-and-persisted-nav-dock-restructure-2026-12-26) |
 | D44 | Idempotent DM & story-comment mutations and content-negotiated JSON responses (2026-12-27) | settled | first-writer-wins or JSON mutation semantics are revised, or an edit/fan-out/cache contract beyond Slice 5 is wanted | [D44](decisions/records.md#d44---idempotent-dm--story-comment-mutations-and-content-negotiated-json-responses-2026-12-27) |
 | D45 | Retro-futurist Chatmo UI System direction: 4 palettes, canonical Penpot SVGs, unified underlay story viewer, `/messages` friends action (2026-12-28) | settled | a design reconciliation arises during slice implementation, `#92` delete UI or `/messages/<did>` / `/profile/home` / `/home/<actor>` deep passes begin, or native parity (`#153`) resumes | [D45](decisions/visual-design.md#d45---retro-futurist-chatmo-ui-system-direction-2026-12-28) |
+| D47 | Live web requires JavaScript; no-JS fallbacks are not a product contract (2026-12-30) | settled | accessibility, embed/SEO or browser-support requirements force JS-disabled flows | [D47](decisions/story-screens.md#d47---live-web-requires-javascript-no-js-fallbacks-are-not-a-product-contract-2026-12-30) |
 
 ## Topic files
 
 - [foundations.md](decisions/foundations.md) — platform, trust and naming (D1–D13, D16, D29)
 - [records.md](decisions/records.md) — record shapes, feed contracts and story posting (D14, D15, D18, D32, D44)
-- [story-screens.md](decisions/story-screens.md) — personal story spaces and presentation architecture (D17, D20, D30, D31, D35, D37, D40, D41)
+- [story-screens.md](decisions/story-screens.md) — personal story spaces and presentation architecture (D17, D20, D30, D31, D35, D37, D40, D41, D47)
 - [visual-design.md](decisions/visual-design.md) — visual direction, typography and screen design (D19, D21–D28)
 - [native-and-friends.md](decisions/native-and-friends.md) — native clients and PDS-backed friends (D33, D34, D36, D38)
 - [messages.md](decisions/messages.md) — direct messages (D39, D43)

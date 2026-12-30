@@ -616,3 +616,31 @@ zero-CLS `#main[aria-busy="true"]::before` 2px top hairline (100ms delay, static
 `--color-iris` under `prefers-reduced-motion: reduce`) and
 `[data-nav-pending="true"][aria-disabled="true"]` opacity/cursor feedback without
 shifting layout or changing idle pixels.
+
+## D47 - Live web requires JavaScript; no-JS fallbacks are not a product contract (2026-12-30)
+
+Decision (2026-12-30, owner): live pages may use JavaScript freely. The app
+does not promise that interactive flows work with JavaScript disabled. The
+earlier "every flow still works without JS" rule (design principle 4 and
+amended clauses in D20/D37/D45) was never an owner requirement and is retired.
+
+Because: no-JS compatibility was driving duplicate markup, CSS-only `:target`
+paths, an inline fallback story composer, extra server branches and separate
+no-JS test contexts in addition to the live JS-backed UI. That duplication
+created drift between the D46 prototypes and live pages and made the port
+harder to keep accurate.
+
+- **What stays:** server rendering and streaming shells still matter for first
+  paint and cold loads; server endpoints may keep native form/redirect support
+  where it is the natural handler for the live JS forms or costs nothing to
+  preserve.
+- **What is no longer required:** `<noscript>` controls, inline fallback
+  composers, CSS-only `:target` interaction paths, no-JS markup constraints,
+  and tests whose only purpose is to enforce JavaScript-disabled behavior.
+  Remove them when touching the surface instead of carrying them forward.
+- **Prototype-to-live porting:** the prototype and live page should use the
+  same JS-backed component structure; live differences should be data/auth/
+  viewport plumbing, not a second no-JS UI.
+
+Revisit when: accessibility, embed/SEO or target-browser requirements make a
+JavaScript-disabled path a real product promise.

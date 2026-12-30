@@ -4,10 +4,9 @@
 // one); after a swap whose activated control was not in persisted chrome,
 // keyboard/SR focus lands on the new `#main` (tabindex="-1", preventScroll,
 // no ring) while persisted dock/top-bar controls keep focus; Astro's hidden
-// route announcer says the new (distinct) page title; reduced-motion swaps
-// still work; and no-JS navigation stays native with the served markup
-// unchanged (no router-only attribute, main remains tabindex="-1").
-import { test, expect, type BrowserContext, type Page } from '@playwright/test';
+// route announcer says the new (distinct) page title; and reduced-motion
+// swaps stay clean.
+import { test, expect, type Page } from '@playwright/test';
 import { ORIGIN, fixtureMembers, openProfileFriends, profileFriendRow, signIn } from './helpers';
 
 type MarkerWindow = Window & { __chatmoSwapPolishMarker?: string };
@@ -300,37 +299,3 @@ test('an aborted router fetch clears visible pending state instead of sticking',
   await page.unroute('**/messages');
 });
 
-test('no-JS navigation stays native and the served markup stays router-free', async ({
-  page,
-  browser,
-}) => {
-  test.setTimeout(120_000);
-  await signIn(page, 'alice');
-  const storageState = await page.context().storageState();
-  const noJsContext: BrowserContext = await browser.newContext({
-    storageState,
-    javaScriptEnabled: false,
-    viewport: { width: 390, height: 844 },
-    ignoreHTTPSErrors: true,
-    baseURL: ORIGIN,
-  });
-  const noJsPage = await noJsContext.newPage();
-  await noJsPage.goto('/stories');
-  // Served markup is unchanged: no router-only pending attribute, and the
-  // focus target keeps its static tabindex from Base.
-  await expect(noJsPage.locator('#main')).not.toHaveAttribute('aria-busy');
-  await expect(noJsPage.locator('#main')).toHaveAttribute('tabindex', '-1');
-  const dock = noJsPage.getByRole('navigation', { name: 'Main menu' });
-  await expect(dock).toBeVisible();
-  await dock.getByRole('link', { name: 'messages' }).click();
-  await expect(noJsPage).toHaveURL(`${ORIGIN}/messages`);
-  await expect(noJsPage.getByRole('navigation', { name: 'Main menu' })).toBeVisible();
-  await noJsPage
-    .getByRole('navigation', { name: 'Main menu' })
-    .getByRole('link', { name: 'stories' })
-    .click();
-  await expect(noJsPage).toHaveURL(`${ORIGIN}/stories`);
-  await expect(noJsPage.locator('.story-carousel')).toBeVisible();
-  await expect(noJsPage.locator('.story-carousel__slot').first()).toBeVisible();
-  await noJsContext.close();
-});

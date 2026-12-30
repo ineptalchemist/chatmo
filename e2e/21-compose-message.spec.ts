@@ -3,13 +3,12 @@
 // page-owned recipient popover is replaced per render (fresh after a mutual
 // change); the empty inbox `new message` CTA and the centre both open the
 // searchable recipient popover. Choosing an existing conversation expands that
-// card in place and focuses the morph composer; a mutual with no thread (or
-// no-JS) still follows `/messages/<did>?compose=1` to the native thread, which
-// lands at latest with `#message-text` focused, the compose marker stripped
-// (no extra history entry) and scroll memory overridden. A non-mutual/error
-// peer ignores the marker; reduced-motion swaps stay clean and the native
-// popover/autofocus work without JavaScript.
-import { test, expect, type BrowserContext, type Page } from '@playwright/test';
+// card in place and focuses the morph composer; a mutual with no thread still
+// follows `/messages/<did>?compose=1` to the native thread, which lands at
+// latest with `#message-text` focused, the compose marker stripped (no extra
+// history entry) and scroll memory overridden. A non-mutual/error peer ignores
+// the marker; reduced-motion swaps stay clean.
+import { test, expect, type Page } from '@playwright/test';
 import { ORIGIN, fixtureMembers, openProfileFriends, profileFriendRow, signIn } from './helpers';
 
 type MarkerWindow = Window & { __chatmoComposeMarker?: string };
@@ -216,7 +215,7 @@ test('empty inbox CTA and compose handoff: landing focus, marker strip keeping o
   await expect(page.locator('[data-messages-stage="empty"]')).toBeVisible();
 
   // Full load: drop only `compose`, keeping other query params and the hash,
-  // and focus the composer (autofocus attribute for the no-JS render).
+  // and focus the composer.
   await page.goto(`/messages/${carolDid}?compose=1&keep=1#thread`);
   await expect(page).toHaveURL(`${ORIGIN}/messages/${carolDid}?keep=1#thread`);
   await expect(page.locator('[data-thread-stage="empty"]')).toBeVisible();
@@ -343,45 +342,6 @@ test.describe('reduced motion', () => {
   });
 });
 
-test('no-JS: the native popover opens and the compose handoff focuses the composer', async ({
-  page,
-  browser,
-}) => {
-  test.setTimeout(180_000);
-  const members = fixtureMembers();
-  const bobDid = members.bob.did;
-  await signIn(page, 'carol');
-  const storageState = await page.context().storageState();
-  const noJsContext: BrowserContext = await browser.newContext({
-    storageState,
-    javaScriptEnabled: false,
-    viewport: { width: 390, height: 844 },
-    ignoreHTTPSErrors: true,
-    baseURL: ORIGIN,
-  });
-  const noJsPage = await noJsContext.newPage();
-  await noJsPage.goto('/messages');
-  await expect(noJsPage.locator('[data-messages-stage="ready"]')).toBeVisible();
-  const composePopover = noJsPage.locator('#compose-chooser');
-  await expect(composePopover).toBeHidden();
-  const centre = noJsPage
-    .getByRole('navigation', { name: 'Main menu' })
-    .getByRole('button', { name: 'New message' });
-  await expect(centre).toHaveAttribute('popovertarget', 'compose-chooser');
-  await centre.click();
-  await expect(composePopover).toBeVisible();
-  const bobRow = composePopover.locator(
-    `a.recipient-row[href="/messages/${bobDid}?compose=1"]`,
-  );
-  await expect(bobRow).toBeVisible();
-  await bobRow.click();
-  await expect(noJsPage).toHaveURL(`${ORIGIN}/messages/${bobDid}?compose=1`);
-  await expect(noJsPage.locator('[data-thread-stage="thread"]')).toBeVisible();
-  const input = noJsPage.locator('#message-text');
-  await expect(input).toHaveAttribute('autofocus', '');
-  await expect(input).toBeFocused();
-  await noJsContext.close();
-});
 
 test('recipient popover is fresh after a mutual state change (no-mutuals copy)', async ({
   page,

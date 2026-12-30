@@ -125,14 +125,11 @@ describe('D46 prototype modularity, handles and shared components', () => {
       '--sc-card-radius-active:',
       '--sc-card-shadow:',
       '--sc-card-shadow-active:',
-      '--sc-composer-border:',
-      '--sc-composer-shadow:',
       '--sc-arrow-shadow:',
     ]) {
       expect(carousel, handle).toContain(handle);
     }
     expect(carousel).toContain('box-shadow: var(--sc-card-shadow-active);');
-    expect(carousel).toContain('d46-action-button');
 
     const list = await read('src/components/ComposeRecipientList.astro');
     expect(list).toContain('/* Compose recipient popover design handles');

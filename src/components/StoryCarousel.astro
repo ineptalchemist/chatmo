@@ -1,8 +1,8 @@
 ---
 // D46 experimental single-component StoryCarousel: one set of story cards that
 // grows in place on the rail, slides siblings aside, hands expansion card-to-card,
-// and collapses with the selected slot re-centered. Carries the 42% underlay chat
-// and composer; runtime in story-carousel.ts.
+// and collapses with the selected slot re-centered. Carries the 42% underlay chat;
+// replies arrive through the shared morph-dock reply event; runtime in story-carousel.ts.
 // Props: slides, now, initialExpandedIndex, initialChatOpen, viewerDid, idPrefix.
 import Avatar from './Avatar.astro';
 import type { ListError, StoryCommentItem, StoryItem } from '../server/space-view';
@@ -16,7 +16,6 @@ import {
   type TimeInput,
 } from '../server/story-cards';
 import { STORY_CHAT_COPY } from '../server/story-chat';
-import { newStorySubmissionId } from '../server/story-submission';
 import type { CarouselCommentData, CarouselSlideData } from './story-carousel';
 
 export interface StoryCarouselSlide {
@@ -39,11 +38,9 @@ interface Props {
   /** Signed-in viewer DID, used to mark their own comments on the right in room mode. */
   viewerDid?: string;
   idPrefix?: string;
-  /** Render the inline composer inside the carousel controls (default true). */
-  showComposer?: boolean;
   /** Live /stories: lazy comments, JSON comment mutations, URL state. */
   live?: boolean;
-  /** No-JS close target for the expanded story card. */
+  /** Close target used before the client runtime binds. */
   closeHref?: string;
 }
 
@@ -55,7 +52,6 @@ const {
   initialChatFull = false,
   viewerDid = '',
   idPrefix = '',
-  showComposer = true,
   live = false,
   closeHref = '/stories',
 } = Astro.props;
@@ -171,7 +167,6 @@ function commentCountLabelFor(count: number): string {
 
 const active = serializedSlides[safeSelected];
 const activeCommentsLabel = active ? commentCountLabelFor(active.comments.length) : '0 comments';
-const submissionId = newStorySubmissionId();
 
 const PLACEHOLDER_VARIANTS = ['dusk', 'tide', 'bloom'] as const;
 type PlaceholderVariant = (typeof PLACEHOLDER_VARIANTS)[number];
@@ -183,7 +178,7 @@ function placeholderVariantFor(index: number): PlaceholderVariant {
 
 {active && (
   <section
-    class:list={['story-carousel', { 'story-carousel--no-composer': !showComposer }]}
+    class="story-carousel"
     data-state={initialState}
     data-selected-index={safeSelected}
     data-chat-open={initialActiveChatOpen ? 'true' : 'false'}
@@ -474,45 +469,6 @@ function placeholderVariantFor(index: number): PlaceholderVariant {
           ></button>
         ))}
       </div>
-      {showComposer && (
-        <div class="story-carousel__composer-wrap">
-          <p class="story-carousel__chat-error" role="alert" hidden></p>
-          <form
-            class="story-carousel__chat-composer"
-            method="post"
-            action={active.commentAction}
-          >
-            <input type="hidden" name="intent" value="comment" />
-            <input type="hidden" name="storyUri" value={active.uri} />
-            <input type="hidden" name="storyCid" value={active.cid} />
-            <input type="hidden" name="submissionId" value={submissionId} />
-            <label class="visually-hidden" for={`${idPrefix}story-reply`}>
-              Reply to this story
-            </label>
-            <input
-              id={`${idPrefix}story-reply`}
-              name="text"
-              type="text"
-              maxlength="300"
-              autocomplete="off"
-              autocapitalize="sentences"
-              enterkeyhint="send"
-              placeholder="add a reply…"
-              required
-            />
-            <button
-              class="story-carousel__chat-send d46-action-button"
-              type="submit"
-              aria-label="Send story reply"
-            >
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="m4 12 16-7-6.5 16-2.8-7.2L4 12Z" />
-                <path d="m10.7 13.8 4.1-4.1" />
-              </svg>
-            </button>
-          </form>
-        </div>
-      )}
     </div>
 
     <script
@@ -611,28 +567,6 @@ function placeholderVariantFor(index: number): PlaceholderVariant {
       color-mix(in srgb, var(--action-a) 22%, transparent) 0%,
       color-mix(in srgb, var(--action-b) 16%, transparent) 100%
     );
-
-    /* Inline composer + send button */
-    --sc-composer-border: 1px solid var(--glass-surface-border);
-    --sc-composer-border-focus: color-mix(in srgb, var(--accent) 68%, var(--line));
-    --sc-composer-radius: var(--sc-pill-radius);
-    --sc-composer-bg: color-mix(in srgb, var(--shell) 76%, transparent);
-    --sc-composer-glow: linear-gradient(
-      155deg,
-      color-mix(in srgb, var(--ink) 5%, transparent),
-      transparent 58%
-    );
-    --sc-composer-shadow: var(--glass-surface-inset);
-    --sc-composer-focus-shadow:
-      0 0 0 2px color-mix(in srgb, var(--accent) 18%, transparent),
-      var(--glass-surface-inset);
-    --sc-composer-height: 42px;
-    --sc-composer-pad: 3px 4px 3px 14px;
-    --sc-composer-input-size: 11px;
-    --sc-send-size: 34px;
-    --sc-send-icon-size: 15px;
-    --sc-send-icon-stroke: 1.7;
-    --sc-send-shadow: 0 6px 14px -7px var(--action-shadow);
 
     /* Arrows, focus and pips */
     --sc-arrow-border: 1px solid var(--line);
@@ -2178,22 +2112,11 @@ function placeholderVariantFor(index: number): PlaceholderVariant {
 
   .story-carousel[data-state='expanded'] .story-carousel__controls {
     grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-areas:
-      'progress comments'
-      'composer composer';
+    grid-template-areas: 'progress comments';
     width: var(--sc-expanded-w);
     max-width: calc(100% - 20px);
     margin-top: 8px;
     padding-inline: 0;
-  }
-
-  .story-carousel--no-composer[data-state='expanded'] .story-carousel__controls,
-  .story-carousel[data-carousel-live='true'][data-state='expanded'] .story-carousel__controls {
-    grid-template-areas: 'progress comments';
-  }
-
-  .story-carousel[data-carousel-live='true'] .story-carousel__composer-wrap {
-    display: none;
   }
 
   .story-carousel__active-handle {
@@ -2295,80 +2218,6 @@ function placeholderVariantFor(index: number): PlaceholderVariant {
     transform: scale(1.1, 0.9);
   }
 
-  .story-carousel__composer-wrap {
-    display: none;
-    grid-area: composer;
-  }
-
-  .story-carousel[data-state='expanded'] .story-carousel__composer-wrap {
-    display: block;
-  }
-
-  .story-carousel[data-carousel-live='true'][data-state='expanded'] .story-carousel__composer-wrap {
-    display: none;
-  }
-
-  .story-carousel__chat-error {
-    margin: 0 0 6px;
-    padding: 4px 8px;
-    font-size: 9px;
-  }
-
-  .story-carousel__chat-composer {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    width: 100%;
-    height: var(--sc-composer-height);
-    padding: var(--sc-composer-pad);
-    border: var(--sc-composer-border);
-    border-radius: var(--sc-composer-radius);
-    background-color: var(--sc-composer-bg);
-    background-image: var(--grain), var(--sc-composer-glow);
-    background-blend-mode: soft-light, normal;
-    background-size: var(--grain-tile), auto;
-    box-shadow: var(--sc-composer-shadow);
-    transition: border-color 0.16s ease, box-shadow 0.16s ease;
-  }
-
-  .story-carousel__chat-composer:focus-within {
-    border-color: var(--sc-composer-border-focus);
-    box-shadow: var(--sc-composer-focus-shadow);
-  }
-
-  .story-carousel__chat-composer input {
-    flex: 1 1 auto;
-    width: 100%;
-    min-width: 0;
-    height: 100%;
-    padding: 0;
-    border: 0;
-    border-radius: var(--sc-composer-radius);
-    outline: 0;
-    color: var(--ink);
-    background: transparent;
-    font: inherit;
-    font-size: var(--sc-composer-input-size);
-    line-height: 1.3;
-    box-shadow: none;
-  }
-
-  .story-carousel__chat-composer input::placeholder {
-    color: var(--muted);
-    opacity: 0.82;
-  }
-
-  .story-carousel__chat-composer input:focus-visible {
-    outline: none;
-  }
-
-  .story-carousel__chat-send {
-    --d46-action-size: var(--sc-send-size);
-    --d46-action-icon-size: var(--sc-send-icon-size);
-    --d46-action-icon-stroke: var(--sc-send-icon-stroke);
-    --d46-action-shadow: var(--sc-send-shadow);
-  }
-
   /* Arrows */
   .story-carousel__arrow {
     position: absolute;
@@ -2445,10 +2294,6 @@ function placeholderVariantFor(index: number): PlaceholderVariant {
       transform: translateY(-1px);
     }
 
-    .story-carousel__chat-composer button:hover {
-      filter: brightness(1.06);
-    }
-
     .story-carousel__pip:not([aria-current='true']):hover::after {
       background: color-mix(in srgb, var(--ink) 52%, transparent);
       transform: scale(1.15, 1.25);
@@ -2456,12 +2301,6 @@ function placeholderVariantFor(index: number): PlaceholderVariant {
 
     .story-carousel__comments-toggle:hover {
       text-decoration: underline;
-    }
-  }
-
-  @media (max-width: 1023px), (hover: none) {
-    .story-carousel__chat-composer input {
-      font-size: var(--typography-size-input);
     }
   }
 

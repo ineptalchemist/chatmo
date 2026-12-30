@@ -195,7 +195,7 @@ describe('D40 main-menu dock: tab bar, camera chooser and composer popup contrac
     expect(composer).toContain('var(--typography-size-input)');
   });
 
-  it('stories page renders the dock with stories active and keeps the no-JS fallback + validated multi-input image handling', async () => {
+  it('stories page renders the dock with stories active and the JS-backed reply boundary', async () => {
     const stories = await read('src/pages/stories.astro');
     const viewModel = await read('src/server/views/stories-view.ts');
 
@@ -209,8 +209,8 @@ describe('D40 main-menu dock: tab bar, camera chooser and composer popup contrac
     expect(stories).not.toContain("getAll('image')");
     expect(stories).toContain('parseStoriesPostForm(form)');
     expect(viewModel).toContain("getAll('image')");
-    expect(stories).toContain('stories-noscript');
-    expect(stories).toContain('href="/stories?compose=1"');
+    expect(stories).not.toContain('noscript');
+    expect(stories).toContain('ctaHref="/stories?compose=1"');
     expect(stories).toContain('action={composeAction}');
     expect(stories).toContain('cancelHref={composerCancelHref}');
     expect(stories).toContain('commentError');

@@ -459,7 +459,7 @@ describe('D44 /stories enhanced comment POST boundary', () => {
     expect(fakeView.createStoryComment).not.toHaveBeenCalled();
   });
 
-  it('keeps ordinary native/no-JS comment POST as a 302 redirect', async () => {
+  it('keeps ordinary form comment POST as a 302 redirect', async () => {
     const story = activeStory(MUTUAL_DID, 'native-comment');
     const fakeView = makeView(Promise.resolve({ own: [], mutuals: [], errors: [] }));
     fakeView.createStoryComment = vi.fn(async () => ({

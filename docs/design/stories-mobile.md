@@ -27,9 +27,9 @@ full stories screen spec is [`design-stories.md`](../design-stories.md).
 > replaces the URL via `history.replaceState` (`?story=<repo>/<rkey>&carousel=1#story-slide-<slug>`
 > or `/stories`); full chat is a transient UI state, not part of the URL, and
 > comment-landing hashes still open ordinary chat. The live reply input is the floating persisted
-> `StoryDock` + `MorphComposer` morph dock (`#morph-reply`); the inline
-> composer remains server-rendered for no-JS and is hidden when JS owns the
-> morph dock. With three or more stories the carousel is circular; when the
+> `StoryDock` + `MorphComposer` morph dock (`#morph-reply`); there is no
+> server-rendered inline fallback composer (D47: the live web requires
+> JavaScript). With three or more stories the carousel is circular; when the
 > count is sparse for the viewport it clones runtime-only `aria-hidden` ghost
 > cards (no duplicate ids or controls) to fill the peek offsets on both sides of
 > the collapsed rail and expanded sibling row, so arrow, wheel, keyboard and
@@ -62,8 +62,8 @@ full stories screen spec is [`design-stories.md`](../design-stories.md).
 > direction mirrors right→left (`rtl`). Unfocusing returns a card to the scene
 > quickly (`240ms`),
 > so scrolling never flashes empty cards or swaps peek photos mid-scroll;
-> without JS the focused card still shows its photo and caption over the scene.
-> Collapsed-rail horizontal drags translate the ring 1:1 with the pointer
+> SSR renders the focused card's photo and caption before hydration, and the
+> client runtime keeps them in sync afterward. Collapsed-rail horizontal drags translate the ring 1:1 with the pointer
 > across cards, re-center on the nearest midpoint, and FLIP-snap the residual
 > offset back to zero; horizontal wheel/trackpad deltas drive the same
 > continuous offset and settle after a short idle. Rapid steps settle the

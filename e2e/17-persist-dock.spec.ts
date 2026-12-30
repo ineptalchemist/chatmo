@@ -70,7 +70,7 @@ async function expectDockMode(page: Page, mode: 'camera' | 'compose'): Promise<v
   await expect(nav.locator('.dock-centre-icon')).toHaveAttribute('data-centre-mode', mode);
 }
 
-// aria-current on exactly one tab (server markup keeps it for no-JS; the
+// aria-current on exactly one tab (server markup carries the initial tab; the
 // persisted nav is re-synced from location.pathname on swaps/page-load).
 async function expectActiveTab(
   page: Page,

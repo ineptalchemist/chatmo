@@ -425,7 +425,7 @@ describe('D44 /messages enhanced POST boundary', () => {
     expect(fakeView.sendDirectMessage).not.toHaveBeenCalled();
   });
 
-  it('keeps ordinary native/no-JS send and delete as 302 redirects', async () => {
+  it('keeps ordinary form send and delete POSTs as 302 redirects', async () => {
     const fakeView = makeView({ threadsPromise: Promise.resolve({ items: [], errors: [] }) });
     fakeView.sendDirectMessage = vi.fn(async () => message(VIEWER_DID, SUBMISSION_ID, 'hello', 0));
     fakeView.deleteDirectMessage = vi.fn(async () => undefined);

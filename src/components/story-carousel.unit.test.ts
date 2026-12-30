@@ -69,24 +69,23 @@ describe('D46 single-component StoryCarousel', () => {
     expect(html).toContain('data-carousel-slides');
   });
 
-  it('can hide the inline composer so the shell dock can morph into the reply bar', async () => {
+  it('replies through the shared morph dock instead of a second inline composer', async () => {
     const container = await AstroContainer.create();
     const html = await container.renderToString(StoryCarousel, {
       props: {
         slides: SLIDES as never,
         now: NOW,
         viewerDid: VIEWER_DID,
-        showComposer: false,
       },
     });
-    expect(html).toContain('story-carousel--no-composer');
     expect(html).not.toContain('story-carousel__chat-composer');
+    expect(html).not.toContain('story-carousel__composer-wrap');
     const runtime = await read('src/components/story-carousel.ts');
     expect(runtime).toContain("root.addEventListener(\n    'story-carousel:reply'");
     const page = await read('src/pages/dev/story-carousel.astro');
     expect(page).toContain('class="morph-dock d46-dock-surface"');
     expect(page).toContain('<MorphComposer');
-    expect(page).toContain('showComposer={false}');
+    expect(page).not.toContain('showComposer');
   });
 
   it('supports SSR expanded and chat-open initial states for direct links', async () => {
@@ -285,12 +284,9 @@ describe('D46 single-component StoryCarousel', () => {
     expect(component).toContain(
       "grid-template-areas:\n      'handle comments'\n      'progress progress';",
     );
-    expect(component).toContain(
-      ".story-carousel[data-carousel-live='true'][data-state='expanded'] .story-carousel__controls",
-    );
-    expect(component).not.toContain(
-      ".story-carousel[data-carousel-live='true'] .story-carousel__controls {",
-    );
+    expect(component).toContain("grid-template-areas: 'progress comments';");
+    expect(component).not.toContain('story-carousel__composer-wrap');
+    expect(component).not.toContain("'composer composer'");
   });
 
   it('mounts the live /stories carousel inside the morphing dock shell', async () => {

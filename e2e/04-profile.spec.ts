@@ -448,42 +448,6 @@ test('friend action validation errors use fixed copy', async ({ page }) => {
 });
 
 
-test('profile friend actions keep the native no-JS 302 fallback', async ({ browser }) => {
-  const setup = await browser.newContext();
-  const setupPage = await setup.newPage();
-  await signIn(setupPage, 'carol');
-  await openProfileFriends(setupPage);
-  await setupPage.locator('#invite-handle').fill('dave.test');
-  await setupPage.getByRole('button', { name: 'Send invite' }).click();
-  await expect(setupPage.getByRole('heading', { name: 'pending', level: 2 })).toBeVisible();
-  const state = await setup.storageState();
-  await setup.close();
-
-  const context = await browser.newContext({ javaScriptEnabled: false, storageState: state });
-  const page = await context.newPage();
-  await page.goto('/profile?tab=friends');
-  const form = page.locator('.invite-form');
-  await expect(form).toHaveAttribute('method', /post/i);
-  await expect(form).toHaveAttribute('action', '/profile');
-  const pending = page.locator('[data-profile-kind="outgoing"]');
-  await expect(pending).toBeVisible();
-  const cancel = pending.getByRole('button', { name: 'cancel' });
-  await expect(cancel).toBeVisible();
-  const [response] = await Promise.all([
-    page.waitForResponse((candidate) =>
-      candidate.url().endsWith('/profile') && candidate.request().method() === 'POST',
-    ),
-    page.waitForURL(`${ORIGIN}/profile?tab=friends`),
-    cancel.click(),
-  ]);
-  expect(response.status()).toBe(302);
-  expect(response.headers().location ?? '').toMatch(/\/profile\?tab=friends$/);
-  await expect(pending).toHaveCount(0);
-  await context.close();
-});
-
-
-
 test('shareable capability invite links create, copy, accept and reject reuse', async ({ page, browser }) => {
   await signIn(page, 'dave');
   await openProfileFriends(page);

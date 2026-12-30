@@ -1,6 +1,6 @@
 // Inner-scroll memory (S0, #138): the shell's inner scrollers keep their
 // offsets across navigations in the same tab (sessionStorage, keyed by
-// pathname+search), a fresh tab starts at the top, and no-JS is unaffected.
+// pathname+search) and a fresh tab starts at the top.
 // Runs after 12-messages, so the seeded Alice-Bob edge is gone; Carol still
 // has Bob as a mutual and sends the probe messages used below.
 import { test, expect, type Page } from '@playwright/test';
@@ -180,11 +180,3 @@ test('story carousel returns to its circular rail after navigating to messages a
   ).toBeVisible();
 });
 
-test('no-JS visits are unaffected', async ({ browser }) => {
-  const context = await browser.newContext({ javaScriptEnabled: false });
-  const page = await context.newPage();
-  await page.goto('/messages');
-  await expect(page).toHaveURL(`${ORIGIN}/`);
-  await expect(page.getByRole('heading', { name: 'come on in' })).toBeVisible();
-  await context.close();
-});

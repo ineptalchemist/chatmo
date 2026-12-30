@@ -1,7 +1,6 @@
 // D40 main-menu dock on /stories: the two-tab nav, the native camera chooser
-// popover feeding the composer popup, the desktop file dialog and the no-JS
-// composer form fallback. The /messages inbox dock and thread no-dock live in
-// e2e/12-messages.spec.ts.
+// popover feeding the composer popup and the desktop file dialog. The
+// /messages inbox dock and thread no-dock live in e2e/12-messages.spec.ts.
 import { test, expect } from '@playwright/test';
 import {
   ORIGIN,
@@ -193,43 +192,3 @@ test('desktop dock camera opens the chooser; both rows open the composer popup w
   await expect(page.locator('.composer-preview')).toBeHidden();
 });
 
-test('no-JS fallback opens the composer popup form and posts a story natively', async ({
-  page,
-  browser,
-}) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await signIn(page, 'alice');
-  const storageState = await page.context().storageState();
-  const noJsContext = await browser.newContext({
-    storageState,
-    javaScriptEnabled: false,
-    viewport: { width: 390, height: 844 },
-    ignoreHTTPSErrors: true,
-    baseURL: ORIGIN,
-  });
-  const noJsPage = await noJsContext.newPage();
-  await noJsPage.goto('/stories');
-  const fallback = noJsPage.getByRole('link', { name: 'Share a story' });
-  await expect(fallback).toBeVisible();
-  await expect(fallback).toHaveAttribute('href', '/stories?compose=1');
-  await expect(noJsPage.locator('.story-composer')).toBeHidden();
-
-  await fallback.click();
-  await expect(noJsPage).toHaveURL(`${ORIGIN}/stories?compose=1`);
-  await expect(noJsPage.locator('.story-composer')).toBeVisible();
-  await expect(noJsPage.locator('.story-composer')).toHaveAttribute('data-open', 'true');
-  await expect(noJsPage.locator('#story-image')).toBeVisible();
-  const caption = `no js story ${Date.now()}`;
-  await noJsPage.locator('#story-image').setInputFiles({
-    name: 'story.png',
-    mimeType: 'image/png',
-    buffer: PNG_BYTES,
-  });
-  await noJsPage.locator('#story-caption').fill(caption);
-  await noJsPage.getByRole('button', { name: 'Post story' }).click();
-  await expect(noJsPage).toHaveURL(/\/stories\?story=.*&carousel=1#story-slide-/);
-  await expect(
-    noJsPage.locator('.story-carousel__card[data-active="true"]'),
-  ).toContainText(caption);
-  await noJsContext.close();
-});

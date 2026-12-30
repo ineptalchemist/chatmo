@@ -1,6 +1,6 @@
 // D18 mobile expanded story: photo detent geometry, closed-sheet inert/focus,
 // gesture physics, the chat room sheet, comment landing, own-story chat, the
-// responsive matrix, mobile comment post landing and the no-JS :target chat.
+// responsive matrix and mobile comment post landing.
 import { test, expect } from '@playwright/test';
 import {
   ORIGIN,
@@ -53,9 +53,6 @@ test('live mobile story expands in place over the persisted top bar and morphs t
       replyVisibility: document.querySelector('.morph-dock__reply')
         ? getComputedStyle(document.querySelector('.morph-dock__reply')!).visibility
         : null,
-      inlineComposer: document.querySelector('.story-carousel__composer-wrap')
-        ? getComputedStyle(document.querySelector('.story-carousel__composer-wrap')!).display
-        : null,
       chatVisibility: card?.querySelector('.story-carousel__chat')
         ? getComputedStyle(card.querySelector<HTMLElement>('.story-carousel__chat')!).visibility
         : null,
@@ -79,7 +76,6 @@ test('live mobile story expands in place over the persisted top bar and morphs t
     expect(geometry.morph.bottom).toBeLessThanOrEqual(844);
   }
   expect(geometry.replyVisibility).toBe('visible');
-  expect(geometry.inlineComposer).toBe('none');
   expect(geometry.chatVisibility).toBe('hidden');
   expect(geometry.overflow).toBeLessThanOrEqual(0);
   expect(geometry.docScroll).toBe(geometry.innerHeight);
@@ -876,12 +872,13 @@ test('live comment post landing opens the chat underlay at the newest message', 
   await page.goto(`/stories?story=${encodeURIComponent(bobKey)}`);
   await expect(page).toHaveURL(/\/stories\?story=.*&carousel=1#story-slide-/);
   const active = page.locator('.story-carousel__card[data-active="true"]');
-  const composer = page.locator('.story-carousel__chat-composer');
-  const storyUri = await composer.locator('input[name="storyUri"]').inputValue();
-  const storyCid = await composer.locator('input[name="storyCid"]').inputValue();
-  expect(storyUri).toBe(
-    `at:space/${members.bob.did}/space.chatmo.community/self/${members.bob.did}/space.chatmo.story/3n4tvsdxz2222`,
-  );
+  const storyUri = `at:space/${members.bob.did}/space.chatmo.community/self/${members.bob.did}/space.chatmo.story/3n4tvsdxz2222`;
+  const storyCid = await page
+    .locator('[data-carousel-slides]')
+    .evaluate((el, key) => {
+      const slides = JSON.parse(el.textContent ?? '[]') as Array<{ key: string; cid?: string }>;
+      return slides.find((slide) => slide.key === key)?.cid ?? '';
+    }, bobKey);
   expect(storyCid).toBeTruthy();
 
   // Server redirect target: canonical route + chat-anchor fragment.
@@ -921,73 +918,4 @@ test('live comment post landing opens the chat underlay at the newest message', 
   const uiRow = chat.locator('.story-carousel__chat-item').filter({ hasText: uiText });
   await expect(uiRow).toBeVisible();
   await expect(uiRow).toHaveAttribute('data-own', 'true');
-});
-test('no-JS live story chat fallback opens via :target and posts an inline comment', async ({
-  page,
-  browser,
-}) => {
-  const members = fixtureMembers();
-  await page.setViewportSize({ width: 390, height: 844 });
-  await signIn(page, 'alice');
-  const state = await page.context().storageState();
-  const noJsContext = await browser.newContext({
-    javaScriptEnabled: false,
-    ignoreHTTPSErrors: true,
-    storageState: state,
-    baseURL: ORIGIN,
-    viewport: { width: 390, height: 844 },
-  });
-  try {
-    const noJs = await noJsContext.newPage();
-    const bobKey = `${members.bob.did}/3n4tvsdxz2222`;
-    await noJs.goto(`/stories?story=${encodeURIComponent(bobKey)}`);
-    await expect(noJs).toHaveURL(/\/stories\?story=.*&carousel=1#story-slide-/);
-    const active = noJs.locator('.story-carousel__card[data-active="true"]');
-    await expect(active).toBeVisible();
-    const chat = active.locator('.story-carousel__chat');
-    const chatId = await chat.getAttribute('id');
-    expect(chatId).toMatch(/^story-chat-/);
-    const slideId = await active
-      .locator('xpath=ancestor::li[1]')
-      .getAttribute('id');
-    expect(slideId).toMatch(/^story-slide-/);
-    expect(await active.locator('[data-carousel-close]').getAttribute('href')).toBe('/stories');
-
-    // Closed chat is visibility:hidden without a JS inert attribute; the
-    // inline composer is the no-JS form (the morph dock is hidden).
-    expect(await chat.evaluate((el) => getComputedStyle(el).visibility)).toBe('hidden');
-    expect(await chat.getAttribute('inert')).toBeNull();
-    const inlineComposer = noJs.locator('.story-carousel__chat-composer');
-    await expect(inlineComposer).toBeVisible();
-    await expect(noJs.locator('.morph-dock')).toBeHidden();
-
-    // #story-chat-<slug> opens the underlay via :target with the inline form.
-    await noJs.goto(`/stories?story=${encodeURIComponent(bobKey)}&carousel=1#${chatId ?? ''}`);
-    const targeted = noJs.locator('.story-carousel__card[data-active="true"]');
-    await expect(targeted.locator('.story-carousel__chat')).toBeVisible();
-    await expect(noJs.locator('.story-carousel__chat-composer')).toBeVisible();
-    await expect(
-      noJs.locator('.story-carousel__chat-composer input[name="storyUri"]'),
-    ).toHaveValue(
-      `at:space/${members.bob.did}/space.chatmo.community/self/${members.bob.did}/space.chatmo.story/3n4tvsdxz2222`,
-    );
-
-    // Native form POST records the comment and redirects to the chat anchor.
-    const text = `no-js comment ${Date.now()}`;
-    const nativePost = noJs.waitForResponse(
-      (response) =>
-        response.url().startsWith(`${ORIGIN}/stories`) && response.request().method() === 'POST',
-    );
-    await noJs.locator('.story-carousel__chat-composer input[name="text"]').fill(text);
-    await noJs.locator('.story-carousel__chat-send').click();
-    expect((await nativePost).status()).toBe(302);
-    await expect.poll(() => new URL(noJs.url()).hash).toMatch(/^#story-chat-/);
-    await expect(
-      noJs
-        .locator('.story-carousel__card[data-active="true"] .story-carousel__chat-item')
-        .filter({ hasText: text }),
-    ).toBeVisible();
-  } finally {
-    await noJsContext.close();
-  }
 });

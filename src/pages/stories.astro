@@ -250,8 +250,7 @@ const viewPromise: Promise<StoriesView> = (async () => {
     const selection = selectStories(feed, now, { viewerDid: did, storyTarget });
     if (selection.selected) {
       // Keep the SSR latency to the active slide only. Other expanded slides
-      // retain their no-JS form/photo fallback and load comments after focus
-      // when JavaScript is available.
+      // load their comments after focus, alongside their photo.
       const story = selection.selected.story;
       let storyComments: StoryCommentItem[] = [];
       let commentErrors: ListError[] = [];
@@ -305,29 +304,6 @@ const viewPromise: Promise<StoriesView> = (async () => {
   <div
     class:list={['app-shell', 'stories-screen', { 'stories-screen--expanded': storyTarget !== null }]}
   >
-    {storyTarget === null && (
-      <noscript>
-        <div class="stories-noscript">
-          <a href="/stories?compose=1">Share a story</a>
-        </div>
-      </noscript>
-    )}
-    <noscript>
-      <style is:inline>
-        .stories-screen .story-carousel[data-carousel-live='true'] .story-carousel__composer-wrap {
-          display: block !important;
-        }
-        .stories-screen
-          .story-carousel[data-carousel-live='true'][data-state='expanded']
-          .story-carousel__controls {
-          grid-template-areas: 'comments progress' 'composer composer' !important;
-        }
-        .stories-screen:has(.story-carousel[data-state='expanded']) .morph-dock {
-          display: none !important;
-        }
-      </style>
-    </noscript>
-
     <StoriesRailSkeleton />
 
     <div class="stories-dock">
@@ -491,10 +467,6 @@ const viewPromise: Promise<StoriesView> = (async () => {
 
   .stories-screen > :where(.stories-alerts) {
     order: 2;
-  }
-
-  .stories-screen > noscript {
-    order: 3;
   }
 
   .stories-screen > .rail-body,
@@ -690,29 +662,6 @@ const viewPromise: Promise<StoriesView> = (async () => {
     overscroll-behavior: contain;
     -webkit-overflow-scrolling: touch;
     scroll-padding-bottom: calc(var(--space-8) + var(--safe-bottom));
-  }
-
-  .stories-noscript {
-    flex: none;
-    display: flex;
-    justify-content: center;
-    padding: var(--space-3) var(--space-5) 0;
-  }
-
-  .stories-noscript a {
-    display: inline-flex;
-    align-items: center;
-    min-height: var(--size-hit-target);
-    color: var(--color-berry);
-    font-size: var(--typography-size-body);
-    font-weight: var(--typography-weight-bold);
-    text-decoration: none;
-  }
-
-  @media (hover: hover) and (pointer: fine) {
-    .stories-noscript a:hover {
-      text-decoration: underline;
-    }
   }
 
   @media (min-width: 1024px) {

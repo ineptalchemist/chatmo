@@ -332,13 +332,6 @@ function setupCarousel(root: HTMLElement): void {
 
   const metaHandle = root.querySelector<HTMLElement>('[data-carousel-handle]');
   const commentsToggle = root.querySelector<HTMLButtonElement>('[data-carousel-chat-toggle]');
-  const composer = root.querySelector<HTMLFormElement>('.story-carousel__chat-composer');
-  const composerInput = composer?.querySelector<HTMLInputElement>('input[name="text"]') ?? null;
-  const composerUriInput = composer?.querySelector<HTMLInputElement>('input[name="storyUri"]') ?? null;
-  const composerCidInput = composer?.querySelector<HTMLInputElement>('input[name="storyCid"]') ?? null;
-  const composerSubInput =
-    composer?.querySelector<HTMLInputElement>('input[name="submissionId"]') ?? null;
-  const composerError = root.querySelector<HTMLElement>('.story-carousel__chat-error');
   const dots = Array.from(root.querySelectorAll<HTMLButtonElement>('[data-carousel-index]'));
 
   const live = root.dataset.carouselLive === 'true';
@@ -845,11 +838,6 @@ function setupCarousel(root: HTMLElement): void {
     root.dataset.activeCid = slide.cid;
     root.dataset.activeChatAnchor = slide.chatAnchorId;
     root.dataset.activeSlideAnchor = slide.slideAnchorId;
-    if (composer) {
-      composer.action = slide.commentAction;
-      if (composerUriInput) composerUriInput.value = slide.uri;
-      if (composerCidInput) composerCidInput.value = slide.cid;
-    }
     root.dispatchEvent(
       new CustomEvent('story-carousel:active', {
         detail: {
@@ -879,53 +867,18 @@ function setupCarousel(root: HTMLElement): void {
     );
   }
 
-  function lockInlineComposer(
-    form: HTMLFormElement | null,
-    lock: boolean,
-  ): void {
-    if (!form) return;
-    const button = form.querySelector<HTMLButtonElement>('button[type="submit"]');
-    if (lock) {
-      form.dataset.submitting = 'true';
-      form.setAttribute('aria-busy', 'true');
-    } else {
-      form.removeAttribute('data-submitting');
-      form.removeAttribute('aria-busy');
-    }
-    if (button) {
-      button.disabled = lock;
-      if (lock) button.setAttribute('aria-busy', 'true');
-      else button.removeAttribute('aria-busy');
-    }
-  }
-
-  async function sendLiveComment(
-    text: string,
-    options: {
-      external?: boolean;
-      form?: HTMLFormElement | null;
-      input?: HTMLInputElement | null;
-      submissionInput?: HTMLInputElement | null;
-    } = {},
-  ): Promise<void> {
+  async function sendLiveComment(text: string): Promise<void> {
     if (!live || sending) return;
     const index = selectedIndex;
     const slide = slides[index];
     if (!slide) return;
     sending = true;
-    const draft = options.input?.value ?? text;
     const submissionId =
       lastFailedComment &&
       lastFailedComment.slideKey === slide.key &&
       lastFailedComment.text === text
         ? lastFailedComment.submissionId
         : newSubmissionId();
-    if (options.submissionInput) options.submissionInput.value = submissionId;
-    if (!options.external) lockInlineComposer(options.form ?? composer, true);
-    if (composerError) {
-      composerError.textContent = '';
-      composerError.hidden = true;
-    }
     clearChatAlert(index);
     dispatchReplyState('pending', { text, slideKey: slide.key });
     await ensureComments(index);
@@ -982,13 +935,6 @@ function setupCarousel(root: HTMLElement): void {
             const list = chatLists[index];
             if (list) list.scrollTop = list.scrollHeight;
           }
-          if (!options.external && options.input && options.input.value === draft) {
-            options.input.value = '';
-          }
-          if (!options.external && options.submissionInput) {
-            options.submissionInput.value = result.nextSubmissionId;
-          }
-          if (!options.external) lockInlineComposer(options.form ?? composer, false);
           dispatchReplyState('sent', { text, slideKey: slide.key });
         },
         rollback(error) {
@@ -999,14 +945,6 @@ function setupCarousel(root: HTMLElement): void {
             syncCommentsChrome(index);
             showChatAlert(index, COMMENT_ERROR);
           }
-          if (!options.external && options.input) {
-            options.input.focus({ preventScroll: true });
-          }
-          if (composerError) {
-            composerError.textContent = COMMENT_ERROR;
-            composerError.hidden = false;
-          }
-          if (!options.external) lockInlineComposer(options.form ?? composer, false);
           dispatchReplyState('failed', {
             text,
             slideKey: slide.key,
@@ -1102,11 +1040,6 @@ function setupCarousel(root: HTMLElement): void {
     });
 
     if (metaHandle && slide) metaHandle.textContent = slide.authorHandle;
-    if (composer && slide) {
-      composer.action = slide.commentAction;
-      if (composerUriInput) composerUriInput.value = slide.uri;
-      if (composerCidInput) composerCidInput.value = slide.cid;
-    }
     if (live) syncLiveState(slide);
     syncCommentsChrome(selectedIndex);
     syncChatAccessibility();
@@ -1891,10 +1824,6 @@ function setupCarousel(root: HTMLElement): void {
     if (state !== 'expanded') return;
     const trimmed = text.trim();
     if (!trimmed) return;
-    if (composerError) {
-      composerError.textContent = '';
-      composerError.hidden = true;
-    }
     const slide = slides[selectedIndex];
     if (!slide) return;
     slide.comments = [
@@ -1915,27 +1844,6 @@ function setupCarousel(root: HTMLElement): void {
     if (list) list.scrollTop = list.scrollHeight;
   }
 
-  composer?.addEventListener(
-    'submit',
-    (event) => {
-      event.preventDefault();
-      if (!composerInput) return;
-      const text = composerInput.value.trim();
-      if (!text) return;
-      if (live) {
-        void sendLiveComment(text, {
-          form: composer,
-          input: composerInput,
-          submissionInput: composerSubInput,
-        });
-        return;
-      }
-      appendLocalComment(text);
-      composerInput.value = '';
-    },
-    { signal },
-  );
-
   // External bottom-bar composer hook (live /stories morph dock + dev preview).
   root.addEventListener(
     'story-carousel:reply',
@@ -1943,7 +1851,7 @@ function setupCarousel(root: HTMLElement): void {
       const detail = (event as CustomEvent<{ text?: string }>).detail;
       if (typeof detail?.text !== 'string' || !detail.text.trim()) return;
       if (live) {
-        void sendLiveComment(detail.text.trim(), { external: true });
+        void sendLiveComment(detail.text.trim());
         return;
       }
       appendLocalComment(detail.text);
@@ -2335,7 +2243,7 @@ function setupCarousel(root: HTMLElement): void {
         const card = activeCard();
         const onInteractive = Boolean(
           target?.closest(
-            'button, a, input, textarea, select, .story-carousel__chat, .story-carousel__chat-composer',
+            'button, a, input, textarea, select, .story-carousel__chat',
           ),
         );
         if (card && target && !onInteractive && card.contains(target)) {
@@ -2671,7 +2579,7 @@ function setupCarousel(root: HTMLElement): void {
       if (!card || !target || !card.contains(target)) return;
       if (
         target.closest(
-          'button, a, input, textarea, select, .story-carousel__chat, .story-carousel__chat-composer',
+          'button, a, input, textarea, select, .story-carousel__chat',
         )
       ) {
         return;
