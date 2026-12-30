@@ -6,10 +6,11 @@
 // Tests: service-auth.unit.test.ts, rendezvous-xrpc.unit.test.ts.
 import { parseMultikey, verifySignatureUtf8 } from '@atproto/crypto';
 import { createDidResolver } from '@atproto-labs/did-resolver';
-import { lookup } from 'node:dns/promises';
-import { BlockList, isIP } from 'node:net';
+import { safeFetch, isPublicIp } from './safe-outbound-fetch';
 import { CHATMO_SERVICE_AUDIENCE } from './well-known';
 import { isRendezvousDid } from './rendezvous';
+
+export { isPublicIp };
 
 export type ServiceAuthErrorCode =
   | 'MissingToken'
@@ -77,85 +78,6 @@ function decodeJsonSegment(segment: string): Record<string, unknown> {
     throw new ServiceAuthError('InvalidToken');
   }
   return parsed as Record<string, unknown>;
-}
-
-// Non-public IPv4 ranges: loopback, private, CGNAT, link-local, documentation,
-// benchmarking and multicast/reserved space.
-const BLOCKED_IPS = new BlockList();
-for (const [network, prefix] of [
-  ['0.0.0.0', 8],
-  ['10.0.0.0', 8],
-  ['100.64.0.0', 10],
-  ['127.0.0.0', 8],
-  ['169.254.0.0', 16],
-  ['172.16.0.0', 12],
-  ['192.0.0.0', 24],
-  ['192.0.2.0', 24],
-  ['192.168.0.0', 16],
-  ['198.18.0.0', 15],
-  ['198.51.100.0', 24],
-  ['203.0.113.0', 24],
-  ['224.0.0.0', 4],
-  ['240.0.0.0', 4],
-] as const) {
-  BLOCKED_IPS.addSubnet(network, prefix, 'ipv4');
-}
-// Non-public IPv6 ranges. IPv4-compatible (::/96), NAT64 (64:ff9b::/96) and
-// 6to4 (2002::/16) can embed an IPv4 address in hex or expanded form; block
-// the whole prefix rather than matching only dotted IPv4-mapped strings.
-for (const [network, prefix] of [
-  ['::', 96],
-  ['64:ff9b::', 96],
-  ['100::', 64],
-  ['2001:db8::', 32],
-  ['2002::', 16],
-  ['fc00::', 7],
-  ['fe80::', 10],
-  ['ff00::', 8],
-] as const) {
-  BLOCKED_IPS.addSubnet(network, prefix, 'ipv6');
-}
-// IPv4-mapped IPv6 (::ffff:0:0/96) is checked on its own: Node's BlockList
-// matches IPv4 lookups against mapped IPv6 rules, so adding it to BLOCKED_IPS
-// would block every IPv4 address. Fail closed on all mapped forms instead of
-// matching only dotted ones.
-const MAPPED_IPV6 = new BlockList();
-MAPPED_IPV6.addSubnet('::ffff:0:0', 96, 'ipv6');
-
-export function isPublicIp(address: string): boolean {
-  const bare = address.includes('%') ? address.slice(0, address.indexOf('%')) : address;
-  const family = isIP(bare);
-  if (family === 4) return !BLOCKED_IPS.check(bare, 'ipv4');
-  if (family === 6) {
-    if (MAPPED_IPV6.check(bare, 'ipv6')) return false;
-    return !BLOCKED_IPS.check(bare, 'ipv6');
-  }
-  return false;
-}
-
-async function safeFetch(input: string | URL | Request, init?: RequestInit): Promise<Response> {
-  const rawUrl = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
-  let url: URL;
-  try {
-    url = new URL(rawUrl);
-  } catch {
-    throw new Error('invalid URL');
-  }
-  if (url.protocol !== 'https:') throw new Error('https required');
-  if (url.port && url.port !== '443') throw new Error('default https port required');
-  const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, '');
-  if (!host || host === 'localhost' || host.endsWith('.localhost')) {
-    throw new Error('blocked host');
-  }
-  if (isIP(host)) {
-    if (!isPublicIp(host)) throw new Error('blocked address');
-  } else {
-    const addresses = await lookup(host, { all: true, verbatim: true });
-    if (addresses.length === 0 || addresses.some((entry) => !isPublicIp(entry.address))) {
-      throw new Error('blocked address');
-    }
-  }
-  return fetch(input, { ...(init ?? {}), redirect: 'error' });
 }
 
 let defaultResolver: ReturnType<typeof createDidResolver> | undefined;

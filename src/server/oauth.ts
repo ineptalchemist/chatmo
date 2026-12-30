@@ -11,6 +11,7 @@ import {
   type AppConfig,
 } from './config';
 import { createSqliteSessionStore, sessionStore, stateStore, type Store } from './stores';
+import { safeFetch } from './safe-outbound-fetch';
 import { SessionCipher } from './session-cipher';
 import type { NodeSavedSession, NodeSavedState } from '@atproto/oauth-client-node';
 
@@ -49,10 +50,18 @@ async function keyset(config: AppConfig): Promise<JoseKey[]> {
 
 export async function createOAuthClient(deps: OAuthClientDeps = {}): Promise<NodeOAuthClient> {
   const config = deps.config ?? loadConfig();
+  // Production DID resolution (PLC and did:web documents) uses the hardened
+  // fetch; the dev fixture keeps its loopback HTTP resolver. The OAuth client's
+  // handle resolver already applies safeFetchWrap, and PDS endpoint metadata
+  // calls still use the client's own fetch (not part of the public-lookup path).
   const didResolver = deps.didResolver
-    ?? (config.devPlcUrl
-      ? createDidResolver({ plcDirectoryUrl: config.devPlcUrl, allowHttp: true })
-      : undefined);
+    ?? (config.isDevelopment
+      ? createDidResolver(
+          config.devPlcUrl
+            ? { plcDirectoryUrl: config.devPlcUrl, allowHttp: true }
+            : { allowHttp: true },
+        )
+      : createDidResolver({ fetch: safeFetch as never, allowHttp: false }));
   return new NodeOAuthClient({
     clientMetadata: {
       client_id: config.clientId,
@@ -75,7 +84,7 @@ export async function createOAuthClient(deps: OAuthClientDeps = {}): Promise<Nod
       : sessionStore),
     requestLock: requestLocalLock,
     ...(deps.fetch ? { fetch: deps.fetch } : {}),
-    ...(didResolver ? { didResolver } : {}),
+    didResolver,
     ...(config.devPlcUrl
       ? {
           allowHttp: true, // the local PDS fixture speaks plain http

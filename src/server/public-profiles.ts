@@ -10,6 +10,7 @@ import { validateCidString } from '@atproto/lex';
 import { ACCEPTED_MEDIA_MIME_TYPES, detectImageMimeType, type AcceptedImageMimeType } from './image-type';
 import { MAX_AVATAR_BYTES } from './media-limits';
 import { countGraphemes, stripControlCharacters, utf8ByteLength } from './payload';
+import { safeFetch } from './safe-outbound-fetch';
 import type { BlobRefView, PublicProfile } from './space-view';
 import { perfCounter, perfSpan } from './perf-trace';
 
@@ -270,7 +271,11 @@ async function runWithTimeout<T>(
   }
 }
 
-async function readResponseBytes(response: Response, maxBytes: number): Promise<Uint8Array> {
+async function readResponseBytes(
+  response: Response,
+  maxBytes: number,
+  signal?: AbortSignal,
+): Promise<Uint8Array> {
   const declared = response.headers.get('content-length');
   if (declared !== null) {
     const length = Number(declared);
@@ -281,11 +286,22 @@ async function readResponseBytes(response: Response, maxBytes: number): Promise<
   }
   if (!response.body) return new Uint8Array(0);
   const reader = response.body.getReader();
+  let aborted = signal?.aborted ?? false;
+  const onAbort = () => {
+    aborted = true;
+    void reader.cancel().catch(() => {});
+  };
+  if (aborted) {
+    await reader.cancel().catch(() => {});
+    throw new Error('response read aborted');
+  }
+  signal?.addEventListener('abort', onAbort, { once: true });
   const chunks: Uint8Array[] = [];
   let total = 0;
   try {
     for (;;) {
       const { done, value } = await reader.read();
+      if (aborted) throw new Error('response read aborted');
       if (done) break;
       if (!value || value.byteLength === 0) continue;
       total += value.byteLength;
@@ -296,6 +312,7 @@ async function readResponseBytes(response: Response, maxBytes: number): Promise<
       chunks.push(value);
     }
   } finally {
+    signal?.removeEventListener('abort', onAbort);
     try {
       reader.releaseLock();
     } catch {
@@ -314,13 +331,19 @@ async function readResponseBytes(response: Response, maxBytes: number): Promise<
 export function createPublicProfileService(
   options: PublicProfileServiceOptions,
 ): PublicProfileService {
-  const fetchImpl: FetchLike = options.fetch ?? ((input, init) => globalThis.fetch(input, init));
+  const allowHttp = options.allowHttp ?? false;
+  // Production lookups of member-controlled PDS URLs go through the pinned,
+  // private-IP-blocking, no-redirect fetch. Only the explicit dev fixture keeps
+  // the unrestricted fetch so loopback http PDSes still work in tests/dev.
+  const fetchImpl: FetchLike = options.fetch
+    ?? (allowHttp
+      ? (input, init) => globalThis.fetch(input, init)
+      : (input, init) => safeFetch(input, init));
   const now = options.now ?? (() => Date.now());
   const ttlMs = options.ttlMs ?? 10 * 60_000;
   const negativeTtlMs = options.negativeTtlMs ?? 5 * 60_000;
   const failureTtlMs = options.failureTtlMs ?? 60_000;
   const timeoutMs = options.timeoutMs ?? 2_500;
-  const allowHttp = options.allowHttp ?? false;
   const maxProfileBytes = options.maxProfileBytes ?? 64 * 1024;
   const maxAvatarBytes = options.maxAvatarBytes ?? MAX_AVATAR_BYTES;
   const maxAvatarEntries = options.maxAvatarEntries ?? 32;
@@ -413,7 +436,6 @@ export function createPublicProfileService(
             fetchImpl(recordUrl, {
               signal,
               headers: { accept: 'application/json' },
-              redirect: 'follow',
             }),
           );
         },
@@ -436,7 +458,7 @@ export function createPublicProfileService(
     let parsed: unknown;
     try {
       const bytes = await runWithTimeout(
-        () => readResponseBytes(response, maxProfileBytes),
+        (signal) => readResponseBytes(response, maxProfileBytes, signal),
         timeoutMs,
       );
       parsed = JSON.parse(new TextDecoder().decode(bytes));
@@ -545,7 +567,7 @@ export function createPublicProfileService(
       const response = await runWithTimeout(
         (signal) => {
           perfCounter('pds.avatar.get');
-          return perfSpan('external.pds.avatar.get', () => fetchImpl(blobUrl, { signal, redirect: 'follow' }));
+          return perfSpan('external.pds.avatar.get', () => fetchImpl(blobUrl, { signal }));
         },
         timeoutMs,
       );
@@ -554,7 +576,7 @@ export function createPublicProfileService(
         return null;
       }
       const bytes = await runWithTimeout(
-        () => readResponseBytes(response, maxAvatarBytes),
+        (signal) => readResponseBytes(response, maxAvatarBytes, signal),
         timeoutMs,
       );
       if (bytes.byteLength === 0 || bytes.byteLength > maxAvatarBytes) return null;

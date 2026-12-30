@@ -228,6 +228,32 @@ authorization code, so no OAuth grant or app session is created. The cookie is
 cleared on success and failure. A victim opening an attacker's callback URL
 therefore cannot be signed into the attacker's account.
 
+## Outbound public lookups (SSRF)
+
+Public handle/profile/avatar lookups fetch URLs derived from member-controlled
+DID documents (`src/server/public-profiles.ts`). In production every such
+lookup goes through `src/server/safe-outbound-fetch.ts`: HTTPS on port 443
+only, no credentials in the URL, `GET`/`HEAD` only, no redirects followed, and
+no caller cookies or authorization headers (only `accept` and `user-agent` may
+be forwarded). IP literals and every DNS
+answer must be public (the same loopback/private/CGNAT/link-local/documentation
+block list covers IPv4, IPv6, mapped IPv6, NAT64, local-use NAT64, Teredo and
+6to4/relay space). The validated addresses are pinned for the socket lookup, so
+a second DNS answer cannot rebind the connection to a private address. A
+10-second hard deadline applies even when a caller passes no signal (the OAuth
+DID-resolution path does not), composed with any caller signal; requests use
+`Accept-Encoding: identity` and the transport does not decode compressed bodies.
+
+The same helper backs the service-auth issuer resolver
+(`src/server/service-auth.ts`), the production public-profile DID resolver in
+`src/server/space.ts` (including `did:web`), and the production OAuth DID
+resolver in `src/server/oauth.ts`; the OAuth handle resolver already uses the
+SDK's `safeFetchWrap`. The explicit local PDS/PLC fixture (`CHATMO_DEV_PLC_URL`
+/ `allowHttp`) is the only path that bypasses these restrictions. Residual:
+the OAuth client's own protected-resource/authorization-server metadata and
+token requests still use its SDK fetch and are not routed through this
+GET/HEAD helper.
+
 ## Request body limits
 
 The standalone adapter sets `bodySizeLimit` to 12 MiB (a 10 MiB image plus

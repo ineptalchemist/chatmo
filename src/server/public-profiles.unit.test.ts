@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   BoundedTtlCache,
   createPublicProfileService,
@@ -453,5 +453,60 @@ describe('public profile service', () => {
     expect(await service.lookup('not-a-did')).toEqual({});
     expect(await service.lookup('not-a-did')).toEqual({});
     expect(resolverCalls).toBe(0);
+  });
+
+  it('blocks a private PDS endpoint on the default production lookup path', async () => {
+    const globalFetch = vi.fn(async () => {
+      throw new Error('global fetch must not be called for a private PDS');
+    });
+    vi.stubGlobal('fetch', globalFetch);
+    try {
+      const service = createPublicProfileService({
+        resolveDid: async (did) => didDoc(did, 'local.test', 'https://127.0.0.1'),
+      });
+      expect(await service.lookup(DID)).toEqual({ handle: 'local.test' });
+      expect(await service.getAvatar(DID)).toBeNull();
+      expect(globalFetch).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('cancels a stalled response body at the timeout', async () => {
+    let cancelled = false;
+    const service = createPublicProfileService({
+      timeoutMs: 25,
+      resolveDid: async (did) => didDoc(did, 'slowbody.test'),
+      fetch: async () =>
+        new Response(
+          new ReadableStream({
+            start(controller) {
+              controller.enqueue(new TextEncoder().encode('{'));
+            },
+            cancel() {
+              cancelled = true;
+            },
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        ),
+    });
+    expect(await service.lookup(DID)).toEqual({ handle: 'slowbody.test' });
+    expect(cancelled).toBe(true);
+  });
+
+  it('does not follow a redirecting PDS response', async () => {
+    const calls: string[] = [];
+    const service = createPublicProfileService({
+      resolveDid: async (did) => didDoc(did, 'redirect.test'),
+      fetch: async (url) => {
+        calls.push(url);
+        return new Response(null, {
+          status: 302,
+          headers: { location: 'https://127.0.0.1/private' },
+        });
+      },
+    });
+    expect(await service.lookup(DID)).toEqual({ handle: 'redirect.test' });
+    expect(calls).toHaveLength(1);
   });
 });
