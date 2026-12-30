@@ -1,9 +1,10 @@
 ---
-// Shared morph-dock composer form used by the D46 messages and story-carousel
-// prototypes: label + text input + gradient send button. Emits the same
-// data-morph-message / data-morph-reply hooks the preview glue scripts bind.
+// Shared morph-dock composer form used by live /messages, live /stories and
+// the D46 messages/story-carousel prototypes: label + text input + gradient
+// send button. Emits the same data-morph-message / data-morph-reply hooks the
+// live shell glue and preview scripts bind.
 // Props: kind, inputId, label, placeholder, sendLabel, maxlength, enterkeyhint.
-// Tests: d46-refactor unit; previews /dev/messages-prototype, /dev/story-carousel.
+// Tests: d46-refactor/messages-hub/story-carousel units; e2e/12, 17, 21.
 interface Props {
   kind: 'message' | 'reply';
   inputId: string;
@@ -12,10 +13,6 @@ interface Props {
   sendLabel: string;
   maxlength?: number;
   enterkeyhint?: 'send' | 'done' | 'search' | 'go' | 'enter' | 'next' | 'previous';
-  /** Optional native form boundary for no-JS live story comments. */
-  action?: string;
-  method?: 'get' | 'post';
-  hiddenFields?: Record<string, string>;
 }
 
 const {
@@ -26,22 +23,14 @@ const {
   sendLabel,
   maxlength = 1000,
   enterkeyhint = 'send',
-  action,
-  method,
-  hiddenFields = {},
 } = Astro.props;
 ---
 
 <form
   class:list={['morph-form', `morph-form--${kind}`]}
   data-kind={kind}
-  method={method}
-  action={action}
   {...(kind === 'message' ? { 'data-morph-message': '' } : { 'data-morph-reply': '' })}
 >
-  {Object.entries(hiddenFields).map(([name, value]) => (
-    <input type="hidden" name={name} value={value} />
-  ))}
   <label class="visually-hidden" for={inputId}>{label}</label>
   <input
     id={inputId}

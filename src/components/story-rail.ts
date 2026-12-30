@@ -3,6 +3,7 @@
 // clamped card-relative arrows, and records source-card rect for viewer FLIP.
 // Bundled via StoryRail.astro; ClientRouter-safe with AbortController teardown.
 import { registerPageRuntime } from '../layouts/page-runtime';
+import { scrollToOffset } from '../layouts/smooth-scroll';
 
 export const FLIP_STORAGE_KEY = 'chatmo:story-flip-rect';
 
@@ -13,11 +14,6 @@ interface RailRuntime {
 function railRuntime(): RailRuntime {
   const win = window as typeof window & { __chatmoRailRuntime?: RailRuntime };
   return (win.__chatmoRailRuntime ??= { roots: new Map() });
-}
-
-function prefersReducedMotion(): boolean {
-  if (document.documentElement.dataset.reducedMotion === 'true') return true;
-  return Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
 }
 
 function saveFlipRect(card: HTMLElement, storyKey: string): void {
@@ -122,10 +118,7 @@ function setupRail(rail: HTMLElement): void {
     const item = items[clamped];
     if (!item || !track) return;
     const targetLeft = item.offsetLeft - (track.clientWidth - item.offsetWidth) / 2;
-    track.scrollTo({
-      left: Math.max(0, targetLeft),
-      behavior: prefersReducedMotion() ? 'auto' : 'smooth',
-    });
+    scrollToOffset(track, { left: Math.max(0, targetLeft) });
     applyActive(clamped);
   }
 

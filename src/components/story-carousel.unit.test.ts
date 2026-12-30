@@ -83,8 +83,12 @@ describe('D46 single-component StoryCarousel', () => {
     const runtime = await read('src/components/story-carousel.ts');
     expect(runtime).toContain("root.addEventListener(\n    'story-carousel:reply'");
     const page = await read('src/pages/dev/story-carousel.astro');
-    expect(page).toContain('class="morph-dock d46-dock-surface"');
-    expect(page).toContain('<MorphComposer');
+    const shell = await read('src/components/StoriesShell.astro');
+    expect(page).toContain("import StoriesShell from '../../components/StoriesShell.astro';");
+    expect(page).toContain('<StoriesShell');
+    expect(page).not.toContain('class="morph-dock d46-dock-surface"');
+    expect(shell).toContain('class="morph-dock d46-dock-surface"');
+    expect(shell).toContain('<MorphComposer');
     expect(page).not.toContain('showComposer');
   });
 
@@ -124,7 +128,13 @@ describe('D46 single-component StoryCarousel', () => {
     expect(runtime).toContain('function railScrollTarget(');
     expect(runtime).toContain('function applyCollapsedRailDrag(');
     expect(runtime).toContain('function finishCollapsedRailDrag(');
-    expect(runtime).toContain('function animateRailSnap(');
+    expect(runtime).toContain('function commitRailWheel(');
+    expect(runtime).toContain('function startRailMomentum(');
+    expect(runtime).toContain('RAIL_VELOCITY_SMOOTHING_MS');
+    expect(runtime).toContain('RAIL_FRICTION');
+    expect(runtime).not.toContain('Math.min(step * 2');
+    expect(runtime).not.toContain('railSettleTiming');
+    expect(runtime).not.toContain('railReleaseVelocity');
     expect(runtime).toContain('VERTICAL_DETENT_SNAP_FRACTION');
     expect(runtime).toContain('--sc-rail-drag-p');
     expect(runtime).toContain("expand(index, state === 'collapsed' ? { openChat: false } : { openChat: chatOpen })");
@@ -291,14 +301,18 @@ describe('D46 single-component StoryCarousel', () => {
 
   it('mounts the live /stories carousel inside the morphing dock shell', async () => {
     const stories = await read('src/pages/stories.astro');
+    const shell = await read('src/components/StoriesShell.astro');
     expect(stories).toContain("import '../styles/d46.css';");
+    expect(stories).toContain("import StoriesShell from '../components/StoriesShell.astro';");
     expect(stories).toContain("import StoryCarousel from '../components/StoryCarousel.astro';");
-    expect(stories).toContain("import MorphComposer from '../components/MorphComposer.astro';");
+    expect(stories).toContain('<StoriesShell expanded={storyTarget !== null}>');
     expect(stories).toContain('<StoryCarousel');
     expect(stories).toContain('live');
     expect(stories).toContain('initialExpandedIndex={view.selectedIndex}');
-    expect(stories).toContain('class="morph-dock d46-dock-surface"');
-    expect(stories).toContain('<MorphComposer');
+    expect(stories).not.toContain('class="morph-dock d46-dock-surface"');
+    expect(shell).toContain('class="morph-dock d46-dock-surface"');
+    expect(shell).toContain('<MorphComposer');
+    expect(shell).toContain('<StoryDock');
     const live = await read('src/components/stories-live.ts');
     expect(live).toContain("registerPageRuntime('stories-live'");
     expect(live).toContain('story-carousel:reply-state');
@@ -316,11 +330,13 @@ describe('D46 single-component StoryCarousel', () => {
 
   it('keeps live /stories card, topbar and dock metrics aligned with the workshop frames', async () => {
     const stories = await read('src/pages/stories.astro');
-    expect(stories).toContain('clamp(120px, calc(var(--stories-layout-h) * 0.6375 - 200px), 306px)');
-    expect(stories).toContain('clamp(120px, calc(var(--stories-layout-h) * 0.6375 - 200px), 350px)');
-    expect(stories).toContain('min(calc(100cqw - 40px), calc(240px * 306 / 480))');
-    expect(stories).toContain('--stories-dock-bottom');
-    expect(stories).toContain('--story-morph-open-w');
+    const shell = await read('src/components/StoriesShell.astro');
+    expect(shell).toContain('clamp(120px, calc(var(--stories-layout-h) * 0.6375 - 200px), 306px)');
+    expect(shell).toContain('clamp(120px, calc(var(--stories-layout-h) * 0.6375 - 200px), 350px)');
+    expect(shell).toContain('min(calc(100cqw - 40px), calc(240px * 306 / 480))');
+    expect(stories).not.toContain('min(calc(100cqw - 40px), calc(240px * 306 / 480))');
+    expect(shell).toContain('--stories-dock-bottom');
+    expect(shell).toContain('--story-morph-open-w');
     expect(stories).toContain('transition: opacity 0.16s ease;');
 
     const topbar = await read('src/components/StoriesTopBar.astro');

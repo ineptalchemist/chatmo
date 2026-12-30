@@ -1,17 +1,17 @@
 ---
 // D46 live profile hub at /profile: session guard, friends POST boundary and
-// the pure view models live here; ProfileHub renders the three-tab surface
-// (public HomePage / minimal friends / minimal settings) inside the shared
-// persisted AppTopBar, which swaps its profile button for ProfileTabs on this
-// route. `?tab=friends|settings` selects the tab; native friends POSTs return
-// to the friends tab. /profile renders no dock (D40). Signed-out visitors
-// redirect to `/`; every friends action is a native POST back to /profile.
-// Tests: profile-hub/home-builder/profile-hub-tabs units; e2e/04-profile, 11-friends-handshake, 18-persist-topbar.
+// the pure view models live here; ProfileScreen renders the shared app shell,
+// persisted AppTopBar (which swaps its profile button for ProfileTabs on this
+// route) and the three-tab ProfileHub surface (public HomePage / minimal
+// friends / minimal settings). `?tab=friends|settings` selects the tab; native
+// friends POSTs return to the friends tab. /profile renders no dock (D40).
+// Signed-out visitors redirect to `/`; every friends action is a native POST
+// back to /profile.
+// Tests: profile-hub/home-builder/profile-hub-tabs/profile-shell units; e2e/04-profile, 11-friends-handshake, 18-persist-topbar.
 import '../styles/profile.css';
 import Base from '../layouts/Base.astro';
 import '../styles/d46.css';
-import AppTopBar from '../components/AppTopBar.astro';
-import ProfileHub from '../components/ProfileHub.astro';
+import ProfileScreen from '../components/ProfileScreen.astro';
 import {
   resolveViewer,
   type FriendsState,
@@ -156,45 +156,12 @@ const settingsView = buildSettingsView();
 ---
 
 <Base title="chatmo — profile">
-  <div class="app-shell">
-    <div class="page">
-      <AppTopBar
-        variant="profile"
-        viewer={{ did, profile: viewerProfile }}
-        current
-        profileTab={activeTab}
-      />
-      <ProfileHub
-        view={profileView}
-        homeView={homeView}
-        settingsView={settingsView}
-        defaultTab={activeTab}
-        showHeader={false}
-        syncUrl
-      />
-    </div>
-  </div>
+  <ProfileScreen
+    view={profileView}
+    homeView={homeView}
+    settingsView={settingsView}
+    viewer={{ did, profile: viewerProfile }}
+    activeTab={activeTab}
+    syncUrl
+  />
 </Base>
-
-<style>
-  .page {
-    flex: 1 1 auto;
-    min-height: 0;
-    width: 100%;
-    max-width: var(--size-viewport-desktop);
-    margin: 0 auto;
-    padding: calc(22px + var(--safe-top)) var(--space-5) var(--space-6);
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    -webkit-overflow-scrolling: touch;
-    scroll-padding-bottom: var(--space-6);
-    font-family: var(--typography-family-ui);
-  }
-
-  @media (min-width: 1100px) {
-    .page {
-      padding: calc(var(--space-8) + var(--safe-top)) var(--size-gutter-desktop)
-        calc(var(--space-12) + var(--safe-bottom));
-    }
-  }
-</style>

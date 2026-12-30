@@ -41,6 +41,7 @@ import {
 import type { StoryCommentItem } from '../server/space-view';
 import { newSubmissionId } from '../../shared/story-submission';
 import { registerPageRuntime } from '../layouts/page-runtime';
+import { prefersReducedMotion, scrollToOffset } from '../layouts/smooth-scroll';
 import { submitMutation } from './mutation-client';
 
 export const MOTION_REDUCE_QUERY = '(prefers-reduced-motion: reduce)';
@@ -1055,13 +1056,15 @@ function setupExpandedCarousel(
   function centerSlide(index: number, smooth: boolean): void {
     const slide = slides[index];
     if (!slide) return;
-    const behavior = smooth && !motionReduce.matches ? 'smooth' : 'auto';
     const left = track.scrollLeft + centerOffset(slide);
-    if (behavior === 'smooth') {
-      track.scrollTo({ left, behavior: 'smooth' });
-    } else {
-      track.scrollLeft = left;
-    }
+    scrollToOffset(
+      track,
+      { left },
+      {
+        instant: !smooth,
+        reduced: motionReduce.matches || prefersReducedMotion(),
+      },
+    );
   }
 
   function applyArrow(arrow: HTMLAnchorElement | null, state: ArrowState): void {

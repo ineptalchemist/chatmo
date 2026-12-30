@@ -55,16 +55,26 @@ describe('D46 prototype modularity, handles and shared components', () => {
     expect(composer).toContain('--morph-send-icon-stroke');
 
     const messagesPage = await read('src/pages/dev/messages-prototype.astro');
+    const messagesShell = await read('src/components/MessagesShell.astro');
     const storyPage = await read('src/pages/dev/story-carousel.astro');
+    const storiesShell = await read('src/components/StoriesShell.astro');
     for (const page of [messagesPage, storyPage]) {
       expect(page).toContain("import '../../styles/d46.css';");
-      expect(page).toContain("import MorphComposer from '../../components/MorphComposer.astro';");
-      expect(page).toContain('<MorphComposer');
-      expect(page).toContain('d46-dock-surface');
-      expect(page).toContain('d46-morph-panel');
       expect(page).not.toContain('morph-composer__send');
       expect(page).not.toContain('morph-reply__send');
       expect(page).not.toContain('.preview-head {');
+    }
+    expect(messagesPage).toContain("import MessagesShell from '../../components/MessagesShell.astro';");
+    expect(messagesPage).toContain('<MessagesShell');
+    expect(storyPage).toContain(
+      "import StoriesShell from '../../components/StoriesShell.astro';",
+    );
+    expect(storyPage).toContain('<StoriesShell');
+    for (const shell of [messagesShell, storiesShell]) {
+      expect(shell).toContain("import MorphComposer from './MorphComposer.astro';");
+      expect(shell).toContain('<MorphComposer');
+      expect(shell).toContain('d46-dock-surface');
+      expect(shell).toContain('d46-morph-panel');
     }
   });
 
@@ -146,7 +156,7 @@ describe('D46 prototype modularity, handles and shared components', () => {
   it('routes the profile prototype through d46 shared chrome, handles and primitives', async () => {
     const page = await read('src/pages/dev/profile-prototype.astro');
     expect(page).toContain("import '../../styles/d46.css';");
-    expect(page).toContain('--profile-preview-page-pad-top:');
+    expect(page).not.toContain('--profile-preview-page-pad-');
     expect(page).toContain('--d46-preview-intro-max:');
     expect(page).not.toContain('.preview-head {');
     expect(page).not.toContain('.frame--mobile {');
@@ -228,16 +238,22 @@ describe('D46 prototype modularity, handles and shared components', () => {
 
   it('reuses the D46 messages layer and documented handles on live /messages', async () => {
     const page = await read('src/pages/messages/index.astro');
+    const shell = await read('src/components/MessagesShell.astro');
     expect(page).toContain("import '../../styles/d46.css';");
-    expect(page).toContain("import MessagesHub from '../../components/MessagesHub.astro';");
-    expect(page).toContain("import MorphComposer from '../../components/MorphComposer.astro';");
-    expect(page).toContain('<MessagesHub');
+    expect(page).toContain("import MessagesShell from '../../components/MessagesShell.astro';");
+    expect(page).toContain('<MessagesShell');
+    expect(page).toContain('stream={hubPromise}');
     expect(page).toContain('live');
-    expect(page).toContain('conversationViews={conversationViews}');
-    expect(page).toContain('data-morph-dock');
+    expect(page).toContain('recipients={composeRecipientsPromise}');
     expect(page).toContain('recipientSearch');
-    expect(page).toContain('--messages-dock-bottom:');
-    expect(page).toContain('--messages-morph-open-w:');
+    expect(shell).toContain("import MessagesHub from './MessagesHub.astro';");
+    expect(shell).toContain("import MorphComposer from './MorphComposer.astro';");
+    expect(shell).toContain('<MessagesHub');
+    expect(shell).toContain('conversationViews={data.conversationViews}');
+    expect(shell).toContain('data-morph-dock');
+    expect(shell).toContain('recipientSearch');
+    expect(shell).toContain('--messages-dock-bottom:');
+    expect(shell).toContain('--messages-morph-open-w:');
 
     const live = await read('src/components/messages-live.ts');
     expect(live).toContain("registerPageRuntime('messages-live'");

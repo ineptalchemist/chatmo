@@ -7,9 +7,11 @@
 // that re-syncs variant classes + aria-current from location.pathname on
 // initial load and astro:page-load (dev previews keep server markup).
 // Props: variant, viewer, viewerDid, viewerProfile, current, wordmarkHref,
-// profileTab, showProfileTabs. D46: the persisted bar also carries the profile
-// icon tabs and swaps them in for the profile button when the route is
-// /profile (same DOM node survives ClientRouter swaps).
+// profileTab, showProfileTabs, profileTabsIdPrefix. D46: the persisted bar also
+// carries the profile icon tabs and swaps them in for the profile button when
+// the route is /profile (same DOM node survives ClientRouter swaps). Dev
+// previews render the profile-tabs state only for `variant="profile"`, with
+// per-frame ids supplied through `profileTabsIdPrefix`.
 // Tests: profile-hub/view-transitions/mobile-polish units; e2e/04, 05, 12, 18.
 import SparkleGroup from './SparkleGroup.astro';
 import ProfileButton from './ProfileButton.astro';
@@ -29,8 +31,10 @@ interface Props {
   wordmarkHref?: string;
   /** D46 active profile tab for the hidden/visible ProfileTabs state. */
   profileTab?: 'profile' | 'friends' | 'settings';
-  /** Render the profile-tabs state (disabled in multi-frame dev previews). */
+  /** Render the profile-tabs state (disabled in multi-frame dev previews unless variant="profile"). */
   showProfileTabs?: boolean;
+  /** Id prefix for ProfileTabs/aria-controls, e.g. a per-frame preview prefix. */
+  profileTabsIdPrefix?: string;
 }
 
 const {
@@ -42,9 +46,12 @@ const {
   wordmarkHref = '/stories',
   profileTab = 'profile',
   showProfileTabs = true,
+  profileTabsIdPrefix = '',
 } = Astro.props;
-// Dev preview frames repeat the bar; only live routes need the persisted tabs.
-const renderProfileTabs = showProfileTabs && !Astro.url.pathname.startsWith('/dev/');
+// Dev preview frames repeat the bar; only live routes need the persisted tabs,
+// plus profile previews that explicitly render the profile-tabs state in a frame.
+const inDevPreview = Astro.url.pathname.startsWith('/dev/');
+const renderProfileTabs = showProfileTabs && (!inDevPreview || variant === 'profile');
 ---
 
 <header
@@ -80,7 +87,7 @@ const renderProfileTabs = showProfileTabs && !Astro.url.pathname.startsWith('/de
   ) : null}
   {renderProfileTabs && (
     <div class="profile-tabs-slot" data-profile-tabs-slot>
-      <ProfileTabs activeTab={profileTab} />
+      <ProfileTabs activeTab={profileTab} idPrefix={profileTabsIdPrefix} />
     </div>
   )}
 </header>

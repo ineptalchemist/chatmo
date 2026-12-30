@@ -91,6 +91,24 @@ body {
   line-height: var(--typography-line-height-body);
 }
 
+/* Shared shell atmosphere/surface. `.app-shell` adds the fixed viewport lock
+   for live pages; preview frames use `.app-shell-surface` on a frame-relative
+   root so live and workshop surfaces share the same background stack. */
+.app-shell,
+.app-shell-surface {
+  background: var(--color-bg);
+  color: var(--ink, var(--color-text));
+  background-color: var(--shell, var(--color-bg));
+  background-image:
+    var(--grain-fine),
+    radial-gradient(circle at 86% 18%, var(--shell-atmosphere-b) 0%, transparent 56%),
+    radial-gradient(circle at 18% 82%, color-mix(in srgb, var(--shell-atmosphere-a) 62%, transparent) 0%, transparent 46%),
+    radial-gradient(circle at 52% 48%, color-mix(in srgb, var(--shell-2) 72%, var(--shell)) 0%, var(--shell) 78%);
+  background-blend-mode: soft-light, normal, normal, normal;
+  background-size: 88px, auto, auto, auto;
+  transition: background-color 0.24s ease, color 0.24s ease;
+}
+
 .app-shell {
   position: fixed;
   isolation: isolate;
@@ -106,18 +124,7 @@ body {
   max-height: var(--app-height, 100dvh);
   overflow: hidden;
   overscroll-behavior: none;
-  background: var(--color-bg);
-  color: var(--ink, var(--color-text));
-  background-color: var(--shell, var(--color-bg));
-  background-image:
-    var(--grain-fine),
-    radial-gradient(circle at 86% 18%, var(--shell-atmosphere-b) 0%, transparent 56%),
-    radial-gradient(circle at 18% 82%, color-mix(in srgb, var(--shell-atmosphere-a) 62%, transparent) 0%, transparent 46%),
-    radial-gradient(circle at 52% 48%, color-mix(in srgb, var(--shell-2) 72%, var(--shell)) 0%, var(--shell) 78%);
-  background-blend-mode: soft-light, normal, normal, normal;
-  background-size: 88px, auto, auto, auto;
   padding-inline: var(--safe-left) var(--safe-right);
-  transition: background-color 0.24s ease, color 0.24s ease;
 }
 
 .app-shell::after {

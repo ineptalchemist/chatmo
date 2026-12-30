@@ -2,9 +2,9 @@
    story-carousel and profile-hub surfaces (live /messages, /stories, /profile
    and their /dev prototypes). Edit the :root handles here to restyle all
    surfaces together; component-specific handles live at the top of each
-   component's <style> block (MessagesHub, StoryCarousel, ComposeRecipientList,
-   StoryDock, MorphComposer, SparkledAvatar, ProfileHub, ProfileFriendsPanel,
-   ProfileSettingsPanel).
+   component's <style> block (StoriesShell, MessagesShell, ProfileScreen,
+   MessagesHub, StoryCarousel, ComposeRecipientList, StoryDock, MorphComposer,
+   SparkledAvatar, ProfileHub, ProfileFriendsPanel, ProfileSettingsPanel).
    Index: docs/design-handles.md section 6. Specimen: /dev/primitives. */
 
 :root {

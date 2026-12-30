@@ -29,9 +29,12 @@ describe('D46 profile hub 3-tab prototype', () => {
     expect(hub).toContain('hidden={activeTab !==');
     expect(hub).toContain('initProfileHub();');
     expect(topbar).toContain("import ProfileTabs from './ProfileTabs.astro';");
-    expect(topbar).toContain('<ProfileTabs activeTab={profileTab} />');
+    expect(topbar).toContain('<ProfileTabs activeTab={profileTab} idPrefix={profileTabsIdPrefix} />');
     expect(topbar).toContain('data-profile-tabs-slot');
     expect(topbar).toContain('.app-topbar--profile .profile-tabs-slot');
+    expect(topbar).toContain(
+      "const renderProfileTabs = showProfileTabs && (!inDevPreview || variant === 'profile');",
+    );
   });
 
   it('switches tabs by button click and keyboard with one runtime binding', async () => {
@@ -85,31 +88,49 @@ describe('D46 profile hub 3-tab prototype', () => {
 
   it('preview exposes the populated public profile fixture and optional tab query', async () => {
     const page = await read('src/pages/dev/profile-prototype.astro');
-    expect(page).toContain('<ProfileHub');
+    expect(page).toContain("import ProfileScreen from '../../components/ProfileScreen.astro';");
+    expect(page).toContain('<ProfileScreen');
+    expect(page).toContain('view={view}');
+    expect(page).toContain('homeView={homeView}');
     expect(page).toContain('settingsView={settingsView}');
-    expect(page).toContain('defaultTab={selectedTab}');
+    expect(page).toContain('viewer={{ did: VIEWER_DID, profile: viewerProfile }}');
+    expect(page).toContain('activeTab={selectedTab}');
+    expect(page).toContain('idPrefix={`${screen.key}-`}');
+    expect(page).toContain('preview');
     expect(page).toContain("searchParams.get('tab')");
     expect(page).toContain("'Balcony garden'");
+    expect(page).not.toContain("import ProfileHub");
+    expect(page).not.toContain('<ProfileHub');
   });
 
   it('live /profile mounts ProfileHub inside the persisted AppTopBar tabs state', async () => {
     const page = await read('src/pages/profile.astro');
+    const shell = await read('src/components/ProfileScreen.astro');
     expect(page).toContain("import '../styles/d46.css';");
-    expect(page).toContain("import ProfileHub from '../components/ProfileHub.astro';");
+    expect(page).toContain("import ProfileScreen from '../components/ProfileScreen.astro';");
     expect(page).toContain("import { buildSettingsView } from '../server/views/settings-view';");
     expect(page).toContain('const settingsView = buildSettingsView();');
-    expect(page).toContain('profileTab={activeTab}');
-    expect(page).toContain('<ProfileHub');
+    expect(page).toContain('<ProfileScreen');
+    expect(page).toContain('view={profileView}');
     expect(page).toContain('settingsView={settingsView}');
-    expect(page).toContain('defaultTab={activeTab}');
-    expect(page).toContain('showHeader={false}');
+    expect(page).toContain('activeTab={activeTab}');
     expect(page).toContain('syncUrl');
     expect(page).toContain("Astro.redirect('/profile?tab=friends')");
     expect(page).toContain("Astro.url.searchParams.get('tab')");
     expect(page).not.toContain('StoryDock');
 
+    expect(shell).toContain('<AppTopBar');
+    expect(shell).toContain('variant="profile"');
+    expect(shell).toContain('profileTab={activeTab}');
+    expect(shell).toContain('profileTabsIdPrefix={idPrefix}');
+    expect(shell).toContain('<ProfileHub');
+    expect(shell).toContain('defaultTab={activeTab}');
+    expect(shell).toContain('showHeader={false}');
+    expect(shell).toContain('syncUrl={syncUrl}');
+
     const topbar = await read('src/components/AppTopBar.astro');
     expect(topbar).toContain('profileTab?:');
+    expect(topbar).toContain('profileTabsIdPrefix?:');
     expect(topbar).toContain('.app-topbar--profile .profile-tabs-slot');
     expect(topbar).toContain('.app-topbar--profile .profile-slot');
   });

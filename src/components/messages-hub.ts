@@ -2,8 +2,8 @@
 // card in place into a full chat panel. Geometry (height, width, track lift,
 // micro-row height, chat fade) is driven from one synchronized rAF loop so the
 // card bottom moves monotonically toward its dock-8px target and never
-// overshoots. Collapse: bottom-right `<` button, double click/tap, right
-// back-swipe, or Escape. The shell's morphing dock posts text via
+// overshoots. Collapse: bottom-right `<` button, click/tap outside the card,
+// double click/tap, right back-swipe, or Escape. The shell's morphing dock posts text via
 // `messages-hub:send`. Bundled via MessagesHub.astro; ClientRouter-safe with
 // AbortController teardown.
 import { registerPageRuntime } from '../layouts/page-runtime';
@@ -73,6 +73,7 @@ interface TapGesture {
 interface SavedGeometry {
   width: number;
   height: number;
+  radius: number;
   microHeight: number;
   microMarginTop: number;
   microPadBottom: number;
@@ -91,7 +92,10 @@ const DELETE_FAILED_COPY = "Couldn't delete that message. Try again.";
 function cssNumber(root: HTMLElement, property: string, fallback: number): number {
   const raw = getComputedStyle(root).getPropertyValue(property).trim();
   const parsed = Number.parseFloat(raw);
-  return Number.isFinite(parsed) ? parsed : fallback;
+  if (!Number.isFinite(parsed)) return fallback;
+  // CSS minification can normalize `400ms` to `.4s`; keep durations in ms.
+  if (!raw.endsWith('ms') && raw.endsWith('s')) return parsed * 1000;
+  return parsed;
 }
 
 function hubRuntime(): HubRuntime {
@@ -104,8 +108,19 @@ function prefersReducedMotion(): boolean {
   return Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
 }
 
-function easeOutCubic(t: number): number {
-  return 1 - Math.pow(1 - t, 3);
+function bubbleEase(t: number): number {
+  // Critically-damped spring step response, normalized to settle at t=1:
+  // starts from rest and eases into the expanded bubble without overshoot.
+  const s = clamp01(t);
+  const k = 7;
+  const raw = 1 - (1 + k * s) * Math.exp(-k * s);
+  const end = 1 - (1 + k) * Math.exp(-k);
+  return raw / end;
+}
+
+function smoothStep(value: number): number {
+  const t = clamp01(value);
+  return t * t * (3 - 2 * t);
 }
 
 function lerp(a: number, b: number, p: number): number {
@@ -164,6 +179,7 @@ function deleteLabel(text: string): string {
 function renderMessageItem(
   message: HubMessageData,
   peerDid: string,
+  viewerDid: string,
   options: { live: boolean },
 ): HTMLLIElement {
   const li = document.createElement('li');
@@ -182,13 +198,13 @@ function renderMessageItem(
     li.setAttribute('aria-busy', 'true');
   }
 
-  if (message.groupStart && !message.own) {
+  if (message.groupStart) {
     const avatar = document.createElement('span');
     avatar.className = `chat-msg__avatar chat-msg__avatar--${message.tone || 'rose'}`;
     avatar.setAttribute('aria-hidden', 'true');
     if (message.hasAvatar) {
       const img = document.createElement('img');
-      img.src = `/avatar/${peerDid}`;
+      img.src = `/avatar/${message.own ? viewerDid : peerDid}`;
       img.alt = '';
       img.className = 'chat-msg__avatar-img';
       avatar.appendChild(img);
@@ -196,7 +212,7 @@ function renderMessageItem(
       avatar.textContent = message.initial;
     }
     li.appendChild(avatar);
-  } else if (!message.own) {
+  } else {
     const spacer = document.createElement('span');
     spacer.className = 'chat-msg__spacer';
     spacer.setAttribute('aria-hidden', 'true');
@@ -310,7 +326,7 @@ function setupHub(root: HTMLElement): void {
   let deleting = false;
   let lastFailedSend: { peerDid: string; text: string; submissionId: string } | null = null;
 
-  const shell = root.closest<HTMLElement>('.preview-shell, .app-shell') ?? root.parentElement;
+  const shell = root.closest<HTMLElement>('.messages-screen') ?? root.parentElement;
   const dock = shell?.querySelector<HTMLElement>('.messages-dock') ?? null;
 
   function cardFor(peerDid: string): HTMLElement | null {
@@ -377,6 +393,28 @@ function setupHub(root: HTMLElement): void {
       cancelAnimationFrame(morphFrame);
       morphFrame = 0;
     }
+  }
+
+  function clearMorphInlineStyles(
+    card: HTMLElement,
+    chatSurface: HTMLElement | null,
+  ): void {
+    card.style.removeProperty('border-radius');
+    if (chatSurface) {
+      chatSurface.style.removeProperty('opacity');
+      chatSurface.style.removeProperty('transform');
+    }
+    const preview = card.querySelector<HTMLElement>('.friend-preview');
+    const chevron = card.querySelector<HTMLElement>('.friend-chevron');
+    for (const node of [preview, chevron]) {
+      if (!node) continue;
+      node.style.removeProperty('opacity');
+      node.style.removeProperty('visibility');
+    }
+    items.forEach((entry) => {
+      entry.style.removeProperty('opacity');
+      entry.style.removeProperty('pointer-events');
+    });
   }
 
   // Expanded height follows the floating dock's current top edge so the card
@@ -495,7 +533,9 @@ function setupHub(root: HTMLElement): void {
       activeList.appendChild(empty);
     } else {
       for (const message of conv.messages) {
-        activeList.appendChild(renderMessageItem(message, conv.peerDid, { live }));
+        activeList.appendChild(
+          renderMessageItem(message, conv.peerDid, viewerInfo.did, { live }),
+        );
       }
     }
     if (options.stick === false) {
@@ -526,6 +566,11 @@ function setupHub(root: HTMLElement): void {
     const startScroll = rail!.scrollTop;
     const startWidth = itemRect.width;
     const startHeight = cardRect.height;
+    const startRadius = Number.parseFloat(getComputedStyle(card).borderTopLeftRadius) || 0;
+    const activeRadius =
+      Number.parseFloat(
+        getComputedStyle(root).getPropertyValue('--messages-card-active-radius'),
+      ) || startRadius;
     const microRect = micro?.getBoundingClientRect();
     const microStyle = micro ? getComputedStyle(micro) : null;
     const startMicroHeight = microRect?.height ?? 0;
@@ -536,6 +581,9 @@ function setupHub(root: HTMLElement): void {
     activeList = card.querySelector<HTMLElement>('[data-chat-list]');
     const chatSurface = card.querySelector<HTMLElement>('[data-chat-surface]');
     if (!activeScroll || !activeList || !chatSurface) return;
+    const preview = card.querySelector<HTMLElement>('.friend-preview');
+    const chevron = card.querySelector<HTMLElement>('.friend-chevron');
+    const siblingItems = items.filter((entry) => entry !== item && !entry.hidden);
 
     // Stop the expanded card 8px above the floating dock; lift the track so the
     // selected card top lands at the rail top padding.
@@ -546,6 +594,7 @@ function setupHub(root: HTMLElement): void {
     savedGeometry = {
       width: startWidth,
       height: startHeight,
+      radius: startRadius,
       microHeight: startMicroHeight,
       microMarginTop: startMicroMarginTop,
       microPadBottom: startMicroPadBottom,
@@ -561,6 +610,7 @@ function setupHub(root: HTMLElement): void {
     root.classList.add('is-morphing');
     item.style.width = `${startWidth}px`;
     card.style.height = `${startHeight}px`;
+    card.style.borderRadius = `${startRadius}px`;
     track!.style.transform = 'translate3d(0, 0, 0)';
     if (micro) {
       micro.style.height = `${startMicroHeight}px`;
@@ -569,6 +619,18 @@ function setupHub(root: HTMLElement): void {
       micro.style.opacity = '1';
     }
     chatSurface.style.opacity = '0';
+    chatSurface.style.transform = 'translate3d(0, 10px, 0)';
+    if (preview) {
+      preview.style.visibility = 'visible';
+      preview.style.opacity = '1';
+    }
+    if (chevron) {
+      chevron.style.visibility = 'visible';
+      chevron.style.opacity = '1';
+    }
+    siblingItems.forEach((entry) => {
+      entry.style.opacity = '1';
+    });
 
     state = 'expanded';
     selectedDid = peerDid;
@@ -599,7 +661,7 @@ function setupHub(root: HTMLElement): void {
         micro.style.paddingBottom = '';
         micro.style.opacity = '';
       }
-      chatSurface.style.opacity = '';
+      clearMorphInlineStyles(card, chatSurface);
       track!.style.transform = `translate3d(0, ${targetTranslate}px, 0)`;
       stickToBottom = true;
       syncExpandedHeight();
@@ -624,9 +686,12 @@ function setupHub(root: HTMLElement): void {
       // A rAF timestamp can precede the click's performance.now() by a few
       // milliseconds; clamp so the eased progress never goes negative.
       const t = clamp01((now - startTime) / duration);
-      const p = easeOutCubic(t);
-      item.style.width = `${lerp(startWidth, targetWidth, p)}px`;
-      card.style.height = `${lerp(startHeight, targetHeight, p)}px`;
+      const p = bubbleEase(t);
+      const width = lerp(startWidth, targetWidth, p);
+      const height = lerp(startHeight, targetHeight, p);
+      item.style.width = `${width}px`;
+      card.style.height = `${height}px`;
+      card.style.borderRadius = `${lerp(startRadius, activeRadius, p)}px`;
       track!.style.transform = `translate3d(0, ${lerp(0, targetTranslate, p)}px, 0)`;
       if (micro) {
         micro.style.height = `${startMicroHeight * (1 - p)}px`;
@@ -634,7 +699,19 @@ function setupHub(root: HTMLElement): void {
         micro.style.paddingBottom = `${startMicroPadBottom * (1 - p)}px`;
         micro.style.opacity = `${1 - p}`;
       }
-      chatSurface.style.opacity = `${clamp01((p - 0.2) / 0.7)}`;
+      const siblingOpacity = 1 - smoothStep(p);
+      siblingItems.forEach((entry) => {
+        entry.style.opacity = `${siblingOpacity}`;
+      });
+      const chromeOpacity = 1 - smoothStep(clamp01(p / 0.45));
+      if (preview) preview.style.opacity = `${chromeOpacity}`;
+      if (chevron) chevron.style.opacity = `${chromeOpacity}`;
+      const reveal = smoothStep(clamp01(p / 0.55));
+      chatSurface.style.opacity = `${reveal}`;
+      chatSurface.style.transform = `translate3d(0, ${(lerp(10, 0, reveal)).toFixed(2)}px, 0)`;
+      if (activeScroll && stickToBottom) {
+        activeScroll.scrollTop = activeScroll.scrollHeight;
+      }
       if (t < 1) {
         morphFrame = requestAnimationFrame(step);
       } else {
@@ -671,6 +748,27 @@ function setupHub(root: HTMLElement): void {
       chatSurface && chatSurface.style.opacity !== ''
         ? Number.parseFloat(chatSurface.style.opacity) || 0
         : 1;
+    const chatTransform = chatSurface ? getComputedStyle(chatSurface).transform : 'none';
+    const startChatShift =
+      chatTransform && chatTransform !== 'none'
+        ? new DOMMatrixReadOnly(chatTransform).m42 || 0
+        : 0;
+    const startRadius =
+      Number.parseFloat(getComputedStyle(card).borderTopLeftRadius) || saved.radius;
+    const preview = card.querySelector<HTMLElement>('.friend-preview');
+    const chevron = card.querySelector<HTMLElement>('.friend-chevron');
+    const startPreviewOpacity = preview?.style.opacity
+      ? Number.parseFloat(preview.style.opacity) || 0
+      : 0;
+    const startChevronOpacity = chevron?.style.opacity
+      ? Number.parseFloat(chevron.style.opacity) || 0
+      : 0;
+    const siblingItems = items.filter((entry) => entry !== item && !entry.hidden);
+    const siblingStartOpacity = new Map<HTMLLIElement, number>();
+    siblingItems.forEach((entry) => {
+      const parsed = Number.parseFloat(entry.style.opacity);
+      siblingStartOpacity.set(entry, Number.isFinite(parsed) ? parsed : 0);
+    });
 
     state = 'list';
     selectedDid = '';
@@ -683,6 +781,7 @@ function setupHub(root: HTMLElement): void {
 
     item.style.width = `${startWidth}px`;
     card.style.height = `${startHeight}px`;
+    card.style.borderRadius = `${startRadius}px`;
     track!.style.transform = `translate3d(0, ${startTranslate}px, 0)`;
     if (micro) {
       micro.style.height = `${startMicroHeight}px`;
@@ -690,6 +789,21 @@ function setupHub(root: HTMLElement): void {
       micro.style.paddingBottom = `${startMicroPadBottom}px`;
       micro.style.opacity = '0';
     }
+    if (chatSurface) {
+      chatSurface.style.opacity = `${startChatOpacity}`;
+      chatSurface.style.transform = `translate3d(0, ${startChatShift}px, 0)`;
+    }
+    if (preview) {
+      preview.style.visibility = 'visible';
+      preview.style.opacity = `${startPreviewOpacity}`;
+    }
+    if (chevron) {
+      chevron.style.visibility = 'visible';
+      chevron.style.opacity = `${startChevronOpacity}`;
+    }
+    siblingItems.forEach((entry) => {
+      entry.style.opacity = `${siblingStartOpacity.get(entry) ?? 0}`;
+    });
 
     const finish = (): void => {
       morphFrame = 0;
@@ -704,8 +818,8 @@ function setupHub(root: HTMLElement): void {
         micro.style.paddingBottom = '';
         micro.style.opacity = '';
       }
+      clearMorphInlineStyles(card, chatSurface);
       if (chatSurface) {
-        chatSurface.style.opacity = '';
         chatSurface.setAttribute('inert', '');
         chatSurface.setAttribute('aria-hidden', 'true');
       }
@@ -733,9 +847,10 @@ function setupHub(root: HTMLElement): void {
     const startTime = performance.now();
     const step = (now: number): void => {
       const t = clamp01((now - startTime) / duration);
-      const p = easeOutCubic(t);
+      const p = bubbleEase(t);
       item.style.width = `${lerp(startWidth, saved.width, p)}px`;
       card.style.height = `${lerp(startHeight, saved.height, p)}px`;
+      card.style.borderRadius = `${lerp(startRadius, saved.radius, p)}px`;
       track!.style.transform = `translate3d(0, ${lerp(startTranslate, 0, p)}px, 0)`;
       if (micro) {
         micro.style.height = `${lerp(startMicroHeight, saved.microHeight, p)}px`;
@@ -743,8 +858,25 @@ function setupHub(root: HTMLElement): void {
         micro.style.paddingBottom = `${lerp(startMicroPadBottom, saved.microPadBottom, p)}px`;
         micro.style.opacity = `${p}`;
       }
+      const siblingReveal = smoothStep(clamp01((p - 0.25) / 0.6));
+      siblingItems.forEach((entry) => {
+        entry.style.opacity = `${lerp(
+          siblingStartOpacity.get(entry) ?? 0,
+          1,
+          siblingReveal,
+        )}`;
+      });
+      const chromeReveal = smoothStep(clamp01((p - 0.15) / 0.55));
+      if (preview) {
+        preview.style.opacity = `${lerp(startPreviewOpacity, 1, chromeReveal)}`;
+      }
+      if (chevron) {
+        chevron.style.opacity = `${lerp(startChevronOpacity, 1, chromeReveal)}`;
+      }
       if (chatSurface) {
-        chatSurface.style.opacity = `${startChatOpacity * (1 - clamp01((p - 0.15) / 0.7))}`;
+        const chatOpacity = 1 - smoothStep(clamp01(p / 0.72));
+        chatSurface.style.opacity = `${startChatOpacity * chatOpacity}`;
+        chatSurface.style.transform = `translate3d(0, ${lerp(startChatShift, 8, p).toFixed(2)}px, 0)`;
       }
       if (t < 1) {
         morphFrame = requestAnimationFrame(step);
@@ -802,6 +934,20 @@ function setupHub(root: HTMLElement): void {
     (event) => {
       if (event.key !== 'Escape' || state !== 'expanded') return;
       event.preventDefault();
+      collapse();
+    },
+    { signal },
+  );
+
+  // A single click/tap off the expanded card collapses it. Leave the floating
+  // dock/composer and top bar alone so writing or navigating keeps working.
+  document.addEventListener(
+    'click',
+    (event) => {
+      if (state !== 'expanded' || !activeCard) return;
+      const target = event.target instanceof Element ? event.target : null;
+      if (!target || activeCard.contains(target)) return;
+      if (target.closest('.messages-dock, .app-topbar, [data-dock-popover]')) return;
       collapse();
     },
     { signal },

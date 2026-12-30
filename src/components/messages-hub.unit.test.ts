@@ -194,8 +194,11 @@ describe('D46 MessagesHub bare messages prototype', () => {
 
   it('keeps the prototype isolated in a dedicated dev preview route', async () => {
     const page = await read('src/pages/dev/messages-prototype.astro');
-    expect(page).toContain("import MessagesHub from '../../components/MessagesHub.astro'");
-    expect(page).toContain('variant="messages"');
+    expect(page).toContain("import MessagesShell from '../../components/MessagesShell.astro'");
+    expect(page).toContain('<MessagesShell');
+    const shell = await read('src/components/MessagesShell.astro');
+    expect(shell).toContain("import MessagesHub from './MessagesHub.astro'");
+    expect(shell).toContain('variant="messages"');
     const index = await read('src/pages/dev/index.astro');
     expect(index).toContain("href: '/dev/messages-prototype'");
   });

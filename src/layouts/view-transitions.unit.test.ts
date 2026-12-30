@@ -61,13 +61,23 @@ describe('D37 native cross-document view transitions and font preload (#107)', (
     expect(dock).toContain("doc.addEventListener('astro:page-load', syncDock)");
     expect(dock).toContain("doc.addEventListener('astro:before-swap', closeDockPopovers)");
 
-    // Both dock pages render the shared component with the live defaults.
-    expect(await read('src/pages/stories.astro')).toContain('<StoryDock active="stories" />');
+    // Both dock pages render the shared component with the live defaults;
+    // /stories mounts StoryDock through the shared StoriesShell.
+    const storiesPage = await read('src/pages/stories.astro');
+    const storiesShell = await read('src/components/StoriesShell.astro');
+    expect(storiesPage).toContain('<StoriesShell');
+    expect(storiesShell).toContain('<StoryDock');
+    expect(storiesShell).toContain('active="stories"');
+    expect(storiesShell).not.toContain('dockActive');
     const messagesPage = await read('src/pages/messages/index.astro');
-    expect(messagesPage).toContain('<StoryDock');
-    expect(messagesPage).toContain('active="messages"');
+    const messagesShell = await read('src/components/MessagesShell.astro');
+    expect(messagesPage).toContain("import MessagesShell from '../../components/MessagesShell.astro';");
     expect(messagesPage).toContain('recipients={composeRecipientsPromise}');
     expect(messagesPage).toContain('recipientSearch');
+    expect(messagesShell).toContain('<StoryDock');
+    expect(messagesShell).toContain('active="messages"');
+    expect(messagesShell).toContain('recipients={recipients}');
+    expect(messagesShell).toContain('recipientSearch={recipientSearch}');
   });
 
   it('persists the shared top bar across /stories, the /messages inbox and /profile (D41 S3)', async () => {
@@ -87,14 +97,18 @@ describe('D37 native cross-document view transitions and font preload (#107)', (
     expect(storiesTopBar).toContain('{closeHref ? (');
 
     const messages = await read('src/pages/messages/index.astro');
-    expect(messages).toContain("import AppTopBar from '../../components/AppTopBar.astro';");
-    expect(messages).toContain('<AppTopBar');
-    expect(messages).toContain('variant="messages"');
+    const messagesShell = await read('src/components/MessagesShell.astro');
+    expect(messages).toContain("import MessagesShell from '../../components/MessagesShell.astro';");
+    expect(messagesShell).toContain("import AppTopBar from './AppTopBar.astro';");
+    expect(messagesShell).toContain('<AppTopBar');
+    expect(messagesShell).toContain('variant="messages"');
 
     const profile = await read('src/pages/profile.astro');
-    expect(profile).toContain("import AppTopBar from '../components/AppTopBar.astro';");
-    expect(profile).toContain('variant="profile"');
-    expect(profile).toContain('current');
+    const profileScreen = await read('src/components/ProfileScreen.astro');
+    expect(profile).toContain("import ProfileScreen from '../components/ProfileScreen.astro';");
+    expect(profileScreen).toContain("import AppTopBar from './AppTopBar.astro';");
+    expect(profileScreen).toContain('variant="profile"');
+    expect(profileScreen).toContain('current');
 
     // Thread and expanded-story bars stay native: no matching persist key.
     expect(await read('src/components/MessagesTopBar.astro')).not.toContain('transition:persist');

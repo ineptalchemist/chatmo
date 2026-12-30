@@ -1,12 +1,13 @@
 ---
-// D46 prototype profile hub surface: a three-tab in-page switcher (profile /
-// friends / settings) driven by button press, replacing the profile button in
-// the top bar with icon tabs. The profile tab renders the public-facing
-// HomePage (what a visitor sees on /home/<did>); friends renders
-// ProfileFriendsPanel; settings renders ProfileSettingsPanel.
+// D46 profile hub surface: a three-tab in-page switcher (profile / friends /
+// settings) driven by button press, replacing the profile button in the top
+// bar with icon tabs. The profile tab renders the public-facing HomePage
+// (what a visitor sees on /home/<did>); friends renders ProfileFriendsPanel;
+// settings renders ProfileSettingsPanel.
 // Props: view (ProfileView), homeView (HomeView), settingsView (SettingsView),
-// defaultTab, idPrefix, showHeader (false when AppTopBar owns ProfileTabs),
-// syncUrl (live page tab -> ?tab=). Fixtures: /dev/profile-prototype.
+// defaultTab, idPrefix, showHeader (false when AppTopBar owns ProfileTabs;
+// both ProfileScreen routes pass false), syncUrl (live page tab -> ?tab=).
+// Fixtures: /dev/profile-prototype.
 // Tests: profile-hub-tabs, d46-refactor units.
 import SparkleGroup from './SparkleGroup.astro';
 import HomePage from './HomePage.astro';

@@ -107,6 +107,7 @@ describe('D42 home builder and profile hub home card', () => {
   it('renders the hub home card with preview, default copy and entry links', async () => {
     const card = await read('src/components/ProfileHomeCard.astro');
     const page = await read('src/pages/profile.astro');
+    const shell = await read('src/components/ProfileScreen.astro');
     const hub = await read('src/components/ProfileHub.astro');
 
     expect(card).toContain('Your home');
@@ -122,7 +123,8 @@ describe('D42 home builder and profile hub home card', () => {
     expect(card).not.toMatch(/<script/i);
     expect(card).not.toMatch(/\b(private|confidential)\b/i);
 
-    expect(page).toContain("import ProfileHub from '../components/ProfileHub.astro';");
+    expect(page).toContain("import ProfileScreen from '../components/ProfileScreen.astro';");
+    expect(shell).toContain("import ProfileHub from './ProfileHub.astro';");
     expect(page).toContain('const [state, viewerProfile, viewerHome] = await Promise.all([');
     expect(page).toContain('view.getHome(did, did)');
     expect(page).toContain('buildHomeView({');

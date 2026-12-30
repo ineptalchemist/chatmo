@@ -6,6 +6,7 @@
 // - vertical lift-to-reveal underlay chat, comment mode toggle, local comment append
 // Bundled via StoryCarousel.astro; ClientRouter-safe with AbortController teardown.
 import { newSubmissionId } from '../../shared/story-submission';
+import { prefersReducedMotion } from '../layouts/smooth-scroll';
 import { registerPageRuntime } from '../layouts/page-runtime';
 import { submitMutation } from './mutation-client';
 
@@ -81,18 +82,39 @@ interface GestureState {
   chatCanScrollUp: boolean;
   chatCanScrollDown: boolean;
   startedFull: boolean;
+  startTime: number;
   railStartIndex: number;
+  railStartPx: number;
+  railVelocity: number;
+  railFlickVelocity: number;
   railGeom: RailDragGeometry | null;
 }
 
 interface RailWheelState {
   startIndex: number;
   px: number;
-  timer: number | null;
+  velocity: number;
+  lastTime: number;
+  lastFrameTime: number;
+  frame: number | null;
+  snapping: boolean;
+  snapResidual: number;
+  snapTargetPx: number;
+}
+
+interface RailMomentumState {
+  startIndex: number;
+  px: number;
+  velocity: number;
+  lastTime: number;
+  frame: number | null;
+  snapping: boolean;
+  snapResidual: number;
 }
 
 interface GhostSlotEntry {
   el: HTMLElement;
+  card: HTMLElement;
   index: number;
   offset: number;
 }
@@ -106,9 +128,57 @@ interface RingMetrics {
   buffer: number;
 }
 
+interface ExpandedPhysicsGeometry {
+  activeWidth: number;
+  railWidth: number;
+  activeHeight: number;
+  railHeight: number;
+  gap: number;
+  base: number;
+  step: number;
+  bottom: number;
+  fullChat: boolean;
+}
+
 const AXIS_THRESHOLD = 10;
 const SETTLE_DURATION_MS = 460;
 const SETTLE_EASING = 'cubic-bezier(0.22, 1, 0.36, 1)';
+// Collapsed-rail inertia: pointer speed is smoothed through a heavy mass
+// filter while dragging so a quick flick barely throws the ring. Release
+// momentum glides through card notches under constant friction, then hands
+// off to a critically damped notch spring once it slows down so every rest
+// lands exactly on a card center.
+const RAIL_VELOCITY_SMOOTHING_MS = 220;
+const RAIL_FLICK_SMOOTHING_MS = 70;
+const RAIL_FLICK_RELEASE_DECAY_MS = 120;
+const RAIL_FLICK_MIN_VELOCITY = 0.22;
+const RAIL_FLICK_MIN_DISTANCE_PX = 18;
+const RAIL_MAX_SAMPLE_VELOCITY = 4;
+const RAIL_MAX_VELOCITY = 2.4;
+const RAIL_FRICTION = 0.0018;
+// Expanded cards are large, reflow-heavy panels. Give each card more weight:
+// heavier velocity filtering, a lower speed cap, stronger friction, and a
+// one-card momentum budget so flings settle instead of flying through cards.
+const EXPANDED_VELOCITY_SMOOTHING_MS = 360;
+const EXPANDED_FLICK_SMOOTHING_MS = 120;
+const EXPANDED_FLICK_RELEASE_DECAY_MS = 160;
+const EXPANDED_FLICK_MIN_VELOCITY = 0.24;
+const EXPANDED_MAX_SAMPLE_VELOCITY = 1.5;
+const EXPANDED_MAX_VELOCITY = 1.35;
+const EXPANDED_FRICTION = 0.0026;
+const RAIL_NOTCH_CAPTURE_SPEED = 0.04;
+const RAIL_NOTCH_SPRING_OMEGA = 0.02;
+const RAIL_NOTCH_DAMPING_RATIO = 0.8;
+const RAIL_NOTCH_SNAP_EPSILON_PX = 0.2;
+const RAIL_NOTCH_SNAP_EPSILON_SPEED = 0.012;
+const RAIL_WHEEL_NOTCH_IDLE_MS = 90;
+const RAIL_MOMENTUM_MAX_FRAME_MS = 40;
+// One rail step only: a card starts its wipe/restore once the adjacent card
+// has finished, so second-neighbor cards never animate over the first wave.
+const RAIL_FOCUS_FADE_REACH = 1;
+const RAIL_FOCUS_WIPE_SOFT_PCT = 14;
+const RAIL_FOCUS_OPACITY_RAMP = 5;
+const RAIL_IMAGE_ZOOM = 1.04;
 const WHEEL_LOCK_MS = 160;
 const WHEEL_STEP_DELTA = 22;
 const WHEEL_IDLE_MS = 180;
@@ -188,10 +258,82 @@ function carouselRuntime(): CarouselRuntime {
   return (win.__chatmoCarouselRuntime ??= { roots: new Map() });
 }
 
-function prefersReducedMotion(): boolean {
-  if (document.documentElement.dataset.reducedMotion === 'true') return true;
-  return Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+function smoothRailVelocity(
+  current: number,
+  instantX: number,
+  dt: number,
+  smoothingMs = RAIL_VELOCITY_SMOOTHING_MS,
+  maxSample = RAIL_MAX_SAMPLE_VELOCITY,
+): number {
+  const clampedX = Math.max(-maxSample, Math.min(maxSample, instantX));
+  const alpha = 1 - Math.exp(-dt / smoothingMs);
+  return current + (clampedX - current) * alpha;
 }
+
+function advanceRailGlide(
+  px: number,
+  velocity: number,
+  dt: number,
+  friction = RAIL_FRICTION,
+): { px: number; velocity: number } {
+  if (dt <= 0 || velocity === 0) return { px, velocity };
+  const sign = Math.sign(velocity);
+  const speed = Math.abs(velocity);
+  const decel = friction * dt;
+  if (decel >= speed) {
+    return {
+      px: px + (sign * speed * speed) / (2 * friction),
+      velocity: 0,
+    };
+  }
+  return {
+    px: px + sign * (speed * dt - 0.5 * decel * dt),
+    velocity: sign * (speed - decel),
+  };
+}
+
+function advanceRailNotchSnap(
+  residual: number,
+  velocity: number,
+  dt: number,
+): { residual: number; velocity: number } {
+  if (dt <= 0) return { residual, velocity };
+  const omega = RAIL_NOTCH_SPRING_OMEGA;
+  const zeta = RAIL_NOTCH_DAMPING_RATIO;
+  if (zeta >= 1) {
+    const decay = Math.exp(-omega * dt);
+    const b = velocity + omega * residual;
+    return {
+      residual: (residual + b * dt) * decay,
+      velocity: (velocity - omega * b * dt) * decay,
+    };
+  }
+  // Underdamped spring-damper: a slight settle overshoot makes the notch
+  // capture feel like a physical detent rather than an eased tween.
+  const decay = Math.exp(-zeta * omega * dt);
+  const dampedOmega = omega * Math.sqrt(1 - zeta * zeta);
+  const cos = Math.cos(dampedOmega * dt);
+  const sin = Math.sin(dampedOmega * dt);
+  const a = residual;
+  const b = (velocity + zeta * omega * residual) / dampedOmega;
+  return {
+    residual: decay * (a * cos + b * sin),
+    velocity:
+      decay *
+      (velocity * cos -
+        ((zeta * omega * velocity + omega * omega * residual) / dampedOmega) *
+          sin),
+  };
+}
+
+function railNotchSettled(residual: number, velocity: number): boolean {
+  return (
+    Math.abs(residual) <= RAIL_NOTCH_SNAP_EPSILON_PX &&
+    Math.abs(velocity) <= RAIL_NOTCH_SNAP_EPSILON_SPEED
+  );
+}
+
+
 
 function commentCountLabel(count: number): string {
   return count === 1 ? '1 comment' : `${count} comments`;
@@ -356,6 +498,14 @@ function setupCarousel(root: HTMLElement): void {
   let wheelLastAt = 0;
   let wheelAccumulator = 0;
   let railWheel: RailWheelState | null = null;
+  let railMomentum: RailMomentumState | null = null;
+  let railResidual = 0;
+  let expandedWheel: RailWheelState | null = null;
+  let expandedMomentum: RailMomentumState | null = null;
+  let expandedResidual = 0;
+  let expandedPhysicsGeom: ExpandedPhysicsGeometry | null = null;
+  let railFocusStep = 0;
+  const cardFocusCache = new WeakMap<HTMLElement, string>();
   let suppressClick = false;
   let gesture: GestureState | null = null;
   let animations: Animation[] = [];
@@ -546,7 +696,7 @@ function setupCarousel(root: HTMLElement): void {
         }
         el.appendChild(visual);
         track!.appendChild(el);
-        ghostSlots.push({ el, index: slideIndex, offset: 0 });
+        ghostSlots.push({ el, card: visual, index: slideIndex, offset: 0 });
         existing += 1;
       }
     }
@@ -616,6 +766,106 @@ function setupCarousel(root: HTMLElement): void {
       ghost.el.dataset.offset = String(offset);
     });
     track!.style.transform = 'translate3d(0, 0, 0)';
+    railResidual = 0;
+  }
+
+  function setCardFocusProgress(
+    card: HTMLElement,
+    rawProgress: number,
+    signedOffsetPx: number,
+  ): void {
+    const progress = Math.max(0, Math.min(1, rawProgress));
+    const eased = progress * progress * (3 - 2 * progress);
+    // Each card wipes from its center-facing edge: cards to the right of the
+    // focused slot reveal left-to-right, cards to the left reveal right-to-left.
+    const rtl = signedOffsetPx < 0;
+    const key = `${eased.toFixed(4)}:${rtl ? 'rtl' : 'ltr'}`;
+    if (cardFocusCache.get(card) === key) return;
+    cardFocusCache.set(card, key);
+    const wipeStart = eased * 100;
+    const wipeEnd = wipeStart + RAIL_FOCUS_WIPE_SOFT_PCT;
+    const scale = 1 + (RAIL_IMAGE_ZOOM - 1) * (1 - eased);
+    const opacityRamp = Math.min(1, progress * RAIL_FOCUS_OPACITY_RAMP);
+    const opacity =
+      state === 'expanded' ? 1 : opacityRamp * opacityRamp * (3 - 2 * opacityRamp);
+    card.style.setProperty('--sc-focus-opacity', opacity.toFixed(4));
+    card.style.setProperty('--sc-focus-wipe-start', `${wipeStart.toFixed(2)}%`);
+    card.style.setProperty('--sc-focus-wipe-end', `${wipeEnd.toFixed(2)}%`);
+    card.style.setProperty('--sc-focus-wipe-angle', rtl ? '270deg' : '90deg');
+    card.style.setProperty('--sc-focus-scale', scale.toFixed(4));
+  }
+
+  function currentRailStep(): number {
+    if (state === 'collapsed' && railFocusStep > 0) return Math.max(1, railFocusStep);
+    return Math.max(1, ringMetrics().step);
+  }
+
+  function currentFocusStep(): number {
+    if (state === 'collapsed') return currentRailStep();
+    if (expandedPhysicsGeom) return Math.max(1, expandedPhysicsGeom.base);
+    const metrics = ringMetrics();
+    return Math.max(1, (metrics.activeWidth + metrics.railWidth) / 2 + metrics.gap);
+  }
+
+  function railFocusReach(step: number): number {
+    return Math.max(1, step * RAIL_FOCUS_FADE_REACH);
+  }
+
+  function applyRailFocusFade(
+    card: HTMLElement,
+    signedOffset: number,
+    reach: number,
+  ): void {
+    setCardFocusProgress(card, 1 - Math.abs(signedOffset) / reach, signedOffset);
+  }
+
+  function updateRailFocusFades(): void {
+    const step = currentFocusStep();
+    const reach = railFocusReach(step);
+    if (state === 'collapsed') {
+      slots.forEach((slot, index) => {
+        const card = cards[index];
+        if (!card) return;
+        const offset = Number.parseFloat(slot.dataset.offset ?? '0') || 0;
+        applyRailFocusFade(card, offset * step + railResidual, reach);
+      });
+      ghostSlots.forEach((ghost) => {
+        if (ghost.el.hidden) return;
+        applyRailFocusFade(ghost.card, ghost.offset * step + railResidual, reach);
+      });
+      return;
+    }
+    const metrics = ringMetrics();
+    slots.forEach((slot, index) => {
+      const card = cards[index];
+      if (!card) return;
+      const offset = Number.parseFloat(slot.dataset.offset ?? '0') || 0;
+      applyRailFocusFade(card, offsetXFor(offset, metrics, 'expanded'), reach);
+    });
+    ghostSlots.forEach((ghost) => {
+      if (ghost.el.hidden) return;
+      applyRailFocusFade(ghost.card, offsetXFor(ghost.offset, metrics, 'expanded'), reach);
+    });
+  }
+
+  function updateRailFocusFadesFromRects(): void {
+    if (!viewport) return;
+    const step = currentFocusStep();
+    const reach = railFocusReach(step);
+    const viewportRect = viewport.getBoundingClientRect();
+    const center = viewportRect.left + viewportRect.width / 2;
+    const entries: { el: HTMLElement; card: HTMLElement | undefined }[] = [
+      ...cards.map((card) => ({ el: card, card })),
+      ...ghostSlots
+        .filter((ghost) => !ghost.el.hidden)
+        .map((ghost) => ({ el: ghost.card, card: ghost.card })),
+    ];
+    entries.forEach(({ el, card }) => {
+      if (!card) return;
+      const rect = el.getBoundingClientRect();
+      if (rect.width <= 0 && rect.height <= 0) return;
+      applyRailFocusFade(card, rect.left + rect.width / 2 - center, reach);
+    });
   }
 
   function applyRingLayout(): void {
@@ -623,6 +873,7 @@ function setupCarousel(root: HTMLElement): void {
     if (!selectedSlot) return;
     const count = slides.length;
     const metrics = ringMetrics();
+    railFocusStep = metrics.step;
     const copiesPerSlide = ghostCopiesPerSlide(metrics, count);
     ensureGhostCopies(count, copiesPerSlide);
     ghostSlots.forEach((ghost) => {
@@ -667,13 +918,15 @@ function setupCarousel(root: HTMLElement): void {
       slot.dataset.offset = String(offset);
     });
     track!.style.transform = 'translate3d(0, 0, 0)';
+    railResidual = 0;
+    updateRailFocusFades();
   }
 
   // Expanded cards grow upward over the top bar: measure the distance from
   // the collapsed rail top to the host's top edge and pull the expanded root
   // up by that amount (keeping the footer controls anchored below the card).
   function updateExpandedLift(): void {
-    const host = root.closest<HTMLElement>('.app-shell, .frame, .screen');
+    const host = root.closest<HTMLElement>('.stories-screen, .app-shell, .frame, .screen');
     const hostTop = host?.getBoundingClientRect().top ?? 0;
     const currentLift = Number.parseFloat(root.style.getPropertyValue('--sc-expanded-lift')) || 0;
     const baselineTop = root.getBoundingClientRect().top + (state === 'expanded' ? currentLift : 0);
@@ -723,6 +976,7 @@ function setupCarousel(root: HTMLElement): void {
       toggle.textContent = label;
       toggle.setAttribute('aria-label', `Story chat: ${label}`);
     }
+    if (state !== 'expanded' || index !== selectedIndex) return;
     const list = chatLists[index];
     if (list) renderCommentList(list, slide.comments);
     syncChatScrollability();
@@ -1014,6 +1268,11 @@ function setupCarousel(root: HTMLElement): void {
       const active = state === 'expanded' && current;
       if (current) card.dataset.current = 'true';
       else delete card.dataset.current;
+      if (current && state === 'collapsed') {
+        card.dataset.focusRevealed = 'true';
+      } else if (!current) {
+        delete card.dataset.focusRevealed;
+      }
       if (active) {
         card.dataset.active = 'true';
         card.tabIndex = -1;
@@ -1090,6 +1349,16 @@ function setupCarousel(root: HTMLElement): void {
       applyRingLayout();
     };
 
+    const focusStart = performance.now();
+    const tickFocus = (): void => {
+      if (token !== ringAnimationToken) return;
+      updateRailFocusFadesFromRects();
+      if (performance.now() - focusStart < SETTLE_DURATION_MS + 32) {
+        requestAnimationFrame(tickFocus);
+      }
+    };
+    requestAnimationFrame(tickFocus);
+
     visualSlots.forEach((slot, index) => {
       const before = beforeLefts[index];
       const after = afterLefts[index];
@@ -1132,7 +1401,9 @@ function setupCarousel(root: HTMLElement): void {
     } = {},
   ): void {
     const animate = options.animate === true && !prefersReducedMotion();
-    const hadAnimations = animations.length > 0;
+    const hadAnimations = hasRunningAnimations();
+    stopRailMomentum();
+    cancelExpandedMotion();
     cancelAnimations();
     if (hadAnimations) {
       resetDragVisuals();
@@ -1145,9 +1416,7 @@ function setupCarousel(root: HTMLElement): void {
         ? ringDelta
         : targetIndex === selectedIndex
           ? 0
-          : targetIndex > selectedIndex
-            ? 1
-            : -1,
+          : restOffsetForReal(targetIndex, selectedIndex, slides.length),
     );
 
     if (
@@ -1187,10 +1456,14 @@ function setupCarousel(root: HTMLElement): void {
       const oldGhostOffsets = activeGhosts.map((ghost) => ghost.offset);
 
       const nextChatOpen = options.openChat ?? chatOpen;
+      const nextChatFull =
+        options.fullChat !== undefined
+          ? options.fullChat && nextChatOpen
+          : chatFull && nextChatOpen;
       state = nextState;
       selectedIndex = targetIndex;
       chatOpen = nextChatOpen;
-      chatFull = false;
+      chatFull = nextChatFull;
       syncStateChrome();
       emitStateChange();
       if (chatOpen) scrollChatToModeEdge(targetIndex);
@@ -1215,6 +1488,7 @@ function setupCarousel(root: HTMLElement): void {
         ghost.el.dataset.offset = String(offset);
       });
       track!.style.transform = 'translate3d(0, 0, 0)';
+      railResidual = 0;
 
       const afterCards = cards.map((card) => card.getBoundingClientRect());
       const token = ringAnimationToken;
@@ -1226,44 +1500,56 @@ function setupCarousel(root: HTMLElement): void {
         applyRingLayout();
       };
 
-      cards.forEach((card, index) => {
-        const before = beforeCards[index];
-        const after = afterCards[index];
-        if (!before || !after || after.width <= 0 || after.height <= 0) {
-          finishOne();
-          return;
-        }
-        const dx = before.left - after.left;
-        const dy = before.top - after.top;
-        const sx = before.width / after.width;
-        const sy = before.height / after.height;
-        if (
-          Math.abs(dx) < 0.5 &&
-          Math.abs(dy) < 0.5 &&
-          Math.abs(sx - 1) < 0.005 &&
-          Math.abs(sy - 1) < 0.005
-        ) {
-          finishOne();
-          return;
-        }
-        const animation = card.animate(
-          [
-            { transform: `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})` },
-            { transform: 'translate(0px, 0px) scale(1, 1)' },
-          ],
-          { duration: SETTLE_DURATION_MS, easing: SETTLE_EASING, fill: 'none' },
-        );
-        animations.push(animation);
-        animation.addEventListener('finish', finishOne, { once: true });
-      });
+      const ghostSpecs = activeGhosts
+        .map((ghost, index) => {
+          const before = beforeGhosts[index]?.left;
+          const after = ghost.el.getBoundingClientRect().left;
+          if (before === undefined || Math.abs(before - after) < 0.5) {
+            finishOne();
+            return null;
+          }
+          return { ghost, before, after };
+        })
+        .filter((spec): spec is NonNullable<typeof spec> => spec !== null);
 
-      activeGhosts.forEach((ghost, index) => {
-        const before = beforeGhosts[index]?.left;
-        const after = ghost.el.getBoundingClientRect().left;
-        if (before === undefined || Math.abs(before - after) < 0.5) {
-          finishOne();
-          return;
-        }
+      const cardSpecs = cards
+        .map((card, index) => {
+          const before = beforeCards[index];
+          const after = afterCards[index];
+          if (!before || !after || after.width <= 0 || after.height <= 0) {
+            finishOne();
+            return null;
+          }
+          const dx = before.left - after.left;
+          const dy = before.top - after.top;
+          const sx = before.width / after.width;
+          const sy = before.height / after.height;
+          if (
+            Math.abs(dx) < 0.5 &&
+            Math.abs(dy) < 0.5 &&
+            Math.abs(sx - 1) < 0.005 &&
+            Math.abs(sy - 1) < 0.005
+          ) {
+            finishOne();
+            return null;
+          }
+          const useGeometry = Math.abs(sx - sy) > 0.01;
+          let geometryDx = dx;
+          let geometryDy = dy;
+          if (useGeometry) {
+            card.style.width = `${before.width}px`;
+            card.style.height = `${before.height}px`;
+            const sourceRect = card.getBoundingClientRect();
+            card.style.removeProperty('width');
+            card.style.removeProperty('height');
+            geometryDx = before.left - sourceRect.left;
+            geometryDy = before.top - sourceRect.top;
+          }
+          return { card, before, after, dx, dy, sx, sy, useGeometry, geometryDx, geometryDy };
+        })
+        .filter((spec): spec is NonNullable<typeof spec> => spec !== null);
+
+      ghostSpecs.forEach(({ ghost, before, after }) => {
         const x = Number.parseFloat(ghost.el.style.getPropertyValue('--sc-offset-x')) || 0;
         const dx = before - after;
         const animation = ghost.el.animate(
@@ -1276,6 +1562,47 @@ function setupCarousel(root: HTMLElement): void {
         animations.push(animation);
         animation.addEventListener('finish', finishOne, { once: true });
       });
+
+      cardSpecs.forEach(({ card, before, after, dx, dy, sx, sy, useGeometry, geometryDx, geometryDy }) => {
+        const animation = useGeometry
+          ? card.animate(
+              [
+                {
+                  width: `${before.width}px`,
+                  height: `${before.height}px`,
+                  transform: `translate(${geometryDx}px, ${geometryDy}px)`,
+                },
+                {
+                  width: `${after.width}px`,
+                  height: `${after.height}px`,
+                  transform: 'translate(0px, 0px)',
+                },
+              ],
+              { duration: SETTLE_DURATION_MS, easing: SETTLE_EASING, fill: 'none' },
+            )
+          : card.animate(
+              [
+                { transform: `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})` },
+                { transform: 'translate(0px, 0px) scale(1, 1)' },
+              ],
+              { duration: SETTLE_DURATION_MS, easing: SETTLE_EASING, fill: 'none' },
+            );
+        animations.push(animation);
+        animation.addEventListener('finish', finishOne, { once: true });
+      });
+
+      // Drive each card's placeholder wipe from its animated center distance,
+      // matching the collapsed rail's physical focus transition.
+      updateRailFocusFadesFromRects();
+      const focusStart = performance.now();
+      const tickFocus = (): void => {
+        if (token !== ringAnimationToken) return;
+        updateRailFocusFadesFromRects();
+        if (performance.now() - focusStart < SETTLE_DURATION_MS + 32) {
+          requestAnimationFrame(tickFocus);
+        }
+      };
+      requestAnimationFrame(tickFocus);
       return;
     }
 
@@ -1315,56 +1642,107 @@ function setupCarousel(root: HTMLElement): void {
 
     if (!animate || !beforeCards || !beforeOffsets) return;
 
-    if (beforeGhosts) {
-      ghostSlots
-        .filter((ghost) => !ghost.el.hidden)
-        .forEach((ghost) => {
-          const before = beforeGhosts.find((entry) => entry.el === ghost.el);
-          if (!before || before.index !== ghost.index) return;
-          const after = ghost.el.getBoundingClientRect();
-          const dx = before.left - after.left;
-          if (Math.abs(dx) < 0.5) return;
-          const x = Number.parseFloat(ghost.el.style.getPropertyValue('--sc-offset-x')) || 0;
-          const animation = ghost.el.animate(
-            [
-              { transform: `translate3d(${x + dx}px, 0, 0)` },
-              { transform: `translate3d(${x}px, 0, 0)` },
-            ],
-            { duration: SETTLE_DURATION_MS, easing: SETTLE_EASING, fill: 'none' },
-          );
-          animations.push(animation);
-        });
-    }
+    const token = ringAnimationToken;
+    let pendingSettle = 0;
+    const settleOne = (): void => {
+      if (token !== ringAnimationToken) return;
+      pendingSettle -= 1;
+      if (pendingSettle <= 0) applyRingLayout();
+    };
+
+    const ghostSpecs = beforeGhosts
+      ? ghostSlots
+          .filter((ghost) => !ghost.el.hidden)
+          .map((ghost) => {
+            const before = beforeGhosts.find((entry) => entry.el === ghost.el);
+            if (!before || before.index !== ghost.index) return null;
+            const after = ghost.el.getBoundingClientRect();
+            const dx = before.left - after.left;
+            if (Math.abs(dx) < 0.5) return null;
+            return { ghost, dx };
+          })
+          .filter((spec): spec is NonNullable<typeof spec> => spec !== null)
+      : [];
 
     const afterCards = cards.map((card) => card.getBoundingClientRect());
-    cards.forEach((card, index) => {
-      const before = beforeCards[index];
-      const after = afterCards[index];
-      if (!before || !after) return;
-      if (after.width <= 0 || after.height <= 0) return;
-      // Cards whose cyclic slot wrapped to the far side are offscreen at both
-      // ends; snapping them avoids a visible cross-screen FLIP streak.
-      if (Math.abs((slotOffsets[index] ?? 0) - (beforeOffsets[index] ?? 0)) > 1) return;
-      const dx = before.left - after.left;
-      const dy = before.top - after.top;
-      const sx = before.width / after.width;
-      const sy = before.height / after.height;
-      if (
-        Math.abs(dx) < 0.5 &&
-        Math.abs(dy) < 0.5 &&
-        Math.abs(sx - 1) < 0.005 &&
-        Math.abs(sy - 1) < 0.005
-      ) {
-        return;
-      }
-      const animation = card.animate(
+    const cardSpecs = cards
+      .map((card, index) => {
+        const before = beforeCards[index];
+        const after = afterCards[index];
+        if (!before || !after) return null;
+        if (after.width <= 0 || after.height <= 0) return null;
+        // Cards whose cyclic slot wrapped to the far side are offscreen at both
+        // ends; snapping them avoids a visible cross-screen FLIP streak.
+        if (Math.abs((slotOffsets[index] ?? 0) - (beforeOffsets[index] ?? 0)) > 1) return null;
+        const dx = before.left - after.left;
+        const dy = before.top - after.top;
+        const sx = before.width / after.width;
+        const sy = before.height / after.height;
+        if (
+          Math.abs(dx) < 0.5 &&
+          Math.abs(dy) < 0.5 &&
+          Math.abs(sx - 1) < 0.005 &&
+          Math.abs(sy - 1) < 0.005
+        ) {
+          return null;
+        }
+        const useGeometry = Math.abs(sx - sy) > 0.01;
+        let geometryDx = dx;
+        let geometryDy = dy;
+        if (useGeometry) {
+          card.style.width = `${before.width}px`;
+          card.style.height = `${before.height}px`;
+          const sourceRect = card.getBoundingClientRect();
+          card.style.removeProperty('width');
+          card.style.removeProperty('height');
+          geometryDx = before.left - sourceRect.left;
+          geometryDy = before.top - sourceRect.top;
+        }
+        return { card, before, after, dx, dy, sx, sy, useGeometry, geometryDx, geometryDy };
+      })
+      .filter((spec): spec is NonNullable<typeof spec> => spec !== null);
+
+    ghostSpecs.forEach(({ ghost, dx }) => {
+      const x = Number.parseFloat(ghost.el.style.getPropertyValue('--sc-offset-x')) || 0;
+      const animation = ghost.el.animate(
         [
-          { transform: `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})` },
-          { transform: 'translate(0px, 0px) scale(1, 1)' },
+          { transform: `translate3d(${x + dx}px, 0, 0)` },
+          { transform: `translate3d(${x}px, 0, 0)` },
         ],
         { duration: SETTLE_DURATION_MS, easing: SETTLE_EASING, fill: 'none' },
       );
       animations.push(animation);
+      pendingSettle += 1;
+      animation.addEventListener('finish', settleOne, { once: true });
+    });
+
+    cardSpecs.forEach(({ card, before, after, dx, dy, sx, sy, useGeometry, geometryDx, geometryDy }) => {
+      const animation = useGeometry
+        ? card.animate(
+            [
+              {
+                width: `${before.width}px`,
+                height: `${before.height}px`,
+                transform: `translate(${geometryDx}px, ${geometryDy}px)`,
+              },
+              {
+                width: `${after.width}px`,
+                height: `${after.height}px`,
+                transform: 'translate(0px, 0px)',
+              },
+            ],
+            { duration: SETTLE_DURATION_MS, easing: SETTLE_EASING, fill: 'none' },
+          )
+        : card.animate(
+            [
+              { transform: `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})` },
+              { transform: 'translate(0px, 0px) scale(1, 1)' },
+            ],
+            { duration: SETTLE_DURATION_MS, easing: SETTLE_EASING, fill: 'none' },
+          );
+      animations.push(animation);
+      pendingSettle += 1;
+      animation.addEventListener('finish', settleOne, { once: true });
     });
   }
 
@@ -1430,6 +1808,8 @@ function setupCarousel(root: HTMLElement): void {
   }
 
   function resetDragVisuals(): void {
+    stopRailMomentum();
+    railResidual = 0;
     track!.style.transform = 'translate3d(0, 0, 0)';
     for (const card of cards) {
       card.style.removeProperty('--sc-chat-drag');
@@ -1438,6 +1818,12 @@ function setupCarousel(root: HTMLElement): void {
       card.style.removeProperty('transform');
       card.style.removeProperty('width');
       card.style.removeProperty('height');
+      card.style.removeProperty('opacity');
+      card.style.removeProperty('filter');
+      card.style.removeProperty('top');
+      card.style.removeProperty('left');
+      card.style.removeProperty('right');
+      card.style.removeProperty('bottom');
       card.classList.remove('is-gesturing');
     }
     const activeChat = chats[selectedIndex];
@@ -1453,25 +1839,30 @@ function setupCarousel(root: HTMLElement): void {
     root.style.removeProperty('--sc-active-w');
     root.style.removeProperty('--sc-chat-full-p');
     root.style.removeProperty('--sc-full-chat-controls-lift');
-    const host = root.closest<HTMLElement>('.app-shell, .frame, .screen');
+    const host = root.closest<HTMLElement>('.stories-screen, .app-shell, .frame, .screen');
     host?.style.removeProperty('--sc-rail-drag-p');
     root.classList.remove('is-gesturing');
     root.classList.remove('is-dismissing');
     root.classList.remove('is-rail-dragging');
+    root.classList.remove('is-expanded-dragging');
     root.classList.remove('is-chat-full-dragging');
     root.dataset.chatFull = chatFull ? 'true' : 'false';
   }
 
   // Continuous collapsed-rail scrolling: translate the whole ring with the
-  // pointer/scroll offset, re-centering on the nearest card as it crosses the
-  // midpoint, then FLIP-snap the residual offset back to zero.
+  // pointer/scroll offset and re-center on the nearest card as it crosses the
+  // midpoint. Pointer releases keep the residual offset and coast with
+  // momentum instead of snapping to a notch.
   function railScrollTarget(startIndex: number, px: number): {
     targetIndex: number;
     residual: number;
+    notchPx: number;
   } {
-    const step = Math.max(1, ringMetrics().step);
+    const step = currentRailStep();
     const count = slides.length;
-    if (count <= 0) return { targetIndex: startIndex, residual: px * 0.35 };
+    if (count <= 0) {
+      return { targetIndex: startIndex, residual: px * 0.35, notchPx: 0 };
+    }
     const rawK = Math.round(-px / step);
     let k = rawK;
     let clamped = false;
@@ -1484,89 +1875,700 @@ function setupCarousel(root: HTMLElement): void {
     }
     const targetIndex = count <= 2 ? startIndex + k : wrapIndex(startIndex + k, count);
     const rawResidual = px + k * step;
-    return { targetIndex, residual: clamped ? rawResidual * 0.35 : rawResidual };
+    return {
+      targetIndex,
+      residual: clamped ? rawResidual * 0.35 : rawResidual,
+      notchPx: -k * step,
+    };
+  }
+
+  function applyCollapsedRailResidual(residual: number): void {
+    if (state !== 'collapsed') return;
+    railResidual = residual;
+    track!.style.transform = `translate3d(${residual}px, 0, 0)`;
+    updateRailFocusFades();
   }
 
   function applyCollapsedRailDrag(startIndex: number, px: number): void {
     if (state !== 'collapsed') return;
     const { targetIndex, residual } = railScrollTarget(startIndex, px);
     if (targetIndex !== selectedIndex) {
-      setFocusDirection(targetIndex > selectedIndex ? 1 : -1);
       selectedIndex = targetIndex;
       chatOpen = false;
       chatFull = false;
       syncStateChrome();
       applyRingLayout();
     }
-    track!.style.transform = `translate3d(${residual}px, 0, 0)`;
+    applyCollapsedRailResidual(residual);
   }
 
-  function snapshotRailLefts(): Map<HTMLElement, number> {
-    const result = new Map<HTMLElement, number>();
-    for (const slot of slots) {
-      const rect = slot.getBoundingClientRect();
-      if (rect.width > 0) result.set(slot, rect.left);
+  function measureExpandedPhysicsGeometry(): ExpandedPhysicsGeometry | null {
+    if (state !== 'expanded') return null;
+    const active = cards[selectedIndex];
+    const sibling = cards.find((_, index) => index !== selectedIndex);
+    if (!active || !sibling) return null;
+    const trackStyle = getComputedStyle(track!);
+    const gap =
+      Number.parseFloat(trackStyle.columnGap || trackStyle.gap || '') || 0;
+    const activeWidth = active.offsetWidth;
+    const railWidth = sibling.offsetWidth;
+    const activeHeight = active.offsetHeight;
+    const railHeight = sibling.offsetHeight;
+    if (activeWidth <= 0 || railWidth <= 0 || activeHeight <= 0 || railHeight <= 0) {
+      return null;
     }
-    for (const ghost of ghostSlots) {
-      if (ghost.el.hidden) continue;
-      const rect = ghost.el.getBoundingClientRect();
-      if (rect.width > 0) result.set(ghost.el, rect.left);
-    }
-    return result;
+    const rootRect = root.getBoundingClientRect();
+    const activeRect = active.getBoundingClientRect();
+    return {
+      activeWidth,
+      railWidth,
+      activeHeight,
+      railHeight,
+      gap,
+      base: Math.max(1, (activeWidth + railWidth) / 2 + gap),
+      step: Math.max(1, railWidth + gap),
+      bottom: activeRect.bottom - rootRect.top,
+      fullChat: chatFull,
+    };
   }
 
-  function animateRailSnap(before: Map<HTMLElement, number>): void {
-    const visuals = [
-      ...slots,
-      ...ghostSlots.filter((ghost) => !ghost.el.hidden).map((ghost) => ghost.el),
-    ];
-    for (const el of visuals) {
-      const beforeLeft = before.get(el);
-      if (beforeLeft === undefined) continue;
-      const afterLeft = el.getBoundingClientRect().left;
-      const dx = afterLeft - beforeLeft;
-      if (Math.abs(dx) < 0.5) continue;
-      const x = Number.parseFloat(el.style.getPropertyValue('--sc-offset-x')) || 0;
-      const animation = el.animate(
-        [
-          { transform: `translate3d(${x - dx}px, 0, 0)` },
-          { transform: `translate3d(${x}px, 0, 0)` },
-        ],
-        { duration: SETTLE_DURATION_MS, easing: SETTLE_EASING, fill: 'none' },
+  function clearExpandedCardStyles(card: HTMLElement): void {
+    for (const property of [
+      'width',
+      'height',
+      'opacity',
+      'filter',
+      'transform',
+      'top',
+      'left',
+      'right',
+      'bottom',
+    ]) {
+      card.style.removeProperty(property);
+    }
+  }
+
+  function clearExpandedPhysicsOverrides(): void {
+    for (const card of cards) clearExpandedCardStyles(card);
+    for (const ghost of ghostSlots) clearExpandedCardStyles(ghost.card);
+    root.classList.remove('is-expanded-dragging');
+  }
+
+  function resetExpandedPhysicsState(): void {
+    clearExpandedPhysicsOverrides();
+    expandedResidual = 0;
+    expandedPhysicsGeom = null;
+  }
+
+  function applyExpandedRailResidual(residual: number): void {
+    if (state !== 'expanded' || !expandedPhysicsGeom) return;
+    expandedResidual = residual;
+    const geom = expandedPhysicsGeom;
+    const phase = residual / geom.base;
+    root.classList.add('is-expanded-dragging');
+
+    const geometryFor = (offset: number) => {
+      const d = offset + phase;
+      const distance = Math.abs(d);
+      const mix = Math.min(1, distance);
+      const width = geom.activeWidth + (geom.railWidth - geom.activeWidth) * mix;
+      const height = geom.activeHeight + (geom.railHeight - geom.activeHeight) * mix;
+      const x =
+        Math.sign(d) *
+        (geom.base * Math.min(distance, 1) + Math.max(0, distance - 1) * geom.step);
+      return { x, width, height };
+    };
+
+    slots.forEach((slot, index) => {
+      const card = cards[index];
+      if (!card) return;
+      const offset = Number.parseFloat(slot.dataset.offset ?? '0') || 0;
+      const { x, width, height } = geometryFor(offset);
+      const absoluteActive =
+        geom.fullChat && chatFull && card.dataset.active === 'true';
+      if (absoluteActive) {
+        slot.style.removeProperty('--sc-offset-x');
+        card.style.width = `${width}px`;
+        card.style.height = `${height}px`;
+        card.style.left = '50%';
+        card.style.right = 'auto';
+        card.style.top = `${geom.bottom - height}px`;
+        card.style.bottom = 'auto';
+        card.style.transform = `translate3d(calc(-50% + ${x}px), 0, 0)`;
+      } else {
+        slot.style.setProperty('--sc-offset-x', `${x}px`);
+        card.style.removeProperty('transform');
+        card.style.removeProperty('top');
+        card.style.removeProperty('left');
+        card.style.removeProperty('right');
+        card.style.removeProperty('bottom');
+        card.style.width = `${width}px`;
+        card.style.height = `${height}px`;
+      }
+    });
+
+    ghostSlots.forEach((ghost) => {
+      if (ghost.el.hidden) return;
+      const { x, width, height } = geometryFor(ghost.offset);
+      ghost.el.style.setProperty('--sc-offset-x', `${x}px`);
+      ghost.card.style.removeProperty('transform');
+      ghost.card.style.removeProperty('top');
+      ghost.card.style.removeProperty('left');
+      ghost.card.style.removeProperty('right');
+      ghost.card.style.removeProperty('bottom');
+      ghost.card.style.width = `${width}px`;
+      ghost.card.style.height = `${height}px`;
+    });
+
+    updateRailFocusFadesFromRects();
+  }
+
+  function expandedScrollTarget(startIndex: number, px: number): {
+    targetIndex: number;
+    residual: number;
+    notchPx: number;
+  } {
+    const geom = expandedPhysicsGeom;
+    const step = geom?.base ?? Math.max(1, currentFocusStep());
+    const count = slides.length;
+    if (count <= 0) {
+      return { targetIndex: startIndex, residual: px * 0.35, notchPx: 0 };
+    }
+    const rawK = Math.round(-px / step);
+    let k = rawK;
+    let clamped = false;
+    if (count <= 2) {
+      const minK = -startIndex;
+      const maxK = count - 1 - startIndex;
+      const clampedK = Math.max(minK, Math.min(maxK, k));
+      clamped = clampedK !== k;
+      k = clampedK;
+    }
+    const targetIndex =
+      count <= 2 ? startIndex + k : wrapIndex(startIndex + k, count);
+    const rawResidual = px + k * step;
+    return {
+      targetIndex,
+      residual: clamped ? rawResidual * 0.35 : rawResidual,
+      notchPx: -k * step,
+    };
+  }
+
+  function applyExpandedRailDrag(startIndex: number, px: number): void {
+    if (state !== 'expanded') return;
+    if (!expandedPhysicsGeom) {
+      expandedPhysicsGeom = measureExpandedPhysicsGeometry();
+    }
+    if (!expandedPhysicsGeom) return;
+    const { targetIndex, residual } = expandedScrollTarget(startIndex, px);
+    if (targetIndex !== selectedIndex) {
+      selectedIndex = targetIndex;
+      syncStateChrome();
+      clearExpandedPhysicsOverrides();
+      applyRingLayout();
+    }
+    applyExpandedRailResidual(residual);
+  }
+
+  function finalizeExpandedMotion(): void {
+    resetExpandedPhysicsState();
+    root.classList.remove('is-gesturing', 'is-expanded-dragging');
+    if (state !== 'expanded') return;
+    applyRingLayout();
+    syncStateChrome();
+    emitStateChange();
+  }
+
+  function stopExpandedWheel(): void {
+    if (!expandedWheel) return;
+    if (expandedWheel.frame !== null) cancelAnimationFrame(expandedWheel.frame);
+    expandedWheel = null;
+  }
+
+  function commitExpandedWheel(): void {
+    const current = expandedWheel;
+    expandedWheel = null;
+    if (!current) return;
+    if (current.frame !== null) cancelAnimationFrame(current.frame);
+    if (state !== 'expanded') return;
+    applyExpandedRailDrag(current.startIndex, current.px);
+    finalizeExpandedMotion();
+  }
+
+  function finishExpandedWheel(wheel: RailWheelState): void {
+    if (expandedWheel !== wheel) return;
+    expandedWheel = null;
+    if (wheel.frame !== null) cancelAnimationFrame(wheel.frame);
+    finalizeExpandedMotion();
+  }
+
+  function ensureExpandedWheelLoop(wheel: RailWheelState): void {
+    if (wheel.frame !== null || prefersReducedMotion()) return;
+    wheel.lastFrameTime = performance.now();
+    const tick = (now: number): void => {
+      if (expandedWheel !== wheel) return;
+      const dt = Math.max(
+        0,
+        Math.min(RAIL_MOMENTUM_MAX_FRAME_MS, now - wheel.lastFrameTime),
       );
-      animations.push(animation);
+      wheel.lastFrameTime = now;
+      if (dt > 0) {
+        if (wheel.snapping) {
+          const next = advanceRailNotchSnap(
+            wheel.snapResidual,
+            wheel.velocity,
+            dt,
+          );
+          wheel.snapResidual = next.residual;
+          wheel.velocity = next.velocity;
+          wheel.px = wheel.snapTargetPx + next.residual;
+          applyExpandedRailResidual(next.residual);
+          if (railNotchSettled(wheel.snapResidual, wheel.velocity)) {
+            finishExpandedWheel(wheel);
+            return;
+          }
+        } else {
+          if (wheel.velocity !== 0) {
+            const next = advanceRailGlide(
+              wheel.px,
+              wheel.velocity,
+              dt,
+              EXPANDED_FRICTION,
+            );
+            wheel.px = next.px;
+            wheel.velocity = next.velocity;
+            applyExpandedRailDrag(wheel.startIndex, wheel.px);
+          }
+          const idle = now - wheel.lastTime >= RAIL_WHEEL_NOTCH_IDLE_MS;
+          if (
+            idle &&
+            Math.abs(wheel.velocity) <= RAIL_NOTCH_CAPTURE_SPEED
+          ) {
+            if (railNotchSettled(expandedResidual, wheel.velocity)) {
+              finishExpandedWheel(wheel);
+              return;
+            }
+            const { notchPx } = expandedScrollTarget(
+              wheel.startIndex,
+              wheel.px,
+            );
+            wheel.snapping = true;
+            wheel.snapResidual = expandedResidual;
+            wheel.snapTargetPx = notchPx;
+          }
+        }
+      }
+      wheel.frame = requestAnimationFrame(tick);
+    };
+    wheel.frame = requestAnimationFrame(tick);
+  }
+
+  function stopExpandedMomentum(): void {
+    if (!expandedMomentum) return;
+    if (expandedMomentum.frame !== null) {
+      cancelAnimationFrame(expandedMomentum.frame);
     }
+    expandedMomentum = null;
+  }
+
+  function finishExpandedMomentum(): void {
+    const current = expandedMomentum;
+    if (!current) return;
+    expandedMomentum = null;
+    if (current.frame !== null) cancelAnimationFrame(current.frame);
+    finalizeExpandedMotion();
+  }
+
+  function startExpandedMomentum(
+    startIndex: number,
+    px: number,
+    velocityX: number,
+    flickVelocityX: number,
+  ): void {
+    stopExpandedMomentum();
+    if (!expandedPhysicsGeom) {
+      expandedPhysicsGeom = measureExpandedPhysicsGeometry();
+    }
+    const geom = expandedPhysicsGeom;
+    if (!geom || state !== 'expanded') return;
+    applyExpandedRailDrag(startIndex, px);
+    if (prefersReducedMotion()) {
+      finalizeExpandedMotion();
+      return;
+    }
+    const count = slides.length;
+    const nearestIndex = expandedScrollTarget(startIndex, px).targetIndex;
+    const signedDelta = (target: number, origin: number): number =>
+      count <= 2
+        ? target - origin
+        : cyclicOffset(target, origin, count);
+    const nearestDelta = signedDelta(nearestIndex, startIndex);
+    let targetIndex = nearestIndex;
+    if (
+      count > 1 &&
+      nearestDelta === 0 &&
+      Math.abs(flickVelocityX) >= EXPANDED_FLICK_MIN_VELOCITY
+    ) {
+      const flickDir = Math.sign(flickVelocityX);
+      const delta = flickDir < 0 ? 1 : -1;
+      const candidate =
+        count <= 2
+          ? Math.max(0, Math.min(count - 1, startIndex + delta))
+          : wrapIndex(startIndex + delta, count);
+      if (candidate !== startIndex) targetIndex = candidate;
+    }
+    const targetNotchPx = -signedDelta(targetIndex, startIndex) * geom.base;
+    const remaining = targetNotchPx - px;
+    let velocity = Math.max(
+      -EXPANDED_MAX_VELOCITY,
+      Math.min(EXPANDED_MAX_VELOCITY, velocityX),
+    );
+    if (targetIndex !== nearestIndex && Math.abs(remaining) > 0.001) {
+      // Flick: carry exactly far enough to reach the adjacent card's center.
+      const neededSpeed = Math.min(
+        EXPANDED_MAX_VELOCITY,
+        Math.sqrt(2 * EXPANDED_FRICTION * Math.abs(remaining)),
+      );
+      velocity = Math.sign(remaining) * neededSpeed;
+    } else if (Math.abs(remaining) <= 0.001) {
+      velocity = 0;
+    } else if (Math.sign(velocity) === Math.sign(remaining)) {
+      // Weight: never add enough momentum to fly past the target card center.
+      const maxForRemaining = Math.sqrt(
+        2 * EXPANDED_FRICTION * Math.abs(remaining),
+      );
+      if (Math.abs(velocity) > maxForRemaining) {
+        velocity = Math.sign(velocity) * maxForRemaining;
+      }
+    } else {
+      velocity = 0;
+    }
+    const momentum: RailMomentumState = {
+      startIndex,
+      px,
+      velocity,
+      lastTime: performance.now(),
+      frame: null,
+      snapping: Math.abs(velocity) <= RAIL_NOTCH_CAPTURE_SPEED,
+      snapResidual: expandedResidual,
+    };
+    if (
+      momentum.snapping &&
+      railNotchSettled(momentum.snapResidual, momentum.velocity)
+    ) {
+      finalizeExpandedMotion();
+      return;
+    }
+    expandedMomentum = momentum;
+    const tick = (now: number): void => {
+      if (expandedMomentum !== momentum) return;
+      const dt = Math.max(
+        0,
+        Math.min(RAIL_MOMENTUM_MAX_FRAME_MS, now - momentum.lastTime),
+      );
+      momentum.lastTime = now;
+      if (dt > 0) {
+        if (momentum.snapping) {
+          const next = advanceRailNotchSnap(
+            momentum.snapResidual,
+            momentum.velocity,
+            dt,
+          );
+          momentum.snapResidual = next.residual;
+          momentum.velocity = next.velocity;
+          applyExpandedRailResidual(next.residual);
+          if (railNotchSettled(momentum.snapResidual, momentum.velocity)) {
+            finishExpandedMomentum();
+            return;
+          }
+        } else {
+          const next = advanceRailGlide(
+            momentum.px,
+            momentum.velocity,
+            dt,
+            EXPANDED_FRICTION,
+          );
+          momentum.px = next.px;
+          momentum.velocity = next.velocity;
+          applyExpandedRailDrag(momentum.startIndex, momentum.px);
+          if (Math.abs(momentum.velocity) <= RAIL_NOTCH_CAPTURE_SPEED) {
+            const { notchPx } = expandedScrollTarget(
+              momentum.startIndex,
+              momentum.px,
+            );
+            momentum.snapping = true;
+            momentum.snapResidual = expandedResidual;
+            momentum.px = notchPx + momentum.snapResidual;
+          }
+        }
+      }
+      momentum.frame = requestAnimationFrame(tick);
+    };
+    momentum.frame = requestAnimationFrame(tick);
+  }
+
+  function finishExpandedDrag(
+    startIndex: number,
+    offsetPx: number,
+    velocityX: number,
+    flickVelocityX: number,
+    cancelled: boolean,
+  ): void {
+    if (cancelled) {
+      resetExpandedPhysicsState();
+      root.classList.remove('is-gesturing', 'is-expanded-dragging');
+      if (selectedIndex !== startIndex) selectedIndex = startIndex;
+      if (state === 'expanded') {
+        syncStateChrome();
+        applyRingLayout();
+        emitStateChange();
+      }
+      return;
+    }
+    startExpandedMomentum(startIndex, offsetPx, velocityX, flickVelocityX);
+  }
+
+  function cancelExpandedMotion(): void {
+    stopExpandedMomentum();
+    stopExpandedWheel();
+    if (
+      !expandedPhysicsGeom &&
+      expandedResidual === 0 &&
+      !root.classList.contains('is-expanded-dragging')
+    ) {
+      return;
+    }
+    resetExpandedPhysicsState();
+    root.classList.remove('is-gesturing', 'is-expanded-dragging');
   }
 
   function commitRailWheel(): void {
     const current = railWheel;
     railWheel = null;
     if (!current) return;
-    if (current.timer !== null) window.clearTimeout(current.timer);
+    if (current.frame !== null) cancelAnimationFrame(current.frame);
+    root.classList.remove('is-gesturing', 'is-rail-dragging');
     if (state !== 'collapsed') return;
-    const before = snapshotRailLefts();
-    resetDragVisuals();
+    applyCollapsedRailDrag(current.startIndex, current.px);
+    state = 'collapsed';
+    chatOpen = false;
+    chatFull = false;
     syncStateChrome();
     emitStateChange();
+  }
+
+  function finishRailWheel(wheel: RailWheelState): void {
+    if (railWheel !== wheel) return;
+    railWheel = null;
+    if (wheel.frame !== null) cancelAnimationFrame(wheel.frame);
+    root.classList.remove('is-gesturing', 'is-rail-dragging');
+    state = 'collapsed';
+    chatOpen = false;
+    chatFull = false;
     applyRingLayout();
-    animateRailSnap(before);
+    syncStateChrome();
+    emitStateChange();
+  }
+
+  function ensureRailWheelLoop(wheel: RailWheelState): void {
+    if (wheel.frame !== null || prefersReducedMotion()) return;
+    wheel.lastFrameTime = performance.now();
+    const tick = (now: number): void => {
+      if (railWheel !== wheel) return;
+      const dt = Math.max(
+        0,
+        Math.min(RAIL_MOMENTUM_MAX_FRAME_MS, now - wheel.lastFrameTime),
+      );
+      wheel.lastFrameTime = now;
+      if (dt > 0) {
+        if (wheel.snapping) {
+          const next = advanceRailNotchSnap(
+            wheel.snapResidual,
+            wheel.velocity,
+            dt,
+          );
+          wheel.snapResidual = next.residual;
+          wheel.velocity = next.velocity;
+          wheel.px = wheel.snapTargetPx + next.residual;
+          applyCollapsedRailResidual(next.residual);
+          if (railNotchSettled(wheel.snapResidual, wheel.velocity)) {
+            finishRailWheel(wheel);
+            return;
+          }
+        } else {
+          if (wheel.velocity !== 0) {
+            const next = advanceRailGlide(wheel.px, wheel.velocity, dt);
+            wheel.px = next.px;
+            wheel.velocity = next.velocity;
+            applyCollapsedRailDrag(wheel.startIndex, wheel.px);
+          }
+          const idle = now - wheel.lastTime >= RAIL_WHEEL_NOTCH_IDLE_MS;
+          if (
+            idle &&
+            Math.abs(wheel.velocity) <= RAIL_NOTCH_CAPTURE_SPEED
+          ) {
+            if (
+              railNotchSettled(railResidual, wheel.velocity)
+            ) {
+              finishRailWheel(wheel);
+              return;
+            }
+            const { notchPx } = railScrollTarget(wheel.startIndex, wheel.px);
+            wheel.snapping = true;
+            wheel.snapResidual = railResidual;
+            wheel.snapTargetPx = notchPx;
+          }
+        }
+      }
+      wheel.frame = requestAnimationFrame(tick);
+    };
+    wheel.frame = requestAnimationFrame(tick);
+  }
+
+  function stopRailMomentum(): void {
+    if (!railMomentum) return;
+    if (railMomentum.frame !== null) cancelAnimationFrame(railMomentum.frame);
+    railMomentum = null;
+  }
+
+  function finishRailMomentum(): void {
+    const current = railMomentum;
+    if (!current) return;
+    railMomentum = null;
+    if (current.frame !== null) cancelAnimationFrame(current.frame);
+    root.classList.remove('is-gesturing', 'is-rail-dragging');
+    state = 'collapsed';
+    chatOpen = false;
+    chatFull = false;
+    applyRingLayout();
+    syncStateChrome();
+    emitStateChange();
+  }
+
+  function startRailMomentum(
+    startIndex: number,
+    px: number,
+    velocityX: number,
+    flickVelocityX: number,
+  ): void {
+    stopRailMomentum();
+    let velocity = Math.max(
+      -RAIL_MAX_VELOCITY,
+      Math.min(RAIL_MAX_VELOCITY, velocityX),
+    );
+    state = 'collapsed';
+    chatOpen = false;
+    chatFull = false;
+    if (prefersReducedMotion()) {
+      applyCollapsedRailDrag(startIndex, px);
+      root.classList.remove('is-gesturing', 'is-rail-dragging');
+      applyRingLayout();
+      syncStateChrome();
+      emitStateChange();
+      return;
+    }
+    applyCollapsedRailDrag(startIndex, px);
+    if (
+      slides.length > 1 &&
+      Math.abs(flickVelocityX) >= RAIL_FLICK_MIN_VELOCITY
+    ) {
+      const flickDir = Math.sign(flickVelocityX);
+      const delta = flickDir < 0 ? 1 : -1;
+      const desiredIndex =
+        slides.length <= 2
+          ? Math.max(0, Math.min(slides.length - 1, startIndex + delta))
+          : wrapIndex(startIndex + delta, slides.length);
+      const { targetIndex } = railScrollTarget(startIndex, px);
+      if (targetIndex !== desiredIndex) {
+        const step = currentRailStep();
+        const targetNotchPx = -delta * step;
+        const remaining = (targetNotchPx - px) * flickDir;
+        if (remaining > 0) {
+          const neededSpeed = Math.min(
+            RAIL_MAX_VELOCITY,
+            Math.sqrt(2 * RAIL_FRICTION * remaining),
+          );
+          if (Math.abs(velocity) < neededSpeed) {
+            velocity = flickDir * neededSpeed;
+          }
+        }
+      }
+    }
+    const momentum: RailMomentumState = {
+      startIndex,
+      px,
+      velocity,
+      lastTime: performance.now(),
+      frame: null,
+      snapping: Math.abs(velocity) <= RAIL_NOTCH_CAPTURE_SPEED,
+      snapResidual: railResidual,
+    };
+    if (
+      momentum.snapping &&
+      railNotchSettled(momentum.snapResidual, momentum.velocity)
+    ) {
+      applyCollapsedRailDrag(startIndex, px);
+      root.classList.remove('is-gesturing', 'is-rail-dragging');
+      applyRingLayout();
+      syncStateChrome();
+      emitStateChange();
+      return;
+    }
+    railMomentum = momentum;
+    const tick = (now: number): void => {
+      if (railMomentum !== momentum) return;
+      const dt = Math.max(
+        0,
+        Math.min(RAIL_MOMENTUM_MAX_FRAME_MS, now - momentum.lastTime),
+      );
+      momentum.lastTime = now;
+      if (dt > 0) {
+        if (momentum.snapping) {
+          const next = advanceRailNotchSnap(
+            momentum.snapResidual,
+            momentum.velocity,
+            dt,
+          );
+          momentum.snapResidual = next.residual;
+          momentum.velocity = next.velocity;
+          applyCollapsedRailResidual(next.residual);
+          if (railNotchSettled(momentum.snapResidual, momentum.velocity)) {
+            finishRailMomentum();
+            return;
+          }
+        } else {
+          const next = advanceRailGlide(momentum.px, momentum.velocity, dt);
+          momentum.px = next.px;
+          momentum.velocity = next.velocity;
+          applyCollapsedRailDrag(momentum.startIndex, momentum.px);
+          if (Math.abs(momentum.velocity) <= RAIL_NOTCH_CAPTURE_SPEED) {
+            const { notchPx } = railScrollTarget(
+              momentum.startIndex,
+              momentum.px,
+            );
+            momentum.snapping = true;
+            momentum.snapResidual = railResidual;
+            momentum.px = notchPx + momentum.snapResidual;
+          }
+        }
+      }
+      momentum.frame = requestAnimationFrame(tick);
+    };
+    momentum.frame = requestAnimationFrame(tick);
   }
 
   function finishCollapsedRailDrag(
     startIndex: number,
-    dx: number,
+    offsetPx: number,
     velocityX: number,
+    flickVelocityX: number,
     cancelled: boolean,
   ): void {
-    const step = Math.max(1, ringMetrics().step);
     if (cancelled) {
       resetDragVisuals();
       const restored =
         selectedIndex === startIndex ? selectedIndex : startIndex;
-      if (selectedIndex !== restored) {
-        setFocusDirection(restored > selectedIndex ? 1 : -1);
-        selectedIndex = restored;
-      }
+      if (selectedIndex !== restored) selectedIndex = restored;
       state = 'collapsed';
       chatOpen = false;
       chatFull = false;
@@ -1575,21 +2577,7 @@ function setupCarousel(root: HTMLElement): void {
       applyRingLayout();
       return;
     }
-    const projected = Math.max(-step * 2, Math.min(step * 2, dx + velocityX * 160));
-    const { targetIndex } = railScrollTarget(startIndex, projected);
-    const before = snapshotRailLefts();
-    resetDragVisuals();
-    if (targetIndex !== selectedIndex) {
-      setFocusDirection(targetIndex > selectedIndex ? 1 : -1);
-      selectedIndex = targetIndex;
-    }
-    state = 'collapsed';
-    chatFull = false;
-    chatOpen = false;
-    syncStateChrome();
-    emitStateChange();
-    applyRingLayout();
-    animateRailSnap(before);
+    startRailMomentum(startIndex, offsetPx, velocityX, flickVelocityX);
   }
 
   // Measure the rail and expanded boxes so a vertical drag can interpolate
@@ -1597,7 +2585,7 @@ function setupCarousel(root: HTMLElement): void {
   function measureRailDragGeometry(): RailDragGeometry | null {
     const card = cards[selectedIndex];
     if (!card) return null;
-    const host = root.closest<HTMLElement>('.app-shell, .frame, .screen');
+    const host = root.closest<HTMLElement>('.stories-screen, .app-shell, .frame, .screen');
     const hostRect = host?.getBoundingClientRect() ?? root.getBoundingClientRect();
     const hostTop = hostRect.top;
     const desiredRaw = getComputedStyle(root).getPropertyValue('--sc-expanded-top').trim();
@@ -1687,7 +2675,7 @@ function setupCarousel(root: HTMLElement): void {
     const p = Math.max(0, Math.min(1, expandP));
     const cp = Math.max(0, Math.min(1, chatP));
     const f = Math.max(0, Math.min(1, fullP));
-    const host = root.closest<HTMLElement>('.app-shell, .frame, .screen');
+    const host = root.closest<HTMLElement>('.stories-screen, .app-shell, .frame, .screen');
     root.classList.add('is-rail-dragging', 'is-gesturing');
     if (f > 0) {
       root.classList.add('is-chat-full-dragging');
@@ -1871,10 +2859,11 @@ function setupCarousel(root: HTMLElement): void {
       const isHorizontal = event.shiftKey || Math.abs(event.deltaX) > Math.abs(event.deltaY);
       const now = Date.now();
       const chatHit = wheelTarget?.closest('.story-carousel__chat');
-      if (chatHit) {
+      if (chatHit && !isHorizontal) {
         // Scrolling inside the story chat belongs to the chat, never to closing
         // the card. At a list edge it may still extend between chat and full.
-        if (isHorizontal || state !== 'expanded' || !chatOpen) return;
+        // Horizontal wheel/trackpad still browses cards across expanded modes.
+        if (state !== 'expanded' || !chatOpen) return;
         if (Math.abs(event.deltaY) < 18) return;
         const list = chatHit.querySelector<HTMLElement>('.story-carousel__chat-list');
         if (!list) return;
@@ -1911,6 +2900,7 @@ function setupCarousel(root: HTMLElement): void {
       }
       if (!isHorizontal) {
         if (railWheel) commitRailWheel();
+        if (expandedWheel) commitExpandedWheel();
         if (Math.abs(event.deltaY) < 18) return;
         event.preventDefault();
         if (now < wheelLockedUntil) return;
@@ -1945,39 +2935,112 @@ function setupCarousel(root: HTMLElement): void {
       if (Math.abs(delta) < 0.5) return;
       event.preventDefault();
       if (state === 'collapsed') {
+        const wheelTime = performance.now();
         if (!railWheel) {
+          stopRailMomentum();
           if (hasRunningAnimations()) {
             cancelAnimations();
             resetDragVisuals();
             applyRingLayout();
           }
-          railWheel = { startIndex: selectedIndex, px: 0, timer: null };
+          railWheel = {
+            startIndex: selectedIndex,
+            px: railResidual,
+            velocity: 0,
+            lastTime: wheelTime - 16,
+            lastFrameTime: wheelTime,
+            frame: null,
+            snapping: false,
+            snapResidual: 0,
+            snapTargetPx: 0,
+          };
         }
         const current = railWheel;
-        current.px -= delta;
-        applyCollapsedRailDrag(current.startIndex, current.px);
-        if (current.timer !== null) window.clearTimeout(current.timer);
-        current.timer = window.setTimeout(() => {
-          if (railWheel === current) commitRailWheel();
-        }, WHEEL_IDLE_MS);
-        return;
-      }
-      if (now - wheelLastAt > WHEEL_IDLE_MS) wheelAccumulator = 0;
-      wheelLastAt = now;
-      if (Math.sign(delta) !== Math.sign(wheelAccumulator)) wheelAccumulator = 0;
-      wheelAccumulator += delta;
-      if (now < wheelLockedUntil) {
-        wheelAccumulator = Math.max(
-          -WHEEL_STEP_DELTA * 2,
-          Math.min(WHEEL_STEP_DELTA * 2, wheelAccumulator),
+        const dt = Math.max(1, wheelTime - current.lastTime);
+        const deltaPx = -delta;
+        if (current.snapping) current.snapping = false;
+        if (prefersReducedMotion()) {
+          current.velocity = 0;
+          current.px += deltaPx;
+          current.lastTime = wheelTime;
+          applyCollapsedRailDrag(current.startIndex, current.px);
+          const { notchPx } = railScrollTarget(current.startIndex, current.px);
+          current.px = notchPx;
+          applyRingLayout();
+          return;
+        }
+        current.velocity = smoothRailVelocity(
+          current.velocity,
+          deltaPx / dt,
+          dt,
         );
+        current.px += deltaPx;
+        current.lastTime = wheelTime;
+        applyCollapsedRailDrag(current.startIndex, current.px);
+        if (current.velocity !== 0) ensureRailWheelLoop(current);
         return;
       }
-      if (Math.abs(wheelAccumulator) < WHEEL_STEP_DELTA) return;
-      const dir = wheelAccumulator > 0 ? 1 : -1;
-      wheelAccumulator = 0;
-      wheelLockedUntil = now + WHEEL_LOCK_MS;
-      step(dir);
+      const wheelTime = performance.now();
+      if (!expandedWheel) {
+        stopExpandedMomentum();
+        if (hasRunningAnimations()) {
+          cancelAnimations();
+          resetDragVisuals();
+          applyRingLayout();
+        }
+        if (!expandedPhysicsGeom) {
+          expandedPhysicsGeom = measureExpandedPhysicsGeometry();
+        }
+        if (!expandedPhysicsGeom) return;
+        expandedWheel = {
+          startIndex: selectedIndex,
+          px: expandedResidual,
+          velocity: 0,
+          lastTime: wheelTime - 16,
+          lastFrameTime: wheelTime,
+          frame: null,
+          snapping: false,
+          snapResidual: 0,
+          snapTargetPx: 0,
+        };
+      }
+      const current = expandedWheel;
+      const dt = Math.max(1, wheelTime - current.lastTime);
+      const deltaPx = -delta;
+      if (current.snapping) current.snapping = false;
+      if (prefersReducedMotion()) {
+        current.velocity = 0;
+        current.px += deltaPx;
+        current.lastTime = wheelTime;
+        applyExpandedRailDrag(current.startIndex, current.px);
+        const { notchPx } = expandedScrollTarget(
+          current.startIndex,
+          current.px,
+        );
+        current.px = notchPx;
+        resetExpandedPhysicsState();
+        root.classList.remove('is-gesturing', 'is-expanded-dragging');
+        applyRingLayout();
+        syncStateChrome();
+        return;
+      }
+      current.velocity = Math.max(
+        -EXPANDED_MAX_VELOCITY,
+        Math.min(
+          EXPANDED_MAX_VELOCITY,
+          smoothRailVelocity(
+            current.velocity,
+            deltaPx / dt,
+            dt,
+            EXPANDED_VELOCITY_SMOOTHING_MS,
+            EXPANDED_MAX_SAMPLE_VELOCITY,
+          ),
+        ),
+      );
+      current.px += deltaPx;
+      current.lastTime = wheelTime;
+      applyExpandedRailDrag(current.startIndex, current.px);
+      if (current.velocity !== 0) ensureExpandedWheelLoop(current);
     },
     { passive: false, signal },
   );
@@ -1990,6 +3053,7 @@ function setupCarousel(root: HTMLElement): void {
       const target = event.target instanceof Element ? event.target : null;
       if (target?.closest('button, input, textarea, select')) return;
       if (railWheel) commitRailWheel();
+      if (expandedWheel) commitExpandedWheel();
       let fromChatList = false;
       let chatCanScrollUp = false;
       let chatCanScrollDown = false;
@@ -2008,11 +3072,14 @@ function setupCarousel(root: HTMLElement): void {
             touchLike && Boolean(target?.closest('.story-carousel__chat-list'));
         }
       }
-      if (hasRunningAnimations()) {
+      if (railMomentum) {
+        stopRailMomentum();
+      } else if (hasRunningAnimations()) {
         cancelAnimations();
         resetDragVisuals();
         applyRingLayout();
       }
+      if (expandedMomentum) stopExpandedMomentum();
       suppressClick = false;
       gesture = {
         pointerId: event.pointerId,
@@ -2029,7 +3096,11 @@ function setupCarousel(root: HTMLElement): void {
         chatCanScrollUp,
         chatCanScrollDown,
         startedFull: chatFull,
+        startTime: performance.now(),
         railStartIndex: selectedIndex,
+        railStartPx: state === 'collapsed' ? railResidual : expandedResidual,
+        railVelocity: 0,
+        railFlickVelocity: 0,
         railGeom: null,
       };
     },
@@ -2038,7 +3109,7 @@ function setupCarousel(root: HTMLElement): void {
 
   // Swipes that start off the card (or on its outer edges / background) also
   // pull the open expanded card/chat down to dismiss.
-  const gestureHost = root.closest<HTMLElement>('.app-shell, .frame, .screen');
+  const gestureHost = root.closest<HTMLElement>('.stories-screen, .app-shell, .frame, .screen');
   gestureHost?.addEventListener(
     'pointerdown',
     (event) => {
@@ -2058,6 +3129,7 @@ function setupCarousel(root: HTMLElement): void {
         resetDragVisuals();
         applyRingLayout();
       }
+      if (expandedMomentum) stopExpandedMomentum();
       suppressClick = false;
       gesture = {
         pointerId: event.pointerId,
@@ -2074,7 +3146,11 @@ function setupCarousel(root: HTMLElement): void {
         chatCanScrollUp: false,
         chatCanScrollDown: false,
         startedFull: chatFull,
+        startTime: performance.now(),
         railStartIndex: selectedIndex,
+        railStartPx: expandedResidual,
+        railVelocity: 0,
+        railFlickVelocity: 0,
         railGeom: null,
       };
       try {
@@ -2095,8 +3171,32 @@ function setupCarousel(root: HTMLElement): void {
       const now = performance.now();
       const dt = now - gesture.lastTime;
       if (dt > 0) {
-        gesture.velocityX = (event.clientX - gesture.lastX) / dt;
+        const instantX = (event.clientX - gesture.lastX) / dt;
+        const expandedDrag = state === 'expanded';
+        gesture.velocityX = instantX;
         gesture.velocityY = (event.clientY - gesture.lastY) / dt;
+        gesture.railVelocity = smoothRailVelocity(
+          gesture.railVelocity,
+          instantX,
+          dt,
+          expandedDrag
+            ? EXPANDED_VELOCITY_SMOOTHING_MS
+            : RAIL_VELOCITY_SMOOTHING_MS,
+          expandedDrag
+            ? EXPANDED_MAX_SAMPLE_VELOCITY
+            : RAIL_MAX_SAMPLE_VELOCITY,
+        );
+        gesture.railFlickVelocity = smoothRailVelocity(
+          gesture.railFlickVelocity,
+          instantX,
+          dt,
+          expandedDrag
+            ? EXPANDED_FLICK_SMOOTHING_MS
+            : RAIL_FLICK_SMOOTHING_MS,
+          expandedDrag
+            ? EXPANDED_MAX_SAMPLE_VELOCITY
+            : RAIL_MAX_SAMPLE_VELOCITY,
+        );
       }
       gesture.lastX = event.clientX;
       gesture.lastY = event.clientY;
@@ -2214,13 +3314,9 @@ function setupCarousel(root: HTMLElement): void {
         }
       } else if (gesture.axis === 'horizontal') {
         if (state === 'collapsed') {
-          applyCollapsedRailDrag(gesture.railStartIndex, dx);
+          applyCollapsedRailDrag(gesture.railStartIndex, gesture.railStartPx + dx);
         } else {
-          const card = activeCard();
-          if (!card) return;
-          card.classList.add('is-gesturing');
-          const offset = Math.max(-44, Math.min(44, dx * 0.28));
-          card.style.transform = `translate3d(${offset}px, 0, 0)`;
+          applyExpandedRailDrag(gesture.railStartIndex, gesture.railStartPx + dx);
         }
       }
     },
@@ -2234,8 +3330,31 @@ function setupCarousel(root: HTMLElement): void {
     const dx = event.clientX - finished.startX;
     const dy = event.clientY - finished.startY;
     const endedAxis = finished.axis;
+    const idleMs = Math.max(0, performance.now() - finished.lastTime);
+    const expandedRelease = state === 'expanded';
+    const velocitySmoothingMs = expandedRelease
+      ? EXPANDED_VELOCITY_SMOOTHING_MS
+      : RAIL_VELOCITY_SMOOTHING_MS;
+    const flickDecayMs = expandedRelease
+      ? EXPANDED_FLICK_RELEASE_DECAY_MS
+      : RAIL_FLICK_RELEASE_DECAY_MS;
+    const flickMinVelocity = expandedRelease
+      ? EXPANDED_FLICK_MIN_VELOCITY
+      : RAIL_FLICK_MIN_VELOCITY;
+    const railVelocityX =
+      finished.railVelocity * Math.exp(-idleMs / velocitySmoothingMs);
+    const gestureDurationMs = Math.max(1, finished.lastTime - finished.startTime);
+    const averageVelocityX = dx / gestureDurationMs;
+    const recentFlickVelocityX =
+      Math.sign(finished.railFlickVelocity) === Math.sign(dx)
+        ? Math.abs(finished.railFlickVelocity)
+        : 0;
+    const flickVelocityMagnitude =
+      Math.max(recentFlickVelocityX, Math.abs(averageVelocityX)) *
+      Math.exp(-idleMs / flickDecayMs);
 
     if (!finished.moved) {
+      root.classList.remove('is-gesturing');
       // Double click / double tap on the expanded card collapses it back to
       // its centered rail slot. Ignore controls, inputs and chat scrolling.
       if (!cancelled && state === 'expanded') {
@@ -2503,10 +3622,16 @@ function setupCarousel(root: HTMLElement): void {
 
     if (state === 'collapsed') {
       if (endedAxis === 'horizontal') {
+        const flickVelocityX =
+          Math.abs(dx) >= RAIL_FLICK_MIN_DISTANCE_PX &&
+          flickVelocityMagnitude >= RAIL_FLICK_MIN_VELOCITY
+            ? Math.sign(dx) * flickVelocityMagnitude
+            : 0;
         finishCollapsedRailDrag(
           finished.railStartIndex,
-          dx,
-          finished.velocityX,
+          finished.railStartPx + dx,
+          railVelocityX,
+          flickVelocityX,
           cancelled,
         );
       } else {
@@ -2516,12 +3641,18 @@ function setupCarousel(root: HTMLElement): void {
     }
 
     if (endedAxis === 'horizontal') {
-      resetDragVisuals();
-      if (cancelled) return;
-      const threshold = 28;
-      const projected = dx + finished.velocityX * 120;
-      if (slides.length > 1 && projected <= -threshold) step(1);
-      else if (slides.length > 1 && projected >= threshold) step(-1);
+      const flickVelocityX =
+        Math.abs(dx) >= RAIL_FLICK_MIN_DISTANCE_PX &&
+        flickVelocityMagnitude >= flickMinVelocity
+          ? Math.sign(dx) * flickVelocityMagnitude
+          : 0;
+      finishExpandedDrag(
+        finished.railStartIndex,
+        finished.railStartPx + dx,
+        railVelocityX,
+        flickVelocityX,
+        cancelled,
+      );
     }
   }
 
@@ -2670,11 +3801,11 @@ function setupCarousel(root: HTMLElement): void {
   // Resize/container changes re-center the active slot and keep the upward
   // expansion anchored to the host's top edge.
   const onResize = (): void => {
-    if (!gesture) {
-      if (state === 'expanded' && root.dataset.chatFull !== 'true') updateExpandedLift();
-      applyRingLayout();
-      syncChatScrollability();
-    }
+    if (gesture || hasRunningAnimations()) return;
+    if (expandedWheel || expandedMomentum || expandedResidual !== 0) return;
+    if (state === 'expanded' && root.dataset.chatFull !== 'true') updateExpandedLift();
+    applyRingLayout();
+    syncChatScrollability();
   };
   window.addEventListener('resize', onResize, { passive: true, signal });
   if (typeof ResizeObserver === 'function') {
@@ -2684,8 +3815,16 @@ function setupCarousel(root: HTMLElement): void {
   }
 
   signal.addEventListener('abort', () => {
-    if (railWheel?.timer) window.clearTimeout(railWheel.timer);
+    if (railWheel?.frame !== null && railWheel?.frame !== undefined) {
+      cancelAnimationFrame(railWheel.frame);
+    }
     railWheel = null;
+    if (expandedWheel?.frame !== null && expandedWheel?.frame !== undefined) {
+      cancelAnimationFrame(expandedWheel.frame);
+    }
+    expandedWheel = null;
+    stopRailMomentum();
+    stopExpandedMomentum();
   });
   // Initial paint
   root.dataset.focusDirection = root.dataset.focusDirection || 'ltr';

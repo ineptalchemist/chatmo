@@ -68,10 +68,14 @@ describe('mobile app shell foundation (#81, docs/design/mobile-shell.md section 
     expect(reveal).not.toContain('.rail-body');
 
     const stories = await read('src/pages/stories.astro');
-    expect(stories).toContain("--stories-layout-h: var(--shell-height, var(--app-height, 100dvh));");
-    expect(stories).toContain('--sc-viewport-h: var(--stories-layout-h);');
-    expect(stories).toContain(".stories-screen:not([data-keyboard-open='true'])");
-    expect(stories).toContain('flex: 0 0 auto;');
+    const storiesShell = await read('src/components/StoriesShell.astro');
+    expect(storiesShell).toContain('--shell-height,');
+    expect(storiesShell).toContain('--app-height, 100dvh');
+    expect(storiesShell).toContain('--sc-viewport-h: var(--stories-layout-h);');
+    expect(storiesShell).toContain(".stories-screen:not([data-keyboard-open='true'])");
+    expect(storiesShell).toContain(".stories-screen[data-keyboard-open='true'] .stories-dock");
+    expect(storiesShell).toContain('flex: 0 0 auto;');
+    expect(stories).not.toContain(".stories-screen:not([data-keyboard-open='true'])");
 
     const storiesLive = await read('src/components/stories-live.ts');
     expect(storiesLive).toContain('pinnedLayoutHeight');
@@ -144,27 +148,44 @@ describe('mobile app shell foundation (#81, docs/design/mobile-shell.md section 
     expect(shell).toContain('max-height: var(--app-height, 100dvh);');
     expect(shell).toContain('overflow: hidden;');
     expect(shell).toContain('overscroll-behavior: none;');
-    expect(shell).toContain('background: var(--color-bg);');
     expect(shell).toContain('padding-inline: var(--safe-left) var(--safe-right);');
+    const surface = css.match(/\.app-shell,\s*\.app-shell-surface\s*\{([^}]+)\}/)?.[1] ?? '';
+    expect(surface).toContain('background: var(--color-bg);');
+    expect(surface).toContain('background-color: var(--shell, var(--color-bg));');
+    expect(surface).toContain('var(--grain-fine),');
   });
 
   it('wraps every route root in .app-shell and keeps inner scrollers', async () => {
     const files = {
       stories: await read('src/pages/stories.astro'),
       profile: await read('src/pages/profile.astro'),
+      profileScreen: await read('src/components/ProfileScreen.astro'),
       friends: await read('src/pages/friends.astro'),
       index: await read('src/components/LoginLanding.astro'),
       errors: await read('src/components/ErrorScreen.astro'),
     };
 
-    expect(files.stories).toContain("class:list={['app-shell', 'stories-screen'");
-    expect(files.profile).toMatch(/<div class="app-shell">\s*<div class="page">/);
+    expect(files.stories).toContain('<StoriesShell expanded={storyTarget !== null}>');
+    const storiesShell = await read('src/components/StoriesShell.astro');
+    expect(storiesShell).toContain("'stories-screen'");
+    expect(storiesShell).toContain("'app-shell': !preview");
+    expect(storiesShell).toContain("'app-shell-surface': preview");
+    expect(files.profile).toContain("import ProfileScreen from '../components/ProfileScreen.astro';");
+    expect(files.profileScreen).toContain("'profile-screen'");
+    expect(files.profileScreen).toContain("'app-shell': !preview");
+    expect(files.profileScreen).toContain("'profile-screen--preview': preview");
+    expect(files.profileScreen).toMatch(/<div class="page">/);
     expect(files.friends).toContain("Astro.redirect('/profile')");
     expect(files.index).toMatch(/<div class="app-shell">\s*<div class="page">/);
     expect(files.errors).toContain('class="app-shell error-screen"');
 
     // /friends is now a redirect; the profile hub owns the scrolling shell.
-    const scrolled = { stories: files.stories, profile: files.profile, index: files.index, errors: files.errors };
+    const scrolled = {
+      stories: files.stories,
+      profile: files.profileScreen,
+      index: files.index,
+      errors: files.errors,
+    };
     for (const [name, source] of Object.entries(scrolled)) {
       expect(source, `${name} has an inner scroller`).toContain('overflow-y: auto');
       expect(source, `${name} contains overscroll`).toContain('overscroll-behavior: contain');
@@ -178,21 +199,32 @@ describe('mobile app shell foundation (#81, docs/design/mobile-shell.md section 
 describe('secondary screens inner scrolls and safe areas (#84, D40)', () => {
   it('profile page scrolls inside the shell and renders no dock (D40)', async () => {
     const profile = await read('src/pages/profile.astro');
+    const profileScreen = await read('src/components/ProfileScreen.astro');
     const profileIntro = await read('src/components/ProfileFriendsIntro.astro');
 
-    const pageRule = profile.match(/\n  \.page\s*\{([^}]+)\}/)?.[1] ?? '';
+    const pageRule = profileScreen.match(/\n  \.page\s*\{([^}]+)\}/)?.[1] ?? '';
     for (const declaration of [
       'flex: 1 1 auto;',
       'min-height: 0;',
       'max-width: var(--size-viewport-desktop);',
       'margin: 0 auto;',
-      'padding: calc(22px + var(--safe-top)) var(--space-5) var(--space-6);',
+      'padding: var(--profile-page-pad-top) var(--profile-page-pad-x) var(--profile-page-pad-bottom);',
       'overflow-y: auto;',
       'overscroll-behavior: contain;',
       '-webkit-overflow-scrolling: touch;',
-      'scroll-padding-bottom: var(--space-6);',
+      'scroll-padding-bottom: var(--profile-page-pad-bottom);',
     ]) {
       expect(pageRule, declaration).toContain(declaration);
+    }
+    for (const fallback of [
+      'calc(22px + var(--safe-top))',
+      'var(--space-5)',
+      'var(--space-6)',
+      'calc(var(--space-8) + var(--safe-top))',
+      'var(--size-gutter-desktop)',
+      'calc(var(--space-12) + var(--safe-bottom))',
+    ]) {
+      expect(profileScreen, fallback).toContain(fallback);
     }
     expect(pageRule).not.toContain('112px');
 

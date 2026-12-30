@@ -318,7 +318,7 @@ describe('mobile polish contract (#85, docs/design/mobile-shell.md section 12.4)
     const scrollers: [string, string][] = [
       ['src/pages/stories.astro', '.stories-empty-wrap'],
       ['src/components/StoryComposer.astro', '.composer-scroll'],
-      ['src/pages/profile.astro', '.page'],
+      ['src/components/ProfileScreen.astro', '.page'],
       ['src/components/LoginLanding.astro', '.page'],
       ['src/components/ErrorScreen.astro', '.error-stage'],
       ['src/components/StoriesComments.astro', '.chat-scroll'],

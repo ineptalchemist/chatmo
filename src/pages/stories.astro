@@ -6,9 +6,8 @@ import Base from '../layouts/Base.astro';
 import Alert from '../components/Alert.astro';
 import StoriesTopBar from '../components/StoriesTopBar.astro';
 import StoriesRailSkeleton from '../components/StoriesRailSkeleton.astro';
+import StoriesShell from '../components/StoriesShell.astro';
 import StoryCarousel from '../components/StoryCarousel.astro';
-import MorphComposer from '../components/MorphComposer.astro';
-import StoryDock from '../components/StoryDock.astro';
 import StoryComposer from '../components/StoryComposer.astro';
 import StoriesEmptyState from '../components/StoriesEmptyState.astro';
 import {
@@ -35,9 +34,8 @@ import {
   mutationErrorJson,
   mutationJson,
 } from '../server/mutation-http';
-import { newSubmissionId } from '../server/story-submission';
+import { newStorySubmissionId, newSubmissionId } from '../server/story-submission';
 import { ERROR_COPY, logServerError, storyUploadErrorMessage } from '../server/user-errors';
-import { newStorySubmissionId } from '../server/story-submission';
 import {
   buildStoriesView,
   parseStoriesPostForm,
@@ -301,28 +299,11 @@ const viewPromise: Promise<StoriesView> = (async () => {
 
 <Base title="chatmo — stories">
   <h1 class="visually-hidden">Stories</h1>
-  <div
-    class:list={['app-shell', 'stories-screen', { 'stories-screen--expanded': storyTarget !== null }]}
-  >
-    <StoriesRailSkeleton />
-
-    <div class="stories-dock">
-      <div class="morph-dock d46-dock-surface" data-morph-dock>
-        <div class="morph-dock__reply d46-morph-panel">
-          <MorphComposer
-            kind="reply"
-            inputId="morph-reply"
-            label="Reply to this story"
-            placeholder="add a reply…"
-            sendLabel="Send story reply"
-            maxlength={300}
-          />
-        </div>
-        <StoryDock active="stories" />
-      </div>
-    </div>
+  <StoriesShell expanded={storyTarget !== null}>
+    <StoriesRailSkeleton slot="skeleton" />
 
     <StoryComposer
+      slot="overlay"
       action={composeAction}
       cancelHref={composerCancelHref}
       submissionId={postedSubmissionId ?? newStorySubmissionId()}
@@ -334,6 +315,7 @@ const viewPromise: Promise<StoriesView> = (async () => {
         streamed profile button is the first promise boundary); flex order
         keeps the top bar visually first. */}
     <StoriesTopBar
+      slot="topbar"
       activeCount={null}
       viewerDid={did}
       viewerProfile={viewerProfilePromise}
@@ -413,7 +395,7 @@ const viewPromise: Promise<StoriesView> = (async () => {
         )}
       </>
     ))}
-  </div>
+  </StoriesShell>
 </Base>
 
 <script>
@@ -423,59 +405,17 @@ const viewPromise: Promise<StoriesView> = (async () => {
 </script>
 
 <style>
-  .stories-screen {
-    /* D46 live stories shell handles. Shared dock/search/action primitives
-       live in d46.css; carousel handles live in StoryCarousel.astro. */
-    --stories-layout-h: var(--shell-height, var(--app-height, 100dvh));
-    --story-card-width: min(
-      calc(100cqw - 40px),
-      clamp(120px, calc(var(--stories-layout-h) * 0.6375 - 200px), 306px)
-    );
-    --stories-dock-bottom: max(clamp(28px, 4.5dvh, 40px), calc(var(--safe-bottom) + 20px));
-    --stories-dock-bottom-keyboard: max(8px, calc(var(--safe-bottom) + 4px));
-    --story-morph-duration: 380ms;
-    --story-morph-ease: var(--motion-ease-out);
-    --story-morph-open-w: min(
-      460px,
-      calc(100% - 20px),
-      calc((var(--stories-layout-h) - 260px) * 306 / 480)
-    );
-    --story-morph-tab-motion: 220ms var(--motion-ease-out);
-    --story-morph-reply-motion: 280ms var(--motion-ease-out);
-    display: flex;
-    flex-direction: column;
-    min-height: 0;
-    width: 100%;
-    font-family: var(--font-ui, var(--typography-family-ui));
-  }
-
-  .stories-screen :global(.story-carousel) {
-    --sc-viewport-h: var(--stories-layout-h);
-    /* Keep the carousel at its layout height when the visual viewport
-       shrinks for the keyboard (or an alert); the expanded card is pinned
-       above the lifted dock instead of being flex-shrunk. */
-    flex: 0 0 auto;
-  }
-
-  /* D37 streaming response order: the synchronous shell (top bar, skeleton,
-     dock, composer) is authored before the streamed view-model expressions;
-     flex order keeps the visual layout identical (alerts above, rail/slides
-     in the middle, dock at the bottom) without waiting for the PDS reads. */
-  .stories-screen > :global(.topbar) {
-    order: 1;
-  }
-
-  .stories-screen > :where(.stories-alerts) {
+  /* Live-only streaming/keyboard/short-viewport overrides; shared shell
+     layout and morph-dock geometry live in StoriesShell.astro. */
+  .stories-alerts {
     order: 2;
-  }
-
-  .stories-screen > .rail-body,
-  .stories-screen > .stories-empty-wrap {
-    order: 4;
-  }
-
-  .stories-screen > :where(.stories-dock) {
-    order: 5;
+    flex: none;
+    position: relative;
+    z-index: 3;
+    width: 100%;
+    max-width: 52rem;
+    margin: var(--space-5) auto 0;
+    padding-inline: var(--space-5);
   }
 
   /* The streamed count sits in the top bar's status-row slot; absolute
@@ -499,157 +439,12 @@ const viewPromise: Promise<StoriesView> = (async () => {
   }
 
   /* Once streamed stage content is in the DOM the shell skeleton is hidden. */
-  .stories-screen:has([data-stories-stage]) :global(.stories-skeleton) {
+  :global(.stories-screen:has([data-stories-stage]) .stories-skeleton) {
     display: none;
   }
 
-  .stories-alerts {
-    flex: none;
-    position: relative;
-    z-index: 3;
-    width: 100%;
-    max-width: 52rem;
-    margin: var(--space-5) auto 0;
-    padding-inline: var(--space-5);
-  }
-
-  /* D46 story carousel fills the shell row between the top bar and dock. */
-  .rail-body {
-    flex: 1 1 auto;
-    min-height: 0;
-    display: flex;
-    flex-direction: column;
-    align-items: stretch;
-    justify-content: flex-start;
-    padding-top: 12px;
-  }
-
-  .stories-dock {
-    position: relative;
-    z-index: 13;
-    flex: none;
-    display: flex;
-    justify-content: center;
-    width: 100%;
-    margin-top: auto;
-    padding: 0 0 var(--stories-dock-bottom);
-  }
-
-  .stories-screen[data-keyboard-open='true'] .stories-dock {
-    padding-bottom: var(--stories-dock-bottom-keyboard);
-  }
-
-  /* Story dock <-> reply bar morph: one shared pill surface whose width grows
-     while the dock tabs/camera fade out and the reply input fades in. */
-  .morph-dock {
-    position: relative;
-    display: flex;
-    align-items: stretch;
-    width: var(--size-dock-w);
-    height: var(--size-dock-h);
-    margin-inline: auto;
-    transition:
-      width var(--story-morph-duration) var(--story-morph-ease),
-      border-color 0.16s ease,
-      box-shadow 0.2s ease;
-  }
-
-  .stories-screen:has(:global(.story-carousel[data-state='expanded'])) .morph-dock {
-    width: var(--story-morph-open-w);
-    border: var(--d46-dock-border-open);
-  }
-
-  .morph-dock :global(.story-dock) {
-    position: absolute;
-    z-index: 1;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-  }
-
-  .morph-dock :global(.story-dock .dock) {
-    width: 100%;
-    height: 100%;
-    border: 0;
-    border-radius: inherit;
-    background: transparent;
-    box-shadow: none;
-    backdrop-filter: none;
-  }
-
-  .morph-dock :global(.story-dock .dock-tab),
-  .morph-dock :global(.story-dock .dock-camera) {
-    visibility: visible;
-    transition:
-      opacity 160ms ease,
-      transform var(--story-morph-tab-motion),
-      visibility 0s linear 0s;
-  }
-
-  .stories-screen:has(:global(.story-carousel[data-state='expanded']))
-    .morph-dock
-    :global(.story-dock .dock-tab),
-  .stories-screen:has(:global(.story-carousel[data-state='expanded']))
-    .morph-dock
-    :global(.story-dock .dock-camera) {
-    opacity: 0;
-    visibility: hidden;
-    pointer-events: none;
-    transform: scale(0.9);
-    transition:
-      opacity 140ms ease,
-      transform var(--story-morph-tab-motion),
-      visibility 0s linear 140ms;
-  }
-
-  .morph-dock__reply {
-    transition:
-      opacity 160ms ease,
-      transform var(--story-morph-tab-motion),
-      visibility 0s linear 180ms;
-  }
-
-  .stories-screen:has(:global(.story-carousel[data-state='expanded'])) .morph-dock__reply {
-    opacity: 1;
-    visibility: visible;
-    pointer-events: auto;
-    transform: translateY(0);
-    transition:
-      opacity 220ms ease 40ms,
-      transform var(--story-morph-reply-motion) 20ms,
-      visibility 0s linear 0s;
-  }
-
-  .stories-screen:has(:global(.story-carousel.is-rail-dragging)) .morph-dock {
-    transition: none;
-    width: calc(
-      var(--size-dock-w) +
-        (var(--story-morph-open-w) - var(--size-dock-w)) * var(--sc-rail-drag-p, 0)
-    );
-  }
-
-  .stories-screen:has(:global(.story-carousel.is-rail-dragging))
-    .morph-dock
-    :global(.story-dock .dock-tab),
-  .stories-screen:has(:global(.story-carousel.is-rail-dragging))
-    .morph-dock
-    :global(.story-dock .dock-camera) {
-    transition: none;
-    opacity: clamp(0, calc(1 - var(--sc-rail-drag-p, 0) * 2.5), 1);
-    visibility: visible;
-    pointer-events: none;
-    transform: scale(calc(1 - 0.1 * var(--sc-rail-drag-p, 0)));
-  }
-
-  .stories-screen:has(:global(.story-carousel.is-rail-dragging)) .morph-dock__reply {
-    transition: none;
-    opacity: clamp(0, calc(var(--sc-rail-drag-p, 0) * 2.5 - 1), 1);
-    visibility: visible;
-    pointer-events: none;
-    transform: translateY(0);
-  }
-
   .stories-empty-wrap {
+    order: 4;
     flex: 1 1 auto;
     min-height: 0;
     display: flex;
@@ -665,44 +460,10 @@ const viewPromise: Promise<StoriesView> = (async () => {
   }
 
   @media (min-width: 1024px) {
-    .stories-screen {
-      --story-card-width: min(
-        calc(100cqw - 40px),
-        clamp(120px, calc(var(--stories-layout-h) * 0.6375 - 200px), 350px)
-      );
-    }
-
     .stories-active-count {
       top: calc(
         max(var(--space-8), calc(var(--safe-top) + 12px)) + 41.15px + 22px
       );
-    }
-
-    .stories-dock {
-      padding-bottom: var(--stories-dock-bottom);
-    }
-  }
-
-  /* Short viewports (phones in landscape or small windows): keep the shell
-     locked and let the rail body scroll inside it. The card matches the
-     workshop 240px-high minimum (153px wide) instead of shrinking the stage
-     around an oversized rail card. */
-  @media (max-height: 559px) {
-    .stories-screen:not([data-keyboard-open='true']) {
-      --story-card-width: min(calc(100cqw - 40px), calc(240px * 306 / 480));
-    }
-
-    .stories-screen:not([data-keyboard-open='true']) .rail-body {
-      flex: 1 1 0;
-      height: auto;
-      overflow-y: auto;
-      overscroll-behavior: contain;
-      -webkit-overflow-scrolling: touch;
-      scroll-padding-bottom: calc(var(--space-8) + var(--safe-bottom));
-    }
-
-    .stories-screen:not([data-keyboard-open='true']) .rail-body :global(.story-carousel) {
-      flex: 0 0 auto;
     }
   }
 </style>

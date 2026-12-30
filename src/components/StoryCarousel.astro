@@ -378,40 +378,8 @@ function placeholderVariantFor(index: number): PlaceholderVariant {
                     >
                       <span class="visually-hidden">Open story</span>
                     </a>
-                    <a
-                      class="story-carousel__close"
-                      href={closeHref}
-                      data-carousel-close
-                      aria-label="Collapse story"
-                    >
-                      <span class="d45-icon-surface story-carousel__close-surface" aria-hidden="true">
-                        <svg viewBox="0 0 24 24">
-                          <path d="m7 7 10 10M17 7 7 17" />
-                        </svg>
-                      </span>
-                    </a>
                     <span class="story-carousel__scrim" aria-hidden="true"></span>
                     <span class="story-carousel__scrim story-carousel__scrim--top" aria-hidden="true"></span>
-                    <AuthorTag
-                      class:list={['story-carousel__author', { 'story-carousel__author--link': Boolean(slide.authorHref) }]}
-                      href={slide.authorHref}
-                      aria-label={slide.authorHref ? `Open ${slide.authorName}'s home` : undefined}
-                    >
-                      <Avatar
-                        hasAvatar={Boolean(slide.avatarSrc)}
-                        src={slide.avatarSrc ?? avatarUrl(slide.key.split('/')[0] ?? '')}
-                        initial={slideInitial}
-                        tint={slide.tone}
-                        class="story-carousel__avatar"
-                        imageClass="story-carousel__avatar-img"
-                        tintClass={`story-carousel__avatar--${slide.tone}`}
-                        size={36}
-                      />
-                      <div class="story-carousel__author-text">
-                        <span class="story-carousel__author-name">{slide.authorName}</span>
-                        <span class="story-carousel__author-handle">{slide.authorHandle}</span>
-                      </div>
-                    </AuthorTag>
                     {slide.caption && <p class="story-carousel__caption">{slide.caption}</p>}
                     <button
                       class="story-carousel__chat-mode"
@@ -434,6 +402,38 @@ function placeholderVariantFor(index: number): PlaceholderVariant {
                       </span>
                     </button>
                   </div>
+                  <AuthorTag
+                    class:list={['story-carousel__author', { 'story-carousel__author--link': Boolean(slide.authorHref) }]}
+                    href={slide.authorHref}
+                    aria-label={slide.authorHref ? `Open ${slide.authorName}'s home` : undefined}
+                  >
+                    <Avatar
+                      hasAvatar={Boolean(slide.avatarSrc)}
+                      src={slide.avatarSrc ?? avatarUrl(slide.key.split('/')[0] ?? '')}
+                      initial={slideInitial}
+                      tint={slide.tone}
+                      class="story-carousel__avatar"
+                      imageClass="story-carousel__avatar-img"
+                      tintClass={`story-carousel__avatar--${slide.tone}`}
+                      size={36}
+                    />
+                    <div class="story-carousel__author-text">
+                      <span class="story-carousel__author-name">{slide.authorName}</span>
+                      <span class="story-carousel__author-handle">{slide.authorHandle}</span>
+                    </div>
+                  </AuthorTag>
+                  <a
+                    class="story-carousel__close"
+                    href={closeHref}
+                    data-carousel-close
+                    aria-label="Collapse story"
+                  >
+                    <span class="d45-icon-surface story-carousel__close-surface" aria-hidden="true">
+                      <svg viewBox="0 0 24 24">
+                        <path d="m7 7 10 10M17 7 7 17" />
+                      </svg>
+                    </span>
+                  </a>
                 </article>
               </li>
             );
@@ -491,13 +491,9 @@ function placeholderVariantFor(index: number): PlaceholderVariant {
        the story carousel prototype. Shared primitives live in d46.css. */
     container-type: inline-size;
     --sc-viewport-h: 100dvh;
-    --sc-rail-w: var(
-      --story-card-width,
-      min(
-        calc(100cqw - 40px),
-        clamp(240px, calc(var(--sc-viewport-h) * 0.6375 - 165.75px), 350px)
-      )
-    );
+    /* StoriesShell owns `--story-card-width` (306px mobile / 350px desktop /
+       153px short); the fallback is for a standalone component harness. */
+    --sc-rail-w: var(--story-card-width, 306px);
     --sc-rail-h: calc(var(--sc-rail-w) * 480 / 306);
     --sc-expanded-w: min(
       460px,
@@ -834,6 +830,8 @@ function placeholderVariantFor(index: number): PlaceholderVariant {
     box-shadow: var(--sc-card-shadow);
     color: var(--ink-on-scene, var(--color-text));
     transform-origin: top left;
+    will-change: transform;
+    contain: layout paint;
     touch-action: pan-y;
     transition:
       border-color 0.18s ease,
@@ -846,10 +844,12 @@ function placeholderVariantFor(index: number): PlaceholderVariant {
     border-color: var(--sc-card-border-current);
   }
 
+  /* Expanded handoffs use only the photo wipe: keep card chrome and
+     placeholders at full opacity with no brightness fade. */
   .story-carousel[data-state='expanded'] .story-carousel__card:not([data-active='true']),
   .story-carousel[data-state='expanded'] .story-carousel__ghost {
-    opacity: 0.52;
-    filter: saturate(0.82) brightness(0.9);
+    opacity: 1;
+    filter: none;
   }
 
   .story-carousel.is-rail-dragging .story-carousel__card:not([data-current='true']),
@@ -860,6 +860,14 @@ function placeholderVariantFor(index: number): PlaceholderVariant {
   }
 
   .story-carousel__card[data-active='true'] {
+    /* How far the full-chat sheet overhangs the top of the viewport; card
+       chrome (author row, close pill) offsets by this to stay visible. */
+    --sc-card-top-clip: max(
+      0px,
+      100% - var(--sc-expanded-h) - var(--sc-expanded-top, 8px)
+    );
+    --sc-chat-y: 0%;
+    --sc-chat-drag: 0px;
     z-index: 3;
     width: var(--sc-expanded-w);
     height: var(--sc-expanded-h);
@@ -887,11 +895,6 @@ function placeholderVariantFor(index: number): PlaceholderVariant {
     will-change: transform;
   }
 
-  .story-carousel__card[data-active='true'] {
-    --sc-chat-y: 0%;
-    --sc-chat-drag: 0px;
-  }
-
   .story-carousel[data-chat-open='true'] .story-carousel__card[data-active='true'] {
     --sc-chat-y: calc(var(--sc-chat-reveal) * -1);
   }
@@ -906,6 +909,11 @@ function placeholderVariantFor(index: number): PlaceholderVariant {
 
   .story-carousel__card.is-gesturing .story-carousel__card-surface,
   .story-carousel.is-gesturing .story-carousel__card-surface {
+    transition: none;
+  }
+
+  .story-carousel.is-expanded-dragging .story-carousel__card,
+  .story-carousel.is-expanded-dragging .story-carousel__ghost {
     transition: none;
   }
 
@@ -1309,13 +1317,17 @@ function placeholderVariantFor(index: number): PlaceholderVariant {
      The gentle focus-fade curve keeps the placeholder visible under the photo
      across the whole reveal instead of letting the expo-like layout ease cover
      it in the first few frames. */
-  .story-carousel__card[data-current='true']:has(.story-carousel__image.is-image-ready)
+  .story-carousel__card[data-current='true']:not([data-focus-revealed='true']):has(
+      .story-carousel__image.is-image-ready
+    )
     .story-carousel__image:not(.is-image-loading):not(.is-image-error) {
     animation: story-carousel-reveal-ltr var(--sc-focus-fade) var(--sc-focus-fade-ease) both;
   }
 
   .story-carousel[data-focus-direction='rtl']
-    .story-carousel__card[data-current='true']:has(.story-carousel__image.is-image-ready)
+    .story-carousel__card[data-current='true']:not([data-focus-revealed='true']):has(
+      .story-carousel__image.is-image-ready
+    )
     .story-carousel__image:not(.is-image-loading):not(.is-image-error) {
     animation-name: story-carousel-reveal-rtl;
   }
@@ -1431,6 +1443,7 @@ function placeholderVariantFor(index: number): PlaceholderVariant {
   }
 
   .story-carousel__card[data-active='true'] .story-carousel__close {
+    top: calc(8px + var(--sc-card-top-clip, 0px));
     opacity: 1;
     visibility: visible;
     pointer-events: auto;
@@ -1503,7 +1516,9 @@ function placeholderVariantFor(index: number): PlaceholderVariant {
   }
 
   .story-carousel__card[data-active='true'] .story-carousel__author {
-    top: 12px;
+    /* The author row sits on the card itself (not the sliding photo surface),
+       so it stays put through chat and full chat (offset by the top clip). */
+    top: calc(var(--sc-author-top, 12px) + var(--sc-card-top-clip, 0px));
     right: 60px;
     left: 16px;
     gap: 13px;
@@ -1659,13 +1674,17 @@ function placeholderVariantFor(index: number): PlaceholderVariant {
       -webkit-mask-position var(--sc-focus-fade-return) var(--sc-ease);
   }
 
-  .story-carousel__card[data-current='true']:has(.story-carousel__image.is-image-ready)
+  .story-carousel__card[data-current='true']:not([data-focus-revealed='true']):has(
+      .story-carousel__image.is-image-ready
+    )
     .story-carousel__caption {
     animation: story-carousel-caption-reveal-ltr var(--sc-focus-fade) var(--sc-focus-fade-ease) both;
   }
 
   .story-carousel[data-focus-direction='rtl']
-    .story-carousel__card[data-current='true']:has(.story-carousel__image.is-image-ready)
+    .story-carousel__card[data-current='true']:not([data-focus-revealed='true']):has(
+      .story-carousel__image.is-image-ready
+    )
     .story-carousel__caption {
     animation-name: story-carousel-caption-reveal-rtl;
   }
@@ -1694,6 +1713,86 @@ function placeholderVariantFor(index: number): PlaceholderVariant {
       -webkit-mask-position: 100% 0;
       mask-position: 100% 0;
     }
+  }
+
+  /* Collapsed rail and expanded carousel: the placeholder-to-photo wipe
+     follows the card's physical distance from center and sweeps from the
+     card's center-facing edge (--sc-focus-wipe-* written by the runtime),
+     instead of firing a time-based reveal when focus switches. Expanded cards
+     wipe without an additional opacity/brightness fade. */
+  .story-carousel:is([data-state='collapsed'], [data-state='expanded'])
+    .story-carousel__card,
+  .story-carousel:is([data-state='collapsed'], [data-state='expanded'])
+    .story-carousel__ghost {
+    --sc-focus-opacity: 0;
+    --sc-focus-scale: var(--sc-image-zoom);
+    --sc-focus-wipe-start: 0%;
+    --sc-focus-wipe-end: 0%;
+    --sc-focus-wipe-angle: 90deg;
+    --sc-focus-wipe-image: linear-gradient(
+      var(--sc-focus-wipe-angle),
+      #000 0%,
+      #000 var(--sc-focus-wipe-start),
+      transparent var(--sc-focus-wipe-end)
+    );
+  }
+
+  .story-carousel:is([data-state='collapsed'], [data-state='expanded'])
+    .story-carousel__card[data-current='true'] {
+    --sc-focus-opacity: 1;
+    --sc-focus-scale: 1;
+    --sc-focus-wipe-start: 100%;
+    --sc-focus-wipe-end: 100%;
+  }
+
+  .story-carousel:is([data-state='collapsed'], [data-state='expanded'])
+    .story-carousel__card
+    .story-carousel__image,
+  .story-carousel:is([data-state='collapsed'], [data-state='expanded'])
+    .story-carousel__ghost
+    .story-carousel__image,
+  .story-carousel:is([data-state='collapsed'], [data-state='expanded'])
+    .story-carousel__card
+    .story-carousel__caption,
+  .story-carousel:is([data-state='collapsed'], [data-state='expanded'])
+    .story-carousel__ghost
+    .story-carousel__caption {
+    -webkit-mask-image: var(--sc-focus-wipe-image);
+    mask-image: var(--sc-focus-wipe-image);
+    -webkit-mask-size: 100% 100%;
+    mask-size: 100% 100%;
+    -webkit-mask-position: 0 0;
+    mask-position: 0 0;
+    opacity: var(--sc-focus-opacity);
+    transition: none;
+    animation: none !important;
+  }
+
+  .story-carousel:is([data-state='collapsed'], [data-state='expanded'])
+    .story-carousel__card
+    .story-carousel__image,
+  .story-carousel:is([data-state='collapsed'], [data-state='expanded'])
+    .story-carousel__ghost
+    .story-carousel__image {
+    transform: scale(var(--sc-focus-scale));
+  }
+
+  .story-carousel:is([data-state='collapsed'], [data-state='expanded'])
+    .story-carousel__card
+    .story-carousel__image.is-image-loading,
+  .story-carousel:is([data-state='collapsed'], [data-state='expanded'])
+    .story-carousel__ghost
+    .story-carousel__image.is-image-loading {
+    opacity: 0;
+  }
+
+  .story-carousel:is([data-state='collapsed'], [data-state='expanded'])
+    .story-carousel__card:not(:has(.story-carousel__image.is-image-ready))
+    .story-carousel__caption,
+  .story-carousel:is([data-state='collapsed'], [data-state='expanded'])
+    .story-carousel__ghost:not(:has(.story-carousel__image.is-image-ready))
+    .story-carousel__caption {
+    opacity: 0;
   }
 
   .story-carousel__card[data-active='true'] .story-carousel__caption {
@@ -1735,6 +1834,7 @@ function placeholderVariantFor(index: number): PlaceholderVariant {
     transition:
       opacity 140ms ease,
       height var(--sc-duration) var(--sc-ease),
+      padding var(--sc-duration) var(--sc-ease),
       z-index 0s linear 0s;
   }
 
@@ -1749,6 +1849,7 @@ function placeholderVariantFor(index: number): PlaceholderVariant {
     transition:
       opacity 180ms ease 20ms,
       height var(--sc-duration) var(--sc-ease),
+      padding var(--sc-duration) var(--sc-ease),
       z-index 0s linear var(--sc-duration);
   }
 
@@ -2314,7 +2415,7 @@ function placeholderVariantFor(index: number): PlaceholderVariant {
     }
 
     .story-carousel__card[data-active='true'] .story-carousel__author {
-      top: 14px;
+      --sc-author-top: 14px;
       left: 20px;
       gap: 13px;
     }

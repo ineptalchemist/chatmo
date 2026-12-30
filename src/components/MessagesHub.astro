@@ -1,8 +1,10 @@
 ---
-// D46 prototype messages surface: bare conversation list that fills the shell
-// from the top nav bar down to the dock. No `messages` title row, no `+` friend
-// actions button/menu, and no status row; the old MessagesInbox stays intact.
-// Props: view, composePopoverId. Fixtures: /dev/messages-prototype.
+// D46 messages surface shared by live /messages and /dev/messages-prototype:
+// bare conversation list filling the shell from the top nav bar down to the
+// dock (no `messages` title row, no `+` friend actions button/menu, no status
+// row); the old MessagesInbox stays the legacy /dev/messages reference.
+// Props: view, composePopoverId, unreadCount, conversationViews, live.
+// Runtime: messages-hub.ts; shell: MessagesShell.astro.
 import Alert from './Alert.astro';
 import SparkleGroup from './SparkleGroup.astro';
 import SparkledAvatar from './SparkledAvatar.astro';
@@ -395,13 +397,19 @@ function cardTintFor(peerDid: string): [string, string] {
     --messages-chat-avatar-shadow: inset 0 1px rgba(255, 250, 243, 0.24);
     --messages-bubble-max-w: min(78%, 460px);
     --messages-bubble-pad: 9px 13px 10px;
-    --messages-bubble-border: 1px solid var(--glass-surface-border);
-    --messages-bubble-bg: var(--glass-surface-bg);
+    --messages-bubble-border: 1px solid
+      color-mix(in srgb, var(--color-foam) 44%, var(--line));
+    --messages-bubble-bg: color-mix(in srgb, var(--shell) 76%, transparent);
+    --messages-bubble-glow: linear-gradient(
+      135deg in oklab,
+      color-mix(in srgb, var(--color-foam) 22%, transparent) 0%,
+      color-mix(in srgb, var(--color-iris) 16%, transparent) 100%
+    );
     --messages-bubble-shadow:
       0 8px 20px -16px var(--action-shadow),
       var(--glass-surface-inset);
-    --messages-bubble-radius-in: 18px 18px 18px 5px;
-    --messages-bubble-radius-in-cont: 18px 18px 18px 10px;
+    --messages-bubble-radius-in: 5px 18px 18px 18px;
+    --messages-bubble-radius-in-cont: 10px 18px 18px 18px;
     --messages-bubble-radius-own: 18px 18px 5px 18px;
     --messages-bubble-radius-own-cont: 18px 18px 10px 18px;
     --messages-bubble-own-border: color-mix(in srgb, var(--accent) 44%, var(--line));
@@ -698,7 +706,7 @@ function cardTintFor(peerDid: string): [string, string] {
 
   .messages-hub__chat-list :global(.chat-msg) {
     display: flex;
-    align-items: flex-end;
+    align-items: flex-start;
     justify-content: flex-start;
     gap: 8px;
     min-width: 0;
@@ -706,6 +714,7 @@ function cardTintFor(peerDid: string): [string, string] {
 
   .messages-hub__chat-list :global(.chat-msg--own) {
     flex-direction: row-reverse;
+    align-items: flex-end;
   }
 
   .messages-hub__chat-list :global(.chat-msg--group-start:not(:first-child)) {
@@ -719,7 +728,7 @@ function cardTintFor(peerDid: string): [string, string] {
     flex: none;
     width: var(--size-messages-avatar);
     height: var(--size-messages-avatar);
-    margin-bottom: 2px;
+    margin-top: -14px;
     overflow: hidden;
     border: var(--messages-chat-avatar-border);
     border-radius: var(--radius-pill);
@@ -759,9 +768,9 @@ function cardTintFor(peerDid: string): [string, string] {
     height: 1px;
   }
 
-  .messages-hub__chat-list :global(.chat-msg--own .chat-msg__avatar),
-  .messages-hub__chat-list :global(.chat-msg--own .chat-msg__spacer) {
-    display: none;
+  .messages-hub__chat-list :global(.chat-msg--own .chat-msg__avatar) {
+    margin-top: 0;
+    margin-bottom: -18px;
   }
 
   .messages-hub__chat-list :global(.chat-msg__bubble) {
@@ -772,7 +781,10 @@ function cardTintFor(peerDid: string): [string, string] {
     padding: var(--messages-bubble-pad);
     border: var(--messages-bubble-border);
     border-radius: var(--messages-bubble-radius-in);
-    background: var(--messages-bubble-bg);
+    background-color: var(--messages-bubble-bg);
+    background-image: var(--grain), var(--messages-bubble-glow);
+    background-blend-mode: soft-light, normal;
+    background-size: var(--grain-tile), auto;
     box-shadow: var(--messages-bubble-shadow);
     backdrop-filter: blur(var(--blur-glass));
     color: var(--ink);
@@ -1211,6 +1223,8 @@ function cardTintFor(peerDid: string): [string, string] {
   .messages-hub.is-morphing .friend-item,
   .messages-hub.is-morphing .friend-card,
   .messages-hub.is-morphing .friend-card__chat,
+  .messages-hub.is-morphing .friend-preview,
+  .messages-hub.is-morphing .friend-chevron,
   .messages-hub.is-morphing .messages-hub__micro {
     transition: none;
   }

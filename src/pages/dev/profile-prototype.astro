@@ -1,7 +1,8 @@
 ---
 // Development-only D46 profile prototype: deterministic fixture cast (fixed
-// data, no network) rendering the three-tab ProfileHub surface (profile /
-// friends / settings; `&tab=` selects one) with shared d46 preview chrome.
+// data, no network) rendering the same shared ProfileScreen shell as live
+// `/profile` (persisted AppTopBar + ProfileTabs + `.page` + three-tab
+// ProfileHub surface; `&tab=` selects one) inside shared d46 preview frames.
 // `/dev/profile` remains the untouched reference preview.
 import '../../styles/tokens.css';
 import '../../styles/theme.css';
@@ -10,7 +11,7 @@ import '../../styles/global.css';
 import '../../styles/d46.css';
 import '../../styles/profile.css';
 import DevThemeToolbar from '../../components/DevThemeToolbar.astro';
-import ProfileHub from '../../components/ProfileHub.astro';
+import ProfileScreen from '../../components/ProfileScreen.astro';
 import type { FriendsState, HomeItem, PublicProfile } from '../../server/space-view';
 import { buildProfileView } from '../../server/views/profile-view';
 import { buildHomeView } from '../../server/views/home-view';
@@ -240,17 +241,15 @@ const shownScreens = (selected
             class:list={['frame', `frame--${screen.frame}`, { 'frame--solo': solo }]}
             data-frame={screen.frame}
           >
-            <div class="app-shell preview-shell">
-              <div class="page">
-                <ProfileHub
-                  view={view}
-                  homeView={homeView}
-                  settingsView={settingsView}
-                  defaultTab={selectedTab}
-                  idPrefix={`${screen.key}-`}
-                />
-              </div>
-            </div>
+            <ProfileScreen
+              view={view}
+              homeView={homeView}
+              settingsView={settingsView}
+              viewer={{ did: VIEWER_DID, profile: viewerProfile }}
+              activeTab={selectedTab}
+              idPrefix={`${screen.key}-`}
+              preview
+            />
           </div>
         </section>
       ))}
@@ -264,15 +263,11 @@ const shownScreens = (selected
   }
 
   /* D46 profile preview page handles. Shared preview chrome/primitives live
-     in d46.css; hub/friends/settings handles live in their components. */
+     in d46.css; the app-shell/page/topbar structure, `.page` rules and
+     `--profile-page-pad-*` handles live in ProfileScreen.astro; hub/friends/
+     settings handles live in their components. */
   .preview {
     --d46-preview-intro-max: 52rem;
-    --profile-preview-page-pad-top: calc(22px + var(--safe-top));
-    --profile-preview-page-pad-x: var(--space-5);
-    --profile-preview-page-pad-bottom: var(--space-6);
-    --profile-preview-page-wide-pad-top: calc(var(--space-8) + var(--safe-top));
-    --profile-preview-page-wide-pad-x: var(--size-gutter-desktop);
-    --profile-preview-page-wide-pad-bottom: calc(var(--space-12) + var(--safe-bottom));
   }
 
   .preview--solo {
@@ -293,43 +288,5 @@ const shownScreens = (selected
   .preview--solo .screen-block--mobile,
   .preview--solo .screen-block--desktop {
     flex: none;
-  }
-
-  /* The live /profile page anchors `.app-shell` to the viewport; inside a
-     preview frame anchor the same shell to the frame instead. */
-  .preview-shell {
-    position: absolute;
-    inset: 0;
-    top: 0;
-    width: 100%;
-    height: 100%;
-    max-height: none;
-    min-height: 0;
-    overflow: hidden;
-    background: var(--color-bg);
-    font-family: var(--typography-family-ui);
-  }
-
-  /* Layout rules shared verbatim with src/pages/profile.astro. */
-  .page {
-    flex: 1 1 auto;
-    min-height: 0;
-    width: 100%;
-    max-width: var(--size-viewport-desktop);
-    margin: 0 auto;
-    padding: var(--profile-preview-page-pad-top) var(--profile-preview-page-pad-x)
-      var(--profile-preview-page-pad-bottom);
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    -webkit-overflow-scrolling: touch;
-    scroll-padding-bottom: var(--profile-preview-page-pad-bottom);
-    font-family: var(--typography-family-ui);
-  }
-
-  @media (min-width: 1100px) {
-    .page {
-      padding: var(--profile-preview-page-wide-pad-top) var(--profile-preview-page-wide-pad-x)
-        var(--profile-preview-page-wide-pad-bottom);
-    }
   }
 </style>

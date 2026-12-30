@@ -1,0 +1,322 @@
+---
+// D46 shared messages page shell: wraps the persisted AppTopBar, the
+// full-height page/inner/stage layout, the shared MessagesHub (directly for
+// deterministic previews or streamed behind MessagesSkeleton for live
+// /messages), and the floating morph dock wrapping the persistent StoryDock
+// (searchable compose recipients) + MorphComposer. Owns the shared messages
+// shell handles and the dock<->composer morph CSS/timing; motion still runs on
+// the hub's `data-state` changes. Live `/messages` and `/dev/messages-prototype`
+// differ only through props/data: the live route passes a `stream` promise +
+// `live`, while preview screens pass resolved `stage` data, `preview`, and
+// prefixed ids. Root visuals: live gets `.app-shell`; previews get the shared
+// `.app-shell-surface` on the frame-relative `.messages-screen--preview`.
+// Props: preview, viewer/viewerDid/viewerProfile, showProfileTabs, stage or
+// stream, composePopoverId, live, recipients, recipientSearch, idPrefix,
+// composerInputId. Tests: messages-shell/messages-streaming/messages-hub/
+// compose-recipient-search units, e2e/12, 17, 18, 21.
+import AppTopBar from './AppTopBar.astro';
+import MessagesHub from './MessagesHub.astro';
+import MessagesSkeleton from './MessagesSkeleton.astro';
+import MorphComposer from './MorphComposer.astro';
+import StoryDock from './StoryDock.astro';
+import type { PublicProfile } from '../server/space-view';
+import type {
+  ComposeRecipientsView,
+  MessagesInboxView,
+  MessagesThreadView,
+} from '../server/views/messages-view';
+
+export interface MessagesShellStage {
+  view: MessagesInboxView;
+  conversationViews?: readonly MessagesThreadView[];
+  unreadCount?: number;
+}
+
+interface Props {
+  /** Preview frame: anchor the shared shell inside `.frame` with the shared surface. */
+  preview?: boolean;
+  /** Topbar identity: resolved viewer (previews) or streamed live profile. */
+  viewer?: { did: string; profile?: PublicProfile | null };
+  viewerDid?: string;
+  viewerProfile?: Promise<PublicProfile | null>;
+  showProfileTabs?: boolean;
+  /** Resolved hub data (preview screens). */
+  stage?: MessagesShellStage;
+  /** Streamed hub data (live /messages): renders MessagesSkeleton first. */
+  stream?: Promise<MessagesShellStage>;
+  composePopoverId?: string;
+  /** Live /messages: enables persistent JSON send/delete through the hub. */
+  live?: boolean;
+  recipients?: ComposeRecipientsView | Promise<ComposeRecipientsView>;
+  recipientSearch?: boolean;
+  idPrefix?: string;
+  composerInputId?: string;
+}
+
+const {
+  preview = false,
+  viewer,
+  viewerDid,
+  viewerProfile,
+  showProfileTabs = true,
+  stage,
+  stream,
+  live = false,
+  recipients,
+  recipientSearch = false,
+  idPrefix = '',
+  composePopoverId = `${idPrefix}compose-chooser`,
+  composerInputId = `${idPrefix}morph-message`,
+} = Astro.props;
+const resolvedStage = stream ?? (stage ? Promise.resolve(stage) : null);
+---
+
+<div
+  class:list={[
+    'messages-screen',
+    {
+      'app-shell': !preview,
+      'app-shell-surface': preview,
+      'messages-screen--preview': preview,
+    },
+  ]}
+  data-messages-shell={preview ? 'preview' : 'live'}
+>
+  <AppTopBar
+    variant="messages"
+    viewer={viewer}
+    viewerDid={viewerDid}
+    viewerProfile={viewerProfile}
+    showProfileTabs={showProfileTabs}
+  />
+  <div class="messages-page">
+    <div class="messages-inner">
+      {stream && <MessagesSkeleton />}
+      {resolvedStage?.then((data) => (
+        <div class="messages-stage" data-messages-stage={data.view.kind}>
+          <MessagesHub
+            view={data.view}
+            composePopoverId={composePopoverId}
+            unreadCount={data.unreadCount ?? 0}
+            conversationViews={data.conversationViews}
+            live={live}
+          />
+        </div>
+      ))}
+    </div>
+  </div>
+  <div class="messages-dock">
+    <div class="morph-dock d46-dock-surface" data-morph-dock>
+      <div class="morph-dock__composer d46-morph-panel">
+        <MorphComposer
+          kind="message"
+          inputId={composerInputId}
+          label="Write a message"
+          placeholder="write a message…"
+          sendLabel="Send message"
+          maxlength={1000}
+        />
+      </div>
+      <StoryDock
+        idPrefix={idPrefix}
+        active="messages"
+        recipients={recipients}
+        recipientSearch={recipientSearch}
+      />
+    </div>
+  </div>
+</div>
+
+<style>
+  .messages-screen {
+    /* D46 messages shell handles. Shared dock/search/action primitives live in
+       d46.css; hub/card/bubble handles live in MessagesHub.astro. */
+    --messages-dock-bottom: max(clamp(28px, 4.5dvh, 40px), calc(var(--safe-bottom) + 20px));
+    --messages-dock-bottom-keyboard: max(8px, calc(var(--safe-bottom) + 4px));
+    --messages-dock-clear-extra: 16px;
+    --messages-dock-clear-keyboard: 32px;
+    --messages-morph-duration: 400ms;
+    --messages-morph-ease: cubic-bezier(0.33, 1, 0.68, 1);
+    --messages-morph-open-w: min(600px, calc(100% - 20px));
+    --messages-morph-tab-motion: 240ms cubic-bezier(0.33, 1, 0.68, 1);
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    min-height: 0;
+    font-family: var(--font-ui);
+  }
+
+  .messages-screen--preview {
+    container-type: inline-size;
+    position: absolute;
+    inset: 0 0 var(--keyboard-inset, 0px) 0;
+    top: 0;
+    width: 100%;
+    height: auto;
+    max-height: none;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .messages-screen :global(.app-topbar--messages) {
+    padding-bottom: 4px;
+  }
+
+  .messages-page {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-height: 0;
+    width: 100%;
+    overflow: hidden;
+  }
+
+  .messages-inner {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    width: 100%;
+    min-height: 0;
+  }
+
+  .messages-inner > :global(.messages-skeleton) {
+    width: min(430px, calc(100cqw - 40px));
+    margin: 18px auto 0;
+  }
+
+  .messages-stage {
+    --messages-dock-clear: calc(
+      var(--size-dock-h) + var(--messages-dock-bottom) + var(--messages-dock-clear-extra)
+    );
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    width: 100%;
+    min-height: 0;
+  }
+
+  .messages-screen:has([data-messages-stage]) :global(.messages-skeleton) {
+    display: none;
+  }
+
+  /* Floating dock: overlays the full-height conversation list instead of
+     occupying a footer lane; the list scrolls underneath it and reserves
+     --messages-dock-clear at the end so the last card can clear the pill. */
+  .messages-dock {
+    position: absolute;
+    z-index: 13;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    display: flex;
+    justify-content: center;
+    padding: 0 0 var(--messages-dock-bottom);
+    pointer-events: none;
+  }
+
+  .messages-dock > .morph-dock {
+    pointer-events: auto;
+  }
+
+  /* Keyboard up (live shell state or preview simulated/real keyboard): the
+     dock sits just above the keyboard and the list's bottom clearance follows. */
+  .messages-screen[data-keyboard-open='true'] .messages-dock,
+  :global(.frame--keyboard) .messages-dock,
+  :global(html.keyboard-open) .messages-dock {
+    padding-bottom: var(--messages-dock-bottom-keyboard);
+  }
+
+  .messages-screen[data-keyboard-open='true'] .messages-stage,
+  :global(.frame--keyboard) .messages-stage,
+  :global(html.keyboard-open) .messages-stage {
+    --messages-dock-clear: calc(var(--size-dock-h) + var(--messages-dock-clear-keyboard));
+  }
+
+  /* Story dock <-> message composer morph: one shared pill surface whose
+     width grows to match the expanded chat panel while the dock tabs/camera
+     fade out and the message input fades in. */
+  .morph-dock {
+    position: relative;
+    display: flex;
+    align-items: stretch;
+    width: var(--size-dock-w);
+    height: var(--size-dock-h);
+    margin-inline: auto;
+    transition:
+      width var(--messages-morph-duration) var(--messages-morph-ease),
+      border-color 0.16s ease,
+      box-shadow 0.2s ease;
+  }
+
+  .messages-screen:has(:global(.messages-hub[data-state='expanded'])) .morph-dock {
+    width: var(--messages-morph-open-w);
+    border: var(--d46-dock-border-open);
+  }
+
+  .morph-dock :global(.story-dock) {
+    position: absolute;
+    z-index: 1;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+
+  .morph-dock :global(.story-dock .dock) {
+    width: 100%;
+    height: 100%;
+    border: 0;
+    border-radius: inherit;
+    background: transparent;
+    box-shadow: none;
+    backdrop-filter: none;
+  }
+
+  .morph-dock :global(.story-dock .dock-tab),
+  .morph-dock :global(.story-dock .dock-camera) {
+    visibility: visible;
+    transition:
+      opacity 180ms ease,
+      transform var(--messages-morph-tab-motion),
+      visibility 0s linear 0s;
+  }
+
+  .messages-screen:has(:global(.messages-hub[data-state='expanded']))
+    .morph-dock
+    :global(.story-dock .dock-tab),
+  .messages-screen:has(:global(.messages-hub[data-state='expanded']))
+    .morph-dock
+    :global(.story-dock .dock-camera) {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transform: scale(0.9);
+    transition:
+      opacity 160ms ease,
+      transform var(--messages-morph-tab-motion),
+      visibility 0s linear 160ms;
+  }
+
+  .morph-dock__composer {
+    transition:
+      opacity 180ms ease,
+      transform var(--messages-morph-tab-motion),
+      visibility 0s linear 180ms;
+  }
+
+  .messages-screen:has(:global(.messages-hub[data-state='expanded'])) .morph-dock__composer {
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+    transform: translateY(0);
+    transition:
+      opacity 220ms ease 60ms,
+      transform 300ms var(--messages-morph-ease) 20ms,
+      visibility 0s linear 0s;
+  }
+
+  @media (min-width: 1024px) {
+    .messages-dock {
+      padding-bottom: max(clamp(28px, 4.5dvh, 40px), calc(var(--safe-bottom) + 20px));
+    }
+  }
+</style>

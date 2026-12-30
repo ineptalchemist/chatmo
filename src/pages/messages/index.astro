@@ -1,23 +1,19 @@
 ---
 // D46 live direct-message inbox at /messages: signed-in guard, streamed shell
-// (shared D41 AppTopBar + MessagesSkeleton flush first), then the D46
-// MessagesHub renders the bare conversation list from the pure inbox view,
-// with full thread views serialized for in-place expanded chat. The floating
-// D46 morph dock wraps the persistent StoryDock recipient popover (searchable
-// contacts) and morphs into the MorphComposer while a conversation is expanded.
-// Enhanced sends/deletes post to the existing `/messages/<peer>` JSON boundary;
-// no-JS card links still land on the native thread route. Signed-out visitors
-// redirect to `/`.
+// (shared D41 AppTopBar + MessagesSkeleton flush first via MessagesShell), then
+// the D46 MessagesHub renders the bare conversation list from the pure inbox
+// view, with full thread views serialized for expanded chat. The shared
+// floating D46 morph dock wraps the persistent StoryDock recipient popover
+// (searchable contacts) and morphs into the MorphComposer while a conversation
+// is expanded. Enhanced sends/deletes post to the existing `/messages/<peer>`
+// JSON boundary; no-JS card links still land on the native thread route.
+// Signed-out visitors redirect to `/`.
 // Data: resolveViewer, listDirectThreads, getFriendsState, getMemberProfile.
-// Tests: messages-view/streaming/hub units; e2e/12-messages, 17-persist-dock,
-// 18-persist-topbar, 21-compose-message.
+// Tests: messages-view/streaming/hub/shell units; e2e/12-messages,
+// 17-persist-dock, 18-persist-topbar, 21-compose-message.
 import '../../styles/d46.css';
 import Base from '../../layouts/Base.astro';
-import AppTopBar from '../../components/AppTopBar.astro';
-import MessagesHub from '../../components/MessagesHub.astro';
-import MessagesSkeleton from '../../components/MessagesSkeleton.astro';
-import MorphComposer from '../../components/MorphComposer.astro';
-import StoryDock from '../../components/StoryDock.astro';
+import MessagesShell from '../../components/MessagesShell.astro';
 import {
   resolveViewer,
   type DirectThreadItem,
@@ -90,7 +86,7 @@ function profileFor(peerDid: string): Promise<PublicProfile | null> {
 }
 
 interface MessagesHubOutcome {
-  inboxView: MessagesInboxView;
+  view: MessagesInboxView;
   conversationViews: MessagesThreadView[];
 }
 
@@ -137,7 +133,7 @@ const hubPromise: Promise<MessagesHubOutcome> = (async () => {
       }),
     );
 
-  return { inboxView, conversationViews };
+  return { view: inboxView, conversationViews };
 })();
 
 // D43: recipient popover rows stream with the inbox view; the popover element
@@ -160,47 +156,14 @@ const composeRecipientsPromise: Promise<ComposeRecipientsView> = (async () => {
 ---
 
 <Base title="chatmo — messages">
-  <div class="app-shell messages-screen">
-    <AppTopBar
-      variant="messages"
-      viewerDid={did}
-      viewerProfile={viewerProfilePromise}
-    />
-    <div class="messages-page">
-      <div class="messages-inner">
-        <MessagesSkeleton />
-        {hubPromise.then(({ inboxView, conversationViews }) => (
-          <div class="messages-stage" data-messages-stage={inboxView.kind}>
-            <MessagesHub
-              view={inboxView}
-              composePopoverId="compose-chooser"
-              conversationViews={conversationViews}
-              live
-            />
-          </div>
-        ))}
-      </div>
-    </div>
-    <div class="messages-dock">
-      <div class="morph-dock d46-dock-surface" data-morph-dock>
-        <div class="morph-dock__composer d46-morph-panel">
-          <MorphComposer
-            kind="message"
-            inputId="morph-message"
-            label="Write a message"
-            placeholder="write a message…"
-            sendLabel="Send message"
-            maxlength={1000}
-          />
-        </div>
-        <StoryDock
-          active="messages"
-          recipients={composeRecipientsPromise}
-          recipientSearch
-        />
-      </div>
-    </div>
-  </div>
+  <MessagesShell
+    viewerDid={did}
+    viewerProfile={viewerProfilePromise}
+    stream={hubPromise}
+    live
+    recipients={composeRecipientsPromise}
+    recipientSearch
+  />
 </Base>
 
 <script>
@@ -208,179 +171,3 @@ const composeRecipientsPromise: Promise<ComposeRecipientsView> = (async () => {
 
   initMessagesLive();
 </script>
-
-<style>
-  .messages-screen {
-    /* D46 live messages shell handles. Shared dock/search/action primitives
-       live in d46.css; hub/card/bubble handles live in MessagesHub.astro. */
-    --messages-dock-bottom: max(clamp(28px, 4.5dvh, 40px), calc(var(--safe-bottom) + 20px));
-    --messages-dock-bottom-keyboard: max(8px, calc(var(--safe-bottom) + 4px));
-    --messages-dock-clear-extra: 16px;
-    --messages-dock-clear-keyboard: 32px;
-    --messages-morph-duration: 400ms;
-    --messages-morph-ease: cubic-bezier(0.33, 1, 0.68, 1);
-    --messages-morph-open-w: min(600px, calc(100% - 20px));
-    --messages-morph-tab-motion: 240ms cubic-bezier(0.33, 1, 0.68, 1);
-    display: flex;
-    flex-direction: column;
-    width: 100%;
-    min-height: 0;
-    font-family: var(--font-ui);
-  }
-
-  .messages-screen :global(.app-topbar--messages) {
-    padding-bottom: 4px;
-  }
-
-  .messages-page {
-    display: flex;
-    flex: 1 1 auto;
-    flex-direction: column;
-    min-height: 0;
-    width: 100%;
-    overflow: hidden;
-  }
-
-  .messages-inner {
-    display: flex;
-    flex: 1 1 auto;
-    flex-direction: column;
-    width: 100%;
-    min-height: 0;
-  }
-
-  .messages-inner > :global(.messages-skeleton) {
-    width: min(430px, calc(100cqw - 40px));
-    margin: 18px auto 0;
-  }
-
-  .messages-stage {
-    --messages-dock-clear: calc(
-      var(--size-dock-h) + var(--messages-dock-bottom) + var(--messages-dock-clear-extra)
-    );
-    display: flex;
-    flex: 1 1 auto;
-    flex-direction: column;
-    width: 100%;
-    min-height: 0;
-  }
-
-  .messages-screen:has([data-messages-stage]) :global(.messages-skeleton) {
-    display: none;
-  }
-
-  /* Floating dock: overlays the full-height conversation list instead of
-     occupying a footer lane; the list scrolls underneath it and reserves
-     --messages-dock-clear at the end so the last card can clear the pill. */
-  .messages-dock {
-    position: absolute;
-    z-index: 13;
-    right: 0;
-    bottom: 0;
-    left: 0;
-    display: flex;
-    justify-content: center;
-    padding: 0 0 var(--messages-dock-bottom);
-    pointer-events: none;
-  }
-
-  .messages-dock > .morph-dock {
-    pointer-events: auto;
-  }
-
-  .messages-screen[data-keyboard-open='true'] .messages-dock {
-    padding-bottom: var(--messages-dock-bottom-keyboard);
-  }
-
-  .messages-screen[data-keyboard-open='true'] .messages-stage {
-    --messages-dock-clear: calc(var(--size-dock-h) + var(--messages-dock-clear-keyboard));
-  }
-
-  /* Story dock <-> message composer morph: one shared pill surface whose
-     width grows to match the expanded chat panel while the dock tabs/camera
-     fade out and the message input fades in. */
-  .morph-dock {
-    position: relative;
-    display: flex;
-    align-items: stretch;
-    width: var(--size-dock-w);
-    height: var(--size-dock-h);
-    margin-inline: auto;
-    transition:
-      width var(--messages-morph-duration) var(--messages-morph-ease),
-      border-color 0.16s ease,
-      box-shadow 0.2s ease;
-  }
-
-  .messages-screen:has(:global(.messages-hub[data-state='expanded'])) .morph-dock {
-    width: var(--messages-morph-open-w);
-    border: var(--d46-dock-border-open);
-  }
-
-  .morph-dock :global(.story-dock) {
-    position: absolute;
-    z-index: 1;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-  }
-
-  .morph-dock :global(.story-dock .dock) {
-    width: 100%;
-    height: 100%;
-    border: 0;
-    border-radius: inherit;
-    background: transparent;
-    box-shadow: none;
-    backdrop-filter: none;
-  }
-
-  .morph-dock :global(.story-dock .dock-tab),
-  .morph-dock :global(.story-dock .dock-camera) {
-    visibility: visible;
-    transition:
-      opacity 180ms ease,
-      transform var(--messages-morph-tab-motion),
-      visibility 0s linear 0s;
-  }
-
-  .messages-screen:has(:global(.messages-hub[data-state='expanded']))
-    .morph-dock
-    :global(.story-dock .dock-tab),
-  .messages-screen:has(:global(.messages-hub[data-state='expanded']))
-    .morph-dock
-    :global(.story-dock .dock-camera) {
-    opacity: 0;
-    visibility: hidden;
-    pointer-events: none;
-    transform: scale(0.9);
-    transition:
-      opacity 160ms ease,
-      transform var(--messages-morph-tab-motion),
-      visibility 0s linear 160ms;
-  }
-
-  .morph-dock__composer {
-    transition:
-      opacity 180ms ease,
-      transform var(--messages-morph-tab-motion),
-      visibility 0s linear 180ms;
-  }
-
-  .messages-screen:has(:global(.messages-hub[data-state='expanded'])) .morph-dock__composer {
-    opacity: 1;
-    visibility: visible;
-    pointer-events: auto;
-    transform: translateY(0);
-    transition:
-      opacity 220ms ease 60ms,
-      transform 300ms var(--messages-morph-ease) 20ms,
-      visibility 0s linear 0s;
-  }
-
-  @media (min-width: 1024px) {
-    .messages-dock {
-      padding-bottom: max(clamp(28px, 4.5dvh, 40px), calc(var(--safe-bottom) + 20px));
-    }
-  }
-</style>

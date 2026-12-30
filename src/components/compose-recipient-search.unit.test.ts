@@ -83,11 +83,14 @@ describe('D46 compose recipient search', () => {
     expect(dock).toContain("dock-recipients[data-recipient-searchable='true']");
     expect(dock).toContain('--shell-height');
 
-    // Live /messages now uses the shared searchable dock popover + morph form.
+    // Live /messages uses the shared MessagesShell's searchable dock popover
+    // and morph form, while the page owns the live runtime wiring.
     const messages = await read('src/pages/messages/index.astro');
+    const shell = await read('src/components/MessagesShell.astro');
     expect(messages).toContain('recipientSearch');
-    expect(messages).toContain('<MorphComposer');
-    expect(messages).toContain('data-morph-dock');
+    expect(shell).toContain('recipientSearch');
+    expect(shell).toContain('<MorphComposer');
+    expect(shell).toContain('data-morph-dock');
     expect(messages).toContain("import { initMessagesLive } from '../../components/messages-live';");
   });
 

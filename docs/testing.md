@@ -111,10 +111,10 @@ per-flow specs described below.
 | `POST /login` | `src/pages/login.ts` | `login`, `oauth-binding`, `request-limits` | `e2e/01-auth`, `e2e/02-http` |
 | `POST /logout` | `src/pages/logout.ts` | `session` | `e2e/01-auth`, `e2e/02-http` |
 | `GET /oauth/callback` | `src/pages/oauth/callback.ts` | `oauth-binding`, `auth-errors` | `e2e/01-auth` |
-| `GET /stories` (POST composer/comment) | `src/pages/stories.astro` | `views/stories-view`, `pages/stories-streaming`, `stories-rail`, `stories-dock-composer`, `story-expanded-carousel`, `story-cards`, `story-chat` | `e2e/05`, `06`, `07`, `09`, `10`, `11`; `stories.spec.ts` screenshots via `/dev/stories` |
-| `GET/POST /profile` | `src/pages/profile.astro` | `views/profile-view`, `views/home-view` (hub card), `profile-hub`, `home-builder` | `e2e/04-profile`, `e2e/11-friends-handshake`; `e2e/profile.spec.ts` screenshots via `/dev/profile` |
+| `GET /stories` (POST composer/comment) | `src/pages/stories.astro` | `views/stories-view`, `pages/stories-streaming`, `stories-shell`, `stories-dock-composer`, `story-carousel`, `story-expanded-carousel`, `story-cards`, `story-chat` | `e2e/05`, `06`, `07`, `09`, `10`, `11`; `stories.spec.ts` screenshots via `/dev/stories` |
+| `GET/POST /profile` | `src/pages/profile.astro` | `views/profile-view`, `views/home-view` (hub card), `profile-hub`, `profile-hub-tabs`, `profile-shell`, `home-builder` | `e2e/04-profile`, `e2e/11-friends-handshake`; `e2e/profile.spec.ts` screenshots via `/dev/profile` |
 | `GET/POST /profile/home` | `src/pages/profile/home.astro` | `views/profile-edit-view` (Your profile editor + `intent=profile`), `views/home-edit-view`, `home-builder`, `request-limits` (`HOME_BUILDER_BODY_LIMIT` exemption) | `e2e/16-builder`, `e2e/19-profile-edit`; `e2e/home.spec.ts` builder screenshots via `/dev/home?screen=builder-*` |
-| `GET /messages` | `src/pages/messages/index.astro` | `views/messages-view` (incl. `buildComposeRecipientsView`), `pages/messages-streaming`, `stories-dock-composer`, `view-transitions`, `request-limits`, `fake-social` (D39 direct outboxes/inbox) | `e2e/12-messages`, `e2e/17-persist-dock`, `e2e/21-compose-message`; `e2e/messages.spec.ts` screenshots via `/dev/messages` |
+| `GET /messages` | `src/pages/messages/index.astro` | `views/messages-view` (incl. `buildComposeRecipientsView`), `pages/messages-streaming`, `messages-shell`, `messages-hub`, `compose-recipient-search`, `stories-dock-composer`, `view-transitions`, `request-limits`, `fake-social` (D39 direct outboxes/inbox) | `e2e/12-messages`, `e2e/17-persist-dock`, `e2e/21-compose-message`; `e2e/messages.spec.ts` screenshots via `/dev/messages` |
 | `GET/POST /messages/[peer]` | `src/pages/messages/[peer].astro` | `views/messages-view`, `pages/messages-streaming`, `scroll-memory`, `stories-dock-composer`, `request-limits` | `e2e/12-messages`, `e2e/21-compose-message`; `e2e/messages.spec.ts` screenshots via `/dev/messages` |
 | `GET /home/[actor]` | `src/pages/home/[actor].astro` | `views/home-view`, `home`, `fake-home` (`resolveActor`), `fake-social` | `e2e/15-home`; `e2e/home.spec.ts` screenshots via `/dev/home` |
 | `GET /friends` | `src/pages/friends.astro` | `profile-hub` (302 to `/profile`) | `e2e/04-profile` |
@@ -134,9 +134,12 @@ per-flow specs described below.
 | `/dev/design` | `src/pages/dev/design.astro` | `design-manifest`, `dev-gate` | dev only (contact sheet over `design/manifest.json`) |
 | `/dev/design-baseline/[name]` | `src/pages/dev/design-baseline/[name].ts` | `design-manifest`, `dev-gate` | dev only (manifest-allowlisted baseline PNGs read from `e2e/__screenshots__`) |
 | `/dev/gallery` | `src/pages/dev/gallery.astro` | `gallery`, `dev-gate`, `profile-hub` | `e2e/03-shell` |
-| `/dev/stories` | `src/pages/dev/stories.astro` | `dev-gate`, `stories-rail` | `e2e/stories.spec.ts` screenshots, `e2e/07`, `e2e/08` |
-| `/dev/messages` | `src/pages/dev/messages.astro` | `dev-gate`, `views/messages-view` | `e2e/messages.spec.ts` screenshots |
-| `/dev/profile` | `src/pages/dev/profile.astro` | `dev-gate`, `views/profile-view`, `views/home-view` (D42 hub card) | `e2e/profile.spec.ts` screenshots |
+| `/dev/stories` | `src/pages/dev/stories.astro` | `dev-gate`, `stories-rail` | legacy D45 reference; `e2e/stories.spec.ts` screenshots, `e2e/07`, `e2e/08` |
+| `/dev/story-carousel` | `src/pages/dev/story-carousel.astro` | `dev-gate`, `stories-shell`, `story-carousel` | D46 story prototype; `e2e/09`, `e2e/10` |
+| `/dev/messages` | `src/pages/dev/messages.astro` | `dev-gate`, `views/messages-view` | legacy D45 reference; `e2e/messages.spec.ts` screenshots |
+| `/dev/messages-prototype` | `src/pages/dev/messages-prototype.astro` | `dev-gate`, `messages-shell`, `messages-hub`, `compose-recipient-search` | D46 messages prototype; `e2e/12` |
+| `/dev/profile` | `src/pages/dev/profile.astro` | `dev-gate`, `views/profile-view`, `views/home-view` (D42 hub card) | legacy D45 reference; `e2e/profile.spec.ts` screenshots |
+| `/dev/profile-prototype` | `src/pages/dev/profile-prototype.astro` | `dev-gate`, `profile-shell`, `profile-hub`, `profile-hub-tabs`, `views/profile-view`, `views/home-view`, `views/settings-view` | D46 profile prototype; `e2e/04` |
 | `/dev/home` | `src/pages/dev/home.astro` | `dev-gate`, `views/home-view`, `views/home-edit-view`, `views/profile-edit-view`, `home`, `home-builder`, `gallery` | `e2e/home.spec.ts` screenshots |
 | `/dev/landing` | `src/pages/dev/landing.astro` | `dev-gate` | `e2e/landing.spec.ts` screenshots |
 | `/dev/errors` | `src/pages/dev/errors.astro` | `dev-gate` | `e2e/errors.spec.ts` screenshots |

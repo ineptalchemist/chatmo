@@ -197,11 +197,16 @@ describe('D40 main-menu dock: tab bar, camera chooser and composer popup contrac
 
   it('stories page renders the dock with stories active and the JS-backed reply boundary', async () => {
     const stories = await read('src/pages/stories.astro');
+    const storiesShell = await read('src/components/StoriesShell.astro');
     const viewModel = await read('src/server/views/stories-view.ts');
 
     expect(stories).not.toContain('.compose-body');
     expect(stories).not.toContain('compose-back');
-    expect(stories).toContain('<StoryDock active="stories" />');
+    expect(stories).toContain("import StoriesShell from '../components/StoriesShell.astro';");
+    expect(stories).toContain('<StoriesShell');
+    expect(storiesShell).toContain('<StoryDock');
+    expect(storiesShell).toContain('active="stories"');
+    expect(storiesShell).not.toContain('dockActive');
     expect(stories).toContain('<StoryComposer');
     expect(stories).toContain('open={composeOpen}');
     expect(stories).toContain('error={composeError ?? undefined}');
@@ -273,28 +278,35 @@ describe('D40 main-menu dock: tab bar, camera chooser and composer popup contrac
 
   it('D43: the /messages inbox retires the static composer/camera chooser and feeds the recipient popover', async () => {
     const messages = await read('src/pages/messages/index.astro');
+    const shell = await read('src/components/MessagesShell.astro');
 
     expect(messages).not.toContain('StoryComposer.astro');
     expect(messages).not.toContain('<StoryComposer');
     expect(messages).not.toContain('newStorySubmissionId');
     expect(messages).not.toContain('cancelHref="/messages"');
-    expect(messages).toContain(
-      "import StoryDock from '../../components/StoryDock.astro';",
-    );
-    expect(messages).toContain('<StoryDock');
-    expect(messages).toContain('active="messages"');
+    expect(messages).toContain("import MessagesShell from '../../components/MessagesShell.astro';");
+    expect(messages).toContain('stream={hubPromise}');
     expect(messages).toContain('recipients={composeRecipientsPromise}');
     expect(messages).toContain('recipientSearch');
     expect(messages).toContain('buildComposeRecipientsView(');
     expect(messages).toContain('type ComposeRecipientsView');
-    expect(messages).toContain('composePopoverId="compose-chooser"');
+    expect(messages).not.toContain('composePopoverId="compose-chooser"');
+    expect(shell).toContain('composePopoverId = `${idPrefix}compose-chooser`');
+    expect(shell).toContain(
+      "import StoryDock from './StoryDock.astro';",
+    );
+    expect(shell).toContain('<StoryDock');
+    expect(shell).toContain('active="messages"');
+    expect(shell).toContain('recipients={recipients}');
+    expect(shell).toContain('recipientSearch={recipientSearch}');
 
-    // Streaming order kept: top bar and skeleton flush first, the streamed
-    // hub stage follows, and the morph dock shell sits after the stage.
-    const topBarIndex = messages.indexOf('<AppTopBar');
-    const skeletonIndex = messages.indexOf('<MessagesSkeleton');
-    const stageIndex = messages.indexOf('{hubPromise.then');
-    const dockIndex = messages.indexOf('<StoryDock');
+    // Streaming order kept in the shared shell: top bar and skeleton flush
+    // first, the streamed hub stage follows, and the morph dock shell sits
+    // after the stage.
+    const topBarIndex = shell.indexOf('<AppTopBar');
+    const skeletonIndex = shell.indexOf('<MessagesSkeleton');
+    const stageIndex = shell.indexOf('resolvedStage?.then');
+    const dockIndex = shell.indexOf('<StoryDock');
     for (const [label, index] of [
       ['top bar', topBarIndex],
       ['skeleton', skeletonIndex],

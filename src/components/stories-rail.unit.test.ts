@@ -26,20 +26,23 @@ function block(source: string, selector: string): string {
 describe('stories rail fluid contract (D45 / docs/design/stories-mobile.md)', () => {
   it('mounts the fluid D46 StoryCarousel inside the locked live /stories shell', async () => {
     const stories = await read('src/pages/stories.astro');
-    const screen = block(stories, '.stories-screen {');
+    const shell = await read('src/components/StoriesShell.astro');
+    const screen = block(shell, '.stories-screen {');
     expect(screen).toContain('display: flex;');
     expect(screen).toContain('flex-direction: column;');
     expect(screen).not.toContain('overflow-y: auto');
 
-    const railBody = block(stories, '.rail-body {');
+    const railBody = block(shell, ':global(.rail-body) {');
     expect(railBody).toContain('flex: 1 1 auto;');
     expect(railBody).toContain('min-height: 0;');
     expect(railBody).toContain('display: flex;');
     expect(railBody).toContain('flex-direction: column;');
 
+    expect(stories).toContain("import StoriesShell from '../components/StoriesShell.astro';");
+    expect(stories).toContain('<StoriesShell expanded={storyTarget !== null}>');
     expect(stories).toContain('<StoryCarousel');
     expect(stories).toContain('viewerDid={did}');
-    expect(stories).toContain('data-morph-dock');
+    expect(shell).toContain('data-morph-dock');
     expect(stories).not.toContain('<StoryRail');
     expect(stories).not.toContain('min(var(--size-card-rail-mobile-w), calc(100vw');
 
@@ -52,11 +55,12 @@ describe('stories rail fluid contract (D45 / docs/design/stories-mobile.md)', ()
 
   it('applies safe-area padding to the dock and inner scrollers to empty/composer states', async () => {
     const stories = await read('src/pages/stories.astro');
+    const shell = await read('src/components/StoriesShell.astro');
     const composer = await read('src/components/StoryComposer.astro');
-    const screen = block(stories, '.stories-screen {');
+    const screen = block(shell, '.stories-screen {');
     expect(screen).toContain('--stories-dock-bottom:');
     expect(screen).toContain('var(--safe-bottom)');
-    const dock = block(stories, '.stories-dock {');
+    const dock = block(shell, '.stories-dock {');
     expect(dock).toContain('flex: none;');
     expect(dock).toContain('margin-top: auto;');
     expect(dock).toContain('padding: 0 0 var(--stories-dock-bottom);');
@@ -79,8 +83,10 @@ describe('stories rail fluid contract (D45 / docs/design/stories-mobile.md)', ()
     const alerts = block(stories, '.stories-alerts {');
     expect(alerts).toContain('flex: none;');
 
-    expect(stories).toContain('@media (max-height: 559px)');
-    expect(stories).toContain('overflow-y: auto;');
+    const storiesShell = await read('src/components/StoriesShell.astro');
+    expect(storiesShell).toContain('@media (max-height: 559px)');
+    expect(storiesShell).toContain('overflow-y: auto;');
+    expect(stories).not.toContain('@media (max-height: 559px)');
   });
 
   it('drives the rail and card from one D45 fluid width variable with the 306:480 ratio', async () => {

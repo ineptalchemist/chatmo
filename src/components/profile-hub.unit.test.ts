@@ -69,6 +69,8 @@ describe('D35 profile hub and top-bar profile button (#101)', () => {
     expect(topbar).toContain('viewerProfile?: Promise<PublicProfile | null>');
     expect(topbar).toContain('<SparkleGroup variant="wordmark" />');
     expect(topbar).toContain('<ProfileButton viewer={viewer} current={current} />');
+    expect(topbar).toContain('profileTabsIdPrefix?: string');
+    expect(topbar).toContain('<ProfileTabs activeTab={profileTab} idPrefix={profileTabsIdPrefix} />');
     expect(topbar).toContain('href={wordmarkHref} aria-label="chatmo stories"');
     expect(topbar).toContain('transition:persist="topbar"');
     expect(topbar).toContain('view-transition-name: wordmark;');
@@ -99,12 +101,13 @@ describe('D35 profile hub and top-bar profile button (#101)', () => {
 
   it('profile page renders the three-tab hub, friends mutations and settings sign out', async () => {
     const profile = await read('src/pages/profile.astro');
+    const shell = await read('src/components/ProfileScreen.astro');
     const hub = await read('src/components/ProfileHub.astro');
     const tabs = await read('src/components/ProfileTabs.astro');
     const friends = await read('src/components/ProfileFriendsPanel.astro');
     const settings = await read('src/components/ProfileSettingsPanel.astro');
     const viewModel = await read('src/server/views/profile-view.ts');
-    const profileFiles = [profile, hub, tabs, friends, settings].join('\n');
+    const profileFiles = [profile, shell, hub, tabs, friends, settings].join('\n');
 
     expect(profile).toContain("if (!session) return Astro.redirect('/');");
     expect(profile).toContain("return Astro.redirect('/profile?tab=friends');");
@@ -120,16 +123,30 @@ describe('D35 profile hub and top-bar profile button (#101)', () => {
     expect(viewModel).toContain('shortDid(input.viewerDid)');
     expect(viewModel).toContain('profileInitial(profile, input.viewerDid)');
     expect(viewModel).toContain('avatarTint(input.viewerDid)');
-    expect(profile).toContain("import AppTopBar from '../components/AppTopBar.astro';");
-    expect(profile).toContain("import ProfileHub from '../components/ProfileHub.astro';");
-    expect(profile).toContain('<AppTopBar');
-    expect(profile).toContain('variant="profile"');
-    expect(profile).toContain('profileTab={activeTab}');
+    expect(profile).toContain("import ProfileScreen from '../components/ProfileScreen.astro';");
+    expect(profile).toContain('<ProfileScreen');
+    expect(profile).toContain('view={profileView}');
+    expect(profile).toContain('homeView={homeView}');
+    expect(profile).toContain('settingsView={settingsView}');
     expect(profile).toContain('viewer={{ did, profile: viewerProfile }}');
-    expect(profile).toContain('current');
-    expect(profile).toContain('<ProfileHub');
-    expect(profile).toContain('showHeader={false}');
+    expect(profile).toContain('activeTab={activeTab}');
     expect(profile).toContain('syncUrl');
+    expect(profile).not.toContain('import AppTopBar');
+    expect(profile).not.toContain('import ProfileHub');
+    expect(shell).toContain("import AppTopBar from './AppTopBar.astro';");
+    expect(shell).toContain("import ProfileHub from './ProfileHub.astro';");
+    expect(shell).toContain('<AppTopBar');
+    expect(shell).toContain('variant="profile"');
+    expect(shell).toContain('viewer={viewer}');
+    expect(shell).toContain('current');
+    expect(shell).toContain('profileTab={activeTab}');
+    expect(shell).toContain('profileTabsIdPrefix={idPrefix}');
+    expect(shell).toContain('<ProfileHub');
+    expect(shell).toContain('defaultTab={activeTab}');
+    expect(shell).toContain('idPrefix={idPrefix}');
+    expect(shell).toContain('showHeader={false}');
+    expect(shell).toContain('syncUrl={syncUrl}');
+    expect(shell).toContain('<div class="page">');
     expect(hub).toContain("import HomePage from './HomePage.astro';");
     expect(hub).toContain('<HomePage view={homeView} />');
     expect(hub).toContain('<ProfileFriendsPanel view={view} />');
@@ -163,8 +180,10 @@ describe('D35 profile hub and top-bar profile button (#101)', () => {
 
   it('keeps the profile page split into focused section components and shared primitives', async () => {
     const page = await read('src/pages/profile.astro');
+    const shell = await read('src/components/ProfileScreen.astro');
     expect(page.split('\n').length).toBeLessThan(500);
     for (const file of [
+      'src/components/ProfileScreen.astro',
       'src/components/ProfileHub.astro',
       'src/components/ProfileTabs.astro',
       'src/components/ProfileFriendsPanel.astro',
@@ -179,9 +198,11 @@ describe('D35 profile hub and top-bar profile button (#101)', () => {
     }
     expect(page).toContain("import '../styles/profile.css';");
     expect(page).toContain("import '../styles/d46.css';");
-    expect(page).toContain('<ProfileHub');
+    expect(page).toContain('<ProfileScreen');
     expect(page).toContain('homeView={homeView}');
     expect(page).toContain('settingsView={settingsView}');
+    expect(shell).toContain('<ProfileHub');
+    expect(shell).toContain('<AppTopBar');
     expect((await read('src/components/ProfileHomeCard.astro')).length).toBeGreaterThan(0);
   });
 

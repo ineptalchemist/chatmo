@@ -1,0 +1,121 @@
+---
+// D46 shared profile screen shell: `.app-shell` + scrolling `.page` + the
+// persisted profile `AppTopBar` (wordmark, profile button, ProfileTabs) around
+// ProfileHub. Both live `/profile` and `/dev/profile-prototype` use this shell
+// with `showHeader={false}` so the top bar is the single header source.
+// Props: view, homeView, settingsView, viewer, activeTab?, idPrefix?, syncUrl?,
+// preview? (anchors the shell to a preview `.frame` instead of the viewport).
+// Tests: profile-hub/profile-hub-tabs/profile-shell units; e2e/04, 11, 18.
+import AppTopBar from './AppTopBar.astro';
+import ProfileHub from './ProfileHub.astro';
+import type { PublicProfile } from '../server/space-view';
+import type { HomeView } from '../server/views/home-view';
+import type { ProfileView } from '../server/views/profile-view';
+import type { SettingsView } from '../server/views/settings-view';
+
+type ProfileTab = 'profile' | 'friends' | 'settings';
+
+interface Props {
+  view: ProfileView;
+  homeView: HomeView;
+  settingsView: SettingsView;
+  viewer: { did: string; profile?: PublicProfile | null };
+  activeTab?: ProfileTab;
+  idPrefix?: string;
+  syncUrl?: boolean;
+  /** Dev preview frames: anchor `.app-shell` inside the frame instead of the viewport. */
+  preview?: boolean;
+}
+
+const {
+  view,
+  homeView,
+  settingsView,
+  viewer,
+  activeTab = 'profile',
+  idPrefix = '',
+  syncUrl = false,
+  preview = false,
+} = Astro.props;
+---
+
+<div
+  class:list={[
+    'profile-screen',
+    {
+      'app-shell': !preview,
+      'app-shell-surface': preview,
+      'profile-screen--preview': preview,
+    },
+  ]}
+  data-profile-screen={preview ? 'preview' : 'live'}
+>
+  <div class="page">
+    <AppTopBar
+      variant="profile"
+      viewer={viewer}
+      current
+      profileTab={activeTab}
+      profileTabsIdPrefix={idPrefix}
+    />
+    <ProfileHub
+      view={view}
+      homeView={homeView}
+      settingsView={settingsView}
+      defaultTab={activeTab}
+      idPrefix={idPrefix}
+      showHeader={false}
+      syncUrl={syncUrl}
+    />
+  </div>
+</div>
+
+<style>
+  /* D46 profile screen shell handles. The same `.page` padding rules serve
+     live /profile and dev preview frames. Root visuals: live gets `.app-shell`,
+     preview frames get the shared `.app-shell-surface` + frame-relative
+     `.profile-screen--preview`. */
+  .profile-screen {
+    --profile-page-pad-top: calc(22px + var(--safe-top));
+    --profile-page-pad-x: var(--space-5);
+    --profile-page-pad-bottom: var(--space-6);
+    --profile-page-wide-pad-top: calc(var(--space-8) + var(--safe-top));
+    --profile-page-wide-pad-x: var(--size-gutter-desktop);
+    --profile-page-wide-pad-bottom: calc(var(--space-12) + var(--safe-bottom));
+  }
+
+  .page {
+    flex: 1 1 auto;
+    min-height: 0;
+    width: 100%;
+    max-width: var(--size-viewport-desktop);
+    margin: 0 auto;
+    padding: var(--profile-page-pad-top) var(--profile-page-pad-x) var(--profile-page-pad-bottom);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+    scroll-padding-bottom: var(--profile-page-pad-bottom);
+    font-family: var(--typography-family-ui);
+  }
+
+  @media (min-width: 1100px) {
+    .page {
+      padding: var(--profile-page-wide-pad-top) var(--profile-page-wide-pad-x)
+        var(--profile-page-wide-pad-bottom);
+    }
+  }
+
+  /* The live /profile page anchors `.app-shell` to the viewport; inside a
+     preview frame anchor the same shell to the frame instead. */
+  .profile-screen--preview {
+    container-type: inline-size;
+    position: absolute;
+    inset: 0;
+    top: 0;
+    width: 100%;
+    height: 100%;
+    max-height: none;
+    min-height: 0;
+    overflow: hidden;
+  }
+</style>

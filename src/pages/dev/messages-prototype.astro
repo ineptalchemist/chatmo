@@ -1,19 +1,17 @@
 ---
 // Development-only D46 messages prototype: bare conversation list filling the
-// space from the shared top nav bar down to the dock. No `messages` heading
-// row, no `+` friend-actions button, no status row. Deterministic fixture cast
-// (fixed clock, no network); never production data. `/dev/messages` remains
-// the untouched reference preview.
+// space from the shared top nav bar down to the dock through the shared
+// MessagesShell (fixture frames, simulated keyboard, prefixed ids). No `messages`
+// heading row, no `+` friend-actions button, no status row. Deterministic
+// fixture cast (fixed clock, no network); never production data.
+// `/dev/messages` remains the untouched reference preview.
 import '../../styles/tokens.css';
 import '../../styles/theme.css';
 import '../../styles/primitives.css';
 import '../../styles/global.css';
 import '../../styles/d46.css';
 import DevThemeToolbar from '../../components/DevThemeToolbar.astro';
-import AppTopBar from '../../components/AppTopBar.astro';
-import MessagesHub from '../../components/MessagesHub.astro';
-import MorphComposer from '../../components/MorphComposer.astro';
-import StoryDock from '../../components/StoryDock.astro';
+import MessagesShell from '../../components/MessagesShell.astro';
 import type {
   DirectMessageItem,
   DirectThreadItem,
@@ -384,44 +382,18 @@ const shownScreens = selected ? [selected] : ALL_SCREENS.filter((screen) => DEFA
             data-frame={screen.frame}
             style={screen.keyboard ? `--keyboard-inset: ${screen.keyboard}px;` : undefined}
           >
-            <div class="app-shell preview-shell">
-              <AppTopBar
-                variant="messages"
-                viewer={{ did: YOU_DID, profile: viewerProfile }}
-              />
-              <div class="messages-page">
-                <div class="messages-inner">
-                  <div class="messages-stage" data-messages-stage={viewFor(screen).kind}>
-                    <MessagesHub
-                      view={viewFor(screen)}
-                      composePopoverId={`${screen.key}-compose-chooser`}
-                      unreadCount={viewFor(screen).kind === 'ready' ? 3 : 0}
-                      conversationViews={threadViews}
-                    />
-                  </div>
-                </div>
-              </div>
-              <div class="messages-dock">
-                <div class="morph-dock d46-dock-surface" data-morph-dock>
-                  <div class="morph-dock__composer d46-morph-panel">
-                    <MorphComposer
-                      kind="message"
-                      inputId={`${screen.key}-morph-message`}
-                      label="Write a message"
-                      placeholder="write a message…"
-                      sendLabel="Send message"
-                      maxlength={1000}
-                    />
-                  </div>
-                  <StoryDock
-                    idPrefix={`${screen.key}-`}
-                    active="messages"
-                    recipients={screen.inbox === 'no-mutuals' ? composeNoMutuals : composeRecipients}
-                    recipientSearch
-                  />
-                </div>
-              </div>
-            </div>
+            <MessagesShell
+              preview
+              viewer={{ did: YOU_DID, profile: viewerProfile }}
+              stage={{
+                view: viewFor(screen),
+                conversationViews: threadViews,
+                unreadCount: viewFor(screen).kind === 'ready' ? 3 : 0,
+              }}
+              idPrefix={`${screen.key}-`}
+              recipients={screen.inbox === 'no-mutuals' ? composeNoMutuals : composeRecipients}
+              recipientSearch
+            />
             {screen.keyboard && (
               <div class="keyboard-sim" aria-hidden="true">
                 <span class="keyboard-sim__label">keyboard · preview</span>
@@ -437,7 +409,7 @@ const shownScreens = selected ? [selected] : ALL_SCREENS.filter((screen) => DEFA
       // to the expanded chat panel, closes dock popovers on expansion, and
       // clears drafts on collapse.
       function setupMorphDocks(): void {
-        for (const screen of document.querySelectorAll<HTMLElement>('.screen, .preview-shell')) {
+        for (const screen of document.querySelectorAll<HTMLElement>('.messages-screen')) {
           const hub = screen.querySelector<HTMLElement>('.messages-hub');
           const form = screen.querySelector<HTMLFormElement>('[data-morph-message]');
           const input = form?.querySelector<HTMLInputElement>('input[name="text"]') ?? null;
@@ -483,7 +455,7 @@ const shownScreens = selected ? [selected] : ALL_SCREENS.filter((screen) => DEFA
       // compose popover can cap itself to the space above the dock, including
       // when the simulated keyboard shrinks the shell.
       function setupShellHeights(): void {
-        for (const shell of document.querySelectorAll<HTMLElement>('.preview-shell')) {
+        for (const shell of document.querySelectorAll<HTMLElement>('.messages-screen--preview')) {
           const sync = (): void => {
             shell.style.setProperty(
               '--shell-height',
@@ -506,18 +478,11 @@ const shownScreens = selected ? [selected] : ALL_SCREENS.filter((screen) => DEFA
     background: var(--color-bg);
   }
 
-  /* D46 messages preview page handles. Shared chrome/primitives live in
-     d46.css; hub/card handles live in MessagesHub.astro. */
+  /* D46 messages preview page handles. Shared shell/dock/morph handles live in
+     MessagesShell.astro; shared chrome/primitives live in d46.css; hub/card
+     handles live in MessagesHub.astro. */
   .preview {
     --d46-preview-intro-max: 52rem;
-    --messages-dock-bottom: max(clamp(28px, 4.5dvh, 40px), calc(var(--safe-bottom) + 20px));
-    --messages-dock-bottom-keyboard: max(8px, calc(var(--safe-bottom) + 4px));
-    --messages-dock-clear-extra: 16px;
-    --messages-dock-clear-keyboard: 32px;
-    --messages-morph-duration: 400ms;
-    --messages-morph-ease: cubic-bezier(0.33, 1, 0.68, 1);
-    --messages-morph-open-w: min(600px, calc(100% - 20px));
-    --messages-morph-tab-motion: 240ms cubic-bezier(0.33, 1, 0.68, 1);
     --keyboard-sim-bg: linear-gradient(
       180deg,
       color-mix(in srgb, var(--shell) 88%, #000) 0%,
@@ -530,83 +495,6 @@ const shownScreens = selected ? [selected] : ALL_SCREENS.filter((screen) => DEFA
     .frame--mobile.frame--solo {
       height: var(--app-height, 100dvh);
     }
-  }
-
-  .preview-shell {
-    position: absolute;
-    inset: 0 0 var(--keyboard-inset, 0px) 0;
-    top: 0;
-    width: 100%;
-    height: auto;
-    max-height: none;
-    min-height: 0;
-    overflow: hidden;
-    background: var(--color-bg);
-    font-family: var(--typography-family-ui);
-  }
-
-  .preview-shell :global(.app-topbar--messages) {
-    padding-bottom: 4px;
-  }
-
-  .messages-page {
-    display: flex;
-    flex: 1 1 auto;
-    flex-direction: column;
-    min-height: 0;
-    width: 100%;
-    overflow: hidden;
-  }
-
-  .messages-inner {
-    display: flex;
-    flex: 1 1 auto;
-    flex-direction: column;
-    width: 100%;
-    min-height: 0;
-  }
-
-  .messages-stage {
-    --messages-dock-clear: calc(
-      var(--size-dock-h) + var(--messages-dock-bottom) + var(--messages-dock-clear-extra)
-    );
-    display: flex;
-    flex: 1 1 auto;
-    flex-direction: column;
-    width: 100%;
-    min-height: 0;
-  }
-
-  /* Floating dock: overlays the full-height conversation list instead of
-     occupying a footer lane; the list scrolls underneath it and reserves
-     --messages-dock-clear at the end so the last card can clear the pill. */
-  .messages-dock {
-    position: absolute;
-    z-index: 13;
-    right: 0;
-    bottom: 0;
-    left: 0;
-    display: flex;
-    justify-content: center;
-    padding: 0 0 var(--messages-dock-bottom);
-    pointer-events: none;
-  }
-
-  .messages-dock > .morph-dock {
-    pointer-events: auto;
-  }
-
-  /* Keyboard up (simulated or real): the dock sits just above the keyboard
-     instead of keeping the home-indicator breathing room, and the list's
-     bottom clearance follows it. */
-  .frame--keyboard .messages-dock,
-  :global(html.keyboard-open) .messages-dock {
-    padding-bottom: var(--messages-dock-bottom-keyboard);
-  }
-
-  .frame--keyboard .messages-stage,
-  :global(html.keyboard-open) .messages-stage {
-    --messages-dock-clear: calc(var(--size-dock-h) + var(--messages-dock-clear-keyboard));
   }
 
   .keyboard-sim {
@@ -634,87 +522,5 @@ const shownScreens = selected ? [selected] : ALL_SCREENS.filter((screen) => DEFA
     border: 1px solid color-mix(in srgb, var(--line) 55%, transparent);
     border-radius: var(--radius-pill);
     background: color-mix(in srgb, var(--shell) 70%, transparent);
-  }
-
-  /* Story dock <-> message composer morph: one shared pill surface whose
-     width grows to match the expanded chat panel while the dock tabs/camera
-     fade out and the message input fades in. */
-  .morph-dock {
-    position: relative;
-    display: flex;
-    align-items: stretch;
-    width: var(--size-dock-w);
-    height: var(--size-dock-h);
-    margin-inline: auto;
-    transition:
-      width var(--messages-morph-duration) var(--messages-morph-ease),
-      border-color 0.16s ease,
-      box-shadow 0.2s ease;
-  }
-
-  .preview-shell:has(:global(.messages-hub[data-state='expanded'])) .morph-dock {
-    width: var(--messages-morph-open-w);
-    border: var(--d46-dock-border-open);
-  }
-
-  .morph-dock :global(.story-dock) {
-    position: absolute;
-    z-index: 1;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-  }
-
-  .morph-dock :global(.story-dock .dock) {
-    width: 100%;
-    height: 100%;
-    border: 0;
-    border-radius: inherit;
-    background: transparent;
-    box-shadow: none;
-    backdrop-filter: none;
-  }
-
-  .morph-dock :global(.story-dock .dock-tab),
-  .morph-dock :global(.story-dock .dock-camera) {
-    visibility: visible;
-    transition:
-      opacity 180ms ease,
-      transform var(--messages-morph-tab-motion),
-      visibility 0s linear 0s;
-  }
-
-  .preview-shell:has(:global(.messages-hub[data-state='expanded']))
-    .morph-dock
-    :global(.story-dock .dock-tab),
-  .preview-shell:has(:global(.messages-hub[data-state='expanded']))
-    .morph-dock
-    :global(.story-dock .dock-camera) {
-    opacity: 0;
-    visibility: hidden;
-    pointer-events: none;
-    transform: scale(0.9);
-    transition:
-      opacity 160ms ease,
-      transform var(--messages-morph-tab-motion),
-      visibility 0s linear 160ms;
-  }
-
-  .morph-dock__composer {
-    transition:
-      opacity 180ms ease,
-      transform var(--messages-morph-tab-motion),
-      visibility 0s linear 180ms;
-  }
-
-  .preview-shell:has(:global(.messages-hub[data-state='expanded'])) .morph-dock__composer {
-    opacity: 1;
-    visibility: visible;
-    pointer-events: auto;
-    transform: translateY(0);
-    transition:
-      opacity 220ms ease 60ms,
-      transform 300ms var(--messages-morph-ease) 20ms,
-      visibility 0s linear 0s;
   }
 </style>
