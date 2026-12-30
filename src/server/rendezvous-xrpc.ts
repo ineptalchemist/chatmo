@@ -3,7 +3,7 @@
 // (verified per endpoint NSID); the web BFF uses the same action dispatcher
 // through an app-session route (src/server/rendezvous-web.ts).
 // Tests: rendezvous-xrpc.unit.test.ts.
-import { isIP } from 'node:net';
+import { clientIp } from './client-ip';
 import type { InviteDirection, RendezvousStore } from './rendezvous';
 import { RendezvousError } from './rendezvous';
 import { applyBodyLimit } from './request-limits';
@@ -31,17 +31,12 @@ const ACTION_BY_NSID = new Map<string, InviteAction>(
 );
 export const XRPC_BODY_LIMIT = 16 * 1024;
 
-// Client IP for per-IP create rate buckets: prefer Cloudflare's
-// CF-Connecting-IP when it is a literal IP, else the adapter's socket address.
+// Backwards-compatible name for the shared client-IP helper.
 export function rendezvousClientIp(
   headers: Headers,
   clientAddress?: string | null,
 ): string | null {
-  const cfIp = headers.get('cf-connecting-ip');
-  if (cfIp && isIP(cfIp)) return cfIp;
-  return typeof clientAddress === 'string' && clientAddress.length > 0
-    ? clientAddress
-    : null;
+  return clientIp(headers, clientAddress);
 }
 
 export interface RendezvousVerifierLike {

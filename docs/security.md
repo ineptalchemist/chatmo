@@ -228,6 +228,33 @@ authorization code, so no OAuth grant or app session is created. The cookie is
 cleared on success and failure. A victim opening an attacker's callback URL
 therefore cannot be signed into the attacker's account.
 
+## Login rate limit
+
+`POST /login` consumes a per-client-IP and per-normalized-handle sliding-window
+budget before resolving the handle or creating OAuth state
+(`src/server/login-rate-limit.ts`). Defaults are 20 attempts per IP and 10 per
+handle in ten minutes; over-limit requests get a plain `429` with `Retry-After`
+and the fixed message “Too many sign-in attempts. Try again later.” Every
+non-empty attempt, successful or failed, consumes both buckets. The handle
+bucket is global across IPs, so ten attempts can temporarily lock a known handle
+for everyone for up to ten minutes; this is the deliberate trade-off for a
+narrow alpha. The limiter
+is an in-memory map of SHA-256 bucket keys on the single web process (bounded
+to 10,000 keys; no raw IP or handle stored; a restart resets it). Empty-handle
+requests take the existing `?error=handle` redirect and do not consume budget.
+The local PDS/PLC fixture (`CHATMO_DEV_PLC_URL`, used by `pnpm dev:seeded` and
+e2e) bypasses this in-memory throttle so the same seeded accounts can sign in
+repeatedly; production never sets that variable.
+
+The client IP is resolved by `clientIp` (`src/server/client-ip.ts`): a literal
+`CF-Connecting-IP` header wins, otherwise the adapter's socket address;
+invite-create buckets use the same helper (exported as `rendezvousClientIp`).
+Production runs behind the Cloudflare named tunnel, which sets that header. A
+deployment not behind a trusted proxy that overwrites it must strip
+client-supplied `CF-Connecting-IP` before the app, otherwise the per-IP login
+and invite buckets can be rotated by the caller (the per-handle login bucket
+and per-DID invite caps still apply).
+
 ## Outbound public lookups (SSRF)
 
 Public handle/profile/avatar lookups fetch URLs derived from member-controlled
@@ -316,15 +343,6 @@ This protects copied/stolen database files and backups only while the external
 key remains separate. It does not protect against a compromised live web
 process or host root: that party can read the environment key and decrypt rows
 in memory. The SQLite directory/mode-0600 and host-disk controls still matter.
-
-Per-IP invite-create rate buckets read a literal `CF-Connecting-IP` header
-before falling back to the adapter's socket address (`rendezvousClientIp`,
-`src/server/rendezvous-xrpc.ts`). Production runs behind a Cloudflare named
-tunnel (`docs/smoke-test.md`), which sets that header. A deployment not behind
-a trusted proxy that overwrites it must strip client-supplied
-`CF-Connecting-IP` before the app (or adjust `rendezvousClientIp`); otherwise
-the per-IP bucket can be rotated by the caller (per-DID and pending caps
-still apply).
 
 ## The rules that keep it true
 

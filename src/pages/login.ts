@@ -1,7 +1,11 @@
-// POST /login: validates the handle form, sets the oauth_bind cookie and returns the OAuth authorize redirect; failures redirect with fixed markers.
+// POST /login: validates the handle form, throttles attempts per IP/handle,
+// sets the oauth_bind cookie and returns the OAuth authorize redirect; failures
+// redirect with fixed markers or a plain 429.
 // Covered by login.unit.test.ts, oauth-binding.unit.test.ts, request-limits.unit.test.ts and e2e/01-auth, 02-http.
 import type { APIRoute } from 'astro';
+import { clientIp } from '../server/client-ip';
 import { loadConfig } from '../server/config';
+import { consumeLoginAttempt } from '../server/login-rate-limit';
 import { oauthClient } from '../server/oauth';
 import {
   OAUTH_BIND_COOKIE,
@@ -24,11 +28,27 @@ function payloadTooLarge(): Response {
   });
 }
 
-export const POST: APIRoute = async ({ request, cookies }) => {
+export const POST: APIRoute = async ({ request, cookies, clientAddress }) => {
   const form = await readFormDataWithLimit(request);
   if (!form) return payloadTooLarge();
   const handle = String(form.get('handle') ?? '').trim();
   if (!handle) return backToSignIn(SIGN_IN_PATHS.error('handle'));
+
+  // The local PDS/PLC fixture signs the same seeded accounts in repeatedly
+  // across e2e specs; production never sets CHATMO_DEV_PLC_URL.
+  if (!process.env.CHATMO_DEV_PLC_URL) {
+    const limit = consumeLoginAttempt({ ip: clientIp(request.headers, clientAddress), handle });
+    if (!limit.allowed) {
+      return new Response('Too many sign-in attempts. Try again later.', {
+        status: 429,
+        headers: {
+          'content-type': 'text/plain; charset=utf-8',
+          'cache-control': 'no-store',
+          'retry-after': String(limit.retryAfterSeconds),
+        },
+      });
+    }
+  }
 
   let client: Awaited<ReturnType<typeof oauthClient>>;
   try {
