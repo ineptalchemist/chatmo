@@ -16,7 +16,7 @@ import {
   touchDrag,
 } from './helpers';
 
-test('live mobile story expands in place over the hidden top bar and morphs the dock into the reply bar', async ({
+test('live mobile story expands in place over the persisted top bar and morphs the dock into the reply bar', async ({
   page,
 }) => {
   const members = fixtureMembers();
@@ -32,11 +32,12 @@ test('live mobile story expands in place over the hidden top bar and morphs the 
   await expect(page).toHaveURL(/\/stories\?story=.*&carousel=1#story-slide-/);
   await expect(carousel).toHaveAttribute('data-state', 'expanded');
 
-  // The active card grows upward over the hidden persisted top bar.
+  // The active card grows upward over the persisted top bar without fading it.
   const active = page.locator('.story-carousel__card[data-active="true"]');
   await expect(active).toBeVisible();
   await page.waitForTimeout(500);
-  await expect(page.locator('.stories-screen > .topbar')).toBeHidden();
+  await expect(page.locator('.stories-screen > .topbar')).toBeVisible();
+  await expect(page.locator('.stories-screen > .topbar')).toHaveCSS('opacity', '1');
   await expect(active.locator('.story-carousel__close')).toBeVisible();
   const geometry = await page.evaluate(() => {
     const box = (selector: string) => {
@@ -709,6 +710,7 @@ test('live expanded StoryCarousel stays inside the locked shell across viewport 
         morph: box('.morph-dock'),
         shell: box('.app-shell'),
         topbarVisibility: getComputedStyle(document.querySelector('.topbar')!).visibility,
+        topbarOpacity: getComputedStyle(document.querySelector('.topbar')!).opacity,
         docScroll: document.documentElement.scrollHeight,
         bodyScroll: document.body.scrollHeight,
         innerHeight: window.innerHeight,
@@ -725,7 +727,8 @@ test('live expanded StoryCarousel stays inside the locked shell across viewport 
     );
     expect(state.rootOverscroll, `${label}: root overscroll`).toBe('none');
     expect(state.bodyOverflow, `${label}: body overflow`).toBe('hidden');
-    expect(state.topbarVisibility, `${label}: topbar hidden`).toBe('hidden');
+    expect(state.topbarVisibility, `${label}: topbar visible`).toBe('visible');
+    expect(state.topbarOpacity, `${label}: topbar opacity`).toBe('1');
     expect(state.card, `${label}: active card`).not.toBeNull();
     expect(state.morph, `${label}: morph dock`).not.toBeNull();
     if (state.card && state.morph) {

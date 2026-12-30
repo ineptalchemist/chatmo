@@ -133,7 +133,7 @@ test.describe('D41 S3 persisted top bar (mobile touch)', () => {
     await expectTopbar(page, 'stories');
   });
 
-  test('expanded story hides the persisted top bar in place; /messages/<peer> keeps its native top bar', async ({
+  test('expanded story keeps the persisted top bar behind the card; /messages/<peer> keeps its native top bar', async ({
     page,
   }) => {
     test.setTimeout(180_000);
@@ -144,19 +144,20 @@ test.describe('D41 S3 persisted top bar (mobile touch)', () => {
     await expectTopbar(page, 'stories');
     await markTopbarNode(page);
 
-    // D46: clicking a story expands the carousel in place on the same page
-    // and hides the persisted bar via CSS; the topbar DOM node survives.
+    // D46: clicking a story expands the carousel in place on the same page;
+    // the persisted top bar stays visible and is overlapped by the card.
     const firstCard = page.locator('.story-carousel__open').first();
     await expect(firstCard).toBeVisible();
     await firstCard.click();
     await expect(page).toHaveURL(/\/stories\?story=.*&carousel=1#story-slide-/);
     await expect(page.locator('.story-carousel__card[data-active="true"]')).toBeVisible();
     await expect(page.locator('.app-topbar')).toHaveCount(1);
-    await expect(page.locator('.app-topbar')).toBeHidden();
+    await expect(page.locator('.app-topbar')).toBeVisible();
+    await expect(page.locator('.app-topbar')).toHaveCSS('opacity', '1');
     expect(await topbarNodeMarked(page)).toBe(true);
     expect(await windowMarker(page)).toBe('kept');
 
-    // Collapsing returns to the rail URL and reveals the same persisted bar.
+    // Collapsing returns to the rail URL with the same persisted bar.
     await page.locator('.story-carousel__card[data-active="true"] [data-carousel-close]').click();
     await expect(page).toHaveURL(`${ORIGIN}/stories`);
     await expect(page.locator('.app-topbar')).toBeVisible();

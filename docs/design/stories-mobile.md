@@ -11,13 +11,22 @@ full stories screen spec is [`design-stories.md`](../design-stories.md).
 > `src/styles/d46.css`) for both the collapsed rail and the in-place expanded
 > card. It shows one card per active story ordered by `orderCarouselStories`
 > (viewer's latest pinned first, rest oldest→newest), grows in place with
-> siblings sliding aside, and uses a 42% underlay comments/chat-room sheet.
+> siblings sliding aside, and uses a 42% underlay comments/chat-room sheet
+> plus a fourth full-width chat state: after chat is open, a further upward
+> swipe, vertical wheel step, click on the photo or ArrowUp
+> expands the sheet to 68% reveal. The sheet bottom stays anchored to the
+> expanded card's bottom while the card/photo top grows upward; on desktop the
+> sheet caps at `800px` wide and centers, and the neighbouring cards are pushed
+> outward from the expanded ring rather than hidden. Carousel controls (pips and
+> the unified comment-count microtext) stay visible in all four states, the
+> single chat-mode icon stays on the image surface, and the persisted top bar is
+> never faded or hidden - the expanded/full card simply overlaps it.
 > Comments on other slides load lazily from `/api/stories/comments`; replies
 > post through the enhanced `/stories` JSON boundary with optimistic pending
 > bubbles, submission-id retry reuse and rollback alerts. Expansion/collapse
 > replaces the URL via `history.replaceState` (`?story=<repo>/<rkey>&carousel=1#story-slide-<slug>`
-> or `/stories`); the persisted top bar stays in the DOM but is hidden by CSS
-> while expanded. The live reply input is the floating persisted
+> or `/stories`); full chat is a transient UI state, not part of the URL, and
+> comment-landing hashes still open ordinary chat. The live reply input is the floating persisted
 > `StoryDock` + `MorphComposer` morph dock (`#morph-reply`); the inline
 > composer remains server-rendered for no-JS and is hidden when JS owns the
 > morph dock. With three or more stories the carousel is circular; when the

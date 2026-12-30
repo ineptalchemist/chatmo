@@ -1431,6 +1431,7 @@ function setupCarousel(root: HTMLElement): void {
     applyState('expanded', target, {
       animate: true,
       openChat: options.openChat ?? false,
+      fullChat: false,
     });
     if (root.contains(document.activeElement)) {
       closeButtons[selectedIndex]?.focus({ preventScroll: true });

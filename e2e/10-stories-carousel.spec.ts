@@ -34,58 +34,58 @@ test('deep links open the selected story; two cards stop at the ends while 3+ wr
   const bobHash = await page.evaluate(() => window.location.hash);
   expect(bobHash).toMatch(/^#story-slide-/);
 
-  // With 3+ cards the ring wraps and both arrows stay enabled; a two-card
-  // rail is linear, so end arrows disable and no ghost peeks are cloned.
+  // The ring wraps for 3+ cards; a two-card rail is linear, stops at its
+  // ends, and clones no ghost peeks. Keyboard stepping exercises the same
+  // index stepping the rail gestures use.
   const slideCount = await carousel.locator('.story-carousel__card').count();
   const initialIndex = Number(await bobSlot.getAttribute('data-index'));
-  const prev = carousel.locator('.story-carousel__arrow--previous');
-  const next = carousel.locator('.story-carousel__arrow--next');
   if (slideCount === 2) {
     await expect(carousel.locator('.story-carousel__slot--clone')).toHaveCount(0);
-    expect(await prev.isDisabled()).toBe(initialIndex === 0);
-    expect(await next.isDisabled()).toBe(initialIndex === slideCount - 1);
-  } else {
-    await expect(prev).toBeEnabled();
-    await expect(next).toBeEnabled();
   }
+  const keyAtIndex = (index: number) =>
+    carousel
+      .locator(`.story-carousel__slot:not(.story-carousel__slot--clone)[data-index="${index}"]`)
+      .getAttribute('data-story-key');
+  const activeKey = () =>
+    page.evaluate(
+      () =>
+        document
+          .querySelector('.story-carousel__card[data-active="true"]')
+          ?.closest('.story-carousel__slot')
+          ?.getAttribute('data-story-key') ?? '',
+    );
   const initialKey = await bobSlot.getAttribute('data-story-key');
-  await next.click();
-  await expect
-    .poll(() =>
-      page.locator('.story-carousel__slot').evaluateAll((slots) =>
-        slots.find((slot) => slot.querySelector('.story-carousel__card[data-active="true"]'))?.getAttribute('data-story-key') ?? '',
-      ),
-    )
-    .not.toBe(initialKey);
-  const nextKey = await page.evaluate(
-    () =>
-      document
-        .querySelector('.story-carousel__card[data-active="true"]')
-        ?.closest('.story-carousel__slot')
-        ?.getAttribute('data-story-key') ?? '',
-  );
-  expect(nextKey).not.toBe(initialKey);
-  await expect(page).toHaveURL(new RegExp(`story=${encodeURIComponent(nextKey).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`));
-  if (slideCount === 2) {
-    await expect(next).toBeDisabled();
-    await expect(prev).toBeEnabled();
+  const nextIndex =
+    slideCount === 2
+      ? Math.min(initialIndex + 1, slideCount - 1)
+      : (initialIndex + 1) % slideCount;
+  const nextKey = await keyAtIndex(nextIndex);
+  await page.keyboard.press('ArrowRight');
+  await expect.poll(activeKey).toBe(nextKey);
+  if (nextKey !== initialKey) {
+    const escapedNext = (nextKey ?? '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    await expect(page).toHaveURL(new RegExp(`story=${encodeURIComponent(escapedNext)}`));
+  }
+  if (slideCount === 2 && nextIndex === slideCount - 1) {
+    await page.keyboard.press('ArrowRight');
+    await expect.poll(activeKey).toBe(nextKey);
   }
 
-  // Previous returns to the Bob slot and updates the canonical hash.
-  await prev.click();
-  await expect
-    .poll(() =>
-      page.locator('.story-carousel__card[data-active="true"]').evaluate(
-        (card) => card.closest('.story-carousel__slot')?.getAttribute('data-story-key') ?? '',
-      ),
-    )
-    .toBe(initialKey);
+  // Stepping back returns to the Bob slot and updates the canonical hash.
+  await page.keyboard.press('ArrowLeft');
+  const backIndex =
+    slideCount === 2
+      ? Math.max(nextIndex - 1, 0)
+      : (nextIndex - 1 + slideCount) % slideCount;
+  const backKey = await keyAtIndex(backIndex);
+  await expect.poll(activeKey).toBe(backKey);
+  expect(backKey).toBe(initialKey);
   await expect
     .poll(() => page.evaluate(() => window.location.hash))
     .toBe(bobHash);
-  if (slideCount === 2) {
-    await expect(prev).toBeDisabled();
-    await expect(next).toBeEnabled();
+  if (slideCount === 2 && backIndex === 0) {
+    await page.keyboard.press('ArrowLeft');
+    await expect.poll(activeKey).toBe(initialKey);
   }
 
   // Close collapses in place and restores /stories.
@@ -168,8 +168,9 @@ test('desktop expanded StoryCarousel keeps card, underlay chat and morph compose
     expect(cardBox.y + cardBox.height).toBeLessThanOrEqual(900);
     expect(Math.round(cardBox.width)).toBeLessThanOrEqual(460);
   }
-  // Top bar is hidden while expanded; the morph dock is centered and wide.
-  await expect(page.locator('.stories-screen > .topbar')).toBeHidden();
+  // The top bar stays visible behind the expanded card; the morph dock is centered and wide.
+  await expect(page.locator('.stories-screen > .topbar')).toBeVisible();
+  await expect(page.locator('.stories-screen > .topbar')).toHaveCSS('opacity', '1');
   const morph = page.locator('.morph-dock');
   await expect(morph).toBeVisible();
   const morphBox = await morph.boundingBox();
@@ -199,4 +200,303 @@ test('desktop expanded StoryCarousel keeps card, underlay chat and morph compose
   );
   expect(overflow).toBeLessThanOrEqual(1);
   expect(await duplicateDomIds(page)).toEqual([]);
+});
+
+test('desktop full-width story chat caps at 800px, anchors the sheet bottom and keeps chrome and siblings visible', async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const members = fixtureMembers();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await signIn(page, 'alice');
+  const bobKey = `${members.bob.did}/${BOB_RKEY}`;
+  await page.goto(`/stories?story=${encodeURIComponent(bobKey)}`);
+  const carousel = page.locator('.story-carousel');
+  await expect(carousel).toHaveAttribute('data-state', 'expanded');
+  await openStoryChat(page);
+  await page.waitForTimeout(550);
+
+  const measure = () =>
+    page.evaluate(() => {
+      const rectOf = (el: Element | null) => {
+        if (!el) return null;
+        const r = el.getBoundingClientRect();
+        return { x: r.x, y: r.y, w: r.width, h: r.height, right: r.right, bottom: r.bottom };
+      };
+      const root = document.querySelector<HTMLElement>('.story-carousel');
+      const card = document.querySelector<HTMLElement>(
+        '.story-carousel__card[data-active="true"]',
+      );
+      const chat = card?.querySelector<HTMLElement>('.story-carousel__chat') ?? null;
+      const controls = root?.querySelector<HTMLElement>('.story-carousel__controls') ?? null;
+      const topbar = document.querySelector<HTMLElement>('.stories-screen > .topbar');
+      const siblings = Array.from(
+        document.querySelectorAll<HTMLElement>('.story-carousel__card:not([data-active="true"])'),
+      )
+        .map((node) => {
+          const style = getComputedStyle(node);
+          const rect = rectOf(node);
+          return rect
+            ? {
+                ...rect,
+                opacity: Number(style.opacity),
+                visibility: style.visibility,
+              }
+            : null;
+        })
+        .filter(
+          (entry): entry is NonNullable<typeof entry> =>
+            entry !== null &&
+            entry.visibility === 'visible' &&
+            entry.opacity > 0 &&
+            entry.right > 0 &&
+            entry.x < window.innerWidth,
+        );
+      const icons = Array.from(
+        card?.querySelectorAll<HTMLElement>('.story-carousel__chat-mode') ?? [],
+      ).filter((node) => {
+        const style = getComputedStyle(node);
+        const r = node.getBoundingClientRect();
+        return style.visibility !== 'hidden' && Number(style.opacity) > 0 && r.width > 0;
+      });
+      return {
+        state: root?.dataset.state ?? null,
+        chatOpen: root?.dataset.chatOpen ?? null,
+        chatFull: root?.dataset.chatFull ?? null,
+        card: rectOf(card),
+        chat: rectOf(chat),
+        controls: rectOf(controls),
+        controlsOpacity: controls ? getComputedStyle(controls).opacity : null,
+        progressVisible: Boolean(
+          root?.querySelector<HTMLElement>('.story-carousel__progress')?.getBoundingClientRect()
+            .width,
+        ),
+        commentsToggleVisible: Boolean(
+          root?.querySelector<HTMLElement>('.story-carousel__comments-toggle')
+            ?.getBoundingClientRect().width,
+        ),
+        topbarVisible: topbar
+          ? getComputedStyle(topbar).visibility === 'visible' &&
+            Number(getComputedStyle(topbar).opacity) === 1
+          : false,
+        siblings,
+        activeIconCount: icons.length,
+        chatHasModeButton: Boolean(
+          card?.querySelector('.story-carousel__chat .story-carousel__chat-mode'),
+        ),
+      };
+    });
+
+  const expanded = await measure();
+  expect(expanded.chatOpen).toBe('true');
+  expect(expanded.card).not.toBeNull();
+  expect(expanded.chat).not.toBeNull();
+  expect(expanded.controls).not.toBeNull();
+
+  // Wheel down over the story photo enters the fourth full-width detent.
+  await page.mouse.move(720, 150);
+  await page.mouse.wheel(0, 120);
+  await expect(carousel).toHaveAttribute('data-chat-full', 'true');
+  await page.waitForTimeout(550);
+  const full = await measure();
+  expect(full.state).toBe('expanded');
+  expect(full.chatOpen).toBe('true');
+  expect(full.chatFull).toBe('true');
+  expect(full.card).not.toBeNull();
+  expect(full.chat).not.toBeNull();
+  expect(full.controls).not.toBeNull();
+  expect(full.topbarVisible).toBe(true);
+  expect(full.controlsOpacity).toBe('1');
+  expect(full.progressVisible).toBe(true);
+  expect(full.commentsToggleVisible).toBe(true);
+  expect(full.activeIconCount).toBe(1);
+  expect(full.chatHasModeButton).toBe(false);
+  if (expanded.card && full.card && expanded.chat && full.chat && expanded.controls && full.controls) {
+    expect(Math.round(full.card.w)).toBe(800);
+    expect(Math.round(full.card.x + full.card.w / 2)).toBe(720);
+    expect(Math.abs(full.card.bottom - expanded.card.bottom)).toBeLessThanOrEqual(1.5);
+    expect(Math.abs(full.chat.bottom - expanded.chat.bottom)).toBeLessThanOrEqual(1.5);
+    expect(full.chat.y).toBeLessThan(expanded.chat.y - 100);
+    expect(Math.abs(full.controls.y - expanded.controls.y)).toBeLessThanOrEqual(1.5);
+    expect(Math.abs(full.controls.x - expanded.controls.x)).toBeLessThanOrEqual(1.5);
+  }
+  expect(full.siblings.length).toBeGreaterThan(0);
+  if (full.card) {
+    for (const sibling of full.siblings) {
+      const pushedAside =
+        sibling.x >= full.card.right + 8 || sibling.right <= full.card.x - 8;
+      expect(pushedAside).toBe(true);
+      expect(sibling.opacity).toBeCloseTo(0.52, 2);
+    }
+  }
+
+  // Wheel up over the chat list steps back to expanded chat without closing it.
+  if (full.chat) {
+    await page.mouse.move(720, full.chat.y + 80);
+    await page.mouse.wheel(0, -120);
+  }
+  await expect(carousel).toHaveAttribute('data-chat-full', 'false');
+  await page.waitForTimeout(550);
+  await expect(carousel).toHaveAttribute('data-chat-open', 'true');
+  const backToChat = await measure();
+  expect(backToChat.chatFull).toBe('false');
+  if (expanded.card && backToChat.card && expanded.controls && backToChat.controls) {
+    expect(Math.abs(backToChat.card.bottom - expanded.card.bottom)).toBeLessThanOrEqual(1.5);
+    expect(Math.abs(backToChat.controls.y - expanded.controls.y)).toBeLessThanOrEqual(1.5);
+    expect(backToChat.card.w).toBeLessThanOrEqual(460);
+  }
+
+  // Wheel down again at the bottom edge of the chat list opens full chat;
+  // keyboard steps and the top chat-room icon keep working there.
+  await page
+    .locator('.story-carousel__card[data-active="true"] .story-carousel__chat-list')
+    .evaluate((el) => {
+      el.scrollTop = el.scrollHeight;
+    });
+  await page.waitForTimeout(80);
+  if (full.chat) {
+    await page.mouse.move(720, full.chat.y + 80);
+    await page.mouse.wheel(0, 120);
+  }
+  await expect(carousel).toHaveAttribute('data-chat-full', 'true');
+  await page.waitForTimeout(550);
+  await page.keyboard.press('ArrowDown');
+  await expect(carousel).toHaveAttribute('data-chat-full', 'false');
+  await expect(carousel).toHaveAttribute('data-chat-open', 'true');
+  await page.keyboard.press('ArrowUp');
+  await expect(carousel).toHaveAttribute('data-chat-full', 'true');
+  const active = page.locator('.story-carousel__card[data-active="true"]');
+  const chat = active.locator('.story-carousel__chat');
+  const mode = active.locator('.story-carousel__chat-mode');
+  await expect(mode).toBeVisible();
+  await mode.click();
+  await expect(chat).toHaveAttribute('data-chat-mode', 'room');
+  await mode.click();
+  await expect(chat).toHaveAttribute('data-chat-mode', 'comments');
+  await expect(page.locator('.story-carousel__card[data-active="true"] .story-carousel__chat .story-carousel__chat-mode')).toHaveCount(0);
+
+  // Escape steps from full -> chat -> photo-only -> collapsed rail.
+  await page.keyboard.press('Escape');
+  await expect(carousel).toHaveAttribute('data-chat-full', 'false');
+  await expect(carousel).toHaveAttribute('data-chat-open', 'true');
+  await expect(carousel).toHaveAttribute('data-state', 'expanded');
+  await page.keyboard.press('Escape');
+  await expect(carousel).toHaveAttribute('data-chat-open', 'false');
+  await expect(carousel).toHaveAttribute('data-state', 'expanded');
+  await page.keyboard.press('Escape');
+  await expect(carousel).toHaveAttribute('data-state', 'collapsed');
+  await expect(page).toHaveURL(`${ORIGIN}/stories`);
+});
+
+test('mobile full-width story chat keeps the bottom anchored through drag and click cycles', async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const members = fixtureMembers();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signIn(page, 'alice');
+  const bobKey = `${members.bob.did}/${BOB_RKEY}`;
+  await page.goto(`/stories?story=${encodeURIComponent(bobKey)}`);
+  const carousel = page.locator('.story-carousel');
+  await expect(carousel).toHaveAttribute('data-state', 'expanded');
+  await openStoryChat(page);
+  await page.waitForTimeout(550);
+
+  const measure = () =>
+    page.evaluate(() => {
+      const rectOf = (el: Element | null) => {
+        if (!el) return null;
+        const r = el.getBoundingClientRect();
+        return { x: r.x, y: r.y, w: r.width, h: r.height, right: r.right, bottom: r.bottom };
+      };
+      const root = document.querySelector<HTMLElement>('.story-carousel');
+      const card = document.querySelector<HTMLElement>(
+        '.story-carousel__card[data-active="true"]',
+      );
+      const chat = card?.querySelector<HTMLElement>('.story-carousel__chat') ?? null;
+      const controls = root?.querySelector<HTMLElement>('.story-carousel__controls') ?? null;
+      const topbar = document.querySelector<HTMLElement>('.stories-screen > .topbar');
+      const icons = Array.from(
+        card?.querySelectorAll<HTMLElement>('.story-carousel__chat-mode') ?? [],
+      ).filter((node) => {
+        const style = getComputedStyle(node);
+        const r = node.getBoundingClientRect();
+        return style.visibility !== 'hidden' && Number(style.opacity) > 0 && r.width > 0;
+      });
+      return {
+        state: root?.dataset.state ?? null,
+        chatOpen: root?.dataset.chatOpen ?? null,
+        chatFull: root?.dataset.chatFull ?? null,
+        card: rectOf(card),
+        chat: rectOf(chat),
+        controls: rectOf(controls),
+        topbarVisible: topbar
+          ? getComputedStyle(topbar).visibility === 'visible' &&
+            Number(getComputedStyle(topbar).opacity) === 1
+          : false,
+        activeIconCount: icons.length,
+        overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      };
+    });
+
+  const expanded = await measure();
+  expect(expanded.chatOpen).toBe('true');
+  expect(expanded.card).not.toBeNull();
+  expect(expanded.chat).not.toBeNull();
+  expect(expanded.controls).not.toBeNull();
+
+  // Swipe up from expanded chat to full chat.
+  await page.mouse.move(195, 180);
+  await page.mouse.down();
+  for (let step = 1; step <= 10; step += 1) {
+    await page.mouse.move(195, 180 - step * 16);
+    await page.waitForTimeout(16);
+  }
+  await page.mouse.up();
+  await expect(carousel).toHaveAttribute('data-chat-full', 'true');
+  await page.waitForTimeout(550);
+  const full = await measure();
+  expect(full.state).toBe('expanded');
+  expect(full.chatOpen).toBe('true');
+  expect(full.chatFull).toBe('true');
+  expect(full.topbarVisible).toBe(true);
+  expect(full.activeIconCount).toBe(1);
+  expect(full.overflow).toBeLessThanOrEqual(0);
+  if (expanded.card && full.card && expanded.chat && full.chat && expanded.controls && full.controls) {
+    expect(Math.round(full.card.w)).toBe(390);
+    expect(Math.abs(full.card.bottom - expanded.card.bottom)).toBeLessThanOrEqual(1.5);
+    expect(Math.abs(full.chat.bottom - expanded.chat.bottom)).toBeLessThanOrEqual(1.5);
+    expect(full.card.y).toBeLessThan(expanded.card.y - 100);
+    expect(Math.abs(full.controls.y - expanded.controls.y)).toBeLessThanOrEqual(1.5);
+  }
+
+  // Swipe down from full chat returns to expanded chat with the same anchor.
+  await page.mouse.move(195, 420);
+  await page.mouse.down();
+  for (let step = 1; step <= 10; step += 1) {
+    await page.mouse.move(195, 420 + step * 15);
+    await page.waitForTimeout(16);
+  }
+  await page.mouse.up();
+  await expect(carousel).toHaveAttribute('data-chat-full', 'false');
+  await expect(carousel).toHaveAttribute('data-chat-open', 'true');
+  await page.waitForTimeout(550);
+  const backToChat = await measure();
+  if (expanded.card && backToChat.card && expanded.controls && backToChat.controls) {
+    expect(Math.abs(backToChat.card.bottom - expanded.card.bottom)).toBeLessThanOrEqual(1.5);
+    expect(Math.abs(backToChat.controls.y - expanded.controls.y)).toBeLessThanOrEqual(1.5);
+  }
+
+  // Click the photo to enter full chat, then click once more to collapse.
+  await page.mouse.click(195, 120);
+  await expect(carousel).toHaveAttribute('data-chat-full', 'true');
+  await page.waitForTimeout(550);
+  const fullAgain = await measure();
+  if (expanded.card && fullAgain.card) {
+    expect(Math.abs(fullAgain.card.bottom - expanded.card.bottom)).toBeLessThanOrEqual(1.5);
+  }
+  await page.mouse.click(195, 50);
+  await expect(carousel).toHaveAttribute('data-state', 'collapsed');
+  await expect(carousel).toHaveAttribute('data-chat-full', 'false');
+  await expect(page).toHaveURL(`${ORIGIN}/stories`);
 });

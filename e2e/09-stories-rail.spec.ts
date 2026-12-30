@@ -102,8 +102,12 @@ test('unfocused rail cards keep the scene placeholder and hide post text until c
 
   const initialSlot = current.locator('xpath=ancestor::li[contains(@class,"story-carousel__slot")]');
   const initialKey = await initialSlot.getAttribute('data-story-key');
+  const initialIndex = Number(await initialSlot.getAttribute('data-index'));
+  const pipCount = await carousel.locator('.story-carousel__pip').count();
   expect(initialKey).toBeTruthy();
-  await carousel.locator('.story-carousel__arrow--next').click();
+  await carousel
+    .locator(`.story-carousel__pip[data-carousel-index="${(initialIndex + 1) % pipCount}"]`)
+    .click();
   await expect
     .poll(() =>
       carousel
@@ -158,7 +162,9 @@ test('unfocused rail cards keep the scene placeholder and hide post text until c
       .toBe(0);
   }
 
-  await carousel.locator('.story-carousel__arrow--previous').click();
+  await carousel
+    .locator(`.story-carousel__pip[data-carousel-index="${initialIndex}"]`)
+    .click();
   await expect(carousel).toHaveAttribute('data-focus-direction', 'rtl');
   const restored = carousel.locator('.story-carousel__card[data-current="true"]');
   await expect
@@ -299,7 +305,10 @@ test('story carousel scales fluidly without scrolling the document or overflowin
     expect(geometry.shell, `${label}: shell`).not.toBeNull();
     expect(geometry.card, `${label}: card`).not.toBeNull();
     expect(geometry.dock, `${label}: dock`).not.toBeNull();
-    expect(geometry.cardTouch, `${label}: card touch-action`).toBe('pan-y');
+    // The current rail card owns vertical drags so swipes expand it in place
+    // instead of scrolling the page; non-current cards leave vertical panning
+    // to the browser.
+    expect(geometry.cardTouch, `${label}: current card touch-action`).toBe('none');
     if (!geometry.shell || !geometry.card || !geometry.dock) continue;
     expect(
       Math.abs(geometry.shell.h - geometry.innerHeight),

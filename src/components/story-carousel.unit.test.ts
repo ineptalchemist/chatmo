@@ -228,13 +228,51 @@ describe('D46 single-component StoryCarousel', () => {
     expect(runtime).not.toContain('const WHEEL_LOCK_MS = 380;');
   });
 
+  it('supports the fourth full-chat state with an 800px cap and visible sibling/topbar chrome', async () => {
+    const container = await AstroContainer.create();
+    const html = await container.renderToString(StoryCarousel, {
+      props: {
+        slides: SLIDES as never,
+        now: NOW,
+        viewerDid: VIEWER_DID,
+        initialExpandedIndex: 0,
+        initialChatOpen: true,
+        initialChatFull: true,
+      },
+    });
+    expect(html).toContain('data-chat-open="true"');
+    expect(html).toContain('data-chat-full="true"');
+    expect(html.match(/class="story-carousel__chat-mode"/g)?.length).toBe(2);
+    expect(html).not.toContain('story-carousel__chat-mode--full');
+
+    const runtime = await read('src/components/story-carousel.ts');
+    expect(runtime).toContain('const FULL_CHAT_MAX_WIDTH = 800;');
+    expect(runtime).toContain('const FULL_CHAT_REVEAL_FRACTION = 0.68;');
+    expect(runtime).toContain("root.dataset.chatFull = chatFull ? 'true' : 'false'");
+    expect(runtime).toContain("'is-chat-full-dragging'");
+    expect(runtime).toContain('fullChat: true');
+    expect(runtime).toContain('--sc-chat-full-p');
+
+    const component = await read('src/components/StoryCarousel.astro');
+    expect(component).toContain(".story-carousel[data-chat-full='true']");
+    expect(component).toContain('right: max(0px, calc(50% - 400px));');
+    expect(component).toContain(
+      ".story-carousel__slot:has(> .story-carousel__card[data-active='true'])",
+    );
+
+    const devPage = await read('src/pages/dev/story-carousel.astro');
+    expect(devPage).toContain("| 'mobile-full-chat'");
+    expect(devPage).toContain("| 'desktop-full-chat'");
+    expect(devPage).toContain('initialChatFull={screen.chatFull ?? false}');
+  });
+
   it('keeps the collapsed microtext row card-edge aligned with the progress pips below it', async () => {
     const component = await read('src/components/StoryCarousel.astro');
     expect(component).toMatch(
       /\.story-carousel__controls \{[\s\S]*?padding-inline: 0;/,
     );
     expect(component).toContain(
-      "grid-template-areas:\n      'meta meta'\n      'progress progress';",
+      "grid-template-areas:\n      'handle comments'\n      'progress progress';",
     );
     expect(component).toContain(
       ".story-carousel[data-carousel-live='true'][data-state='expanded'] .story-carousel__controls",

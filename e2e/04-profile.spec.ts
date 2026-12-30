@@ -361,7 +361,8 @@ test('D35 profile button shows avatar or initials, links to /profile and retires
   await page.goto(`/stories?story=${encodeURIComponent(memberStoryKey)}`);
   await expect(page.locator('.story-carousel__card[data-active="true"]')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Collapse story' })).toBeVisible();
-  await expect(page.locator('.stories-screen > .topbar')).toBeHidden();
+  await expect(page.locator('.stories-screen > .topbar')).toBeVisible();
+  await expect(page.locator('.stories-screen > .topbar')).toHaveCSS('opacity', '1');
 
   // The profile button lands on the read-only identity hub.
   await page.goto('/stories');
