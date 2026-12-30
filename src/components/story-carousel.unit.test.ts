@@ -135,7 +135,11 @@ describe('D46 single-component StoryCarousel', () => {
     expect(runtime).not.toContain('Math.min(step * 2');
     expect(runtime).not.toContain('railSettleTiming');
     expect(runtime).not.toContain('railReleaseVelocity');
-    expect(runtime).toContain('VERTICAL_DETENT_SNAP_FRACTION');
+    expect(runtime).toContain('function finishVerticalDrag(');
+    expect(runtime).toContain('function verticalDetents(');
+    expect(runtime).toContain('CHAT_WHEEL_LOCK_MS');
+    expect(runtime).toContain('wheelLockedUntil');
+    expect(runtime).not.toContain('function pushVerticalWheel(');
     expect(runtime).toContain('--sc-rail-drag-p');
     expect(runtime).toContain("expand(index, state === 'collapsed' ? { openChat: false } : { openChat: chatOpen })");
     expect(runtime).toContain("'is-rail-dragging'");
@@ -243,9 +247,27 @@ describe('D46 single-component StoryCarousel', () => {
     expect(runtime).toContain('if (count <= 2) return 0;');
     expect(runtime).toContain('function indexForDelta(');
     expect(runtime).toContain('const raw = selectedIndex + delta;');
-    expect(runtime).toContain('WHEEL_STEP_DELTA');
-    expect(runtime).toContain('wheelAccumulator');
+    expect(runtime).toContain('RAIL_WHEEL_NOTCH_IDLE_MS');
+    expect(runtime).toContain('wheelLockedUntil');
     expect(runtime).not.toContain('const WHEEL_LOCK_MS = 380;');
+  });
+
+  it('walks the continuous four-detent vertical pointer axis and keeps comment bars distinct from chat bubbles', async () => {
+    const runtime = await read('src/components/story-carousel.ts');
+    expect(runtime).toContain('function verticalDetents(');
+    expect(runtime).toContain('[0, d1, d2, d2 + geom.fullDistance]');
+    expect(runtime).toContain('VERTICAL_FLICK_MAX_DURATION_MS');
+    expect(runtime).toContain('VERTICAL_FLICK_MIN_VELOCITY');
+    expect(runtime).toContain('applyState(nextState, selectedIndex, { animate: true, ...options })');
+    expect(runtime).toContain('wheelLockedUntil');
+    expect(runtime).not.toContain('function pushVerticalWheel(');
+    expect(runtime).toContain('function applyVerticalPosition(');
+
+    const component = await read('src/components/StoryCarousel.astro');
+    expect(component).toContain('.story-carousel.is-rail-dragging .story-carousel__card');
+    expect(component).toContain('--sc-chat-bubble-radius: 5px 5px 18px 18px;');
+    expect(component).toContain('--sc-room-bubble-radius: 5px 18px 18px 18px;');
+    expect(component).toContain('--sc-room-own-radius: 18px 18px 5px 18px;');
   });
 
   it('supports the fourth full-chat state with an 800px cap and visible sibling/topbar chrome', async () => {

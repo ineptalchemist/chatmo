@@ -268,13 +268,13 @@ const ALL_SCREENS: ScreenDef[] = [
     key: 'mobile',
     frame: 'mobile',
     title: 'Mobile · single carousel (rail)',
-    note: '390×844 · 10 active stories: your latest pinned first, the rest oldest→newest · horizontal swipe/arrows wrap both ways · swipe up to expand the card first, keep swiping up to open story chat; swipe down closes chat first, keep swiping down to collapse to the rail (short pulls spring back) · vertical swipes/wheel never scroll to other stories · tap a card to expand it photo-only · swipe up further or use the comments toggle to open chat · the comments toggle hides chat again · Escape, close, or double tap also collapses to the centered slot',
+    note: '390×844 · 10 active stories: your latest pinned first, the rest oldest→newest · horizontal swipe/arrows wrap both ways · slow vertical drag peeks continuously through rail → expanded photo → chat → full chat and settles on the nearest detent; a short flick moves one state from where the gesture began · vertical wheel steps through the same states with animated transitions · vertical gestures never scroll to other stories · tap a card to expand it photo-only · use the comments toggle to open chat · Escape, close, or double tap also collapses to the centered slot',
   },
   {
     key: 'desktop',
     frame: 'desktop',
     title: 'Desktop · single carousel (rail)',
-    note: '1440×900 · one card per story in circular order; horizontal swipe/arrows/dots hand the open card with its chat around the ring; expanded card covers the top bar and the dock morphs into the reply bar; swipe down closes chat then collapses the card to the rail as it continues; vertical swipes/wheel never scroll the rail',
+    note: '1440×900 · one card per story in circular order; horizontal swipe/arrows/dots hand the open card with its chat around the ring; expanded card covers the top bar and the dock morphs into the reply bar; slow vertical drag peeks continuously through the four detents (rail → expanded photo → chat → full chat) and a short flick moves one state; vertical wheel steps through the same states with animated transitions; vertical gestures never scroll the rail',
   },
   {
     key: 'mobile-expanded',
@@ -356,12 +356,13 @@ const shownScreens = selected ? [selected] : ALL_SCREENS.filter((screen) => DEFA
           oldest-posted to newest-posted. The rail is circular: prev/swipe right from the pinned
           first card wraps to the newest story at the end, and next/swipe left wraps back to the
           pinned card. Horizontal swipe/drag, arrows, dots, or horizontal wheel/Shift+wheel hand
-          the card to its neighbors while vertical gestures stay on the open/chat axis: swipe up to
-          expand the card first, then keep swiping up to drag the 42% underlay chat open; swipe down
-          to close chat first and collapse the card back to the rail as the swipe continues (short
-          pulls spring back). Vertical swipes/wheel never scroll the rail to another story. Clicking
-          a card expands it photo-only in one smooth motion; swipe up further or use the comments
-          toggle to open story chat. Escape, the
+          the card to its neighbors while vertical pointer gestures move along one continuous
+          four-detent axis (rail → expanded photo → chat → full chat): slow drags peek through
+          states and settle on the nearest detent, while a short flick moves one state from the
+          gesture origin. Vertical wheel steps through the same four states with animated
+          transitions, and vertical gestures never scroll the rail to another story. Clicking a
+          card expands it photo-only in one smooth motion; use the comments toggle to open story
+          chat. Escape, the
           close button, or double click / double tap also collapses it back to its slot, re-centered.
           Expanding also morphs the story dock into the reply bar at the bottom; sending opens chat
           and appends a local comment. The scroll indicator bar lives inside the component with the

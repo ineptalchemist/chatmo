@@ -1,9 +1,11 @@
-// D46 experimental single-component StoryCarousel runtime:
+// D46 single-component StoryCarousel runtime:
 // - rail <-> expanded state machine on one set of cards (no page switch)
 // - FLIP growth in place, siblings slide aside, collapse re-centers the slot
 // - expanded swipe/arrows/dots hand the expansion card-to-card
 // - circular ring for 3+ cards; a 2-card rail is linear (no wrap/ghost peeks)
-// - vertical lift-to-reveal underlay chat, comment mode toggle, local comment append
+// - continuous vertical detent axis (rail -> expanded photo -> chat -> full
+//   chat) for slow drags and wheel/trackpad, with single-step flick settling
+// - comment mode toggle, local comment append and optimistic live comments
 // Bundled via StoryCarousel.astro; ClientRouter-safe with AbortController teardown.
 import { newSubmissionId } from '../../shared/story-submission';
 import { prefersReducedMotion } from '../layouts/smooth-scroll';
@@ -76,7 +78,6 @@ interface GestureState {
   lastTime: number;
   axis: 'pending' | 'horizontal' | 'vertical';
   velocityX: number;
-  velocityY: number;
   moved: boolean;
   fromChatList: boolean;
   chatCanScrollUp: boolean;
@@ -87,7 +88,10 @@ interface GestureState {
   railStartPx: number;
   railVelocity: number;
   railFlickVelocity: number;
+  railFlickVelocityY: number;
   railGeom: RailDragGeometry | null;
+  verticalStartPos: number;
+  verticalStartDetent: number;
 }
 
 interface RailWheelState {
@@ -171,6 +175,13 @@ const RAIL_NOTCH_SPRING_OMEGA = 0.02;
 const RAIL_NOTCH_DAMPING_RATIO = 0.8;
 const RAIL_NOTCH_SNAP_EPSILON_PX = 0.2;
 const RAIL_NOTCH_SNAP_EPSILON_SPEED = 0.012;
+// Experimental vertical detent axis: one continuous position from the reduced
+// rail (0) through expanded photo, chat-open and full chat.
+const VERTICAL_FLICK_SMOOTHING_MS = 110;
+const VERTICAL_FLICK_RELEASE_DECAY_MS = 160;
+const VERTICAL_FLICK_MIN_VELOCITY = 0.25;
+const VERTICAL_FLICK_MAX_DURATION_MS = 240;
+const VERTICAL_MAX_SAMPLE_VELOCITY = 1.5;
 const RAIL_WHEEL_NOTCH_IDLE_MS = 90;
 const RAIL_MOMENTUM_MAX_FRAME_MS = 40;
 // One rail step only: a card starts its wipe/restore once the adjacent card
@@ -179,9 +190,6 @@ const RAIL_FOCUS_FADE_REACH = 1;
 const RAIL_FOCUS_WIPE_SOFT_PCT = 14;
 const RAIL_FOCUS_OPACITY_RAMP = 5;
 const RAIL_IMAGE_ZOOM = 1.04;
-const WHEEL_LOCK_MS = 160;
-const WHEEL_STEP_DELTA = 22;
-const WHEEL_IDLE_MS = 180;
 const CHAT_WHEEL_LOCK_MS = 260;
 const CHAT_REVEAL_FRACTION = 0.42;
 const FULL_CHAT_BOTTOM_GAP = 112;
@@ -190,9 +198,6 @@ const FULL_CHAT_REVEAL_FRACTION = 0.68;
 const FULL_CHAT_PAD_TOP = 14;
 const FULL_CHAT_PAD_X = 20;
 const FULL_CHAT_PAD_BOTTOM = 80;
-const CHAT_SWIPE_THRESHOLD_PX = 44;
-const VERTICAL_DETENT_SNAP_FRACTION = 0.45;
-const DISMISS_VELOCITY_PROJECTION_MS = 140;
 const COMMENT_TONES = ['rose', 'iris', 'foam', 'gold'] as const;
 const COMMENT_TIMEOUT_MS = 12_000;
 const COMMENT_ERROR = "Couldn't add your comment. Try again.";
@@ -296,10 +301,10 @@ function advanceRailNotchSnap(
   residual: number,
   velocity: number,
   dt: number,
+  omega = RAIL_NOTCH_SPRING_OMEGA,
+  zeta = RAIL_NOTCH_DAMPING_RATIO,
 ): { residual: number; velocity: number } {
   if (dt <= 0) return { residual, velocity };
-  const omega = RAIL_NOTCH_SPRING_OMEGA;
-  const zeta = RAIL_NOTCH_DAMPING_RATIO;
   if (zeta >= 1) {
     const decay = Math.exp(-omega * dt);
     const b = velocity + omega * residual;
@@ -495,8 +500,6 @@ function setupCarousel(root: HTMLElement): void {
   let chatMode: 'comments' | 'room' =
     root.dataset.chatMode === 'room' ? 'room' : 'comments';
   let wheelLockedUntil = 0;
-  let wheelLastAt = 0;
-  let wheelAccumulator = 0;
   let railWheel: RailWheelState | null = null;
   let railMomentum: RailMomentumState | null = null;
   let railResidual = 0;
@@ -504,6 +507,12 @@ function setupCarousel(root: HTMLElement): void {
   let expandedMomentum: RailMomentumState | null = null;
   let expandedResidual = 0;
   let expandedPhysicsGeom: ExpandedPhysicsGeometry | null = null;
+  let verticalPos = 0;
+  let verticalGeom: RailDragGeometry | null = null;
+  let verticalActive = false;
+  let verticalDrawFrame = 0;
+  let verticalPendingGeom: RailDragGeometry | null = null;
+  let verticalPendingPos = 0;
   let railFocusStep = 0;
   const cardFocusCache = new WeakMap<HTMLElement, string>();
   let suppressClick = false;
@@ -536,6 +545,7 @@ function setupCarousel(root: HTMLElement): void {
 
   function cancelAnimations(): void {
     ringAnimationToken += 1;
+    root.classList.remove('is-expanded-handoff');
     for (const animation of animations) {
       try {
         animation.cancel();
@@ -779,9 +789,15 @@ function setupCarousel(root: HTMLElement): void {
     // Each card wipes from its center-facing edge: cards to the right of the
     // focused slot reveal left-to-right, cards to the left reveal right-to-left.
     const rtl = signedOffsetPx < 0;
-    const key = `${eased.toFixed(4)}:${rtl ? 'rtl' : 'ltr'}`;
+    const focusProgress = state === 'expanded' ? progress : 0;
+    const chatProgress = state === 'expanded' && chatOpen ? progress : 0;
+    const key = `${eased.toFixed(4)}:${rtl ? 'rtl' : 'ltr'}:${focusProgress.toFixed(4)}:${chatProgress.toFixed(4)}`;
     if (cardFocusCache.get(card) === key) return;
     cardFocusCache.set(card, key);
+    // Expose linear center proximity so horizontal card handoffs can tie each
+    // card's chrome and chat reveal to its actual swipe position.
+    card.style.setProperty('--sc-card-focus-p', focusProgress.toFixed(4));
+    card.style.setProperty('--sc-card-chat-p', chatProgress.toFixed(4));
     const wipeStart = eased * 100;
     const wipeEnd = wipeStart + RAIL_FOCUS_WIPE_SOFT_PCT;
     const scale = 1 + (RAIL_IMAGE_ZOOM - 1) * (1 - eased);
@@ -848,24 +864,57 @@ function setupCarousel(root: HTMLElement): void {
     });
   }
 
-  function updateRailFocusFadesFromRects(): void {
-    if (!viewport) return;
-    const step = currentFocusStep();
-    const reach = railFocusReach(step);
-    const viewportRect = viewport.getBoundingClientRect();
-    const center = viewportRect.left + viewportRect.width / 2;
-    const entries: { el: HTMLElement; card: HTMLElement | undefined }[] = [
-      ...cards.map((card) => ({ el: card, card })),
-      ...ghostSlots
-        .filter((ghost) => !ghost.el.hidden)
-        .map((ghost) => ({ el: ghost.card, card: ghost.card })),
-    ];
-    entries.forEach(({ el, card }) => {
-      if (!card) return;
-      const rect = el.getBoundingClientRect();
-      if (rect.width <= 0 && rect.height <= 0) return;
-      applyRailFocusFade(card, rect.left + rect.width / 2 - center, reach);
-    });
+  function viewportCenterX(): number {
+    if (!viewport) return 0;
+    const rect = viewport.getBoundingClientRect();
+    return rect.left + rect.width / 2;
+  }
+
+  function captureFocusCenters(targets: HTMLElement[]): Map<HTMLElement, number> {
+    const centers = new Map<HTMLElement, number>();
+    for (const target of targets) {
+      const rect = target.getBoundingClientRect();
+      centers.set(target, rect.left + rect.width / 2);
+    }
+    return centers;
+  }
+
+  function animateRailFocusFades(
+    targets: HTMLElement[],
+    before: Map<HTMLElement, number>,
+    after: Map<HTMLElement, number>,
+    viewportCenter: number,
+    reach: number,
+    reference: Animation | undefined,
+    token: number,
+  ): void {
+    if (!reference) return;
+    const start = performance.now();
+    const apply = (progress: number): void => {
+      for (const card of targets) {
+        const from = before.get(card);
+        const to = after.get(card) ?? from;
+        if (from === undefined || to === undefined) continue;
+        applyRailFocusFade(card, from + (to - from) * progress - viewportCenter, reach);
+      }
+    };
+    apply(0);
+    const tickFocus = (): void => {
+      if (token !== ringAnimationToken) return;
+      const progress = reference.effect?.getComputedTiming().progress;
+      const eased =
+        typeof progress === 'number'
+          ? progress
+          : reference.currentTime !== null &&
+              Number(reference.currentTime) >= SETTLE_DURATION_MS
+            ? 1
+            : 0;
+      apply(eased);
+      if (performance.now() - start < SETTLE_DURATION_MS + 32) {
+        requestAnimationFrame(tickFocus);
+      }
+    };
+    requestAnimationFrame(tickFocus);
   }
 
   function applyRingLayout(): void {
@@ -1333,12 +1382,17 @@ function setupCarousel(root: HTMLElement): void {
     ensureGhostCopies(slides.length, copiesPerSlide);
     const activeGhosts = ghostSlots.filter((ghost) => !ghost.el.hidden);
     const visualSlots = [...slots, ...activeGhosts.map((ghost) => ghost.el)];
+    const focusTargets = [...cards, ...activeGhosts.map((ghost) => ghost.card)];
+    const focusBefore = captureFocusCenters(focusTargets);
+    const focusCenter = viewportCenterX();
     const beforeLefts = visualSlots.map((slot) => slot.getBoundingClientRect().left);
     const oldRealOffsets = [...slotOffsets];
     const oldGhostOffsets = activeGhosts.map((ghost) => ghost.offset);
 
     applyCollapsedShift(oldRealOffsets, oldGhostOffsets, delta, metrics, activeGhosts);
     const afterLefts = visualSlots.map((slot) => slot.getBoundingClientRect().left);
+    const focusAfter = captureFocusCenters(focusTargets);
+    const focusReach = railFocusReach(currentFocusStep());
 
     const token = ringAnimationToken;
     let remaining = visualSlots.length;
@@ -1349,16 +1403,7 @@ function setupCarousel(root: HTMLElement): void {
       applyRingLayout();
     };
 
-    const focusStart = performance.now();
-    const tickFocus = (): void => {
-      if (token !== ringAnimationToken) return;
-      updateRailFocusFadesFromRects();
-      if (performance.now() - focusStart < SETTLE_DURATION_MS + 32) {
-        requestAnimationFrame(tickFocus);
-      }
-    };
-    requestAnimationFrame(tickFocus);
-
+    const focusAnimations: Animation[] = [];
     visualSlots.forEach((slot, index) => {
       const before = beforeLefts[index];
       const after = afterLefts[index];
@@ -1380,8 +1425,18 @@ function setupCarousel(root: HTMLElement): void {
         { duration: SETTLE_DURATION_MS, easing: SETTLE_EASING, fill: 'none' },
       );
       animations.push(animation);
+      focusAnimations.push(animation);
       animation.addEventListener('finish', finishOne, { once: true });
     });
+    animateRailFocusFades(
+      focusTargets,
+      focusBefore,
+      focusAfter,
+      focusCenter,
+      focusReach,
+      focusAnimations[0],
+      token,
+    );
   }
 
   function setFocusDirection(delta: number): void {
@@ -1404,6 +1459,7 @@ function setupCarousel(root: HTMLElement): void {
     const hadAnimations = hasRunningAnimations();
     stopRailMomentum();
     cancelExpandedMotion();
+    cancelVerticalMotion();
     cancelAnimations();
     if (hadAnimations) {
       resetDragVisuals();
@@ -1447,6 +1503,9 @@ function setupCarousel(root: HTMLElement): void {
       const copiesPerSlide = ghostCopiesPerSlide(oldMetrics, slides.length);
       ensureGhostCopies(slides.length, copiesPerSlide);
       const activeGhosts = ghostSlots.filter((ghost) => !ghost.el.hidden);
+      const focusTargets = [...cards, ...activeGhosts.map((ghost) => ghost.card)];
+      const focusBefore = captureFocusCenters(focusTargets);
+      const focusCenter = viewportCenterX();
       const beforeCards = cards.map((card) => card.getBoundingClientRect());
       const beforeGhosts = activeGhosts.map((ghost) => ({
         el: ghost.el,
@@ -1464,6 +1523,7 @@ function setupCarousel(root: HTMLElement): void {
       selectedIndex = targetIndex;
       chatOpen = nextChatOpen;
       chatFull = nextChatFull;
+      root.classList.add('is-expanded-handoff');
       syncStateChrome();
       emitStateChange();
       if (chatOpen) scrollChatToModeEdge(targetIndex);
@@ -1491,12 +1551,15 @@ function setupCarousel(root: HTMLElement): void {
       railResidual = 0;
 
       const afterCards = cards.map((card) => card.getBoundingClientRect());
+      const focusAfter = captureFocusCenters(focusTargets);
+      const focusReach = railFocusReach(currentFocusStep());
       const token = ringAnimationToken;
       let remaining = cards.length + activeGhosts.length;
       const finishOne = (): void => {
         if (token !== ringAnimationToken) return;
         remaining -= 1;
         if (remaining > 0) return;
+        root.classList.remove('is-expanded-handoff');
         applyRingLayout();
       };
 
@@ -1549,6 +1612,7 @@ function setupCarousel(root: HTMLElement): void {
         })
         .filter((spec): spec is NonNullable<typeof spec> => spec !== null);
 
+      const focusAnimations: Animation[] = [];
       ghostSpecs.forEach(({ ghost, before, after }) => {
         const x = Number.parseFloat(ghost.el.style.getPropertyValue('--sc-offset-x')) || 0;
         const dx = before - after;
@@ -1560,6 +1624,7 @@ function setupCarousel(root: HTMLElement): void {
           { duration: SETTLE_DURATION_MS, easing: SETTLE_EASING, fill: 'none' },
         );
         animations.push(animation);
+        focusAnimations.push(animation);
         animation.addEventListener('finish', finishOne, { once: true });
       });
 
@@ -1588,21 +1653,21 @@ function setupCarousel(root: HTMLElement): void {
               { duration: SETTLE_DURATION_MS, easing: SETTLE_EASING, fill: 'none' },
             );
         animations.push(animation);
+        focusAnimations.push(animation);
         animation.addEventListener('finish', finishOne, { once: true });
       });
 
       // Drive each card's placeholder wipe from its animated center distance,
       // matching the collapsed rail's physical focus transition.
-      updateRailFocusFadesFromRects();
-      const focusStart = performance.now();
-      const tickFocus = (): void => {
-        if (token !== ringAnimationToken) return;
-        updateRailFocusFadesFromRects();
-        if (performance.now() - focusStart < SETTLE_DURATION_MS + 32) {
-          requestAnimationFrame(tickFocus);
-        }
-      };
-      requestAnimationFrame(tickFocus);
+      animateRailFocusFades(
+        focusTargets,
+        focusBefore,
+        focusAfter,
+        focusCenter,
+        focusReach,
+        focusAnimations[0],
+        token,
+      );
       return;
     }
 
@@ -1815,6 +1880,8 @@ function setupCarousel(root: HTMLElement): void {
       card.style.removeProperty('--sc-chat-drag');
       card.style.removeProperty('--sc-rail-chat-p');
       card.style.removeProperty('--sc-chat-reveal');
+      card.style.removeProperty('--sc-card-focus-p');
+      card.style.removeProperty('--sc-card-chat-p');
       card.style.removeProperty('transform');
       card.style.removeProperty('width');
       card.style.removeProperty('height');
@@ -1845,6 +1912,7 @@ function setupCarousel(root: HTMLElement): void {
     root.classList.remove('is-dismissing');
     root.classList.remove('is-rail-dragging');
     root.classList.remove('is-expanded-dragging');
+    root.classList.remove('is-expanded-handoff');
     root.classList.remove('is-chat-full-dragging');
     root.dataset.chatFull = chatFull ? 'true' : 'false';
   }
@@ -1965,6 +2033,7 @@ function setupCarousel(root: HTMLElement): void {
     expandedResidual = residual;
     const geom = expandedPhysicsGeom;
     const phase = residual / geom.base;
+    const focusReach = railFocusReach(geom.base);
     root.classList.add('is-expanded-dragging');
 
     const geometryFor = (offset: number) => {
@@ -1984,6 +2053,7 @@ function setupCarousel(root: HTMLElement): void {
       if (!card) return;
       const offset = Number.parseFloat(slot.dataset.offset ?? '0') || 0;
       const { x, width, height } = geometryFor(offset);
+      applyRailFocusFade(card, x, focusReach);
       const absoluteActive =
         geom.fullChat && chatFull && card.dataset.active === 'true';
       if (absoluteActive) {
@@ -2010,6 +2080,7 @@ function setupCarousel(root: HTMLElement): void {
     ghostSlots.forEach((ghost) => {
       if (ghost.el.hidden) return;
       const { x, width, height } = geometryFor(ghost.offset);
+      applyRailFocusFade(ghost.card, x, focusReach);
       ghost.el.style.setProperty('--sc-offset-x', `${x}px`);
       ghost.card.style.removeProperty('transform');
       ghost.card.style.removeProperty('top');
@@ -2019,8 +2090,6 @@ function setupCarousel(root: HTMLElement): void {
       ghost.card.style.width = `${width}px`;
       ghost.card.style.height = `${height}px`;
     });
-
-    updateRailFocusFadesFromRects();
   }
 
   function expandedScrollTarget(startIndex: number, px: number): {
@@ -2677,9 +2746,9 @@ function setupCarousel(root: HTMLElement): void {
     const f = Math.max(0, Math.min(1, fullP));
     const host = root.closest<HTMLElement>('.stories-screen, .app-shell, .frame, .screen');
     root.classList.add('is-rail-dragging', 'is-gesturing');
+    root.dataset.chatFull = 'false';
     if (f > 0) {
       root.classList.add('is-chat-full-dragging');
-      root.dataset.chatFull = 'false';
     } else {
       root.classList.remove('is-chat-full-dragging');
     }
@@ -2751,6 +2820,145 @@ function setupCarousel(root: HTMLElement): void {
       if (ghost.el.hidden) return;
       ghost.el.style.setProperty('--sc-offset-x', `${offsetAt(ghost.offset)}px`);
     });
+  }
+
+  // Experimental vertical detent axis: [reduced, expanded photo, chat, full
+  // chat] are four positions along one continuous upward-drag coordinate, so
+  // pointer drag and vertical wheel can move smoothly through them and settle
+  // with spring physics instead of firing discrete state transitions.
+  function verticalDetents(geom: RailDragGeometry): [number, number, number, number] {
+    const d1 = geom.expandDistance;
+    const d2 = d1 + geom.revealPx;
+    return [0, d1, d2, d2 + geom.fullDistance];
+  }
+
+  function verticalDetentForState(): number {
+    if (state === 'collapsed') return 0;
+    if (!chatOpen) return 1;
+    return chatFull ? 3 : 2;
+  }
+
+  function clampVerticalPos(geom: RailDragGeometry, pos: number): number {
+    const max = verticalDetents(geom)[3];
+    return Math.max(0, Math.min(max, pos));
+  }
+
+  function nearestVerticalDetent(
+    detents: [number, number, number, number],
+    pos: number,
+  ): number {
+    let best = 0;
+    let bestDistance = Math.abs(detents[0] - pos);
+    for (let index = 1; index < detents.length; index += 1) {
+      const distance = Math.abs(detents[index] - pos);
+      if (distance < bestDistance) {
+        best = index;
+        bestDistance = distance;
+      }
+    }
+    return best;
+  }
+
+  function cancelPendingVerticalDraw(): void {
+    if (verticalDrawFrame) {
+      cancelAnimationFrame(verticalDrawFrame);
+      verticalDrawFrame = 0;
+    }
+    verticalPendingGeom = null;
+  }
+
+  function queueVerticalPosition(geom: RailDragGeometry, pos: number): void {
+    verticalPendingGeom = geom;
+    verticalPendingPos = pos;
+    if (verticalDrawFrame) return;
+    verticalDrawFrame = requestAnimationFrame(() => {
+      verticalDrawFrame = 0;
+      const pendingGeom = verticalPendingGeom;
+      verticalPendingGeom = null;
+      if (pendingGeom) applyVerticalPosition(pendingGeom, verticalPendingPos);
+    });
+  }
+
+  function flushPendingVerticalDraw(): void {
+    if (verticalDrawFrame) {
+      cancelAnimationFrame(verticalDrawFrame);
+      verticalDrawFrame = 0;
+    }
+    const pendingGeom = verticalPendingGeom;
+    verticalPendingGeom = null;
+    if (pendingGeom) applyVerticalPosition(pendingGeom, verticalPendingPos);
+  }
+
+  function applyVerticalPosition(geom: RailDragGeometry, pos: number): void {
+    const clamped = clampVerticalPos(geom, pos);
+    verticalActive = true;
+    verticalGeom = geom;
+    verticalPos = clamped;
+    const d1 = geom.expandDistance;
+    const d2 = d1 + geom.revealPx;
+    let expandP = 1;
+    let chatP = 1;
+    let fullP = 0;
+    if (clamped <= d1) {
+      expandP = clamped / d1;
+      chatP = 0;
+    } else if (clamped <= d2) {
+      chatP = (clamped - d1) / geom.revealPx;
+    } else {
+      fullP = (clamped - d2) / geom.fullDistance;
+    }
+    applyRailDragVisuals(geom, expandP, chatP, fullP);
+  }
+
+  function cancelVerticalMotion(): void {
+    cancelPendingVerticalDraw();
+    if (!verticalActive && !verticalGeom) return;
+    verticalActive = false;
+    verticalGeom = null;
+    verticalPos = 0;
+    resetDragVisuals();
+  }
+
+  function finishVerticalDrag(
+    geom: RailDragGeometry | null,
+    pos: number,
+    flickVelocityY: number,
+    originDetent: number,
+    cancelled: boolean,
+  ): void {
+    if (cancelled || !geom) {
+      cancelVerticalMotion();
+      applyRingLayout();
+      return;
+    }
+    const detents = verticalDetents(geom);
+    let targetIndex: number;
+    if (Math.abs(flickVelocityY) >= VERTICAL_FLICK_MIN_VELOCITY) {
+      // A flick always moves exactly one detent from where the gesture began:
+      // up opens the next deeper state, down closes one state.
+      const delta = Math.sign(flickVelocityY) < 0 ? 1 : -1;
+      targetIndex = Math.max(0, Math.min(3, originDetent + delta));
+    } else {
+      // A slow drag settles on whichever detent the card was pulled nearest to.
+      targetIndex = nearestVerticalDetent(detents, clampVerticalPos(geom, pos));
+    }
+    const nextState = targetIndex === 0 ? 'collapsed' : 'expanded';
+    const options = {
+      openChat: targetIndex >= 2,
+      fullChat: targetIndex >= 3,
+    };
+    if (prefersReducedMotion()) {
+      cancelVerticalMotion();
+      applyState(nextState, selectedIndex, { animate: false, ...options });
+      return;
+    }
+    // Keep the dragged frame as the FLIP start; applyState() resets the drag
+    // visuals itself after capturing the before-rects.
+    verticalActive = false;
+    verticalGeom = null;
+    verticalPos = 0;
+    cancelPendingVerticalDraw();
+    applyState(nextState, selectedIndex, { animate: true, ...options });
   }
 
   // Controls
@@ -2847,9 +3055,9 @@ function setupCarousel(root: HTMLElement): void {
     { signal },
   );
 
-  // Wheel: horizontal trackpad/shift-wheel browses cards. Vertical wheel walks
-  // the vertical detents (rail -> expanded -> chat -> full chat, and back)
-  // instead of scrolling the rail to other stories.
+  // Wheel: horizontal trackpad/shift-wheel browses cards. Vertical wheel steps
+  // through the four detents (rail -> expanded -> chat -> full chat, and back)
+  // with animated state transitions instead of tracking slow drag positions.
   viewport.addEventListener(
     'wheel',
     (event) => {
@@ -2861,8 +3069,7 @@ function setupCarousel(root: HTMLElement): void {
       const chatHit = wheelTarget?.closest('.story-carousel__chat');
       if (chatHit && !isHorizontal) {
         // Scrolling inside the story chat belongs to the chat, never to closing
-        // the card. At a list edge it may still extend between chat and full.
-        // Horizontal wheel/trackpad still browses cards across expanded modes.
+        // the card. At a list edge it may still step between chat and full.
         if (state !== 'expanded' || !chatOpen) return;
         if (Math.abs(event.deltaY) < 18) return;
         const list = chatHit.querySelector<HTMLElement>('.story-carousel__chat-list');
@@ -3090,7 +3297,6 @@ function setupCarousel(root: HTMLElement): void {
         lastTime: performance.now(),
         axis: 'pending',
         velocityX: 0,
-        velocityY: 0,
         moved: false,
         fromChatList,
         chatCanScrollUp,
@@ -3101,7 +3307,10 @@ function setupCarousel(root: HTMLElement): void {
         railStartPx: state === 'collapsed' ? railResidual : expandedResidual,
         railVelocity: 0,
         railFlickVelocity: 0,
+        railFlickVelocityY: 0,
         railGeom: null,
+        verticalStartPos: verticalPos,
+        verticalStartDetent: verticalDetentForState(),
       };
     },
     { signal },
@@ -3140,7 +3349,6 @@ function setupCarousel(root: HTMLElement): void {
         lastTime: performance.now(),
         axis: 'pending',
         velocityX: 0,
-        velocityY: 0,
         moved: false,
         fromChatList: false,
         chatCanScrollUp: false,
@@ -3151,7 +3359,10 @@ function setupCarousel(root: HTMLElement): void {
         railStartPx: expandedResidual,
         railVelocity: 0,
         railFlickVelocity: 0,
+        railFlickVelocityY: 0,
         railGeom: null,
+        verticalStartPos: verticalPos,
+        verticalStartDetent: verticalDetentForState(),
       };
       try {
         viewport.setPointerCapture(event.pointerId);
@@ -3172,9 +3383,16 @@ function setupCarousel(root: HTMLElement): void {
       const dt = now - gesture.lastTime;
       if (dt > 0) {
         const instantX = (event.clientX - gesture.lastX) / dt;
+        const instantY = (event.clientY - gesture.lastY) / dt;
         const expandedDrag = state === 'expanded';
         gesture.velocityX = instantX;
-        gesture.velocityY = (event.clientY - gesture.lastY) / dt;
+        gesture.railFlickVelocityY = smoothRailVelocity(
+          gesture.railFlickVelocityY,
+          instantY,
+          dt,
+          VERTICAL_FLICK_SMOOTHING_MS,
+          VERTICAL_MAX_SAMPLE_VELOCITY,
+        );
         gesture.railVelocity = smoothRailVelocity(
           gesture.railVelocity,
           instantX,
@@ -3230,88 +3448,32 @@ function setupCarousel(root: HTMLElement): void {
       if (gesture.axis === 'vertical') {
         const card = activeCard();
         if (!card) return;
-        if (state === 'collapsed') {
-          if (dy < 0) {
-            const geom =
-              gesture.railGeom ?? (gesture.railGeom = measureRailDragGeometry());
-            if (!geom) return;
-            const up = -dy;
-            const expandP = Math.min(1, up / geom.expandDistance);
-            const remaining = Math.max(0, up - geom.expandDistance);
-            const chatP = Math.min(1, remaining / geom.revealPx);
-            const fullP = Math.max(
-              0,
-              Math.min(1, (remaining - geom.revealPx) / geom.fullDistance),
+        let geom = gesture.railGeom;
+        if (!geom) {
+          if (verticalActive && verticalGeom) {
+            geom = verticalGeom;
+            gesture.verticalStartPos = verticalPos;
+            gesture.verticalStartDetent = nearestVerticalDetent(
+              verticalDetents(geom),
+              verticalPos,
             );
-            applyRailDragVisuals(geom, expandP, chatP, fullP);
-          } else if (gesture.railGeom) {
-            applyRailDragVisuals(gesture.railGeom, 0, 0);
-          }
-        } else {
-          const geom =
-            gesture.railGeom ?? (gesture.railGeom = measureRailDragGeometry());
-          if (!geom) return;
-          if (gesture.startedFull) {
-            if (dy <= 0) {
-              applyRailDragVisuals(geom, 1, 1, 1);
-            } else if (dy <= geom.fullDistance) {
-              applyRailDragVisuals(
-                geom,
-                1,
-                1,
-                Math.max(0, 1 - dy / geom.fullDistance),
-              );
-            } else if (dy <= geom.fullDistance + geom.revealPx) {
-              const cp = Math.max(
-                0,
-                1 - (dy - geom.fullDistance) / geom.revealPx,
-              );
-              applyRailDragVisuals(geom, 1, cp, 0);
-            } else {
-              const p = Math.max(
-                0,
-                1 -
-                  (dy - geom.fullDistance - geom.revealPx) / geom.expandDistance,
-              );
-              applyRailDragVisuals(geom, p, 0, 0);
-            }
-          } else if (chatOpen) {
-            if (dy <= 0) {
-              applyRailDragVisuals(
-                geom,
-                1,
-                1,
-                Math.min(1, -dy / geom.fullDistance),
-              );
-            } else if (dy <= geom.revealPx) {
-              // Close chat first: the photo follows the finger over the sheet.
-              applyRailDragVisuals(geom, 1, Math.max(0, 1 - dy / geom.revealPx));
-            } else {
-              // Past the sheet: keep shrinking the card toward the rail.
-              const extra = dy - geom.revealPx;
-              applyRailDragVisuals(
-                geom,
-                Math.max(0, 1 - extra / geom.expandDistance),
-                0,
-              );
-            }
-          } else if (dy < 0) {
-            // Opening chat from the photo-only card: surface follows the finger,
-            // then spills into the full-screen chat phase as the swipe continues.
-            const up = -dy;
-            const chatP = Math.min(1, up / geom.revealPx);
-            const fullP = Math.max(
-              0,
-              Math.min(1, (up - geom.revealPx) / geom.fullDistance),
-            );
-            applyRailDragVisuals(geom, 1, chatP, fullP);
-          } else if (dy > 0) {
-            // Shrinking the photo-only card toward the rail, 1:1 with the finger.
-            applyRailDragVisuals(geom, Math.max(0, 1 - dy / geom.expandDistance), 0);
           } else {
-            applyRailDragVisuals(geom, 1, 0);
+            geom = measureRailDragGeometry();
+            if (!geom) return;
+            gesture.verticalStartDetent = verticalDetentForState();
+            gesture.verticalStartPos =
+              verticalDetents(geom)[gesture.verticalStartDetent];
           }
+          gesture.railGeom = geom;
         }
+        // Slow drags can push the card up through every detent to peek at the
+        // chat progressively; a flick still settles one state from where the
+        // gesture started (see finishVerticalDrag).
+        const pos = clampVerticalPos(geom, gesture.verticalStartPos - dy);
+        verticalActive = true;
+        verticalGeom = geom;
+        verticalPos = pos;
+        queueVerticalPosition(geom, pos);
       } else if (gesture.axis === 'horizontal') {
         if (state === 'collapsed') {
           applyCollapsedRailDrag(gesture.railStartIndex, gesture.railStartPx + dx);
@@ -3352,6 +3514,20 @@ function setupCarousel(root: HTMLElement): void {
     const flickVelocityMagnitude =
       Math.max(recentFlickVelocityX, Math.abs(averageVelocityX)) *
       Math.exp(-idleMs / flickDecayMs);
+    const averageVelocityY = dy / gestureDurationMs;
+    const recentFlickVelocityY =
+      Math.sign(finished.railFlickVelocityY) === Math.sign(dy)
+        ? Math.abs(finished.railFlickVelocityY)
+        : 0;
+    const verticalFlickMagnitude =
+      Math.max(recentFlickVelocityY, Math.abs(averageVelocityY)) *
+      Math.exp(-idleMs / VERTICAL_FLICK_RELEASE_DECAY_MS);
+    const verticalFlickVelocity =
+      gestureDurationMs <= VERTICAL_FLICK_MAX_DURATION_MS &&
+      Math.abs(dy) >= RAIL_FLICK_MIN_DISTANCE_PX &&
+      verticalFlickMagnitude >= VERTICAL_FLICK_MIN_VELOCITY
+        ? Math.sign(dy) * verticalFlickMagnitude
+        : 0;
 
     if (!finished.moved) {
       root.classList.remove('is-gesturing');
@@ -3398,225 +3574,19 @@ function setupCarousel(root: HTMLElement): void {
     if (endedAxis === 'vertical') {
       const geom = finished.railGeom;
       if (cancelled || !geom) {
-        resetDragVisuals();
+        if (verticalActive || verticalGeom) cancelVerticalMotion();
+        else resetDragVisuals();
         applyRingLayout();
         return;
       }
-      if (state === 'collapsed') {
-        if (dy >= 0) {
-          // Vertical down on the rail has no target; let the card settle back.
-          resetDragVisuals();
-          applyRingLayout();
-          return;
-        }
-        const up = -dy;
-        const projectedUp =
-          up + Math.max(0, -finished.velocityY) * DISMISS_VELOCITY_PROJECTION_MS;
-        if (up < geom.expandDistance) {
-          const p = Math.min(1, up / geom.expandDistance);
-          const projectedP = projectedUp / geom.expandDistance;
-          if (
-            p >= VERTICAL_DETENT_SNAP_FRACTION ||
-            projectedP >= VERTICAL_DETENT_SNAP_FRACTION
-          ) {
-            applyState('expanded', selectedIndex, {
-              animate: true,
-              openChat: false,
-              fullChat: false,
-            });
-          } else {
-            applyState('collapsed', selectedIndex, { animate: true });
-          }
-          return;
-        }
-        const projectedChat = projectedUp - geom.expandDistance;
-        const projectedFullP = Math.max(
-          0,
-          (projectedUp - geom.expandDistance - geom.revealPx) / geom.fullDistance,
-        );
-        if (projectedFullP >= VERTICAL_DETENT_SNAP_FRACTION) {
-          applyState('expanded', selectedIndex, {
-            animate: true,
-            openChat: true,
-            fullChat: true,
-          });
-        } else if (projectedChat >= CHAT_SWIPE_THRESHOLD_PX) {
-          applyState('expanded', selectedIndex, {
-            animate: true,
-            openChat: true,
-            fullChat: false,
-          });
-        } else {
-          applyState('expanded', selectedIndex, {
-            animate: true,
-            openChat: false,
-            fullChat: false,
-          });
-        }
-        return;
-      }
-
-      if (chatFull || finished.startedFull) {
-        if (dy <= 0) {
-          applyState('expanded', selectedIndex, {
-            animate: true,
-            openChat: true,
-            fullChat: true,
-          });
-          return;
-        }
-        const projected = dy + finished.velocityY * DISMISS_VELOCITY_PROJECTION_MS;
-        if (dy <= geom.fullDistance) {
-          const projectedFullP = 1 - projected / geom.fullDistance;
-          if (projectedFullP >= VERTICAL_DETENT_SNAP_FRACTION) {
-            applyState('expanded', selectedIndex, {
-              animate: true,
-              openChat: true,
-              fullChat: true,
-            });
-          } else {
-            applyState('expanded', selectedIndex, {
-              animate: true,
-              openChat: true,
-              fullChat: false,
-            });
-          }
-          return;
-        }
-        if (dy <= geom.fullDistance + geom.revealPx) {
-          const projectedChat = projected - geom.fullDistance;
-          if (projectedChat >= CHAT_SWIPE_THRESHOLD_PX) {
-            applyState('expanded', selectedIndex, {
-              animate: true,
-              openChat: false,
-              fullChat: false,
-            });
-          } else {
-            applyState('expanded', selectedIndex, {
-              animate: true,
-              openChat: true,
-              fullChat: false,
-            });
-          }
-          return;
-        }
-        const extra = dy - geom.fullDistance - geom.revealPx;
-        const projectedExtra = Math.max(
-          0,
-          projected - geom.fullDistance - geom.revealPx,
-        );
-        const collapseAt = geom.expandDistance * VERTICAL_DETENT_SNAP_FRACTION;
-        if (extra >= collapseAt || projectedExtra >= collapseAt) {
-          applyState('collapsed', selectedIndex, { animate: true });
-        } else {
-          applyState('expanded', selectedIndex, {
-            animate: true,
-            openChat: false,
-            fullChat: false,
-          });
-        }
-        return;
-      }
-
-      if (chatOpen) {
-        if (dy <= 0) {
-          const up = -dy;
-          const projectedUp =
-            up + Math.max(0, -finished.velocityY) * DISMISS_VELOCITY_PROJECTION_MS;
-          const projectedFullP = projectedUp / geom.fullDistance;
-          if (projectedFullP >= VERTICAL_DETENT_SNAP_FRACTION) {
-            applyState('expanded', selectedIndex, {
-              animate: true,
-              openChat: true,
-              fullChat: true,
-            });
-          } else {
-            applyState('expanded', selectedIndex, {
-              animate: true,
-              openChat: true,
-              fullChat: false,
-            });
-          }
-          return;
-        }
-        const projected = dy + finished.velocityY * DISMISS_VELOCITY_PROJECTION_MS;
-        if (dy <= geom.revealPx) {
-          if (projected >= CHAT_SWIPE_THRESHOLD_PX) {
-            applyState('expanded', selectedIndex, {
-              animate: true,
-              openChat: false,
-              fullChat: false,
-            });
-          } else {
-            applyState('expanded', selectedIndex, {
-              animate: true,
-              openChat: true,
-              fullChat: false,
-            });
-          }
-          return;
-        }
-        const extra = dy - geom.revealPx;
-        const projectedExtra = Math.max(0, projected - geom.revealPx);
-        const collapseAt = geom.expandDistance * VERTICAL_DETENT_SNAP_FRACTION;
-        if (extra >= collapseAt || projectedExtra >= collapseAt) {
-          applyState('collapsed', selectedIndex, { animate: true });
-        } else {
-          applyState('expanded', selectedIndex, {
-            animate: true,
-            openChat: false,
-            fullChat: false,
-          });
-        }
-        return;
-      }
-
-      // Expanded photo-only card.
-      if (dy > 0) {
-        const projected = dy + finished.velocityY * DISMISS_VELOCITY_PROJECTION_MS;
-        const collapseAt = geom.expandDistance * VERTICAL_DETENT_SNAP_FRACTION;
-        if (dy >= collapseAt || projected >= collapseAt) {
-          applyState('collapsed', selectedIndex, { animate: true });
-        } else {
-          applyState('expanded', selectedIndex, {
-            animate: true,
-            openChat: false,
-            fullChat: false,
-          });
-        }
-        return;
-      }
-      const up = Math.max(0, -dy);
-      const projectedUp =
-        up + Math.max(0, -finished.velocityY) * DISMISS_VELOCITY_PROJECTION_MS;
-      if (up > 0) {
-        const projectedFullP = Math.max(
-          0,
-          (projectedUp - geom.revealPx) / geom.fullDistance,
-        );
-        if (projectedFullP >= VERTICAL_DETENT_SNAP_FRACTION) {
-          applyState('expanded', selectedIndex, {
-            animate: true,
-            openChat: true,
-            fullChat: true,
-          });
-        } else if (projectedUp >= CHAT_SWIPE_THRESHOLD_PX) {
-          applyState('expanded', selectedIndex, {
-            animate: true,
-            openChat: true,
-            fullChat: false,
-          });
-        } else {
-          applyState('expanded', selectedIndex, {
-            animate: true,
-            openChat: false,
-            fullChat: false,
-          });
-        }
-        return;
-      }
-      resetDragVisuals();
-      applyRingLayout();
+      flushPendingVerticalDraw();
+      finishVerticalDrag(
+        geom,
+        verticalPos,
+        verticalFlickVelocity,
+        finished.verticalStartDetent,
+        cancelled,
+      );
       return;
     }
 
@@ -3802,6 +3772,7 @@ function setupCarousel(root: HTMLElement): void {
   // expansion anchored to the host's top edge.
   const onResize = (): void => {
     if (gesture || hasRunningAnimations()) return;
+    if (verticalActive) return;
     if (expandedWheel || expandedMomentum || expandedResidual !== 0) return;
     if (state === 'expanded' && root.dataset.chatFull !== 'true') updateExpandedLift();
     applyRingLayout();
@@ -3825,6 +3796,7 @@ function setupCarousel(root: HTMLElement): void {
     expandedWheel = null;
     stopRailMomentum();
     stopExpandedMomentum();
+    cancelPendingVerticalDraw();
   });
   // Initial paint
   root.dataset.focusDirection = root.dataset.focusDirection || 'ltr';
