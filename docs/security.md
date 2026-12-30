@@ -24,7 +24,7 @@ security issue publicly.
 | `security.yml` | dependencies | **pnpm audit --prod** for the root web package and `native/` (frozen install + `pnpm --dir native audit --prod`) |
 | `security.yml` | actions | **actionlint**: malformed or unsafe workflow syntax |
 | `codeql.yml` | analyze | GitHub **CodeQL** (javascript-typescript, security-and-quality) |
-| `deploy.yml` | deploy | after a push to `main` and all required checks are green, SSH-deploys that commit to the production VPS (repository secrets `DEPLOY_*`; no runner checkout) |
+| `deploy.yml` | deploy | after a push to `main` or a manual dispatch and all required checks are green on the target commit, SSH-deploys that commit to the production VPS (repository secrets `DEPLOY_*`; no runner checkout) |
 | `dependabot.yml` | - | weekly grouped PRs for npm (root and `/native`) and GitHub Actions |
 
 Code scanning comes from `codeql.yml` on push, pull requests and a weekly
@@ -48,9 +48,10 @@ coverage.
 `deploy.yml` uses the same router. Documentation, native-only and CI-only pushes
 finish green without SSH or service restart; production-affecting pushes wait for
 all ten exact-commit required checks, including `native`, to report `success`
-before using the existing SSH/health-check path. A manual dispatch keeps the
-current behaviour: deploy the dispatched `main` commit without waiting for push
-checks.
+before using the existing SSH/health-check path. A manual dispatch runs the same
+wait on the dispatched `main` commit; it has no check-wait bypass, so missing or
+pending checks keep it waiting up to 15 minutes and a failed check fails the job
+before SSH.
 
 Branch protection on `main` requires all ten check contexts on an
 up-to-date branch: the six `ci.yml` jobs (`check`, `test`, `native`, `e2e`,
