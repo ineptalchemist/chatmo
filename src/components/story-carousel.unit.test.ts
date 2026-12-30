@@ -221,7 +221,6 @@ describe('D46 single-component StoryCarousel', () => {
     expect(runtime).toContain('if (count === 2) return index - selected;');
     expect(runtime).toContain('if (count <= 2) return [];');
     expect(runtime).toContain('if (count <= 2) return 0;');
-    expect(runtime).toContain('const linearTwo = slides.length === 2;');
     expect(runtime).toContain('function indexForDelta(');
     expect(runtime).toContain('const raw = selectedIndex + delta;');
     expect(runtime).toContain('WHEEL_STEP_DELTA');

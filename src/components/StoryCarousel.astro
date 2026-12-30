@@ -194,24 +194,11 @@ function placeholderVariantFor(index: number): PlaceholderVariant {
     aria-label="Stories"
   >
     <div class="story-carousel__stage">
-      <button
-        class="story-carousel__arrow story-carousel__arrow--previous"
-        type="button"
-        aria-label="Previous story"
-      >
-        <span class="story-carousel__arrow-face" aria-hidden="true">
-          <svg viewBox="0 0 24 24">
-            <path d="M14.5 5.5 8 12l6.5 6.5" />
-          </svg>
-        </span>
-      </button>
-
       <div class="story-carousel__viewport">
         <ul class="story-carousel__track">
           {serializedSlides.map((slide, index) => {
             const isCurrent = index === safeSelected;
             const isActive = initialState === 'expanded' && isCurrent;
-            const slideLabel = commentCountLabelFor(slide.comments.length);
             const slideInitial = storyInitial(slide.authorName);
             const AuthorTag = slide.authorHref ? 'a' : 'div';
             const placeholderVariant = placeholderVariantFor(index);
@@ -236,51 +223,8 @@ function placeholderVariantFor(index: number): PlaceholderVariant {
                     class="story-carousel__chat"
                     id={slide.chatAnchorId}
                     data-chat-mode="comments"
-                    aria-labelledby={`${idPrefix}chat-heading-${index}`}
+                    aria-label={`Story chat: ${slide.authorName}`}
                   >
-                    <header class="story-carousel__chat-header">
-                      <a
-                        class="story-carousel__chat-close"
-                        href={`#${slide.slideAnchorId}`}
-                        aria-label="Hide story chat"
-                        aria-controls={slide.chatAnchorId}
-                        data-carousel-chat-close
-                      >
-                        <span class="d45-icon-surface story-carousel__chat-close-surface" aria-hidden="true">
-                          <svg viewBox="0 0 24 24">
-                            <path d="m6.5 9 5.5 5.5L17.5 9" />
-                          </svg>
-                        </span>
-                      </a>
-                      <div class="story-carousel__chat-title">
-                        <p class="story-carousel__chat-eyebrow">
-                          <i class="d45-status-dot" aria-hidden="true"></i>
-                          <span>story chat</span>
-                        </p>
-                        <h3 id={`${idPrefix}chat-heading-${index}`}>{slideLabel}</h3>
-                      </div>
-                      <button
-                        class="story-carousel__chat-mode"
-                        type="button"
-                        aria-label="Chat room view"
-                        aria-controls={`${idPrefix}chat-list-${index}`}
-                        aria-pressed="false"
-                        title="Switch to chat room"
-                        hidden
-                      >
-                        <span class="d45-icon-surface story-carousel__chat-mode-surface" aria-hidden="true">
-                          <svg class="story-carousel__chat-mode-icon story-carousel__chat-mode-icon--room" viewBox="0 0 24 24">
-                            <path d="M5 5.5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H11l-4.5 3v-3H5a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2Z" />
-                            <path d="M8 10.5h.01M12 10.5h.01M16 10.5h.01" />
-                          </svg>
-                          <svg class="story-carousel__chat-mode-icon story-carousel__chat-mode-icon--comments" viewBox="0 0 24 24">
-                            <path d="M8 7h11M8 12h11M8 17h7" />
-                            <path d="M4.5 7h.01M4.5 12h.01M4.5 17h.01" />
-                          </svg>
-                        </span>
-                      </button>
-                    </header>
-
                     <p
                       class="story-carousel__chat-alert"
                       data-carousel-chat-alert
@@ -299,7 +243,7 @@ function placeholderVariantFor(index: number): PlaceholderVariant {
                       aria-label="Story comments"
                     >
                       {slide.comments.length === 0 ? (
-                        <li class="story-carousel__chat-empty">no replies yet — say hi.</li>
+                        <li class="story-carousel__chat-empty">say hi :)</li>
                       ) : (
                         slide.comments.map((c) => (
                           <li
@@ -470,6 +414,26 @@ function placeholderVariantFor(index: number): PlaceholderVariant {
                       </div>
                     </AuthorTag>
                     {slide.caption && <p class="story-carousel__caption">{slide.caption}</p>}
+                    <button
+                      class="story-carousel__chat-mode"
+                      type="button"
+                      aria-label="Chat room view"
+                      aria-controls={`${idPrefix}chat-list-${index}`}
+                      aria-pressed="false"
+                      title="Switch to chat room"
+                      hidden
+                    >
+                      <span class="d45-icon-surface story-carousel__chat-mode-surface" aria-hidden="true">
+                        <svg class="story-carousel__chat-mode-icon story-carousel__chat-mode-icon--room" viewBox="0 0 24 24">
+                          <path d="M5 5.5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H11l-4.5 3v-3H5a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2Z" />
+                          <path d="M8 10.5h.01M12 10.5h.01M16 10.5h.01" />
+                        </svg>
+                        <svg class="story-carousel__chat-mode-icon story-carousel__chat-mode-icon--comments" viewBox="0 0 24 24">
+                          <path d="M8 7h11M8 12h11M8 17h7" />
+                          <path d="M4.5 7h.01M4.5 12h.01M4.5 17h.01" />
+                        </svg>
+                      </span>
+                    </button>
                   </div>
                 </article>
               </li>
@@ -477,18 +441,6 @@ function placeholderVariantFor(index: number): PlaceholderVariant {
           })}
         </ul>
       </div>
-
-      <button
-        class="story-carousel__arrow story-carousel__arrow--next"
-        type="button"
-        aria-label="Next story"
-      >
-        <span class="story-carousel__arrow-face" aria-hidden="true">
-          <svg viewBox="0 0 24 24">
-            <path d="m9.5 5.5 6.5 6.5-6.5 6.5" />
-          </svg>
-        </span>
-      </button>
     </div>
 
     <div class="story-carousel__controls">
@@ -1445,7 +1397,6 @@ function placeholderVariantFor(index: number): PlaceholderVariant {
   }
 
   .story-carousel__close-surface,
-  .story-carousel__chat-close-surface,
   .story-carousel__chat-mode-surface {
     width: 32px;
     height: 32px;
@@ -1460,7 +1411,6 @@ function placeholderVariantFor(index: number): PlaceholderVariant {
   }
 
   .story-carousel__close svg,
-  .story-carousel__chat-close svg,
   .story-carousel__chat-mode svg,
   .story-carousel__arrow svg {
     width: 16px;
@@ -1473,7 +1423,6 @@ function placeholderVariantFor(index: number): PlaceholderVariant {
   }
 
   .story-carousel__close:active > span,
-  .story-carousel__chat-close:active > span,
   .story-carousel__chat-mode:active > span,
   .story-carousel__arrow:not(:disabled):active > span {
     transform: scale(0.93);
@@ -1732,33 +1681,39 @@ function placeholderVariantFor(index: number): PlaceholderVariant {
     right: 0;
     bottom: 0;
     left: 0;
-    display: grid;
-    grid-template-rows: 48px auto minmax(0, 1fr);
+    display: flex;
+    flex-direction: column;
     height: var(--sc-chat-reveal);
     min-height: 0;
-    padding: 4px 12px 10px;
+    padding: 0 12px 10px;
     color: var(--ink);
     background: transparent;
     overscroll-behavior: contain;
     opacity: 0;
     visibility: hidden;
     pointer-events: none;
-    transition: opacity 140ms ease;
+    transition:
+      opacity 140ms ease,
+      z-index 0s linear 0s;
   }
 
   .story-carousel[data-chat-open='true']
     .story-carousel__card[data-active='true']
     .story-carousel__chat,
   .story-carousel__card[data-active='true'] .story-carousel__chat:target {
+    z-index: 3;
     opacity: 1;
     visibility: visible;
     pointer-events: auto;
-    transition: opacity 180ms ease 20ms;
+    transition:
+      opacity 180ms ease 20ms,
+      z-index 0s linear var(--sc-duration);
   }
 
   .story-carousel.is-rail-dragging
     .story-carousel__card[data-current='true']
     .story-carousel__chat {
+    z-index: 1;
     visibility: visible;
     opacity: var(--sc-rail-chat-p, 0);
     pointer-events: none;
@@ -1777,47 +1732,11 @@ function placeholderVariantFor(index: number): PlaceholderVariant {
     --sc-chat-y: calc(var(--sc-chat-reveal) * -1);
   }
 
-  .story-carousel__chat-header {
-    display: grid;
-    grid-template-columns: 40px minmax(0, 1fr) auto;
-    align-items: center;
-    gap: 8px;
-    padding-bottom: 4px;
-    border-bottom: var(--sc-chat-divider);
-  }
-
-  .story-carousel__chat-title {
-    display: grid;
-    min-width: 0;
-    gap: 2px;
-  }
-
-  .story-carousel__chat-eyebrow {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    margin: 0;
-    color: var(--accent);
-    font-size: 8.5px;
-    font-weight: 500;
-    line-height: 1.1;
-    letter-spacing: 0.11em;
-    text-transform: uppercase;
-  }
-
-  .story-carousel__chat-header h3 {
-    margin: 0;
-    overflow: hidden;
-    color: var(--ink);
-    font-size: 11.5px;
-    font-weight: 500;
-    line-height: 1.2;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .story-carousel__chat-close,
   .story-carousel__chat-mode {
+    position: absolute;
+    right: 8px;
+    bottom: 8px;
+    z-index: 7;
     display: grid;
     place-items: center;
     width: 44px;
@@ -1830,17 +1749,31 @@ function placeholderVariantFor(index: number): PlaceholderVariant {
     background: transparent;
     text-decoration: none;
     cursor: pointer;
+    opacity: 0;
+    transform: translateY(6px) scale(0.96);
+    pointer-events: none;
+    transition:
+      opacity 140ms ease,
+      transform 160ms ease;
   }
 
-  .story-carousel__chat-close {
-    margin-left: -4px;
+  .story-carousel[data-chat-open='true']
+    .story-carousel__card[data-active='true']
+    .story-carousel__chat-mode,
+  .story-carousel__card[data-active='true']:has(.story-carousel__chat:target)
+    .story-carousel__chat-mode {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    pointer-events: auto;
+    transition:
+      opacity 220ms ease 120ms,
+      transform 260ms var(--sc-ease) 120ms;
   }
 
-  .story-carousel__chat-mode {
-    margin-right: -7px;
+  .story-carousel.is-rail-dragging .story-carousel__chat-mode {
+    pointer-events: none;
   }
 
-  .story-carousel__chat-close-surface,
   .story-carousel__chat-mode-surface {
     width: 30px;
     height: 30px;
@@ -1862,22 +1795,25 @@ function placeholderVariantFor(index: number): PlaceholderVariant {
     display: none;
   }
 
-  .story-carousel__chat[data-chat-mode='room'] .story-carousel__chat-mode-surface {
+  .story-carousel__card:has(.story-carousel__chat[data-chat-mode='room'])
+    .story-carousel__chat-mode-surface {
     border-color: color-mix(in srgb, var(--accent) 54%, var(--icon-surface-border));
     color: var(--accent);
     background: color-mix(in srgb, var(--accent) 15%, var(--icon-surface-bg));
   }
 
-  .story-carousel__chat[data-chat-mode='room'] .story-carousel__chat-mode-icon--room {
+  .story-carousel__card:has(.story-carousel__chat[data-chat-mode='room'])
+    .story-carousel__chat-mode-icon--room {
     display: none;
   }
 
-  .story-carousel__chat[data-chat-mode='room'] .story-carousel__chat-mode-icon--comments {
+  .story-carousel__card:has(.story-carousel__chat[data-chat-mode='room'])
+    .story-carousel__chat-mode-icon--comments {
     display: block;
   }
 
   .story-carousel__chat-alert {
-    margin: 8px 2px 0;
+    margin: 10px 2px 0;
     padding: 6px 9px;
     border: 1px solid color-mix(in srgb, var(--accent) 36%, var(--line));
     border-radius: var(--sc-chat-empty-radius);
@@ -1893,6 +1829,7 @@ function placeholderVariantFor(index: number): PlaceholderVariant {
 
   .story-carousel__chat-list {
     display: grid;
+    flex: 1 1 auto;
     align-content: start;
     gap: 8px;
     min-height: 0;
@@ -1906,6 +1843,22 @@ function placeholderVariantFor(index: number): PlaceholderVariant {
     overscroll-behavior: contain;
     scroll-padding-bottom: 8px;
     touch-action: pan-y;
+  }
+
+  .story-carousel__chat-alert:not([hidden]) + .story-carousel__chat-list {
+    padding-top: 10px;
+  }
+
+  .story-carousel__chat-list:has(> .story-carousel__chat-empty) {
+    align-content: end;
+  }
+
+  .story-carousel__chat-list[data-scrollable='false'] {
+    touch-action: none;
+  }
+
+  .story-carousel__chat-list[data-scrollable='true'][data-at-top='true'] {
+    touch-action: pan-up;
   }
 
   .story-carousel__chat-list :global(.story-carousel__chat-empty) {
@@ -2401,7 +2354,6 @@ function placeholderVariantFor(index: number): PlaceholderVariant {
     }
 
     .story-carousel__close:hover > span,
-    .story-carousel__chat-close:hover > span,
     .story-carousel__chat-mode:hover > span {
       border-color: color-mix(in srgb, var(--ink) 34%, transparent);
       transform: translateY(-1px);

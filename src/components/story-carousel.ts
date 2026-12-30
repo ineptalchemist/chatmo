@@ -74,6 +74,7 @@ interface GestureState {
   velocityX: number;
   velocityY: number;
   moved: boolean;
+  fromChatList: boolean;
   railGeom: RailDragGeometry | null;
 }
 
@@ -190,7 +191,7 @@ function renderCommentList(listEl: HTMLElement, comments: CarouselCommentData[])
   if (comments.length === 0) {
     const empty = document.createElement('li');
     empty.className = 'story-carousel__chat-empty';
-    empty.textContent = 'no replies yet — say hi.';
+    empty.textContent = 'say hi :)';
     listEl.appendChild(empty);
     return;
   }
@@ -296,7 +297,6 @@ function setupCarousel(root: HTMLElement): void {
   const controller = new AbortController();
   const { signal } = controller;
   runtime.roots.set(root, controller);
-
   const triggers = cards.map((card) =>
     card.querySelector<HTMLAnchorElement>('.story-carousel__open'),
   );
@@ -310,9 +310,6 @@ function setupCarousel(root: HTMLElement): void {
   const chatModeButtons = cards.map((card) =>
     card.querySelector<HTMLButtonElement>('.story-carousel__chat-mode'),
   );
-  const chatCloseButtons = cards.map((card) =>
-    card.querySelector<HTMLElement>('.story-carousel__chat-close'),
-  );
 
   const metaHandle = root.querySelector<HTMLElement>('[data-carousel-handle]');
   const openChatButton = root.querySelector<HTMLButtonElement>('[data-carousel-open-chat]');
@@ -324,8 +321,6 @@ function setupCarousel(root: HTMLElement): void {
   const composerSubInput =
     composer?.querySelector<HTMLInputElement>('input[name="submissionId"]') ?? null;
   const composerError = root.querySelector<HTMLElement>('.story-carousel__chat-error');
-  const prevButton = root.querySelector<HTMLButtonElement>('.story-carousel__arrow--previous');
-  const nextButton = root.querySelector<HTMLButtonElement>('.story-carousel__arrow--next');
   const dots = Array.from(root.querySelectorAll<HTMLButtonElement>('[data-carousel-index]'));
 
   const live = root.dataset.carouselLive === 'true';
@@ -692,16 +687,28 @@ function setupCarousel(root: HTMLElement): void {
     }
   }
 
+  chatLists.forEach((list) => {
+    list?.addEventListener('scroll', syncChatScrollability, { signal, passive: true });
+  });
+
+  function syncChatScrollability(): void {
+    chatLists.forEach((list) => {
+      if (!list) return;
+      const scrollable = list.scrollHeight > list.clientHeight + 1;
+      list.dataset.scrollable = scrollable ? 'true' : 'false';
+      list.dataset.atTop = !scrollable || list.scrollTop <= 0 ? 'true' : 'false';
+    });
+  }
+
   function syncCommentsChrome(index: number): void {
     const slide = slides[index];
     if (!slide) return;
     const label = commentCountLabel(slide.comments.length);
     const toggle = commentsToggle;
     if (toggle) toggle.textContent = label;
-    const chatHeading = chats[index]?.querySelector<HTMLElement>('h3');
-    if (chatHeading) chatHeading.textContent = label;
     const list = chatLists[index];
     if (list) renderCommentList(list, slide.comments);
+    syncChatScrollability();
     if (chatMode === 'room') scrollChatToModeEdge(index);
   }
 
@@ -1001,6 +1008,7 @@ function setupCarousel(root: HTMLElement): void {
         button.title = chatMode === 'room' ? 'Switch to comments' : 'Switch to chat room';
       }
     });
+    syncChatScrollability();
   }
 
   function syncChatAccessibility(): void {
@@ -1074,14 +1082,6 @@ function setupCarousel(root: HTMLElement): void {
     syncCommentsChrome(selectedIndex);
     syncChatAccessibility();
 
-    // Three+ cards wrap circularly; two-card rails stop at either end.
-    const linearTwo = slides.length === 2;
-    if (prevButton) {
-      prevButton.disabled = slides.length <= 1 || (linearTwo && selectedIndex === 0);
-    }
-    if (nextButton) {
-      nextButton.disabled = slides.length <= 1 || (linearTwo && selectedIndex === slides.length - 1);
-    }
     dots.forEach((dot) => {
       const idx = Number(dot.dataset.carouselIndex);
       if (idx === selectedIndex) dot.setAttribute('aria-current', 'true');
@@ -1622,8 +1622,6 @@ function setupCarousel(root: HTMLElement): void {
     );
   });
 
-  prevButton?.addEventListener('click', () => step(-1), { signal });
-  nextButton?.addEventListener('click', () => step(1), { signal });
   dots.forEach((dot) => {
     dot.addEventListener(
       'click',
@@ -1656,17 +1654,6 @@ function setupCarousel(root: HTMLElement): void {
       { signal },
     );
   });
-  chatCloseButtons.forEach((button) => {
-    button?.addEventListener(
-      'click',
-      (event) => {
-        event.preventDefault();
-        setChatOpen(false);
-      },
-      { signal },
-    );
-  });
-
   function appendLocalComment(text: string): void {
     if (state !== 'expanded') return;
     const trimmed = text.trim();
@@ -1738,8 +1725,8 @@ function setupCarousel(root: HTMLElement): void {
     'wheel',
     (event) => {
       if (event.ctrlKey) return;
-      // Scrolling inside the story chat list belongs to the chat, never to the
-      // card's vertical detents: let the list scroll (and stop at its edges).
+      // Scrolling inside the story chat belongs to the chat, never to the
+      // card's vertical detents: let the list scroll natively and stop there.
       const wheelTarget = event.target instanceof Element ? event.target : null;
       if (wheelTarget?.closest('.story-carousel__chat')) return;
       const horizontalDelta = event.shiftKey ? event.deltaY : event.deltaX;
@@ -1791,7 +1778,18 @@ function setupCarousel(root: HTMLElement): void {
     (event) => {
       if (event.button !== 0 || gesture) return;
       const target = event.target instanceof Element ? event.target : null;
-      if (target?.closest('button, input, textarea, select, .story-carousel__chat-list')) return;
+      if (target?.closest('button, input, textarea, select')) return;
+      let fromChatList = false;
+      const chatHit = target?.closest('.story-carousel__chat');
+      if (chatHit) {
+        if (state !== 'expanded' || !chatOpen) return;
+        const list = chatHit.querySelector<HTMLElement>('.story-carousel__chat-list');
+        if (list && list.scrollHeight > list.clientHeight + 1 && list.scrollTop > 0) {
+          // A downward drag here scrolls the comments first.
+          return;
+        }
+        fromChatList = Boolean(list && target?.closest('.story-carousel__chat-list'));
+      }
       if (hasRunningAnimations()) {
         cancelAnimations();
         applyRingLayout();
@@ -1808,8 +1806,54 @@ function setupCarousel(root: HTMLElement): void {
         velocityX: 0,
         velocityY: 0,
         moved: false,
+        fromChatList,
         railGeom: null,
       };
+    },
+    { signal },
+  );
+
+  // Swipes that start off the card (or on its outer edges / background) also
+  // pull the open expanded card/chat down to dismiss.
+  const gestureHost = root.closest<HTMLElement>('.app-shell, .frame, .screen');
+  gestureHost?.addEventListener(
+    'pointerdown',
+    (event) => {
+      if (event.button !== 0 || gesture) return;
+      if (state !== 'expanded') return;
+      const target = event.target instanceof Element ? event.target : null;
+      if (!target || viewport.contains(target)) return;
+      if (
+        target.closest(
+          'button, a, input, textarea, select, [popover], .morph-dock, .story-dock, .story-composer, .stories-dock, .screen-dock',
+        )
+      ) {
+        return;
+      }
+      if (hasRunningAnimations()) {
+        cancelAnimations();
+        applyRingLayout();
+      }
+      suppressClick = false;
+      gesture = {
+        pointerId: event.pointerId,
+        startX: event.clientX,
+        startY: event.clientY,
+        lastX: event.clientX,
+        lastY: event.clientY,
+        lastTime: performance.now(),
+        axis: 'pending',
+        velocityX: 0,
+        velocityY: 0,
+        moved: false,
+        fromChatList: false,
+        railGeom: null,
+      };
+      try {
+        viewport.setPointerCapture(event.pointerId);
+      } catch {
+        // Synthetic events may not support capture.
+      }
     },
     { signal },
   );
@@ -1831,6 +1875,13 @@ function setupCarousel(root: HTMLElement): void {
       gesture.lastTime = now;
 
       if (gesture.axis === 'pending') {
+        if (gesture.fromChatList && dy <= -AXIS_THRESHOLD) {
+          // Upward drag inside the comment list is a chat scroll, not a card
+          // dismissal; release the gesture back to native scrolling.
+          gesture = null;
+          root.classList.remove('is-gesturing');
+          return;
+        }
         if (Math.abs(dx) < AXIS_THRESHOLD && Math.abs(dy) < AXIS_THRESHOLD) return;
         gesture.moved = true;
         if (Math.abs(dx) >= Math.abs(dy)) gesture.axis = 'horizontal';
@@ -1917,7 +1968,7 @@ function setupCarousel(root: HTMLElement): void {
         const card = activeCard();
         const onInteractive = Boolean(
           target?.closest(
-            'button, a, input, textarea, select, .story-carousel__chat-list, .story-carousel__chat-composer',
+            'button, a, input, textarea, select, .story-carousel__chat, .story-carousel__chat-composer',
           ),
         );
         if (card && target && !onInteractive && card.contains(target)) {
@@ -2103,19 +2154,43 @@ function setupCarousel(root: HTMLElement): void {
     { signal },
   );
 
-  // Suppress the synthetic click that follows a drag gesture on a card link.
+  // Suppress the synthetic click that follows a drag gesture on a card.
   root.addEventListener(
     'click',
     (event) => {
       if (!suppressClick) return;
       const target = event.target instanceof Element ? event.target : null;
-      if (target?.closest('.story-carousel__open, .story-carousel__slot--clone')) {
+      if (target && root.contains(target)) {
         event.preventDefault();
         event.stopPropagation();
       }
       suppressClick = false;
     },
     { capture: true, signal },
+  );
+
+  // Clicking the open card cycles the three card states: photo-only expanded
+  // -> expanded with chat -> reduced -> ... (rail clicks expand via the open
+  // link handler above).
+  root.addEventListener(
+    'click',
+    (event) => {
+      if (suppressClick || state !== 'expanded') return;
+      const card = activeCard();
+      const target = event.target instanceof Element ? event.target : null;
+      if (!card || !target || !card.contains(target)) return;
+      if (
+        target.closest(
+          'button, a, input, textarea, select, .story-carousel__chat, .story-carousel__chat-composer',
+        )
+      ) {
+        return;
+      }
+      event.preventDefault();
+      if (chatOpen) collapse();
+      else setChatOpen(true);
+    },
+    { signal },
   );
 
   // Keyboard navigation. While expanded the shell's reply bar/composer may own
@@ -2161,6 +2236,7 @@ function setupCarousel(root: HTMLElement): void {
     if (!gesture) {
       if (state === 'expanded') updateExpandedLift();
       applyRingLayout();
+      syncChatScrollability();
     }
   };
   window.addEventListener('resize', onResize, { passive: true, signal });
