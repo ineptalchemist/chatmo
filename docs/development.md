@@ -345,11 +345,12 @@ the app listens on `127.0.0.1:8080` only and `ufw` allows SSH inbound alone.
   (`chatmo.space` -> `http://127.0.0.1:8080`, fallback `http_status:404`).
 
 `.github/workflows/deploy.yml` deploys on every push to `main`: it waits up
-to 15 minutes for the nine required checks on that commit, then SSHes as
+to 15 minutes for the ten required checks on that commit, then SSHes as
 `deploy` with the `production` environment secrets and runs `git fetch`/`git reset --hard`,
 `pnpm install --frozen-lockfile`, `pnpm build`, `systemctl restart chatmo`,
 waits for the service to be active and checks `/client-metadata.json` on the
-server. Manual dispatch deploys the current `main` without the check wait.
+server. Manual dispatch runs the same check wait on the dispatched `main`
+commit; there is no bypass.
 
 To restore a backup: `sqlite3 <file> 'PRAGMA integrity_check;'`, `systemctl
 stop chatmo`, replace `/var/lib/chatmo/data/chatmo.sqlite` with the chosen

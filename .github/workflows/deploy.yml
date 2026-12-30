@@ -50,46 +50,45 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-          EVENT_NAME: ${{ github.event_name }}
           SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
           target="$SHA"
-          if [ "$EVENT_NAME" = "push" ]; then
-            required=(
-              "check" "test" "native" "e2e" "screenshots" "docs"
-              "secret scanning (gitleaks)"
-              "dependency audit (pnpm)"
-              "workflow lint (actionlint)"
-              "analyze (javascript-typescript)"
-            )
-            deadline=$((SECONDS + 900))
-            while :; do
-              checks=$(gh api --paginate --jq '.check_runs[] | "\(.name)\t\(.conclusion // "pending")"' \
-                "repos/$REPO/commits/$target/check-runs?per_page=100")
-              pending=0
-              for name in "${required[@]}"; do
-                conclusion=$(printf '%s\n' "$checks" | awk -F '\t' -v n="$name" '$1 == n { c = $2 } END { print (c == "" ? "missing" : c) }')
-                case "$conclusion" in
-                  success) ;;
-                  missing|pending|"") pending=1 ;;
-                  *)
-                    echo "required check not green: $name ($conclusion)"
-                    exit 1
-                    ;;
-                esac
-              done
-              if [ "$pending" -eq 0 ]; then
-                echo "all required checks green on $target"
-                break
-              fi
-              if [ "$SECONDS" -ge "$deadline" ]; then
-                echo "timed out waiting for required checks on $target"
-                exit 1
-              fi
-              sleep 15
+          # Push and workflow_dispatch deploys both require the ten exact
+          # checks on the commit being deployed; there is no manual bypass.
+          required=(
+            "check" "test" "native" "e2e" "screenshots" "docs"
+            "secret scanning (gitleaks)"
+            "dependency audit (pnpm)"
+            "workflow lint (actionlint)"
+            "analyze (javascript-typescript)"
+          )
+          deadline=$((SECONDS + 900))
+          while :; do
+            checks=$(gh api --paginate --jq '.check_runs[] | "\(.name)\t\(.conclusion // "pending")"' \
+              "repos/$REPO/commits/$target/check-runs?per_page=100")
+            pending=0
+            for name in "${required[@]}"; do
+              conclusion=$(printf '%s\n' "$checks" | awk -F '\t' -v n="$name" '$1 == n { c = $2 } END { print (c == "" ? "missing" : c) }')
+              case "$conclusion" in
+                success) ;;
+                missing|pending|"") pending=1 ;;
+                *)
+                  echo "required check not green: $name ($conclusion)"
+                  exit 1
+                  ;;
+              esac
             done
-          fi
+            if [ "$pending" -eq 0 ]; then
+              echo "all required checks green on $target"
+              break
+            fi
+            if [ "$SECONDS" -ge "$deadline" ]; then
+              echo "timed out waiting for required checks on $target"
+              exit 1
+            fi
+            sleep 15
+          done
           echo "target=$target" >> "$GITHUB_OUTPUT"
       - name: Deploy over SSH
         if: needs.routes.outputs.deploy == 'true'
