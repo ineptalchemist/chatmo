@@ -549,8 +549,8 @@ scene gradients in dev mode) is theme-independent by design.
   button `3.5rem`, radius `2rem`, dot `0.25rem`), width
   `min(15.5rem, calc(100vw - 2rem))` on a `1fr auto 1fr` grid. The centre is
   the D40 camera button on `/stories` (native HTML popover trigger with a
-  compact pastel glass chooser card: `take a photo` input `accept="image/*"`
-  + `capture="environment"` opens the camera directly on iOS / `choose from
+  compact chooser card: `take a photo` input `accept="image/*"` +
+  `capture="environment"` opens the camera directly on iOS / `choose from
   gallery` input keeps JPEG/PNG/WebP; both feed the D46 photo-first
   `StoryComposer` sheet, desktop uses the normal file dialog) and the D43
   compose button on the `/messages` inbox

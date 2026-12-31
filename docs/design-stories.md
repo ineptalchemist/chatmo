@@ -111,8 +111,8 @@ streaming shells, `private, no-store` and the no-JS path are unchanged.
   server, which is why the marker exists; rail card links and post/comment
   redirects use the canonical URL directly (D24).
 - Composer trigger (D35, D40): the dock's centre camera button opens a native
-  HTML popover chooser card above the dock with a `new story` eyebrow and two
-  icon rows, `take a photo` (native file input with `accept="image/*"` +
+  HTML popover chooser card above the dock with two text rows, `take a photo`
+  (native file input with `accept="image/*"` +
   `capture="environment"` so iOS opens the camera directly; captures come back
   as JPEG) and `choose from gallery` (plain photo-library file input with
   `accept="image/jpeg,image/png,image/webp"` so Safari transcodes HEIC picks).

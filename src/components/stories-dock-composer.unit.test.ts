@@ -42,8 +42,9 @@ describe('D40 main-menu dock: tab bar, camera chooser and composer popup contrac
     expect(dock).toContain('recipients?: ComposeRecipientsView | Promise<ComposeRecipientsView>;');
     expect(dock).toContain('>take a photo</span>');
     expect(dock).toContain('>choose from gallery</span>');
-    expect(dock).toContain('chooser-eyebrow');
-    expect(dock).toContain('chooser-row-icon');
+    expect(dock).not.toContain('chooser-eyebrow');
+    expect(dock).not.toContain('chooser-row-icon');
+    expect(dock).toContain('--dock-popover-border');
     expect(dock).toContain('data-composer-library');
     expect(dock).toContain('data-composer-camera');
     expect(dock).toContain('capture="environment"');
