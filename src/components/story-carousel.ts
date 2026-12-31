@@ -4,7 +4,8 @@
 // - expanded swipe/arrows/dots hand the expansion card-to-card
 // - circular ring for 3+ cards; a 2-card rail is linear (no wrap/ghost peeks)
 // - continuous vertical detent axis (rail -> expanded photo -> chat -> full
-//   chat) for slow drags and wheel/trackpad, with single-step flick settling
+//   chat) for slow drags, with discrete wheel stepping and single-step flick
+//   settling
 // - comment mode toggle, local comment append and optimistic live comments
 // Bundled via StoryCarousel.astro; ClientRouter-safe with AbortController teardown.
 import { newSubmissionId } from '../../shared/story-submission';
@@ -438,6 +439,21 @@ function clampIndex(index: number, count: number): number {
   return Math.max(0, Math.min(count - 1, Math.floor(Number.isFinite(index) ? index : 0)));
 }
 
+function setStyleIfChanged(el: HTMLElement, prop: string, value: string): void {
+  if (el.style.getPropertyValue(prop) === value) return;
+  el.style.setProperty(prop, value);
+}
+
+function clearStyleIfSet(el: HTMLElement, prop: string): void {
+  if (!el.style.getPropertyValue(prop)) return;
+  el.style.removeProperty(prop);
+}
+
+function setClassIfChanged(el: HTMLElement, name: string, on: boolean): void {
+  if (el.classList.contains(name) === on) return;
+  el.classList.toggle(name, on);
+}
+
 function setupCarousel(root: HTMLElement): void {
   const runtime = carouselRuntime();
   if (runtime.roots.has(root)) return;
@@ -470,6 +486,9 @@ function setupCarousel(root: HTMLElement): void {
     card.querySelector<HTMLElement>('[data-carousel-close]'),
   );
   const chats = cards.map((card) => card.querySelector<HTMLElement>('.story-carousel__chat'));
+  const surfaces = cards.map((card) =>
+    card.querySelector<HTMLElement>('.story-carousel__card-surface'),
+  );
   const chatLists = cards.map((card) =>
     card.querySelector<HTMLElement>('.story-carousel__chat-list'),
   );
@@ -480,6 +499,21 @@ function setupCarousel(root: HTMLElement): void {
   const metaHandle = root.querySelector<HTMLElement>('[data-carousel-handle]');
   const commentsToggle = root.querySelector<HTMLButtonElement>('[data-carousel-chat-toggle]');
   const dots = Array.from(root.querySelectorAll<HTMLButtonElement>('[data-carousel-index]'));
+  const controlsEl = root.querySelector<HTMLElement>('.story-carousel__controls');
+  const activeHandleEl = root.querySelector<HTMLElement>('.story-carousel__active-handle');
+  const shellHost = root.closest<HTMLElement>('.stories-screen, .app-shell, .frame, .screen');
+  const shellDockEls: HTMLElement[] = [];
+  if (shellHost) {
+    const dock = shellHost.querySelector<HTMLElement>('.morph-dock');
+    if (dock) {
+      shellDockEls.push(dock);
+      shellDockEls.push(
+        ...Array.from(
+          dock.querySelectorAll<HTMLElement>('.dock-tab, .dock-camera, .morph-dock__reply'),
+        ),
+      );
+    }
+  }
 
   const live = root.dataset.carouselLive === 'true';
   const viewerDid = root.dataset.viewerDid || '';
@@ -975,8 +1009,7 @@ function setupCarousel(root: HTMLElement): void {
   // the collapsed rail top to the host's top edge and pull the expanded root
   // up by that amount (keeping the footer controls anchored below the card).
   function updateExpandedLift(): void {
-    const host = root.closest<HTMLElement>('.stories-screen, .app-shell, .frame, .screen');
-    const hostTop = host?.getBoundingClientRect().top ?? 0;
+    const hostTop = shellHost?.getBoundingClientRect().top ?? 0;
     const currentLift = Number.parseFloat(root.style.getPropertyValue('--sc-expanded-lift')) || 0;
     const baselineTop = root.getBoundingClientRect().top + (state === 'expanded' ? currentLift : 0);
     const desiredRaw = getComputedStyle(root).getPropertyValue('--sc-expanded-top').trim();
@@ -1004,16 +1037,26 @@ function setupCarousel(root: HTMLElement): void {
   }
 
   chatLists.forEach((list) => {
-    list?.addEventListener('scroll', syncChatScrollability, { signal, passive: true });
+    list?.addEventListener(
+      'scroll',
+      () => syncChatListScrollability(list),
+      { signal, passive: true },
+    );
   });
 
+  function syncChatListScrollability(list: HTMLElement | null): void {
+    if (!list) return;
+    const scrollable = list.scrollHeight > list.clientHeight + 1;
+    const scrollableValue = scrollable ? 'true' : 'false';
+    if (list.dataset.scrollable !== scrollableValue) {
+      list.dataset.scrollable = scrollableValue;
+    }
+    const atTopValue = !scrollable || list.scrollTop <= 0 ? 'true' : 'false';
+    if (list.dataset.atTop !== atTopValue) list.dataset.atTop = atTopValue;
+  }
+
   function syncChatScrollability(): void {
-    chatLists.forEach((list) => {
-      if (!list) return;
-      const scrollable = list.scrollHeight > list.clientHeight + 1;
-      list.dataset.scrollable = scrollable ? 'true' : 'false';
-      list.dataset.atTop = !scrollable || list.scrollTop <= 0 ? 'true' : 'false';
-    });
+    chatLists.forEach((list) => syncChatListScrollability(list));
   }
 
   function syncCommentsChrome(index: number): void {
@@ -1028,7 +1071,7 @@ function setupCarousel(root: HTMLElement): void {
     if (state !== 'expanded' || index !== selectedIndex) return;
     const list = chatLists[index];
     if (list) renderCommentList(list, slide.comments);
-    syncChatScrollability();
+    syncChatListScrollability(list);
     if (chatMode === 'room') scrollChatToModeEdge(index);
   }
 
@@ -1299,6 +1342,7 @@ function setupCarousel(root: HTMLElement): void {
     if (open) {
       void ensureComments(selectedIndex);
       scrollChatToModeEdge(selectedIndex);
+      syncChatListScrollability(chatLists[selectedIndex]);
     } else {
       syncChatScrollability();
     }
@@ -1877,37 +1921,56 @@ function setupCarousel(root: HTMLElement): void {
     railResidual = 0;
     track!.style.transform = 'translate3d(0, 0, 0)';
     for (const card of cards) {
-      card.style.removeProperty('--sc-chat-drag');
-      card.style.removeProperty('--sc-rail-chat-p');
-      card.style.removeProperty('--sc-chat-reveal');
-      card.style.removeProperty('--sc-card-focus-p');
-      card.style.removeProperty('--sc-card-chat-p');
-      card.style.removeProperty('transform');
-      card.style.removeProperty('width');
-      card.style.removeProperty('height');
-      card.style.removeProperty('opacity');
-      card.style.removeProperty('filter');
-      card.style.removeProperty('top');
-      card.style.removeProperty('left');
-      card.style.removeProperty('right');
-      card.style.removeProperty('bottom');
+      clearStyleIfSet(card, '--sc-chat-drag');
+      clearStyleIfSet(card, '--sc-rail-chat-p');
+      clearStyleIfSet(card, '--sc-chat-reveal');
+      clearStyleIfSet(card, '--sc-card-focus-p');
+      clearStyleIfSet(card, '--sc-card-chat-p');
+      clearStyleIfSet(card, '--sc-chat-full-p');
+      clearStyleIfSet(card, '--sc-rail-drag-p');
+      clearStyleIfSet(card, 'transform');
+      clearStyleIfSet(card, 'width');
+      clearStyleIfSet(card, 'height');
+      clearStyleIfSet(card, 'opacity');
+      clearStyleIfSet(card, 'filter');
+      clearStyleIfSet(card, 'top');
+      clearStyleIfSet(card, 'left');
+      clearStyleIfSet(card, 'right');
+      clearStyleIfSet(card, 'bottom');
       card.classList.remove('is-gesturing');
     }
-    const activeChat = chats[selectedIndex];
-    if (activeChat) activeChat.style.removeProperty('padding');
-    const controls = root.querySelector<HTMLElement>('.story-carousel__controls');
-    if (controls) {
-      controls.style.removeProperty('width');
-      controls.style.removeProperty('opacity');
+    for (const ghost of ghostSlots) {
+      clearStyleIfSet(ghost.card, '--sc-rail-drag-p');
+      clearStyleIfSet(ghost.el, 'height');
+      clearStyleIfSet(ghost.el, 'transform');
     }
-    root.style.removeProperty('margin-top');
-    root.style.removeProperty('--sc-rail-drag-p');
-    root.style.removeProperty('--sc-rail-drag-slot-h');
-    root.style.removeProperty('--sc-active-w');
-    root.style.removeProperty('--sc-chat-full-p');
-    root.style.removeProperty('--sc-full-chat-controls-lift');
-    const host = root.closest<HTMLElement>('.stories-screen, .app-shell, .frame, .screen');
-    host?.style.removeProperty('--sc-rail-drag-p');
+    for (const slot of slots) {
+      clearStyleIfSet(slot, 'height');
+      clearStyleIfSet(slot, 'transform');
+    }
+    if (activeHandleEl) clearStyleIfSet(activeHandleEl, '--sc-rail-drag-p');
+    for (const el of shellDockEls) clearStyleIfSet(el, '--sc-rail-drag-p');
+    for (const surface of surfaces) {
+      if (surface) clearStyleIfSet(surface, 'transform');
+    }
+    for (const chat of chats) {
+      if (!chat) continue;
+      clearStyleIfSet(chat, 'padding');
+      clearStyleIfSet(chat, 'opacity');
+      clearStyleIfSet(chat, 'height');
+    }
+    if (controlsEl) {
+      clearStyleIfSet(controlsEl, 'width');
+      clearStyleIfSet(controlsEl, 'opacity');
+      clearStyleIfSet(controlsEl, '--sc-full-chat-controls-lift');
+    }
+    clearStyleIfSet(root, 'margin-top');
+    clearStyleIfSet(root, '--sc-rail-drag-p');
+    clearStyleIfSet(root, '--sc-rail-drag-slot-h');
+    clearStyleIfSet(root, '--sc-active-w');
+    clearStyleIfSet(root, '--sc-chat-full-p');
+    clearStyleIfSet(root, '--sc-full-chat-controls-lift');
+    if (shellHost) clearStyleIfSet(shellHost, '--sc-rail-drag-p');
     root.classList.remove('is-gesturing');
     root.classList.remove('is-dismissing');
     root.classList.remove('is-rail-dragging');
@@ -2654,8 +2717,7 @@ function setupCarousel(root: HTMLElement): void {
   function measureRailDragGeometry(): RailDragGeometry | null {
     const card = cards[selectedIndex];
     if (!card) return null;
-    const host = root.closest<HTMLElement>('.stories-screen, .app-shell, .frame, .screen');
-    const hostRect = host?.getBoundingClientRect() ?? root.getBoundingClientRect();
+    const hostRect = shellHost?.getBoundingClientRect() ?? root.getBoundingClientRect();
     const hostTop = hostRect.top;
     const desiredRaw = getComputedStyle(root).getPropertyValue('--sc-expanded-top').trim();
     const topInset = Number.parseFloat(desiredRaw) || 8;
@@ -2744,62 +2806,80 @@ function setupCarousel(root: HTMLElement): void {
     const p = Math.max(0, Math.min(1, expandP));
     const cp = Math.max(0, Math.min(1, chatP));
     const f = Math.max(0, Math.min(1, fullP));
-    const host = root.closest<HTMLElement>('.stories-screen, .app-shell, .frame, .screen');
-    root.classList.add('is-rail-dragging', 'is-gesturing');
-    root.dataset.chatFull = 'false';
-    if (f > 0) {
-      root.classList.add('is-chat-full-dragging');
-    } else {
-      root.classList.remove('is-chat-full-dragging');
-    }
-    root.style.setProperty('--sc-chat-full-p', f.toFixed(4));
-    host?.style.setProperty('--sc-rail-drag-p', p.toFixed(4));
-    root.style.setProperty('--sc-rail-drag-p', p.toFixed(4));
+    const pStr = p.toFixed(4);
+    setClassIfChanged(root, 'is-rail-dragging', true);
+    setClassIfChanged(root, 'is-gesturing', true);
+    if (root.dataset.chatFull !== 'false') root.dataset.chatFull = 'false';
+    setClassIfChanged(root, 'is-chat-full-dragging', f > 0);
+    setStyleIfChanged(card, '--sc-chat-full-p', f.toFixed(4));
+    // Keep the progress handle scoped to the elements that read it: cards and
+    // ghosts are registered non-inheriting, so sibling updates do not recalc
+    // the whole carousel/shell subtree.
+    cards.forEach((sibling, index) => {
+      if (index === selectedIndex) return;
+      setStyleIfChanged(sibling, '--sc-rail-drag-p', pStr);
+    });
+    ghostSlots.forEach((ghost) => {
+      if (!ghost.el.hidden) setStyleIfChanged(ghost.card, '--sc-rail-drag-p', pStr);
+    });
+    if (activeHandleEl) setStyleIfChanged(activeHandleEl, '--sc-rail-drag-p', pStr);
+    for (const el of shellDockEls) setStyleIfChanged(el, '--sc-rail-drag-p', pStr);
+
     const baseW = geom.S.width + (geom.E.width - geom.S.width) * p;
     const baseH = geom.S.height + (geom.E.height - geom.S.height) * p;
     const fullW = Math.min(geom.host.width, FULL_CHAT_MAX_WIDTH);
     const fullH = geom.host.height - geom.topInset - FULL_CHAT_BOTTOM_GAP;
     const width = baseW + (fullW - baseW) * f;
     const height = baseH + (fullH - baseH) * f;
-    card.classList.add('is-gesturing');
-    card.style.removeProperty('transform');
-    card.style.width = `${width}px`;
-    card.style.height = `${height}px`;
+    setClassIfChanged(card, 'is-gesturing', true);
+    clearStyleIfSet(card, 'transform');
+    setStyleIfChanged(card, 'width', `${width}px`);
+    setStyleIfChanged(card, 'height', `${height}px`);
     const fullLift = Math.max(0, fullH - geom.E.height);
-    root.style.setProperty('--sc-full-chat-controls-lift', `${fullLift * f}px`);
+    if (controlsEl) {
+      setStyleIfChanged(controlsEl, '--sc-full-chat-controls-lift', `${fullLift * f}px`);
+      setStyleIfChanged(controlsEl, 'width', `${baseW}px`);
+    }
     // Keep the card/chat bottom anchored while the full-chat phase grows
     // upward, matching the settled full-chat geometry.
-    root.style.marginTop = `${-geom.lift * p - fullLift * f}px`;
-    root.style.setProperty('--sc-active-w', `${width}px`);
-    root.style.setProperty('--sc-rail-drag-slot-h', `${height}px`);
-    const controls = root.querySelector<HTMLElement>('.story-carousel__controls');
-    if (controls) {
-      controls.style.width = `${baseW}px`;
-    }
+    setStyleIfChanged(root, 'margin-top', `${-geom.lift * p - fullLift * f}px`);
 
     const revealFraction =
       CHAT_REVEAL_FRACTION + (FULL_CHAT_REVEAL_FRACTION - CHAT_REVEAL_FRACTION) * f;
-    if (f > 0) card.style.setProperty('--sc-chat-reveal', `${revealFraction * 100}%`);
-    else card.style.removeProperty('--sc-chat-reveal');
     const activeChat = chats[selectedIndex];
     if (activeChat) {
       if (f > 0) {
         const padTop = FULL_CHAT_PAD_TOP * f;
         const padX = 12 + (FULL_CHAT_PAD_X - 12) * f;
         const padBottom = 10 + (FULL_CHAT_PAD_BOTTOM - 10) * f;
-        activeChat.style.padding = `${padTop}px ${padX}px ${padBottom}px`;
+        setStyleIfChanged(activeChat, 'height', `${revealFraction * 100}%`);
+        setStyleIfChanged(
+          activeChat,
+          'padding',
+          `${padTop}px ${padX}px ${padBottom}px`,
+        );
       } else {
-        activeChat.style.removeProperty('padding');
+        clearStyleIfSet(activeChat, 'height');
+        clearStyleIfSet(activeChat, 'padding');
       }
+      setStyleIfChanged(activeChat, 'opacity', cp.toFixed(4));
     }
 
     const revealPxNow = height * revealFraction;
     const revealOffset = revealPxNow * cp;
     const chatBaseOpen = state === 'expanded' && chatOpen;
     const dragPx = chatBaseOpen ? revealPxNow - revealOffset : -revealOffset;
-    if (Math.abs(dragPx) > 0.01) card.style.setProperty('--sc-chat-drag', `${dragPx}px`);
-    else card.style.removeProperty('--sc-chat-drag');
-    card.style.setProperty('--sc-rail-chat-p', cp.toFixed(4));
+    const activeSurface = surfaces[selectedIndex];
+    if (activeSurface) {
+      const surfaceY = chatBaseOpen
+        ? `calc(-${revealFraction * 100}% + ${dragPx}px)`
+        : `${dragPx}px`;
+      setStyleIfChanged(
+        activeSurface,
+        'transform',
+        `translate3d(0, ${surfaceY}, 0)`,
+      );
+    }
 
     const collapsedStep = geom.railWidth + geom.gap;
     const dragActiveWidth = geom.E.width + (fullW - geom.E.width) * f;
@@ -2814,18 +2894,23 @@ function setupCarousel(root: HTMLElement): void {
     };
     slots.forEach((slot, index) => {
       const offset = slotOffsets[index] ?? 0;
-      slot.style.setProperty('--sc-offset-x', `${offsetAt(offset)}px`);
+      setStyleIfChanged(slot, 'height', `${height}px`);
+      setStyleIfChanged(slot, 'transform', `translate3d(${offsetAt(offset)}px, 0, 0)`);
     });
     ghostSlots.forEach((ghost) => {
       if (ghost.el.hidden) return;
-      ghost.el.style.setProperty('--sc-offset-x', `${offsetAt(ghost.offset)}px`);
+      setStyleIfChanged(ghost.el, 'height', `${height}px`);
+      setStyleIfChanged(
+        ghost.el,
+        'transform',
+        `translate3d(${offsetAt(ghost.offset)}px, 0, 0)`,
+      );
     });
   }
 
-  // Experimental vertical detent axis: [reduced, expanded photo, chat, full
-  // chat] are four positions along one continuous upward-drag coordinate, so
-  // pointer drag and vertical wheel can move smoothly through them and settle
-  // with spring physics instead of firing discrete state transitions.
+  // Vertical detent axis: [reduced, expanded photo, chat, full chat] are four
+  // positions along one continuous upward-drag coordinate, so slow pointer
+  // drags peek through them and release into an animated state handoff.
   function verticalDetents(geom: RailDragGeometry): [number, number, number, number] {
     const d1 = geom.expandDistance;
     const d2 = d1 + geom.revealPx;
@@ -3318,8 +3403,7 @@ function setupCarousel(root: HTMLElement): void {
 
   // Swipes that start off the card (or on its outer edges / background) also
   // pull the open expanded card/chat down to dismiss.
-  const gestureHost = root.closest<HTMLElement>('.stories-screen, .app-shell, .frame, .screen');
-  gestureHost?.addEventListener(
+  shellHost?.addEventListener(
     'pointerdown',
     (event) => {
       if (event.button !== 0 || gesture) return;
@@ -3769,18 +3853,56 @@ function setupCarousel(root: HTMLElement): void {
   );
 
   // Resize/container changes re-center the active slot and keep the upward
-  // expansion anchored to the host's top edge.
-  const onResize = (): void => {
+  // expansion anchored to the host's top edge. Coalesce window + observer
+  // notifications into one rAF pass and skip duplicate viewport sizes.
+  let resizeFrame = 0;
+  let pendingResizeWidth: number | null = null;
+  let pendingResizeHeight: number | null = null;
+  let lastResizeWidth = -1;
+  let lastResizeHeight = -1;
+
+  const flushResize = (): void => {
+    resizeFrame = 0;
+    const width = pendingResizeWidth ?? viewport!.clientWidth;
+    const height = pendingResizeHeight ?? viewport!.clientHeight;
+    pendingResizeWidth = null;
+    pendingResizeHeight = null;
     if (gesture || hasRunningAnimations()) return;
     if (verticalActive) return;
     if (expandedWheel || expandedMomentum || expandedResidual !== 0) return;
+    if (width === lastResizeWidth && height === lastResizeHeight) return;
+    lastResizeWidth = width;
+    lastResizeHeight = height;
     if (state === 'expanded' && root.dataset.chatFull !== 'true') updateExpandedLift();
     applyRingLayout();
-    syncChatScrollability();
+    if (state === 'expanded' && chatOpen) {
+      syncChatListScrollability(chatLists[selectedIndex]);
+    }
   };
-  window.addEventListener('resize', onResize, { passive: true, signal });
+
+  const scheduleResize = (width?: number, height?: number): void => {
+    if (width !== undefined && height !== undefined) {
+      pendingResizeWidth = Math.round(width);
+      pendingResizeHeight = Math.round(height);
+    }
+    if (resizeFrame) return;
+    resizeFrame = requestAnimationFrame(flushResize);
+  };
+
+  window.addEventListener(
+    'resize',
+    () => scheduleResize(),
+    { passive: true, signal },
+  );
   if (typeof ResizeObserver === 'function') {
-    const observer = new ResizeObserver(onResize);
+    const observer = new ResizeObserver((entries) => {
+      const entry = entries[entries.length - 1];
+      if (!entry) {
+        scheduleResize();
+        return;
+      }
+      scheduleResize(entry.contentRect.width, entry.contentRect.height);
+    });
     observer.observe(viewport);
     signal.addEventListener('abort', () => observer.disconnect());
   }
@@ -3797,6 +3919,10 @@ function setupCarousel(root: HTMLElement): void {
     stopRailMomentum();
     stopExpandedMomentum();
     cancelPendingVerticalDraw();
+    if (resizeFrame) {
+      cancelAnimationFrame(resizeFrame);
+      resizeFrame = 0;
+    }
   });
   // Initial paint
   root.dataset.focusDirection = root.dataset.focusDirection || 'ltr';

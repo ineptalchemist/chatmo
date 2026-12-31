@@ -7,6 +7,27 @@
    SparkledAvatar, ProfileHub, ProfileFriendsPanel, ProfileSettingsPanel).
    Index: docs/design-handles.md section 6. Specimen: /dev/primitives. */
 
+/* Drag-progress handles are written per element during gestures. Registering
+   them non-inheriting keeps each update scoped to the element that reads it
+   instead of recalculating styles across the carousel or stories shell. */
+@property --sc-rail-drag-p {
+  syntax: '<number>';
+  inherits: false;
+  initial-value: 0;
+}
+
+@property --sc-chat-full-p {
+  syntax: '<number>';
+  inherits: false;
+  initial-value: 0;
+}
+
+@property --sc-full-chat-controls-lift {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+
 :root {
   /* --- Borders --------------------------------------------------------- */
   --d46-border-card: 1px solid color-mix(in srgb, var(--line) 68%, transparent);
