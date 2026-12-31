@@ -8,8 +8,10 @@ packages: []
 auditConfig:
   ignoreGhsas:
     - GHSA-mrhx-c7xc-m3w5
-# Transitive packages pinned past known advisories (pnpm audit). The native
-# package only needs the minimatch override: @atproto/lex > ts-morph pulls
-# minimatch < 11.0.8 (two moderate advisories patched in 11.0.8).
+# Transitive packages pinned past known advisories (pnpm audit).
+# @atproto/lex > ts-morph pulls minimatch (and its @isaacs/nonrecursive-glob-match
+# dependency); the 2026-12-31 overrides cover the minimatch advisories patched
+# through 11.0.25 and the nonrecursive-glob-match advisory patched in 1.1.11.
 overrides:
-  minimatch@<11.0.8: ^11.0.8
+  minimatch@<11.0.25: ^11.0.31
+  "@isaacs/nonrecursive-glob-match@<1.1.11": ^1.1.14

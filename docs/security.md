@@ -192,6 +192,31 @@ zod advisory, review by 2027-03-17); the lockfile was regenerated and
 `security.yml` dependency job runs both the root and native audits and
 Dependabot now has an npm update entry for `/native`.
 
+**2026-12-31 - minimatch, @isaacs/nonrecursive-glob-match and ws.** New
+advisories published 2026-12-31 failed `pnpm audit --prod` in both workspaces:
+root had `ws 8.23.2` (`GHSA-8862-65x6-997w` and `GHSA-25qv-j4h4-x525`, high DoS)
+via `@atproto/lex > @atproto/lex-client`/`lex-installer > @atproto/lex-rpc >
+@atproto/ws-client > ws`, plus `minimatch 11.0.13`
+(`GHSA-p9q2-3w37-w9wr`, `GHSA-69rp-mmxg-f33g`, `GHSA-x3pc-7mcg-p4r2`, moderate)
+and its dependency `@isaacs/nonrecursive-glob-match 1.1.0`
+(`GHSA-69rp-mmxg-f33g`, moderate) via `@atproto/lex > lex-builder`/
+`lex-installer > ts-morph > @ts-morph/common > minimatch`; native had
+`minimatch 11.0.22` and `@isaacs/nonrecursive-glob-match 1.1.10` on the same
+`ts-morph` path (its `ws` was already `8.23.4`). The vulnerable packages are
+transitive under `@atproto/lex`: `ws` in the lex client/rpc chain, and
+`minimatch`/`@isaacs/nonrecursive-glob-match` in the `ts-morph` codegen
+tooling. Decision: add/raise pnpm overrides for the advisory ranges because the
+direct dependencies do not yet resolve patched releases, and patch/minor bumps
+within the existing major lines are compatible: root
+`minimatch@<11.0.25` -> `^11.0.31`, `@isaacs/nonrecursive-glob-match@<1.1.11`
+-> `^1.1.14`, `ws@<8.23.4` -> `^8.23.4`; native the same minimatch and
+`@isaacs/nonrecursive-glob-match` overrides. Lockfiles were regenerated with
+pnpm and resolve `minimatch 11.0.31`, `@isaacs/nonrecursive-glob-match 1.1.14`
+and `ws 8.23.4` in both workspaces (`^1.1.15` was published 2026-12-31 but
+pnpm resolved `1.1.14`, already above the patched `1.1.11`, so the override
+names `^1.1.14`). Both `pnpm audit --prod` (2 ignored: 1 low esbuild, 1 high
+zod) and `pnpm --dir native audit --prod` (1 ignored: 1 high zod) exit 0.
+
 ## Sign-in binding (login CSRF)
 
 `POST /login` sets a 10-minute random `oauth_bind` cookie
