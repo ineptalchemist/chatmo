@@ -790,7 +790,6 @@ function placeholderVariantFor(index: number): PlaceholderVariant {
     margin: 0;
     padding: 0;
     list-style: none;
-    will-change: transform;
   }
 
   .story-carousel__slot {
@@ -800,7 +799,6 @@ function placeholderVariantFor(index: number): PlaceholderVariant {
     align-items: flex-end;
     justify-content: center;
     transform: translate3d(var(--sc-offset-x, 0px), 0, 0);
-    will-change: transform;
   }
 
   /* Expanded track height follows the active card, not the taller rail
@@ -838,7 +836,6 @@ function placeholderVariantFor(index: number): PlaceholderVariant {
     box-shadow: var(--sc-card-shadow);
     color: var(--ink-on-scene, var(--color-text));
     transform-origin: top left;
-    will-change: transform;
     contain: layout paint;
     touch-action: pan-y;
     transition:
@@ -900,7 +897,6 @@ function placeholderVariantFor(index: number): PlaceholderVariant {
     border-radius: inherit;
     transform: translate3d(0, var(--sc-chat-y, 0%), 0);
     transition: transform var(--sc-duration) var(--sc-ease);
-    will-change: transform;
   }
 
   .story-carousel[data-chat-open='true'] .story-carousel__card[data-active='true'] {
@@ -1003,6 +999,25 @@ function placeholderVariantFor(index: number): PlaceholderVariant {
   .story-carousel.is-rail-dragging .story-carousel__card,
   .story-carousel.is-rail-dragging .story-carousel__ghost {
     transition: none;
+  }
+
+  /* Promote transform layers only while a gesture or handoff is active. */
+  .story-carousel:is(
+      .is-gesturing,
+      .is-dismissing,
+      .is-expanded-dragging,
+      .is-expanded-handoff,
+      .is-chat-full-dragging,
+      .is-rail-dragging
+    )
+    :is(
+      .story-carousel__track,
+      .story-carousel__slot,
+      .story-carousel__card,
+      .story-carousel__ghost,
+      .story-carousel__card-surface
+    ) {
+    will-change: transform;
   }
 
   /* Stage B0 expand preview: the card frame scales inside a fixed expanded
@@ -1304,12 +1319,12 @@ function placeholderVariantFor(index: number): PlaceholderVariant {
 
   .story-carousel__placeholder-reflection {
     top: 54%;
-    background: linear-gradient(
-      to bottom,
-      color-mix(in srgb, var(--glow) 38%, transparent),
-      transparent
+    background: radial-gradient(
+      ellipse 70% 85% at 50% 28%,
+      color-mix(in srgb, var(--glow) 38%, transparent) 0%,
+      color-mix(in srgb, var(--glow) 30%, transparent) 32%,
+      transparent 76%
     );
-    filter: blur(6px);
     mix-blend-mode: screen;
   }
 
@@ -1532,7 +1547,6 @@ function placeholderVariantFor(index: number): PlaceholderVariant {
     font-weight: 500;
     line-height: 1;
     white-space: nowrap;
-    backdrop-filter: blur(8px);
   }
 
   .story-carousel__time-pill[data-urgent='true'] {
@@ -2488,7 +2502,6 @@ function placeholderVariantFor(index: number): PlaceholderVariant {
     border-radius: 50%;
     background: var(--sc-arrow-bg);
     box-shadow: var(--sc-arrow-shadow);
-    backdrop-filter: var(--sc-arrow-blur);
     transition:
       opacity 0.15s ease,
       transform 90ms cubic-bezier(0.2, 0.8, 0.2, 1),
