@@ -76,6 +76,10 @@ const {
      preview frames get the shared `.app-shell-surface` + frame-relative
      `.profile-screen--preview`. */
   .profile-screen {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    min-height: 0;
     --profile-page-pad-top: calc(22px + var(--safe-top));
     --profile-page-pad-x: var(--space-5);
     --profile-page-pad-bottom: var(--space-6);

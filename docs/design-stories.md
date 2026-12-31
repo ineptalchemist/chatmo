@@ -123,7 +123,10 @@ streaming shells, `private, no-store` and the no-JS path are unchanged.
   returns to the rail. Touch taps always stay on the native input path; on
   desktop (`hover: hover` + fine pointer, where `capture` is ignored) mouse
   clicks open the normal file dialog from either row. The separate
-  `?compose=1` page state is retired; keep a no-JS fallback.
+  `?compose=1` composer page is retired; `/stories?compose=1` (the empty
+  state's CTA) renders the same popup server-side with `data-open="true"`,
+  while opening it from the dock or file inputs is JS-backed (D47; no
+  `<noscript>` fallback).
 
 ### Presentation layer and streaming boundary (D37)
 
@@ -386,12 +389,14 @@ no
   the normal file dialog from either row and the popup's own file selector
   (`#story-image`) stays visible; no script is needed for the chooser
   popover itself. Server-rendered open states (validation error, and the
-  no-JS `?compose=1` fallback link in `<noscript>`) render the same popup with
-  `data-open="true"`; without JS the form still POSTs normally and Cancel /
-  the header close link are `/stories` links. Escape, a backdrop click
-  (`event.target === root`), the header close link or Cancel closes the JS
-  popup, clears the inputs/preview and returns focus to the originating
-  control (Cancel/close keep modifier/middle-click navigation native).
+  empty state's `/stories?compose=1` CTA) render the same popup with
+  `data-open="true"`; the form is a native POST to `/stories` and Cancel /
+  the header close link are `/stories` links, while opening the popup from
+  the dock and clearing/closing it are JS-backed (D47; no `<noscript>`
+  fallback). Escape, a backdrop click (`event.target === root`), the header
+  close link or Cancel closes the JS popup, clears the inputs/preview and
+  returns focus to the originating control (Cancel/close keep
+  modifier/middle-click navigation native).
 - **Geometry (D46 photo-first glass sheet).** The overlay is `position:
   absolute; inset: 0` inside the locked `.app-shell` (or preview frame) with
   `z-index: 20`, `background: var(--glass-scrim-card)` + 8px backdrop blur.
@@ -1036,10 +1041,12 @@ inbox dock frames — the implementation slice refreshes baselines from CI).
   D14); the camera input uses `image/*` + `capture` for direct capture while
   the gallery input keeps the explicit JPEG/PNG/WebP list for HEIC transcode;
   image-only, video capture is out (owner, 2026-12-21). The
-  old `?compose=1` page state is retired; a `<noscript>` link (and the empty
-  state's CTA) keeps the same popup usable without JS. A validation error
-  re-renders the popup open with the `role="alert"` error copy inside it (and
-  the posted D32 submission id preserved) so the user can pick another file.
+  separate `?compose=1` composer page is retired; the empty state's
+  `/stories?compose=1` CTA renders the same popup open server-side
+  (`data-open="true"`), while opening it from the dock is JS-backed (D47; no
+  `<noscript>` fallback). A validation error re-renders the popup open with
+  the `role="alert"` error copy inside it (and the posted D32 submission id
+  preserved) so the user can pick another file.
 - **Submission id and submit lock (D32):** the live composer includes a hidden
   13-character TID-shaped `submissionId` generated per render; `Post story`
   locks on first submit (`data-submitting`, `aria-busy`, disabled button,

@@ -1,4 +1,4 @@
-// D46 prototype MessagesHub runtime: clicking a conversation card expands that
+// D46 MessagesHub runtime shared by live /messages and /dev/messages-prototype: clicking a conversation card expands that
 // card in place into a full chat panel. Geometry (height, width, track lift,
 // micro-row height, chat fade) is driven from one synchronized rAF loop so the
 // card bottom moves monotonically toward its dock-8px target and never
@@ -202,7 +202,7 @@ function renderMessageItem(
     avatar.setAttribute('aria-hidden', 'true');
     if (message.hasAvatar) {
       const img = document.createElement('img');
-      img.src = `/avatar/${message.own ? viewerDid : peerDid}`;
+      img.src = `/avatar/${encodeURIComponent(message.own ? viewerDid : peerDid)}`;
       img.alt = '';
       img.className = 'chat-msg__avatar-img';
       avatar.appendChild(img);

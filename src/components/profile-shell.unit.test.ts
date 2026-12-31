@@ -113,6 +113,14 @@ describe('D46 shared profile screen shell', () => {
     expect(prototype).not.toContain('.preview-shell');
   });
 
+  it('keeps the profile screen root a column flex container so .page scrolls in preview', async () => {
+    const shell = await read('src/components/ProfileScreen.astro');
+    const rootRule = shell.match(/\n  \.profile-screen\s*\{([^}]+)\}/)?.[1] ?? '';
+    for (const declaration of ['display: flex;', 'flex-direction: column;', 'min-height: 0;']) {
+      expect(rootRule, declaration).toContain(declaration);
+    }
+  });
+
   it('routes both live /profile and the dev prototype through the shared shell', async () => {
     const live = await read('src/pages/profile.astro');
     const prototype = await read('src/pages/dev/profile-prototype.astro');

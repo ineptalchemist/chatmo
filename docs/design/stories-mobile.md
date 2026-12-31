@@ -456,12 +456,13 @@ D35 popup geometry is kept on the `/dev/stories` previews at 390×844 and
   hidden inputs and `data-composer-trigger` labels travel with the page) and
   the same delegation still resolves the current composer root. The composer
   form carries `data-astro-reload`
-  so the success redirect's `#story-slide-<slug>` fragment survives. No-JS fallback: the
-  `<noscript>` `Share a story` link (and the empty-state CTA) opens the same
-  server-rendered popup at `/stories?compose=1`, whose native form POSTs
-  normally; the separate `?compose=1` composer page body is retired.
-  Posting success still redirects to the new story's expanded URL; comment
-  and expanded flows are untouched.
+  so the success redirect's `#story-slide-<slug>` fragment survives. Opening
+  is JS-backed (D47; no `<noscript>` fallback): the dock chooser and
+  file-change handlers open the popup, while the empty-state CTA
+  (`/stories?compose=1`) and a failed POST render the same popup open
+  server-side with `data-open="true"`; the separate `?compose=1` composer page
+  body is retired. Posting success still redirects to the new story's expanded
+  URL; comment and expanded flows are untouched.
 - **AA / theming on the popup panel:** D46 uses the D45 palette tokens
   directly: `--shell`/`--shell-2` surface with `--ink` text, `--muted` hints/
   note; primary `Post story` and the file selector button use

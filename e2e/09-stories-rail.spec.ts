@@ -179,13 +179,15 @@ test('unfocused rail cards keep the scene placeholder and hide post text until c
         .evaluate((el) => Number(getComputedStyle(el).opacity)),
     )
     .toBeGreaterThan(0.99);
+  // The wipe is a mask-gradient whose stops are driven by the runtime focus
+  // handles; a restored card settles fully revealed (wipe start at 100%).
   await expect
     .poll(() =>
       restored
         .locator('.story-carousel__image')
-        .evaluate((el) => getComputedStyle(el).maskPosition),
+        .evaluate((el) => getComputedStyle(el).getPropertyValue('--sc-focus-wipe-start').trim()),
     )
-    .toMatch(/^100% 0/);
+    .toMatch(/^100(\.0+)?%$/);
   if ((await restored.locator('.story-carousel__caption').count()) > 0) {
     await expect
       .poll(() =>
@@ -198,76 +200,106 @@ test('unfocused rail cards keep the scene placeholder and hide post text until c
       .poll(() =>
         restored
           .locator('.story-carousel__caption')
-          .evaluate((el) => getComputedStyle(el).maskPosition),
+          .evaluate((el) => getComputedStyle(el).getPropertyValue('--sc-focus-wipe-start').trim()),
       )
-      .toMatch(/^100% 0/);
+      .toMatch(/^100(\.0+)?%$/);
   }
 });
 
-test('focused story cross-fades its scene placeholder gradually over the full photo reveal', async ({
+test('focused story reveals its photo and caption through the focus wipe during a rail step', async ({
   page,
 }) => {
   await signIn(page, 'alice');
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/stories');
-  const current = page.locator('.story-carousel__card[data-current="true"]');
-  const image = current.locator('.story-carousel__image');
+  const carousel = page.locator('.story-carousel');
+  const current = carousel.locator('.story-carousel__card[data-current="true"]');
   await expect
-    .poll(() => image.evaluate((el) => el.classList.contains('is-image-ready')))
+    .poll(() =>
+      current
+        .locator('.story-carousel__image')
+        .evaluate((el) => el.classList.contains('is-image-ready')),
+    )
     .toBe(true);
   await expect
     .poll(() =>
-      image.evaluate((el) =>
-        el
-          .getAnimations()
-          .some(
-            (animation) =>
-              animation instanceof CSSAnimation &&
-              animation.animationName.startsWith('story-carousel-reveal-'),
-          ),
-      ),
+      current
+        .locator('.story-carousel__image')
+        .evaluate((el) => Number(getComputedStyle(el).opacity)),
     )
-    .toBe(true);
+    .toBeGreaterThan(0.99);
 
-  const reveal = await image.evaluate((el) => {
-    const animation = el
-      .getAnimations()
-      .find(
-        (candidate): candidate is CSSAnimation =>
-          candidate instanceof CSSAnimation &&
-          candidate.animationName.startsWith('story-carousel-reveal-'),
+  const initialSlot = current.locator('xpath=ancestor::li[contains(@class,"story-carousel__slot")]');
+  const initialKey = await initialSlot.getAttribute('data-story-key');
+  const initialIndex = Number(await initialSlot.getAttribute('data-index'));
+  const pipCount = await carousel.locator('.story-carousel__pip').count();
+  expect(initialKey).toBeTruthy();
+  expect(pipCount).toBeGreaterThan(1);
+
+  // The focused reveal is the runtime focus wipe (--sc-focus-opacity follows
+  // each card's center distance through the rail settle), not a time-based CSS
+  // keyframe animation. Sample the incoming card's image and caption every
+  // animation frame across the step and prove it cross-fades gradually.
+  const step = await page.evaluate(
+    async ({ index, total }) => {
+      const collected: Array<{ image: number; caption: number | null }> = [];
+      const root = document.querySelector('.story-carousel');
+      const nextPip = root?.querySelector<HTMLElement>(
+        `.story-carousel__pip[data-carousel-index="${(index + 1) % total}"]`,
       );
-    if (!animation) return null;
-    animation.pause();
-    const duration = Number(animation.effect?.getComputedTiming().duration);
-    const opacityAt = (time: number) => {
-      animation.currentTime = time;
-      return Number(getComputedStyle(el).opacity);
-    };
-    const samples = {
-      duration,
-      start: opacityAt(0),
-      quarter: opacityAt(duration * 0.25),
-      half: opacityAt(duration * 0.5),
-      threeQuarter: opacityAt(duration * 0.75),
-      end: opacityAt(duration),
-    };
-    animation.currentTime = duration;
-    return samples;
-  });
+      if (!root || !nextPip) return { collected, keyBefore: '', keyAfter: '' };
+      const keyOf = () =>
+        root
+          .querySelector('.story-carousel__card[data-current="true"]')
+          ?.closest('.story-carousel__slot')
+          ?.getAttribute('data-story-key') ?? '';
+      const keyBefore = keyOf();
+      nextPip.click();
+      const start = performance.now();
+      await new Promise<void>((resolve) => {
+        const tick = () => {
+          const card = root.querySelector<HTMLElement>(
+            '.story-carousel__card[data-current="true"]',
+          );
+          const image = card?.querySelector<HTMLElement>('.story-carousel__image');
+          const caption = card?.querySelector<HTMLElement>('.story-carousel__caption');
+          if (image) {
+            collected.push({
+              image: Number(getComputedStyle(image).opacity),
+              caption: caption ? Number(getComputedStyle(caption).opacity) : null,
+            });
+          }
+          if (performance.now() - start < 700) requestAnimationFrame(tick);
+          else resolve();
+        };
+        requestAnimationFrame(tick);
+      });
+      return { collected, keyBefore, keyAfter: keyOf() };
+    },
+    { index: initialIndex, total: pipCount },
+  );
 
-  expect(reveal).not.toBeNull();
-  expect(reveal?.duration).toBe(760);
-  expect(reveal?.start).toBeLessThan(0.05);
-  // The old expo-like ease had nearly covered the placeholder by 25%.
-  expect(reveal?.quarter).toBeLessThan(0.4);
-  expect(reveal?.half).toBeGreaterThan(0.55);
-  expect(reveal?.half).toBeLessThan(0.9);
-  expect(reveal?.threeQuarter).toBeGreaterThan(0.85);
-  expect(reveal?.threeQuarter).toBeLessThan(1);
-  expect(reveal?.end).toBeGreaterThan(0.99);
+  expect(step.keyAfter).not.toBe(step.keyBefore);
+  expect(step.keyAfter).not.toBe('');
+  expect(step.collected.length).toBeGreaterThan(4);
+  const imageSamples = step.collected.map((sample) => sample.image);
+  expect(Math.min(...imageSamples)).toBeLessThan(0.1);
+  expect(imageSamples.some((value) => value > 0.05 && value < 0.95)).toBe(true);
+  expect(Math.max(...imageSamples)).toBeGreaterThan(0.99);
+  const captionSamples = step.collected
+    .map((sample) => sample.caption)
+    .filter((value): value is number => value !== null);
+  if (captionSamples.length > 0) {
+    expect(captionSamples.some((value) => value > 0.05 && value < 0.95)).toBe(true);
+    expect(Math.max(...captionSamples)).toBeGreaterThan(0.99);
+  }
+  await expect(carousel).toHaveAttribute('data-focus-direction', 'ltr');
   await expect
-    .poll(() => image.evaluate((el) => Number(getComputedStyle(el).opacity)))
+    .poll(() =>
+      page
+        .locator('.story-carousel__card[data-current="true"] .story-carousel__image')
+        .evaluate((el) => Number(getComputedStyle(el).opacity)),
+    )
     .toBeGreaterThan(0.99);
 });
 

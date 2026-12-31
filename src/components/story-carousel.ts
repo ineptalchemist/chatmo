@@ -648,6 +648,7 @@ function setupCarousel(root: HTMLElement): void {
   interface HorizontalDragChrome {
     el: HTMLElement;
     source: HTMLElement;
+    markerImage: HTMLElement;
     surface: HTMLElement;
     caption: HTMLElement | null;
     timePill: HTMLElement | null;
@@ -706,6 +707,7 @@ function setupCarousel(root: HTMLElement): void {
 
   let ghostSlots: GhostSlotEntry[] = [];
   let ringAnimationToken = 0;
+  let railFocusFadeToken = 0;
 
   function cancelAnimations(): void {
     ringAnimationToken += 1;
@@ -957,7 +959,15 @@ function setupCarousel(root: HTMLElement): void {
     const layerActive = Boolean(
       layer && !layer.el.hidden && card.dataset.dragLayer === 'true',
     );
-    const key = `${eased.toFixed(4)}:${rtl ? 'rtl' : 'ltr'}:${focusProgress.toFixed(4)}:${chatProgress.toFixed(4)}:${layerActive ? 'layer' : 'card'}`;
+    const opacityRamp = Math.min(1, progress * RAIL_FOCUS_OPACITY_RAMP);
+    const opacity =
+      state === 'expanded' ? 1 : opacityRamp * opacityRamp * (3 - 2 * opacityRamp);
+    const opacityValue = opacity.toFixed(4);
+    // The cache key must include every value actually written: the eased wipe
+    // rounds to 0.0000 long before the non-linear opacity ramp reaches
+    // 0.0000, so a key without opacityValue can skip the exact final rewrite
+    // and leave a settled neighbor at 0.0005.
+    const key = `${eased.toFixed(4)}:${opacityValue}:${rtl ? 'rtl' : 'ltr'}:${focusProgress.toFixed(4)}:${chatProgress.toFixed(4)}:${layerActive ? 'layer' : 'card'}`;
     if (cardFocusCache.get(card) === key) return;
     cardFocusCache.set(card, key);
     // Expose linear center proximity so horizontal card handoffs can tie each
@@ -1005,10 +1015,6 @@ function setupCarousel(root: HTMLElement): void {
     const wipeStart = eased * 100;
     const wipeEnd = wipeStart + RAIL_FOCUS_WIPE_SOFT_PCT;
     const scale = 1 + (RAIL_IMAGE_ZOOM - 1) * (1 - eased);
-    const opacityRamp = Math.min(1, progress * RAIL_FOCUS_OPACITY_RAMP);
-    const opacity =
-      state === 'expanded' ? 1 : opacityRamp * opacityRamp * (3 - 2 * opacityRamp);
-    const opacityValue = opacity.toFixed(4);
     const wipeStartValue = `${wipeStart.toFixed(2)}%`;
     const wipeEndValue = `${wipeEnd.toFixed(2)}%`;
     const wipeAngleValue = rtl ? '270deg' : '90deg';
@@ -1110,6 +1116,7 @@ function setupCarousel(root: HTMLElement): void {
     token: number,
   ): void {
     if (!reference) return;
+    const focusToken = ++railFocusFadeToken;
     const start = performance.now();
     const apply = (progress: number): void => {
       for (const card of targets) {
@@ -1121,15 +1128,17 @@ function setupCarousel(root: HTMLElement): void {
     };
     apply(0);
     const tickFocus = (): void => {
-      if (token !== ringAnimationToken) return;
+      if (focusToken !== railFocusFadeToken || token !== ringAnimationToken) return;
+      if (
+        reference.playState === 'finished' ||
+        reference.playState === 'idle' ||
+        (reference.currentTime !== null &&
+          Number(reference.currentTime) >= SETTLE_DURATION_MS)
+      ) {
+        return;
+      }
       const progress = reference.effect?.getComputedTiming().progress;
-      const eased =
-        typeof progress === 'number'
-          ? progress
-          : reference.currentTime !== null &&
-              Number(reference.currentTime) >= SETTLE_DURATION_MS
-            ? 1
-            : 0;
+      const eased = typeof progress === 'number' ? progress : 0;
       apply(eased);
       if (performance.now() - start < SETTLE_DURATION_MS + 32) {
         requestAnimationFrame(tickFocus);
@@ -1139,6 +1148,7 @@ function setupCarousel(root: HTMLElement): void {
   }
 
   function applyRingLayout(): void {
+    railFocusFadeToken += 1;
     const selectedSlot = slots[selectedIndex];
     if (!selectedSlot) return;
     const count = slides.length;
@@ -2248,11 +2258,12 @@ function setupCarousel(root: HTMLElement): void {
     card: HTMLElement,
     geom: RailDragGeometry,
   ): ExpandPreviewLayers | null {
-    if (!expandPreview) expandPreview = createExpandPreview(card, geom);
-    if (!expandPreview) return null;
+    let preview = expandPreview ?? createExpandPreview(card, geom);
+    if (!preview) return null;
+    expandPreview = preview;
     expandPreviewActive = true;
     setClassIfChanged(root, 'is-expand-preview', true);
-    return expandPreview;
+    return preview;
   }
 
   function exitExpandPreview(): void {
@@ -2284,6 +2295,7 @@ function setupCarousel(root: HTMLElement): void {
     railResidual = 0;
     track!.style.transform = 'translate3d(0, 0, 0)';
     for (const card of cards) {
+      cardFocusCache.delete(card);
       if (card.dataset.dragLayer) delete card.dataset.dragLayer;
       clearStyleIfSet(card, 'transform-origin');
       clearStyleIfSet(card, '--sc-chat-drag');
@@ -2306,6 +2318,7 @@ function setupCarousel(root: HTMLElement): void {
       card.classList.remove('is-gesturing');
     }
     for (const ghost of ghostSlots) {
+      cardFocusCache.delete(ghost.card);
       clearStyleIfSet(ghost.card, '--sc-rail-drag-p');
       clearStyleIfSet(ghost.el, 'height');
       clearStyleIfSet(ghost.el, 'transform');
@@ -2652,6 +2665,7 @@ function setupCarousel(root: HTMLElement): void {
     const layer: HorizontalDragChrome = {
       el,
       source: card,
+      markerImage,
       surface,
       caption,
       timePill,
@@ -2679,6 +2693,13 @@ function setupCarousel(root: HTMLElement): void {
       } else if (layer.el.dataset[name]) {
         delete layer.el.dataset[name];
       }
+    }
+    const sourceImage = card.querySelector<HTMLElement>('.story-carousel__image');
+    const imageReady = Boolean(
+      sourceImage?.classList.contains('is-image-ready'),
+    );
+    if (layer.markerImage.classList.contains('is-image-ready') !== imageReady) {
+      layer.markerImage.classList.toggle('is-image-ready', imageReady);
     }
   }
 
@@ -2940,7 +2961,13 @@ function setupCarousel(root: HTMLElement): void {
     if (!expandedPhysicsGeom) {
       expandedPhysicsGeom = measureExpandedPhysicsGeometry();
     }
-    if (!expandedPhysicsGeom) return;
+    if (!expandedPhysicsGeom) {
+      // Single-slide (or zero-size) expanded rails cannot be dragged
+      // horizontally; settle immediately instead of leaving drag classes on.
+      resetExpandedPhysicsState();
+      root.classList.remove('is-gesturing', 'is-expanded-dragging');
+      return;
+    }
     const { targetIndex, residual } = expandedScrollTarget(startIndex, px);
     if (targetIndex !== selectedIndex) {
       syncExpandedDragSelection(targetIndex);
@@ -2969,7 +2996,10 @@ function setupCarousel(root: HTMLElement): void {
     expandedWheel = null;
     if (!current) return;
     if (current.frame !== null) cancelAnimationFrame(current.frame);
-    if (state !== 'expanded') return;
+    if (state !== 'expanded') {
+      finalizeExpandedMotion();
+      return;
+    }
     applyExpandedRailDrag(current.startIndex, current.px);
     finalizeExpandedMotion();
   }
@@ -3069,7 +3099,10 @@ function setupCarousel(root: HTMLElement): void {
       expandedPhysicsGeom = measureExpandedPhysicsGeometry();
     }
     const geom = expandedPhysicsGeom;
-    if (!geom || state !== 'expanded') return;
+    if (!geom || state !== 'expanded') {
+      finalizeExpandedMotion();
+      return;
+    }
     applyExpandedRailDrag(startIndex, px);
     if (prefersReducedMotion()) {
       finalizeExpandedMotion();
@@ -3226,12 +3259,16 @@ function setupCarousel(root: HTMLElement): void {
     railWheel = null;
     if (!current) return;
     if (current.frame !== null) cancelAnimationFrame(current.frame);
-    root.classList.remove('is-gesturing', 'is-rail-dragging');
-    if (state !== 'collapsed') return;
+    if (state !== 'collapsed') {
+      root.classList.remove('is-gesturing', 'is-rail-dragging');
+      return;
+    }
     applyCollapsedRailDrag(current.startIndex, current.px);
+    resetDragVisuals();
     state = 'collapsed';
     chatOpen = false;
     chatFull = false;
+    applyRingLayout();
     syncStateChrome();
     emitStateChange();
   }
@@ -3483,17 +3520,31 @@ function setupCarousel(root: HTMLElement): void {
     let scaleMin = 1;
     let scaleSpan = 0;
     if (shellMorphDock) {
-      const prevTransition = shellMorphDock.style.transition;
-      const prevWidth = shellMorphDock.style.width;
-      shellMorphDock.style.transition = 'none';
-      shellMorphDock.style.width = 'var(--size-dock-w)';
-      const closedWidth = shellMorphDock.getBoundingClientRect().width;
-      shellMorphDock.style.width = 'var(--story-morph-open-w)';
-      const openWidth = shellMorphDock.getBoundingClientRect().width;
-      if (prevWidth) shellMorphDock.style.width = prevWidth;
-      else shellMorphDock.style.removeProperty('width');
-      if (prevTransition) shellMorphDock.style.transition = prevTransition;
-      else shellMorphDock.style.removeProperty('transition');
+      // Measure with a hidden probe in the same containing block as the live
+      // dock so the live dock's width/transition are never mutated (mutating
+      // and restoring them starts a close transition on load).
+      const probe = document.createElement('div');
+      probe.className = 'morph-dock';
+      for (const attr of Array.from(shellMorphDock.attributes)) {
+        if (attr.name.startsWith('data-astro-cid-')) {
+          probe.setAttribute(attr.name, attr.value);
+        }
+      }
+      probe.setAttribute('aria-hidden', 'true');
+      probe.style.transition = 'none';
+      probe.style.visibility = 'hidden';
+      probe.style.pointerEvents = 'none';
+      probe.style.position = 'absolute';
+      probe.style.left = '0';
+      probe.style.top = '0';
+      probe.style.margin = '0';
+      probe.style.width = 'var(--size-dock-w)';
+      const host = shellMorphDock.parentElement ?? shellMorphDock.ownerDocument.body;
+      host.appendChild(probe);
+      const closedWidth = probe.getBoundingClientRect().width;
+      probe.style.width = 'var(--story-morph-open-w)';
+      const openWidth = probe.getBoundingClientRect().width;
+      probe.remove();
       if (openWidth > 0) {
         delta = Math.max(0, openWidth - closedWidth);
         scaleMin = Math.min(1, closedWidth / openWidth);
@@ -3979,19 +4030,11 @@ function setupCarousel(root: HTMLElement): void {
   }
 
   function finishVerticalDrag(
-    geom: RailDragGeometry | null,
+    geom: RailDragGeometry,
     pos: number,
     flickVelocityY: number,
     originDetent: number,
-    cancelled: boolean,
   ): void {
-    if (cancelled || !geom) {
-      const dockHandoff = prepareDockHandoff();
-      cancelVerticalMotion();
-      applyRingLayout();
-      releaseDockHandoff(dockHandoff);
-      return;
-    }
     const detents = verticalDetents(geom);
     let targetIndex: number;
     if (Math.abs(flickVelocityY) >= VERTICAL_FLICK_MIN_VELOCITY) {
@@ -4234,9 +4277,15 @@ function setupCarousel(root: HTMLElement): void {
           current.px += deltaPx;
           current.lastTime = wheelTime;
           applyCollapsedRailDrag(current.startIndex, current.px);
-          const { notchPx } = railScrollTarget(current.startIndex, current.px);
-          current.px = notchPx;
+          if (current.frame !== null) cancelAnimationFrame(current.frame);
+          railWheel = null;
+          resetDragVisuals();
+          state = 'collapsed';
+          chatOpen = false;
+          chatFull = false;
           applyRingLayout();
+          syncStateChrome();
+          emitStateChange();
           return;
         }
         current.velocity = Math.max(
@@ -4291,15 +4340,8 @@ function setupCarousel(root: HTMLElement): void {
         current.px += deltaPx;
         current.lastTime = wheelTime;
         applyExpandedRailDrag(current.startIndex, current.px);
-        const { notchPx } = expandedScrollTarget(
-          current.startIndex,
-          current.px,
-        );
-        current.px = notchPx;
-        resetExpandedPhysicsState();
-        root.classList.remove('is-gesturing', 'is-expanded-dragging');
-        applyRingLayout();
-        syncStateChrome();
+        stopExpandedWheel();
+        finalizeExpandedMotion();
         return;
       }
       current.velocity = Math.max(
@@ -4352,12 +4394,22 @@ function setupCarousel(root: HTMLElement): void {
       }
       if (railMomentum) {
         stopRailMomentum();
+        resetDragVisuals();
+        state = 'collapsed';
+        chatOpen = false;
+        chatFull = false;
+        applyRingLayout();
+        syncStateChrome();
+        emitStateChange();
       } else if (hasRunningAnimations()) {
         cancelAnimations();
         resetDragVisuals();
         applyRingLayout();
       }
-      if (expandedMomentum) stopExpandedMomentum();
+      if (expandedMomentum) {
+        stopExpandedMomentum();
+        finalizeExpandedMotion();
+      }
       suppressClick = false;
       gesture = {
         pointerId: event.pointerId,
@@ -4403,12 +4455,16 @@ function setupCarousel(root: HTMLElement): void {
       ) {
         return;
       }
+      if (expandedWheel) commitExpandedWheel();
       if (hasRunningAnimations()) {
         cancelAnimations();
         resetDragVisuals();
         applyRingLayout();
       }
-      if (expandedMomentum) stopExpandedMomentum();
+      if (expandedMomentum) {
+        stopExpandedMomentum();
+        finalizeExpandedMotion();
+      }
       suppressClick = false;
       gesture = {
         pointerId: event.pointerId,
@@ -4657,7 +4713,6 @@ function setupCarousel(root: HTMLElement): void {
         verticalPos,
         verticalFlickVelocity,
         finished.verticalStartDetent,
-        cancelled,
       );
       return;
     }
@@ -4851,13 +4906,25 @@ function setupCarousel(root: HTMLElement): void {
 
   const flushResize = (): void => {
     resizeFrame = 0;
+    if (
+      gesture ||
+      hasRunningAnimations() ||
+      verticalActive ||
+      railWheel ||
+      railMomentum ||
+      railResidual !== 0 ||
+      expandedWheel ||
+      expandedMomentum ||
+      expandedResidual !== 0
+    ) {
+      // Keep pending dimensions and retry once the interaction settles.
+      resizeFrame = requestAnimationFrame(flushResize);
+      return;
+    }
     const width = pendingResizeWidth ?? viewport!.clientWidth;
     const height = pendingResizeHeight ?? viewport!.clientHeight;
     pendingResizeWidth = null;
     pendingResizeHeight = null;
-    if (gesture || hasRunningAnimations()) return;
-    if (verticalActive) return;
-    if (expandedWheel || expandedMomentum || expandedResidual !== 0) return;
     if (width === lastResizeWidth && height === lastResizeHeight) return;
     lastResizeWidth = width;
     lastResizeHeight = height;

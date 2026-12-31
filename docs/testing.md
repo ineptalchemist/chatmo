@@ -135,11 +135,11 @@ per-flow specs described below.
 | `/dev/design-baseline/[name]` | `src/pages/dev/design-baseline/[name].ts` | `design-manifest`, `dev-gate` | dev only (manifest-allowlisted baseline PNGs read from `e2e/__screenshots__`) |
 | `/dev/gallery` | `src/pages/dev/gallery.astro` | `gallery`, `dev-gate`, `profile-hub` | `e2e/03-shell` |
 | `/dev/stories` | `src/pages/dev/stories.astro` | `dev-gate`, `stories-rail` | legacy D45 reference; `e2e/stories.spec.ts` screenshots, `e2e/07`, `e2e/08` |
-| `/dev/story-carousel` | `src/pages/dev/story-carousel.astro` | `dev-gate`, `stories-shell`, `story-carousel` | D46 story prototype; `e2e/09`, `e2e/10` |
+| `/dev/story-carousel` | `src/pages/dev/story-carousel.astro` | `dev-gate`, `stories-shell`, `story-carousel` | D46 story prototype: no direct e2e or committed screenshots (`pnpm design:snap` preview target); shared `StoriesShell`/`StoryCarousel` runtime covered by `e2e/09`, `e2e/10` via live `/stories` |
 | `/dev/messages` | `src/pages/dev/messages.astro` | `dev-gate`, `views/messages-view` | legacy D45 reference; `e2e/messages.spec.ts` screenshots |
-| `/dev/messages-prototype` | `src/pages/dev/messages-prototype.astro` | `dev-gate`, `messages-shell`, `messages-hub`, `compose-recipient-search` | D46 messages prototype; `e2e/12` |
+| `/dev/messages-prototype` | `src/pages/dev/messages-prototype.astro` | `dev-gate`, `messages-shell`, `messages-hub`, `compose-recipient-search` | D46 messages prototype: no direct e2e or committed screenshots (`pnpm design:snap` preview target); shared `MessagesShell`/`MessagesHub` runtime covered by `e2e/12`, `e2e/17`, `e2e/21` via live `/messages` (`e2e/12`'s `/dev/messages` checks use the legacy route) |
 | `/dev/profile` | `src/pages/dev/profile.astro` | `dev-gate`, `views/profile-view`, `views/home-view` (D42 hub card) | legacy D45 reference; `e2e/profile.spec.ts` screenshots |
-| `/dev/profile-prototype` | `src/pages/dev/profile-prototype.astro` | `dev-gate`, `profile-shell`, `profile-hub`, `profile-hub-tabs`, `views/profile-view`, `views/home-view`, `views/settings-view` | D46 profile prototype; `e2e/04` |
+| `/dev/profile-prototype` | `src/pages/dev/profile-prototype.astro` | `dev-gate`, `profile-shell`, `profile-hub`, `profile-hub-tabs`, `views/profile-view`, `views/home-view`, `views/settings-view` | D46 profile prototype: no direct e2e or committed screenshots (`pnpm design:snap` preview target); shared `ProfileScreen`/`ProfileHub` runtime covered by `e2e/04` and `e2e/11` via live `/profile` |
 | `/dev/home` | `src/pages/dev/home.astro` | `dev-gate`, `views/home-view`, `views/home-edit-view`, `views/profile-edit-view`, `home`, `home-builder`, `gallery` | `e2e/home.spec.ts` screenshots |
 | `/dev/landing` | `src/pages/dev/landing.astro` | `dev-gate` | `e2e/landing.spec.ts` screenshots |
 | `/dev/errors` | `src/pages/dev/errors.astro` | `dev-gate` | `e2e/errors.spec.ts` screenshots |

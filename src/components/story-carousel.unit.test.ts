@@ -447,4 +447,22 @@ describe('D46 single-component StoryCarousel', () => {
       /@media \(min-width: 1024px\) \{[\s\S]*?\.app-topbar--stories \.wordmark \{[\s\S]*?font-size: var\(--typography-size-wordmark\);/,
     );
   });
+
+  it('settles drag, wheel, focus and resize state without leaving stale handles', async () => {
+    const runtime = await read('src/components/story-carousel.ts');
+    expect(runtime).toContain('cardFocusCache.delete(card);');
+    expect(runtime).toContain('cardFocusCache.delete(ghost.card);');
+    expect(runtime).toContain(
+      "layer.markerImage.classList.toggle('is-image-ready', imageReady)",
+    );
+    expect(runtime).toContain('const focusToken = ++railFocusFadeToken;');
+    expect(runtime).toContain(
+      'if (focusToken !== railFocusFadeToken || token !== ringAnimationToken) return;',
+    );
+    expect(runtime).toContain("probe.style.width = 'var(--story-morph-open-w)';");
+    expect(runtime).toContain('resizeFrame = requestAnimationFrame(flushResize);');
+
+    const component = await read('src/components/StoryCarousel.astro');
+    expect(component).not.toContain(':target');
+  });
 });

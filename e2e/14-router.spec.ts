@@ -73,7 +73,7 @@ test('client navigation swaps app pages without a full reload; back/forward and 
   await page.getByRole('button', { name: 'Share a story' }).click();
   await expect(chooser).toBeVisible();
   const chooserPromise = page.waitForEvent('filechooser');
-  await chooser.getByText('choose from gallery').click();
+  await chooser.locator('[data-composer-trigger="gallery"]').click();
   const fileChooser = await chooserPromise;
   expect(await fileChooser.element().getAttribute('id')).toBe('story-image');
   await expect(chooser).toBeHidden();

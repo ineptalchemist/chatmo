@@ -2051,8 +2051,7 @@ function placeholderVariantFor(index: number): PlaceholderVariant {
 
   .story-carousel[data-chat-open='true']
     .story-carousel__card[data-active='true']
-    .story-carousel__chat,
-  .story-carousel__card[data-active='true'] .story-carousel__chat:target {
+    .story-carousel__chat {
     z-index: 3;
     opacity: 1;
     visibility: visible;
@@ -2079,11 +2078,6 @@ function placeholderVariantFor(index: number): PlaceholderVariant {
     .story-carousel__card-surface {
     transform: translate3d(0, calc(var(--sc-chat-y, 0%) + var(--sc-chat-drag, 0px)), 0);
     transition: none;
-  }
-
-  .story-carousel:has(.story-carousel__card[data-active='true'] .story-carousel__chat:target)
-    .story-carousel__card[data-active='true'] {
-    --sc-chat-y: calc(var(--sc-chat-reveal) * -1);
   }
 
   .story-carousel[data-state='expanded']:is(.is-expanded-dragging, .is-expanded-handoff)
@@ -2131,8 +2125,6 @@ function placeholderVariantFor(index: number): PlaceholderVariant {
 
   .story-carousel[data-chat-open='true']
     .story-carousel__card[data-active='true']
-    .story-carousel__chat-mode,
-  .story-carousel__card[data-active='true']:has(.story-carousel__chat:target)
     .story-carousel__chat-mode {
     opacity: 1;
     transform: translateY(0) scale(1);

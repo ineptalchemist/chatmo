@@ -327,7 +327,9 @@ test('desktop full-width story chat caps at 800px, anchors the sheet bottom and 
       const pushedAside =
         sibling.x >= full.card.right + 8 || sibling.right <= full.card.x - 8;
       expect(pushedAside).toBe(true);
-      expect(sibling.opacity).toBeCloseTo(0.52, 2);
+      // Expanded handoffs use only the photo wipe: sibling cards and ghost
+      // peeks stay at full opacity with no brightness fade.
+      expect(sibling.opacity).toBe(1);
     }
   }
 
