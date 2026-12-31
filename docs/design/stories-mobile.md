@@ -410,9 +410,10 @@ D35 popup geometry is kept on the `/dev/stories` previews at 390×844 and
   **350×602.8 at (20,229.2)** with preview / **350×369.2 at (20,462.8)**
   file-only on 390×844; desktop **350×711.2 at (545,94.4)** with preview /
   **350×369.2 at (545,265.4)** file-only on 1440×900. Header: `new story`
-  accent eyebrow, Space Mono 20px `Share a story` heading, 44px circular
-  `Close composer` link (`data-composer-close`, same close/clear/focus-return
-  as Cancel; navigates to `cancelHref` without JS). Content: preview stage
+  accent eyebrow (`new story`), a visually hidden `Share a story` heading for
+  the dialog's accessible name, and a 44px circular `Close composer` link
+  (`data-composer-close`, same close/clear/focus-return as Cancel; navigates
+  to `cancelHref` without JS). Content: preview stage
   `clamp(210px, 42dvh, 330px)` desktop / `clamp(190px, 40dvh, 310px)`
   mobile, 20px/18px radius, gradient vignette and glass sparkle `preview`
   tag; desktop file selector styled as a dashed glass field with gradient
@@ -421,7 +422,8 @@ D35 popup geometry is kept on the `/dev/stories` previews at 390×844 and
   mobile/touch floor, `maxlength="200"`, `enterkeyhint="done"`; primary
   `Post story` gradient pill (`--action-a` → `--action-b`, `--ink-on-accent`,
   arrow icon) paired with a ghost `Cancel` pill (both ≥46/48px); glass note
-  callout with shield-check icon and the mutuals/24h copy. Hidden D32
+  callout with shield-check icon and the approved-friends/24h/not-encrypted
+  copy. Hidden D32
   `submissionId` stays on the form; submit locks via `data-submitting`,
   `aria-busy`, disabled button (0.6 opacity, progress cursor) and clears on
   bfcache `pageshow`; validation errors keep the popup open with the error

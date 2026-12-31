@@ -155,6 +155,10 @@ describe('D40 main-menu dock: tab bar, camera chooser and composer popup contrac
     expect(composer).toContain('Cancel');
     expect(composer).toContain('data-composer-cancel');
     expect(composer).toContain('role=\"alert\"');
+    expect(composer).toContain('class="visually-hidden">Share a story</h2>');
+    expect(composer).toContain(
+      'Only your approved friends on Chatmo can see your story, and it disappears after 24 hours. It is not encrypted.',
+    );
 
     // D41 submit lock and bfcache reset retained, now on astro:page-load
     // idempotent per-root init with once-registered global listeners.

@@ -380,7 +380,8 @@ no
   only mouse/fine-pointer clicks (not coarse-pointer or touch-capable devices)
   use the desktop popup-first path. Picking or capturing a file opens
   `StoryComposer` over the rail as a `role="dialog"` `aria-modal="true"`
-  popup labelled by its `Share a story` heading, with an object-URL preview.
+  popup labelled by its visually hidden `Share a story` heading, with an
+  object-URL preview and the `new story` eyebrow in the header.
   On desktop (`(hover: hover) and (pointer: fine)`) the same chooser opens
   the normal file dialog from either row and the popup's own file selector
   (`#story-image`) stays visible; no script is needed for the chooser
@@ -402,8 +403,8 @@ no
   preview; **350×369.2 at (545,265.4)** file-only), `max-height: 100%`,
   `overflow: hidden`, accent-mixed border, layered `--shell`/`--shell-2`
   surface with radial `--brand-spark-one`/`--brand-spark-two` glows and dock
-  shadow. Header: `new story` accent eyebrow, Space Mono 20px `Share a story`
-  heading, 44px circular `Close composer` link. The inner `.composer-scroll`
+  shadow. Header: `new story` accent eyebrow, visually hidden `Share a story`
+  dialog label, 44px circular `Close composer` link. The inner `.composer-scroll`
   owns scrolling (`flex: 1 1 auto; min-height: 0; overflow-y: auto;
   overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
   scroll-padding-bottom: var(--space-4)`). Preview stage uses
@@ -416,7 +417,7 @@ no
   `enterkeyhint="done"`); `Post story` is a gradient pill (`--action-a` →
   `--action-b`, `--ink-on-accent`, arrow icon) paired with a ghost `Cancel`
   pill (≥46/48px hit targets); the note is a glass callout with shield-check
-  icon and the mutuals/24h copy. A validation error is
+  icon and the approved-friends/24h/not-encrypted copy. A validation error is
   `<p class="composer-error" role="alert">` inside the panel (danger-token
   callout, 5.71:1 light / 5.52:1 dark) keeping the popup open with the hidden
   D32 `submissionId` preserved.

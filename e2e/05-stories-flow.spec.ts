@@ -253,7 +253,7 @@ test('sign-in shows mutuals stories with images and comments', async ({ page }) 
 test('posting a story shows it in your story and viewers', async ({ page }) => {
   await signIn(page, 'alice');
   await chooseStoryFile(page, '#story-image-camera');
-  await expect(page.getByRole('heading', { name: 'Share a story' })).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'Share a story' })).toBeVisible();
   await expect(page.locator('.story-composer').getByText('Cancel')).toBeVisible();
   await expect(page.locator('.story-composer').getByRole('button', { name: 'Post story' })).toBeVisible();
   const captionInput = page.locator('#story-caption');

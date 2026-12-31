@@ -51,7 +51,7 @@ const {
           <span class="composer-eyebrow-dot" aria-hidden="true"></span>
           new story
         </p>
-        <h2 id={headingId}>Share a story</h2>
+        <h2 id={headingId} class="visually-hidden">Share a story</h2>
       </div>
       <a class="composer-close" href={cancelHref} aria-label="Close composer" data-composer-close>
         <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -132,7 +132,7 @@ const {
               <path d="m9 12 2 2 4-4" />
             </svg>
           </span>
-          <span>Only your mutuals can see and comment on your story. It disappears after 24 hours.</span>
+          <span>Only your approved friends on Chatmo can see your story, and it disappears after 24 hours. It is not encrypted.</span>
         </p>
       </form>
     </div>
@@ -520,7 +520,7 @@ const {
 
   .composer-head {
     display: flex;
-    align-items: flex-start;
+    align-items: center;
     justify-content: space-between;
     flex: none;
     gap: 12px;
@@ -535,7 +535,7 @@ const {
     display: flex;
     align-items: center;
     gap: 6px;
-    margin: 0 0 5px;
+    margin: 0;
     color: var(--accent);
     font-size: 9px;
     font-weight: 700;
@@ -550,16 +550,6 @@ const {
     border-radius: 50%;
     background: currentColor;
     box-shadow: 0 0 7px color-mix(in srgb, var(--accent) 70%, transparent);
-  }
-
-  .composer-panel h2 {
-    margin: 0;
-    color: var(--ink);
-    font-family: var(--font-wordmark, var(--typography-family-wordmark));
-    font-size: 20px;
-    font-weight: 700;
-    letter-spacing: -0.02em;
-    line-height: 1.1;
   }
 
   .composer-close {
