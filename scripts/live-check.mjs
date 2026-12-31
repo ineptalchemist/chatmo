@@ -370,7 +370,7 @@ async function checkPublic(opts, record) {
     const headerCheck = inspectSecurityHeaders(res.headers, { expectHtmlCache: true });
     if (headerCheck.errors.length > 0) throw new Error(headerCheck.errors.join('; '));
     const body = await res.text();
-    if (!body.includes('come on in')) throw new Error('home: sign-in heading missing');
+    if (!body.includes('create your space')) throw new Error('home: sign-in heading missing');
     return `200 text/html; ${headerCheck.evidence}`;
   });
 
