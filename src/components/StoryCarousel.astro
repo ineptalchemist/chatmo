@@ -1035,6 +1035,61 @@ function placeholderVariantFor(index: number): PlaceholderVariant {
     will-change: auto;
   }
 
+  /* Horizontal expanded drag: resizing cards keep the expanded layout
+     footprint and transform-scale; unscaled chrome renders in a sibling
+     overlay so text, controls and masks never rescale. */
+  .story-carousel__drag-chrome {
+    position: absolute;
+    left: 50%;
+    bottom: 0;
+    z-index: 4;
+    display: block;
+    transform: translate3d(-50%, 0, 0) !important;
+    transform-origin: center bottom;
+    background: none !important;
+    border: 1px solid transparent !important;
+    box-shadow: none !important;
+    overflow: hidden !important;
+    pointer-events: none !important;
+    transition: none !important;
+  }
+
+  .story-carousel__drag-chrome[hidden] {
+    display: none;
+  }
+
+  .story-carousel[data-state='expanded'].is-expanded-dragging
+    .story-carousel__drag-surface {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    border-radius: inherit;
+    transform: translate3d(
+      0,
+      calc(var(--sc-chat-reveal) * var(--sc-card-chat-p, 0) * -1),
+      0
+    );
+    transition: none;
+  }
+
+  .story-carousel[data-state='expanded'].is-expanded-dragging
+    .story-carousel__card[data-drag-layer='true']
+    .story-carousel__author,
+  .story-carousel[data-state='expanded'].is-expanded-dragging
+    .story-carousel__card[data-drag-layer='true']
+    .story-carousel__close,
+  .story-carousel[data-state='expanded'].is-expanded-dragging
+    .story-carousel__card[data-drag-layer='true']
+    .story-carousel__time-pill,
+  .story-carousel[data-state='expanded'].is-expanded-dragging
+    .story-carousel__card[data-drag-layer='true']
+    .story-carousel__caption,
+  .story-carousel[data-state='expanded'].is-expanded-dragging
+    .story-carousel__card[data-drag-layer='true']
+    .story-carousel__chat-mode {
+    visibility: hidden !important;
+  }
+
   /* Stage B0 expand preview: the card frame scales inside a fixed expanded
      footprint while chrome/text live on unscaled overlay layers. */
   :global(.story-carousel .story-carousel__card.story-carousel__drag-preview) {

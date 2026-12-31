@@ -352,6 +352,34 @@ describe('D46 single-component StoryCarousel', () => {
     expect(css).toContain('inherits: false;');
   });
 
+  it('keeps non-full-chat expanded horizontal drag cards on a fixed footprint with unscaled chrome layers', async () => {
+    const runtime = await read('src/components/story-carousel.ts');
+    expect(runtime).toContain('function ensureHorizontalDragChrome(');
+    expect(runtime).toContain(
+      "el.className = 'story-carousel__card story-carousel__drag-chrome';",
+    );
+    expect(runtime).toContain('const useChromeLayer =');
+    expect(runtime).toContain(
+      '!geom.fullChat && !absoluteActive && mix > 0.0005 && mix < 0.9995',
+    );
+    expect(runtime).toContain(
+      "setStyleIfChanged(card, 'transform', `scale(${scale.toFixed(5)})`)",
+    );
+    expect(runtime).toContain('function clearHorizontalDragChrome(');
+    expect(runtime).toContain('card.dataset.dragLayer');
+
+    const component = await read('src/components/StoryCarousel.astro');
+    expect(component).toContain('.story-carousel__drag-chrome {');
+    expect(component).toContain('border: 1px solid transparent !important;');
+    expect(component).toContain('.story-carousel__drag-surface {');
+    expect(component).toContain(
+      ".story-carousel__card[data-drag-layer='true']",
+    );
+    expect(component).toContain(
+      'var(--sc-chat-reveal) * var(--sc-card-chat-p, 0) * -1',
+    );
+  });
+
   it('keeps the collapsed microtext row card-edge aligned with the progress pips below it', async () => {
     const component = await read('src/components/StoryCarousel.astro');
     expect(component).toMatch(

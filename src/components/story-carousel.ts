@@ -174,6 +174,8 @@ interface ExpandedPhysicsGeometry {
   step: number;
   bottom: number;
   viewportWidth: number;
+  cardRadius: number;
+  cardRadiusFocused: number;
   fullChat: boolean;
 }
 
@@ -632,6 +634,20 @@ function setupCarousel(root: HTMLElement): void {
     chatModes: HTMLElement[];
   }
   const cardFocusElements = new WeakMap<HTMLElement, CardFocusElements>();
+  interface HorizontalDragChrome {
+    el: HTMLElement;
+    source: HTMLElement;
+    surface: HTMLElement;
+    caption: HTMLElement | null;
+    timePill: HTMLElement | null;
+    close: HTMLElement | null;
+    author: HTMLElement | null;
+    authorHandle: HTMLElement | null;
+    authorText: HTMLElement | null;
+    chatMode: HTMLElement | null;
+  }
+  let horizontalDragChrome = new WeakMap<HTMLElement, HorizontalDragChrome>();
+  const activeHorizontalDragChrome = new Set<HorizontalDragChrome>();
 
   function focusElementsFor(card: HTMLElement): CardFocusElements {
     const cached = cardFocusElements.get(card);
@@ -926,7 +942,11 @@ function setupCarousel(root: HTMLElement): void {
     const rtl = signedOffsetPx < 0;
     const focusProgress = state === 'expanded' ? progress : 0;
     const chatProgress = state === 'expanded' && chatOpen ? progress : 0;
-    const key = `${eased.toFixed(4)}:${rtl ? 'rtl' : 'ltr'}:${focusProgress.toFixed(4)}:${chatProgress.toFixed(4)}`;
+    const layer = horizontalDragChrome.get(card);
+    const layerActive = Boolean(
+      layer && !layer.el.hidden && card.dataset.dragLayer === 'true',
+    );
+    const key = `${eased.toFixed(4)}:${rtl ? 'rtl' : 'ltr'}:${focusProgress.toFixed(4)}:${chatProgress.toFixed(4)}:${layerActive ? 'layer' : 'card'}`;
     if (cardFocusCache.get(card) === key) return;
     cardFocusCache.set(card, key);
     // Expose linear center proximity so horizontal card handoffs can tie each
@@ -937,23 +957,39 @@ function setupCarousel(root: HTMLElement): void {
     const focusValue = focusProgress.toFixed(4);
     const chatValue = chatProgress.toFixed(4);
     setStyleIfChanged(card, '--sc-card-focus-p', focusValue);
-    for (const target of [
-      elements.timePill,
-      elements.close,
-      elements.author,
-      elements.authorHandle,
-      elements.authorText,
-    ]) {
-      if (target) setStyleIfChanged(target, '--sc-card-focus-p', focusValue);
-    }
     if (elements.surface) {
       setStyleIfChanged(elements.surface, '--sc-card-chat-p', chatValue);
     }
     if (elements.chat) {
       setStyleIfChanged(elements.chat, '--sc-card-chat-p', chatValue);
     }
-    for (const mode of elements.chatModes) {
-      setStyleIfChanged(mode, '--sc-card-chat-p', chatValue);
+    if (layerActive && layer) {
+      setStyleIfChanged(layer.surface, '--sc-card-chat-p', chatValue);
+      for (const target of [
+        layer.timePill,
+        layer.close,
+        layer.author,
+        layer.authorHandle,
+        layer.authorText,
+      ]) {
+        if (target) setStyleIfChanged(target, '--sc-card-focus-p', focusValue);
+      }
+      if (layer.chatMode) {
+        setStyleIfChanged(layer.chatMode, '--sc-card-chat-p', chatValue);
+      }
+    } else {
+      for (const target of [
+        elements.timePill,
+        elements.close,
+        elements.author,
+        elements.authorHandle,
+        elements.authorText,
+      ]) {
+        if (target) setStyleIfChanged(target, '--sc-card-focus-p', focusValue);
+      }
+      for (const mode of elements.chatModes) {
+        setStyleIfChanged(mode, '--sc-card-chat-p', chatValue);
+      }
     }
     const wipeStart = eased * 100;
     const wipeEnd = wipeStart + RAIL_FOCUS_WIPE_SOFT_PCT;
@@ -965,7 +1001,9 @@ function setupCarousel(root: HTMLElement): void {
     const wipeStartValue = `${wipeStart.toFixed(2)}%`;
     const wipeEndValue = `${wipeEnd.toFixed(2)}%`;
     const wipeAngleValue = rtl ? '270deg' : '90deg';
-    for (const target of [elements.image, elements.caption]) {
+    for (const target of layerActive
+      ? [elements.image]
+      : [elements.image, elements.caption]) {
       if (!target) continue;
       setStyleIfChanged(target, '--sc-focus-opacity', opacityValue);
       setStyleIfChanged(target, '--sc-focus-wipe-start', wipeStartValue);
@@ -974,6 +1012,12 @@ function setupCarousel(root: HTMLElement): void {
     }
     if (elements.image) {
       setStyleIfChanged(elements.image, '--sc-focus-scale', scale.toFixed(4));
+    }
+    if (layerActive && layer?.caption) {
+      setStyleIfChanged(layer.caption, '--sc-focus-opacity', opacityValue);
+      setStyleIfChanged(layer.caption, '--sc-focus-wipe-start', wipeStartValue);
+      setStyleIfChanged(layer.caption, '--sc-focus-wipe-end', wipeEndValue);
+      setStyleIfChanged(layer.caption, '--sc-focus-wipe-angle', wipeAngleValue);
     }
   }
 
@@ -2225,9 +2269,12 @@ function setupCarousel(root: HTMLElement): void {
   function resetDragVisuals(): void {
     stopRailMomentum();
     exitExpandPreview();
+    clearHorizontalDragChrome();
     railResidual = 0;
     track!.style.transform = 'translate3d(0, 0, 0)';
     for (const card of cards) {
+      if (card.dataset.dragLayer) delete card.dataset.dragLayer;
+      clearStyleIfSet(card, 'transform-origin');
       clearStyleIfSet(card, '--sc-chat-drag');
       clearStyleIfSet(card, '--sc-rail-chat-p');
       clearStyleIfSet(card, '--sc-chat-reveal');
@@ -2364,6 +2411,11 @@ function setupCarousel(root: HTMLElement): void {
     }
     const rootRect = root.getBoundingClientRect();
     const activeRect = active.getBoundingClientRect();
+    const rootStyle = getComputedStyle(root);
+    const parseRadius = (value: string, fallback: number): number => {
+      const parsed = Number.parseFloat(value);
+      return Number.isFinite(parsed) ? parsed : fallback;
+    };
     return {
       activeWidth,
       railWidth,
@@ -2374,6 +2426,11 @@ function setupCarousel(root: HTMLElement): void {
       step: Math.max(1, railWidth + gap),
       bottom: activeRect.bottom - rootRect.top,
       viewportWidth: viewport?.clientWidth || root.clientWidth || 0,
+      cardRadius: parseRadius(rootStyle.getPropertyValue('--sc-card-radius'), 27),
+      cardRadiusFocused: parseRadius(
+        rootStyle.getPropertyValue('--sc-card-radius-focused'),
+        30,
+      ),
       fullChat: chatFull,
     };
   }
@@ -2385,6 +2442,8 @@ function setupCarousel(root: HTMLElement): void {
       'opacity',
       'filter',
       'transform',
+      'transform-origin',
+      'border-radius',
       'top',
       'left',
       'right',
@@ -2405,12 +2464,21 @@ function setupCarousel(root: HTMLElement): void {
   function clearExpandedDragState(card: HTMLElement): void {
     if (card.dataset.dragChat) delete card.dataset.dragChat;
     if (card.dataset.dragVisible) delete card.dataset.dragVisible;
+    if (card.dataset.dragLayer) delete card.dataset.dragLayer;
+  }
+
+  function clearHorizontalDragChrome(): void {
+    for (const layer of activeHorizontalDragChrome) layer.el.remove();
+    activeHorizontalDragChrome.clear();
+    horizontalDragChrome = new WeakMap<HTMLElement, HorizontalDragChrome>();
   }
 
   function clearExpandedPhysicsOverrides(): void {
+    clearHorizontalDragChrome();
     for (const card of cards) {
       clearExpandedCardStyles(card);
       clearExpandedDragState(card);
+      cardFocusCache.delete(card);
     }
     for (const slot of slots) {
       culledExpandedSlots.delete(slot);
@@ -2419,6 +2487,7 @@ function setupCarousel(root: HTMLElement): void {
     for (const ghost of ghostSlots) {
       clearExpandedCardStyles(ghost.card);
       clearExpandedDragState(ghost.card);
+      cardFocusCache.delete(ghost.card);
       culledExpandedSlots.delete(ghost.el);
       if (ghost.el.dataset.dragVisible) delete ghost.el.dataset.dragVisible;
     }
@@ -2479,6 +2548,133 @@ function setupCarousel(root: HTMLElement): void {
       if (Number(dot.dataset.carouselIndex) === nextIndex) dot.setAttribute('aria-current', 'true');
       else dot.removeAttribute('aria-current');
     });
+  }
+
+  function cloneHorizontalDragChrome(source: HTMLElement | null): HTMLElement | null {
+    if (!source) return null;
+    const clone = source.cloneNode(true) as HTMLElement;
+    clone.removeAttribute('id');
+    clone.querySelectorAll('[id]').forEach((node) => node.removeAttribute('id'));
+    clone.querySelectorAll('a, button, input, select, textarea').forEach((node) => {
+      node.removeAttribute('href');
+      node.removeAttribute('tabindex');
+      node.setAttribute('tabindex', '-1');
+      node.setAttribute('aria-hidden', 'true');
+    });
+    clone
+      .querySelectorAll('[data-carousel-open],[data-carousel-close],[data-carousel-chat-alert]')
+      .forEach((node) => {
+        node.removeAttribute('data-carousel-open');
+        node.removeAttribute('data-carousel-close');
+        node.removeAttribute('data-carousel-chat-alert');
+      });
+    clone.setAttribute('aria-hidden', 'true');
+    return clone;
+  }
+
+  function ensureHorizontalDragChrome(
+    card: HTMLElement,
+    slot: HTMLElement,
+  ): HorizontalDragChrome {
+    const existing = horizontalDragChrome.get(card);
+    if (existing) return existing;
+    const el = document.createElement('div');
+    el.className = 'story-carousel__card story-carousel__drag-chrome';
+    el.setAttribute('aria-hidden', 'true');
+    for (const attr of Array.from(card.attributes)) {
+      if (attr.name.startsWith('data-astro-cid-')) {
+        el.setAttribute(attr.name, attr.value);
+      }
+    }
+    const copyScopeAttrs = (target: HTMLElement, source: Element | null): void => {
+      if (!source) return;
+      for (const attr of Array.from(source.attributes)) {
+        if (attr.name.startsWith('data-astro-cid-')) {
+          target.setAttribute(attr.name, attr.value);
+        }
+      }
+    };
+    const sourceImage = card.querySelector<HTMLElement>('.story-carousel__image');
+    const markerImage = document.createElement('span');
+    markerImage.className = `story-carousel__image${
+      sourceImage?.classList.contains('is-image-ready') ? ' is-image-ready' : ''
+    }`;
+    copyScopeAttrs(markerImage, sourceImage);
+    markerImage.hidden = true;
+    markerImage.style.display = 'none';
+    el.appendChild(markerImage);
+    const sourceChat = card.querySelector<HTMLElement>('.story-carousel__chat');
+    const markerChat = document.createElement('span');
+    markerChat.className = 'story-carousel__chat';
+    copyScopeAttrs(markerChat, sourceChat);
+    markerChat.dataset.chatMode = sourceChat?.dataset.chatMode || 'comments';
+    markerChat.hidden = true;
+    markerChat.style.display = 'none';
+    el.appendChild(markerChat);
+
+    const surface = document.createElement('div');
+    surface.className = 'story-carousel__drag-surface';
+    copyScopeAttrs(surface, card);
+    el.appendChild(surface);
+    const caption = cloneHorizontalDragChrome(
+      card.querySelector<HTMLElement>('.story-carousel__caption'),
+    );
+    const timePill = cloneHorizontalDragChrome(
+      card.querySelector<HTMLElement>('.story-carousel__time-pill'),
+    );
+    const chatMode = cloneHorizontalDragChrome(
+      card.querySelector<HTMLElement>('.story-carousel__chat-mode'),
+    );
+    const author = cloneHorizontalDragChrome(
+      card.querySelector<HTMLElement>('.story-carousel__author'),
+    );
+    const close = cloneHorizontalDragChrome(
+      card.querySelector<HTMLElement>('.story-carousel__close'),
+    );
+    for (const node of [timePill, caption, chatMode]) {
+      if (node) surface.appendChild(node);
+    }
+    for (const node of [author, close]) {
+      if (node) el.appendChild(node);
+    }
+    slot.appendChild(el);
+    const layer: HorizontalDragChrome = {
+      el,
+      source: card,
+      surface,
+      caption,
+      timePill,
+      close,
+      author,
+      authorHandle:
+        author?.querySelector<HTMLElement>('.story-carousel__author-handle') ?? null,
+      authorText:
+        author?.querySelector<HTMLElement>('.story-carousel__author-text') ?? null,
+      chatMode,
+    };
+    horizontalDragChrome.set(card, layer);
+    activeHorizontalDragChrome.add(layer);
+    return layer;
+  }
+
+  function syncHorizontalDragChrome(
+    layer: HorizontalDragChrome,
+    card: HTMLElement,
+  ): void {
+    for (const name of ['current', 'active'] as const) {
+      const value = card.dataset[name];
+      if (value === 'true') {
+        if (layer.el.dataset[name] !== 'true') layer.el.dataset[name] = 'true';
+      } else if (layer.el.dataset[name]) {
+        delete layer.el.dataset[name];
+      }
+    }
+  }
+
+  function hideHorizontalDragChrome(card: HTMLElement): void {
+    const layer = horizontalDragChrome.get(card);
+    if (layer && !layer.el.hidden) layer.el.hidden = true;
+    if (card.dataset.dragLayer) delete card.dataset.dragLayer;
   }
 
   function rebaseExpandedDragRing(nextSelected: number): void {
@@ -2587,7 +2783,36 @@ function setupCarousel(root: HTMLElement): void {
       setDragFlag(slot, 'dragVisible', !offscreen);
       if (offscreen) {
         setDragFlag(card, 'dragChat', false);
+        if (card.dataset.dragLayer) {
+          hideHorizontalDragChrome(card);
+          clearStyleIfSet(card, 'transform-origin');
+          clearStyleIfSet(card, 'transform');
+          clearStyleIfSet(card, 'border-radius');
+          clearStyleIfSet(card, 'width');
+          clearStyleIfSet(card, 'height');
+        }
         return;
+      }
+      const absoluteActive =
+        geom.fullChat && chatFull && card.dataset.active === 'true';
+      const useChromeLayer =
+        !geom.fullChat && !absoluteActive && mix > 0.0005 && mix < 0.9995;
+      const layer = useChromeLayer
+        ? ensureHorizontalDragChrome(card, slot)
+        : null;
+      let startedLayer = false;
+      if (layer) {
+        syncHorizontalDragChrome(layer, card);
+        if (layer.el.hidden) layer.el.hidden = false;
+        if (card.dataset.dragLayer !== 'true') {
+          card.dataset.dragLayer = 'true';
+          startedLayer = true;
+        }
+      } else if (card.dataset.dragLayer || absoluteActive) {
+        hideHorizontalDragChrome(card);
+        clearStyleIfSet(card, 'transform-origin');
+        clearStyleIfSet(card, 'transform');
+        clearStyleIfSet(card, 'border-radius');
       }
       applyRailFocusFade(card, x, focusReach);
       const chatProgress =
@@ -2595,8 +2820,6 @@ function setupCarousel(root: HTMLElement): void {
           ? Math.max(0, Math.min(1, 1 - Math.abs(x) / focusReach))
           : 0;
       setDragFlag(card, 'dragChat', chatProgress > 0.0001);
-      const absoluteActive =
-        geom.fullChat && chatFull && card.dataset.active === 'true';
       if (absoluteActive) {
         clearStyleIfSet(slot, '--sc-offset-x');
         setStyleIfChanged(card, 'width', `${width}px`);
@@ -2606,6 +2829,35 @@ function setupCarousel(root: HTMLElement): void {
         setStyleIfChanged(card, 'top', `${geom.bottom - height}px`);
         setStyleIfChanged(card, 'bottom', 'auto');
         setStyleIfChanged(card, 'transform', `translate3d(calc(-50% + ${x}px), 0, 0)`);
+      } else if (layer) {
+        const progress = Math.max(0, Math.min(1, 1 - Math.abs(x) / focusReach));
+        const radius =
+          geom.cardRadius +
+          (geom.cardRadiusFocused - geom.cardRadius) * progress;
+        const scale = width / geom.activeWidth;
+        setStyleIfChanged(slot, '--sc-offset-x', `${x}px`);
+        clearStyleIfSet(card, 'top');
+        clearStyleIfSet(card, 'left');
+        clearStyleIfSet(card, 'right');
+        clearStyleIfSet(card, 'bottom');
+        setStyleIfChanged(card, 'width', `${geom.activeWidth}px`);
+        setStyleIfChanged(card, 'height', `${geom.activeHeight}px`);
+        setStyleIfChanged(card, 'transform-origin', 'center bottom');
+        setStyleIfChanged(card, 'transform', `scale(${scale.toFixed(5)})`);
+        if (startedLayer) {
+          // Keep the scaled corner clip stable per gesture so the composited
+          // card layer is not re-rasterized every frame for border-radius.
+          const midRadius = (geom.cardRadius + geom.cardRadiusFocused) / 2;
+          const midScale = (geom.activeWidth + geom.railWidth) / (2 * geom.activeWidth);
+          setStyleIfChanged(
+            card,
+            'border-radius',
+            `${(midRadius / Math.max(0.001, midScale)).toFixed(3)}px`,
+          );
+        }
+        setStyleIfChanged(layer.el, 'width', `${width.toFixed(3)}px`);
+        setStyleIfChanged(layer.el, 'height', `${height.toFixed(3)}px`);
+        setStyleIfChanged(layer.el, 'border-radius', `${radius.toFixed(3)}px`);
       } else {
         setStyleIfChanged(slot, '--sc-offset-x', `${x}px`);
         clearStyleIfSet(card, 'transform');

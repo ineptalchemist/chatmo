@@ -75,6 +75,11 @@ full stories screen spec is [`design-stories.md`](../design-stories.md).
 > selected slide's comment array has not changed. Registering `--sc-offset-x`,
 > `--sc-card-focus-p`, `--sc-card-chat-p` and `--sc-focus-*` as non-inheriting
 > in `d46.css` keeps those updates from reflowing whole card/chat subtrees.
+> While a non-full-chat card is resizing mid-swap, its real shell keeps the
+> expanded layout footprint and transform-scales; author/close, the caption,
+> time pill and chat-mode icon render unscaled in a sibling `drag-chrome`
+> overlay (with a chat-translated surface layer) that is removed and cleaned on
+> settle/cancel. Full-chat and ghost cards stay on the width/height path.
 > Vertical wheel browses the collapsed rail into expansion too; pointer drags
 > can interrupt in-flight steps. Responsive metrics match the
 > `/dev/story-carousel` workshop frames: the live shell caps the rail card at
