@@ -313,6 +313,45 @@ describe('D46 single-component StoryCarousel', () => {
     expect(devPage).toContain('initialChatFull={screen.chatFull ?? false}');
   });
 
+  it('scopes expanded horizontal drag work to visible cards and rebases selection without a ring rebuild', async () => {
+    const runtime = await read('src/components/story-carousel.ts');
+    expect(runtime).toContain('function syncExpandedDragSelection(');
+    expect(runtime).toContain('rebaseExpandedDragRing(targetIndex)');
+    expect(runtime).not.toContain(
+      'selectedIndex = targetIndex;\n      syncStateChrome();\n      clearExpandedPhysicsOverrides();\n      applyRingLayout();',
+    );
+    expect(runtime).toContain('function focusElementsFor(');
+    expect(runtime).toContain('const culledExpandedSlots = new WeakSet<HTMLElement>();');
+    expect(runtime).toContain("setStyleIfChanged(slot, '--sc-offset-x', `${x < 0 ? -99999 : 99999}px`)");
+    expect(runtime).toContain('if (mix <= 0.0005 || mix >= 0.9995)');
+    expect(runtime).toContain('renderedComments.get(index) !== slide.comments');
+    expect(runtime).toContain("root.classList.add('is-expanded-dragging');");
+
+    const component = await read('src/components/StoryCarousel.astro');
+    expect(component).toContain(
+      ".story-carousel__card:not([data-drag-chat='true'])",
+    );
+    expect(component).toContain(
+      ".story-carousel__slot:not([data-drag-visible='true'])",
+    );
+    expect(component).not.toContain('var(--sc-focus-wipe-image)');
+
+    const css = await read('src/styles/d46.css');
+    for (const property of [
+      '--sc-offset-x',
+      '--sc-card-focus-p',
+      '--sc-card-chat-p',
+      '--sc-focus-opacity',
+      '--sc-focus-scale',
+      '--sc-focus-wipe-start',
+      '--sc-focus-wipe-end',
+      '--sc-focus-wipe-angle',
+    ]) {
+      expect(css).toContain(`@property ${property} {`);
+    }
+    expect(css).toContain('inherits: false;');
+  });
+
   it('keeps the collapsed microtext row card-edge aligned with the progress pips below it', async () => {
     const component = await read('src/components/StoryCarousel.astro');
     expect(component).toMatch(

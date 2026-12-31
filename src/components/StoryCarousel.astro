@@ -1023,6 +1023,18 @@ function placeholderVariantFor(index: number): PlaceholderVariant {
     will-change: transform;
   }
 
+  .story-carousel.is-expanded-dragging
+    .story-carousel__slot:not([data-drag-visible='true']),
+  .story-carousel.is-expanded-dragging
+    .story-carousel__slot:not([data-drag-visible='true'])
+    :is(
+      .story-carousel__card,
+      .story-carousel__ghost,
+      .story-carousel__card-surface
+    ) {
+    will-change: auto;
+  }
+
   /* Stage B0 expand preview: the card frame scales inside a fixed expanded
      footprint while chrome/text live on unscaled overlay layers. */
   :global(.story-carousel .story-carousel__card.story-carousel__drag-preview) {
@@ -1863,24 +1875,11 @@ function placeholderVariantFor(index: number): PlaceholderVariant {
      instead of firing a time-based reveal when focus switches. Expanded cards
      wipe without an additional opacity/brightness fade. */
   .story-carousel:is([data-state='collapsed'], [data-state='expanded'])
-    .story-carousel__card,
+    .story-carousel__card[data-current='true']
+    .story-carousel__image,
   .story-carousel:is([data-state='collapsed'], [data-state='expanded'])
-    .story-carousel__ghost {
-    --sc-focus-opacity: 0;
-    --sc-focus-scale: var(--sc-image-zoom);
-    --sc-focus-wipe-start: 0%;
-    --sc-focus-wipe-end: 0%;
-    --sc-focus-wipe-angle: 90deg;
-    --sc-focus-wipe-image: linear-gradient(
-      var(--sc-focus-wipe-angle),
-      #000 0%,
-      #000 var(--sc-focus-wipe-start),
-      transparent var(--sc-focus-wipe-end)
-    );
-  }
-
-  .story-carousel:is([data-state='collapsed'], [data-state='expanded'])
-    .story-carousel__card[data-current='true'] {
+    .story-carousel__card[data-current='true']
+    .story-carousel__caption {
     --sc-focus-opacity: 1;
     --sc-focus-scale: 1;
     --sc-focus-wipe-start: 100%;
@@ -1899,8 +1898,23 @@ function placeholderVariantFor(index: number): PlaceholderVariant {
   .story-carousel:is([data-state='collapsed'], [data-state='expanded'])
     .story-carousel__ghost
     .story-carousel__caption {
-    -webkit-mask-image: var(--sc-focus-wipe-image);
-    mask-image: var(--sc-focus-wipe-image);
+    --sc-focus-opacity: 0;
+    --sc-focus-scale: var(--sc-image-zoom);
+    --sc-focus-wipe-start: 0%;
+    --sc-focus-wipe-end: 0%;
+    --sc-focus-wipe-angle: 90deg;
+    -webkit-mask-image: linear-gradient(
+      var(--sc-focus-wipe-angle),
+      #000 0%,
+      #000 var(--sc-focus-wipe-start),
+      transparent var(--sc-focus-wipe-end)
+    );
+    mask-image: linear-gradient(
+      var(--sc-focus-wipe-angle),
+      #000 0%,
+      #000 var(--sc-focus-wipe-start),
+      transparent var(--sc-focus-wipe-end)
+    );
     -webkit-mask-size: 100% 100%;
     mask-size: 100% 100%;
     -webkit-mask-position: 0 0;
@@ -2025,6 +2039,14 @@ function placeholderVariantFor(index: number): PlaceholderVariant {
     opacity: var(--sc-card-chat-p, 0);
     pointer-events: none;
     transition: none;
+  }
+
+  /* Only cards near the center need their underlay chat laid out during a
+     horizontal drag; off-center cards skip chat reflow/paint entirely. */
+  .story-carousel[data-state='expanded'].is-expanded-dragging
+    .story-carousel__card:not([data-drag-chat='true'])
+    .story-carousel__chat {
+    display: none;
   }
 
   .story-carousel__chat-mode {

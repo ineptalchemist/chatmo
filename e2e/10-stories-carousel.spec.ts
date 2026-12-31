@@ -615,3 +615,207 @@ test('live collapsed rail scrolls continuously and settles back to even card spa
     expect(after.cards.every((card) => card.inlineTransform === '')).toBe(true);
   }
 });
+
+test('mobile expanded chat horizontal swap stays continuous, keeps chat open and updates live state', async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const members = fixtureMembers();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signIn(page, 'alice');
+  const bobKey = `${members.bob.did}/${BOB_RKEY}`;
+  await page.goto(`/stories?story=${encodeURIComponent(bobKey)}`);
+  const carousel = page.locator('.story-carousel');
+  await expect(carousel).toHaveAttribute('data-state', 'expanded');
+  await openStoryChat(page);
+  await page.waitForTimeout(450);
+
+  const realSlots = carousel.locator(
+    '.story-carousel__slot:not(.story-carousel__slot--clone)',
+  );
+  const slideCount = await realSlots.count();
+  const initialIndex = Number(await carousel.getAttribute('data-selected-index'));
+  const nextIndex =
+    slideCount <= 2
+      ? initialIndex < slideCount - 1
+        ? initialIndex + 1
+        : initialIndex - 1
+      : (initialIndex + 1) % slideCount;
+  const forwardDx =
+    slideCount > 2 || nextIndex > initialIndex ? -230 : 230;
+  const keyAt = (index: number) =>
+    carousel
+      .locator(
+        `.story-carousel__slot:not(.story-carousel__slot--clone)[data-index="${index}"]`,
+      )
+      .getAttribute('data-story-key');
+  const initialKey = await keyAt(initialIndex);
+  const nextKey = await keyAt(nextIndex);
+  expect(initialKey).toBeTruthy();
+  expect(nextKey).toBeTruthy();
+  expect(nextKey).not.toBe(initialKey);
+
+  const activeKey = () =>
+    page.evaluate(
+      () =>
+        document
+          .querySelector('.story-carousel__card[data-active="true"]')
+          ?.closest('.story-carousel__slot')
+          ?.getAttribute('data-story-key') ?? '',
+    );
+  await page.evaluate(() => {
+    const events: Array<{ type: string; detail: Record<string, unknown> }> = [];
+    (window as unknown as { __carouselEvents: typeof events }).__carouselEvents = events;
+    for (const name of ['story-carousel:active', 'story-carousel:state-change']) {
+      document.addEventListener(name, (event) =>
+        events.push({
+          type: name,
+          detail: (event as CustomEvent<Record<string, unknown>>).detail,
+        }),
+      );
+    }
+  });
+
+  const dragTo = async (dx: number) => {
+    const box = await carousel
+      .locator('.story-carousel__card[data-active="true"]')
+      .boundingBox();
+    if (!box) throw new Error('missing active expanded card');
+    const x = box.x + box.width / 2;
+    const y = box.y + 120;
+    await page.mouse.move(x, y);
+    await page.waitForTimeout(80);
+    await page.mouse.down();
+    const steps = 12;
+    for (let step = 1; step <= steps; step += 1) {
+      await page.mouse.move(x + (dx * step) / steps, y);
+      await page.waitForTimeout(12);
+    }
+    await page.mouse.up();
+    await page.waitForTimeout(750);
+  };
+
+  const slotCenters = () =>
+    page.evaluate(
+      ({ first, second }) => {
+        const read = (index: number) => {
+          const card = document.querySelector<HTMLElement>(
+            `.story-carousel__slot:not(.story-carousel__slot--clone)[data-index="${index}"] .story-carousel__card`,
+          );
+          if (!card) return null;
+          const rect = card.getBoundingClientRect();
+          return rect.left + rect.width / 2;
+        };
+        return { first: read(first), second: read(second) };
+      },
+      { first: initialIndex, second: nextIndex },
+    );
+
+  // The two swapping cards track the pointer without a midpoint jump, and
+  // logical selection/chat state update as soon as the midpoint is crossed.
+  const box = await carousel
+    .locator('.story-carousel__card[data-active="true"]')
+    .boundingBox();
+  if (!box) throw new Error('missing expanded card start box');
+  const startX = box.x + box.width / 2;
+  const startY = box.y + 120;
+  await page.mouse.move(startX, startY);
+  await page.waitForTimeout(80);
+  await page.mouse.down();
+  for (let step = 1; step <= 8; step += 1) {
+    await page.mouse.move(startX + (forwardDx * 160 * step) / (230 * 8), startY);
+    await page.waitForTimeout(12);
+  }
+  const beforeMidpoint = await slotCenters();
+  for (let step = 1; step <= 4; step += 1) {
+    await page.mouse.move(
+      startX + forwardDx * (160 + (50 * step) / 4) / 230,
+      startY,
+    );
+    await page.waitForTimeout(12);
+  }
+  const afterMidpoint = await slotCenters();
+  if (
+    beforeMidpoint.first === null ||
+    beforeMidpoint.second === null ||
+    afterMidpoint.first === null ||
+    afterMidpoint.second === null
+  ) {
+    throw new Error('missing swapping card centers');
+  }
+  const expectedDelta = (forwardDx * 50) / 230;
+  expect(
+    Math.abs(afterMidpoint.first - beforeMidpoint.first - expectedDelta),
+  ).toBeLessThan(2);
+  expect(
+    Math.abs(afterMidpoint.second - beforeMidpoint.second - expectedDelta),
+  ).toBeLessThan(2);
+  await expect(carousel).toHaveAttribute('data-selected-index', String(nextIndex));
+  await expect(carousel).toHaveAttribute('data-chat-open', 'true');
+  await page.mouse.up();
+  await page.waitForTimeout(750);
+  await expect.poll(activeKey).toBe(nextKey);
+  await expect(page).toHaveURL(
+    new RegExp(`story=${encodeURIComponent(nextKey ?? '')}`),
+  );
+  await expect(carousel).toHaveAttribute('data-chat-open', 'true');
+  const nextChat = page.locator(
+    '.story-carousel__card[data-active="true"] .story-carousel__chat',
+  );
+  await expect(nextChat).toBeVisible();
+  await expect(nextChat).toHaveAttribute('aria-hidden', 'false');
+  await expect(nextChat).toHaveJSProperty('inert', false);
+  const events = await page.evaluate(
+    () =>
+      (window as unknown as {
+        __carouselEvents: Array<{ type: string; detail: Record<string, unknown> }>;
+      }).__carouselEvents,
+  );
+  expect(
+    events.some(
+      (event) =>
+        event.type === 'story-carousel:state-change' &&
+        event.detail.selectedIndex === nextIndex &&
+        event.detail.chatOpen === true &&
+        event.detail.slideKey === nextKey,
+    ),
+  ).toBe(true);
+  expect(
+    events.some(
+      (event) =>
+        event.type === 'story-carousel:active' && event.detail.slideKey === nextKey,
+    ),
+  ).toBe(true);
+
+  // Dragging back returns to the original card and keeps chat open.
+  await dragTo(-forwardDx);
+  await expect.poll(activeKey).toBe(initialKey);
+  await expect(carousel).toHaveAttribute('data-chat-open', 'true');
+  await expect(
+    page.locator('.story-carousel__card[data-active="true"] .story-carousel__chat'),
+  ).toBeVisible();
+
+  // Crossing the midpoint and dragging back before release settles on the
+  // starting card instead of leaking the interim selection.
+  const cancelBox = await carousel
+    .locator('.story-carousel__card[data-active="true"]')
+    .boundingBox();
+  if (!cancelBox) throw new Error('missing expanded card for cancel drag');
+  const cancelX = cancelBox.x + cancelBox.width / 2;
+  const cancelY = cancelBox.y + 120;
+  await page.mouse.move(cancelX, cancelY);
+  await page.waitForTimeout(80);
+  await page.mouse.down();
+  for (let step = 1; step <= 12; step += 1) {
+    await page.mouse.move(cancelX + (forwardDx * step) / 12, cancelY);
+    await page.waitForTimeout(12);
+  }
+  for (let step = 1; step <= 12; step += 1) {
+    await page.mouse.move(cancelX + forwardDx - (forwardDx * step) / 12, cancelY);
+    await page.waitForTimeout(12);
+  }
+  await page.mouse.up();
+  await page.waitForTimeout(750);
+  await expect.poll(activeKey).toBe(initialKey);
+  await expect(carousel).toHaveAttribute('data-chat-open', 'true');
+});

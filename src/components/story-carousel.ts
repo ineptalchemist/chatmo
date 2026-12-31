@@ -173,6 +173,7 @@ interface ExpandedPhysicsGeometry {
   base: number;
   step: number;
   bottom: number;
+  viewportWidth: number;
   fullChat: boolean;
 }
 
@@ -607,6 +608,7 @@ function setupCarousel(root: HTMLElement): void {
   let expandedMomentum: RailMomentumState | null = null;
   let expandedResidual = 0;
   let expandedPhysicsGeom: ExpandedPhysicsGeometry | null = null;
+  const culledExpandedSlots = new WeakSet<HTMLElement>();
   let verticalPos = 0;
   let verticalGeom: RailDragGeometry | null = null;
   let verticalActive = false;
@@ -617,6 +619,38 @@ function setupCarousel(root: HTMLElement): void {
   let expandPreview: ExpandPreviewLayers | null = null;
   let railFocusStep = 0;
   const cardFocusCache = new WeakMap<HTMLElement, string>();
+  interface CardFocusElements {
+    image: HTMLElement | null;
+    caption: HTMLElement | null;
+    surface: HTMLElement | null;
+    timePill: HTMLElement | null;
+    close: HTMLElement | null;
+    author: HTMLElement | null;
+    authorHandle: HTMLElement | null;
+    authorText: HTMLElement | null;
+    chat: HTMLElement | null;
+    chatModes: HTMLElement[];
+  }
+  const cardFocusElements = new WeakMap<HTMLElement, CardFocusElements>();
+
+  function focusElementsFor(card: HTMLElement): CardFocusElements {
+    const cached = cardFocusElements.get(card);
+    if (cached) return cached;
+    const elements: CardFocusElements = {
+      image: card.querySelector<HTMLElement>('.story-carousel__image'),
+      caption: card.querySelector<HTMLElement>('.story-carousel__caption'),
+      surface: card.querySelector<HTMLElement>('.story-carousel__card-surface'),
+      timePill: card.querySelector<HTMLElement>('.story-carousel__time-pill'),
+      close: card.querySelector<HTMLElement>('.story-carousel__close'),
+      author: card.querySelector<HTMLElement>('.story-carousel__author'),
+      authorHandle: card.querySelector<HTMLElement>('.story-carousel__author-handle'),
+      authorText: card.querySelector<HTMLElement>('.story-carousel__author-text'),
+      chat: card.querySelector<HTMLElement>('.story-carousel__chat'),
+      chatModes: Array.from(card.querySelectorAll<HTMLElement>('.story-carousel__chat-mode')),
+    };
+    cardFocusElements.set(card, elements);
+    return elements;
+  }
   let suppressClick = false;
   let gesture: GestureState | null = null;
   let animations: Animation[] = [];
@@ -624,6 +658,7 @@ function setupCarousel(root: HTMLElement): void {
   let sending = false;
   let lastFailedComment: { slideKey: string; text: string; submissionId: string } | null = null;
   const commentsLoads = new Map<number, Promise<void>>();
+  const renderedComments = new Map<number, CarouselCommentData[]>();
   let initialCommentLanding = false;
 
   if (live && state === 'expanded') {
@@ -738,7 +773,7 @@ function setupCarousel(root: HTMLElement): void {
     return missing;
   }
 
-  function ghostCopiesPerSlide(metrics: RingMetrics, count: number): number {
+  function ghostCopiesPerSlide(metrics: Pick<RingMetrics, 'buffer'>, count: number): number {
     if (count <= 2) return 0;
     const counts = new Array<number>(count).fill(0);
     for (const offset of missingOffsetsForReal(count, metrics.buffer)) {
@@ -866,7 +901,6 @@ function setupCarousel(root: HTMLElement): void {
       const offset = (oldRealOffsets[index] ?? 0) - delta;
       slotOffsets[index] = offset;
       slot.style.setProperty('--sc-offset-x', `${offsetXFor(offset, metrics, 'collapsed')}px`);
-      slot.dataset.offset = String(offset);
     });
     activeGhosts.forEach((ghost, index) => {
       const offset = (oldGhostOffsets[index] ?? ghost.offset) - delta;
@@ -875,7 +909,6 @@ function setupCarousel(root: HTMLElement): void {
         '--sc-offset-x',
         `${offsetXFor(offset, metrics, 'collapsed')}px`,
       );
-      ghost.el.dataset.offset = String(offset);
     });
     track!.style.transform = 'translate3d(0, 0, 0)';
     railResidual = 0;
@@ -897,20 +930,51 @@ function setupCarousel(root: HTMLElement): void {
     if (cardFocusCache.get(card) === key) return;
     cardFocusCache.set(card, key);
     // Expose linear center proximity so horizontal card handoffs can tie each
-    // card's chrome and chat reveal to its actual swipe position.
-    card.style.setProperty('--sc-card-focus-p', focusProgress.toFixed(4));
-    card.style.setProperty('--sc-card-chat-p', chatProgress.toFixed(4));
+    // card's chrome and chat reveal to its actual swipe position. These
+    // registered properties are non-inheriting, so each consumer reads a local
+    // value instead of recalculating the whole card subtree on every frame.
+    const elements = focusElementsFor(card);
+    const focusValue = focusProgress.toFixed(4);
+    const chatValue = chatProgress.toFixed(4);
+    setStyleIfChanged(card, '--sc-card-focus-p', focusValue);
+    for (const target of [
+      elements.timePill,
+      elements.close,
+      elements.author,
+      elements.authorHandle,
+      elements.authorText,
+    ]) {
+      if (target) setStyleIfChanged(target, '--sc-card-focus-p', focusValue);
+    }
+    if (elements.surface) {
+      setStyleIfChanged(elements.surface, '--sc-card-chat-p', chatValue);
+    }
+    if (elements.chat) {
+      setStyleIfChanged(elements.chat, '--sc-card-chat-p', chatValue);
+    }
+    for (const mode of elements.chatModes) {
+      setStyleIfChanged(mode, '--sc-card-chat-p', chatValue);
+    }
     const wipeStart = eased * 100;
     const wipeEnd = wipeStart + RAIL_FOCUS_WIPE_SOFT_PCT;
     const scale = 1 + (RAIL_IMAGE_ZOOM - 1) * (1 - eased);
     const opacityRamp = Math.min(1, progress * RAIL_FOCUS_OPACITY_RAMP);
     const opacity =
       state === 'expanded' ? 1 : opacityRamp * opacityRamp * (3 - 2 * opacityRamp);
-    card.style.setProperty('--sc-focus-opacity', opacity.toFixed(4));
-    card.style.setProperty('--sc-focus-wipe-start', `${wipeStart.toFixed(2)}%`);
-    card.style.setProperty('--sc-focus-wipe-end', `${wipeEnd.toFixed(2)}%`);
-    card.style.setProperty('--sc-focus-wipe-angle', rtl ? '270deg' : '90deg');
-    card.style.setProperty('--sc-focus-scale', scale.toFixed(4));
+    const opacityValue = opacity.toFixed(4);
+    const wipeStartValue = `${wipeStart.toFixed(2)}%`;
+    const wipeEndValue = `${wipeEnd.toFixed(2)}%`;
+    const wipeAngleValue = rtl ? '270deg' : '90deg';
+    for (const target of [elements.image, elements.caption]) {
+      if (!target) continue;
+      setStyleIfChanged(target, '--sc-focus-opacity', opacityValue);
+      setStyleIfChanged(target, '--sc-focus-wipe-start', wipeStartValue);
+      setStyleIfChanged(target, '--sc-focus-wipe-end', wipeEndValue);
+      setStyleIfChanged(target, '--sc-focus-wipe-angle', wipeAngleValue);
+    }
+    if (elements.image) {
+      setStyleIfChanged(elements.image, '--sc-focus-scale', scale.toFixed(4));
+    }
   }
 
   function currentRailStep(): number {
@@ -941,10 +1005,10 @@ function setupCarousel(root: HTMLElement): void {
     const step = currentFocusStep();
     const reach = railFocusReach(step);
     if (state === 'collapsed') {
-      slots.forEach((slot, index) => {
+      slots.forEach((_, index) => {
         const card = cards[index];
         if (!card) return;
-        const offset = Number.parseFloat(slot.dataset.offset ?? '0') || 0;
+        const offset = slotOffsets[index] ?? 0;
         applyRailFocusFade(card, offset * step + railResidual, reach);
       });
       ghostSlots.forEach((ghost) => {
@@ -954,10 +1018,10 @@ function setupCarousel(root: HTMLElement): void {
       return;
     }
     const metrics = ringMetrics();
-    slots.forEach((slot, index) => {
+    slots.forEach((_, index) => {
       const card = cards[index];
       if (!card) return;
-      const offset = Number.parseFloat(slot.dataset.offset ?? '0') || 0;
+      const offset = slotOffsets[index] ?? 0;
       applyRailFocusFade(card, offsetXFor(offset, metrics, 'expanded'), reach);
     });
     ghostSlots.forEach((ghost) => {
@@ -1053,7 +1117,6 @@ function setupCarousel(root: HTMLElement): void {
         usedBySlide.set(ghost.index, used + 1);
         ghost.el.hidden = false;
         ghost.offset = offset;
-        ghost.el.dataset.offset = String(offset);
         ghost.el.style.setProperty(
           '--sc-offset-x',
           `${offsetXFor(offset, metrics, state)}px`,
@@ -1066,7 +1129,6 @@ function setupCarousel(root: HTMLElement): void {
         '--sc-offset-x',
         `${offsetXFor(offset, metrics, state)}px`,
       );
-      slot.dataset.offset = String(offset);
     });
     track!.style.transform = 'translate3d(0, 0, 0)';
     railResidual = 0;
@@ -1133,12 +1195,18 @@ function setupCarousel(root: HTMLElement): void {
     const label = commentCountLabel(slide.comments.length);
     const toggle = commentsToggle;
     if (toggle && index === selectedIndex) {
-      toggle.textContent = label;
-      toggle.setAttribute('aria-label', `Story chat: ${label}`);
+      if (toggle.textContent !== label) toggle.textContent = label;
+      const ariaLabel = `Story chat: ${label}`;
+      if (toggle.getAttribute('aria-label') !== ariaLabel) {
+        toggle.setAttribute('aria-label', ariaLabel);
+      }
     }
     if (state !== 'expanded' || index !== selectedIndex) return;
     const list = chatLists[index];
-    if (list) renderCommentList(list, slide.comments);
+    if (list && renderedComments.get(index) !== slide.comments) {
+      renderCommentList(list, slide.comments);
+      renderedComments.set(index, slide.comments);
+    }
     syncChatListScrollability(list);
     if (chatMode === 'room') scrollChatToModeEdge(index);
   }
@@ -1648,7 +1716,6 @@ function setupCarousel(root: HTMLElement): void {
           '--sc-offset-x',
           `${offsetXFor(offset, metrics, 'expanded')}px`,
         );
-        slot.dataset.offset = String(offset);
       });
       activeGhosts.forEach((ghost, index) => {
         const offset = (oldGhostOffsets[index] ?? ghost.offset) - ringDelta;
@@ -1657,7 +1724,6 @@ function setupCarousel(root: HTMLElement): void {
           '--sc-offset-x',
           `${offsetXFor(offset, metrics, 'expanded')}px`,
         );
-        ghost.el.dataset.offset = String(offset);
       });
       track!.style.transform = 'translate3d(0, 0, 0)';
       railResidual = 0;
@@ -2307,6 +2373,7 @@ function setupCarousel(root: HTMLElement): void {
       base: Math.max(1, (activeWidth + railWidth) / 2 + gap),
       step: Math.max(1, railWidth + gap),
       bottom: activeRect.bottom - rootRect.top,
+      viewportWidth: viewport?.clientWidth || root.clientWidth || 0,
       fullChat: chatFull,
     };
   }
@@ -2323,13 +2390,38 @@ function setupCarousel(root: HTMLElement): void {
       'right',
       'bottom',
     ]) {
-      card.style.removeProperty(property);
+      clearStyleIfSet(card, property);
     }
   }
 
+  function setDragFlag(el: HTMLElement, name: string, on: boolean): void {
+    if (on) {
+      if (el.dataset[name] !== 'true') el.dataset[name] = 'true';
+    } else if (el.dataset[name]) {
+      delete el.dataset[name];
+    }
+  }
+
+  function clearExpandedDragState(card: HTMLElement): void {
+    if (card.dataset.dragChat) delete card.dataset.dragChat;
+    if (card.dataset.dragVisible) delete card.dataset.dragVisible;
+  }
+
   function clearExpandedPhysicsOverrides(): void {
-    for (const card of cards) clearExpandedCardStyles(card);
-    for (const ghost of ghostSlots) clearExpandedCardStyles(ghost.card);
+    for (const card of cards) {
+      clearExpandedCardStyles(card);
+      clearExpandedDragState(card);
+    }
+    for (const slot of slots) {
+      culledExpandedSlots.delete(slot);
+      if (slot.dataset.dragVisible) delete slot.dataset.dragVisible;
+    }
+    for (const ghost of ghostSlots) {
+      clearExpandedCardStyles(ghost.card);
+      clearExpandedDragState(ghost.card);
+      culledExpandedSlots.delete(ghost.el);
+      if (ghost.el.dataset.dragVisible) delete ghost.el.dataset.dragVisible;
+    }
     root.classList.remove('is-expanded-dragging');
   }
 
@@ -2339,12 +2431,113 @@ function setupCarousel(root: HTMLElement): void {
     expandedPhysicsGeom = null;
   }
 
+  function expandedPhysicsRingMetrics(geom: ExpandedPhysicsGeometry): RingMetrics {
+    const halfReach = (geom.viewportWidth + geom.railWidth) / 2;
+    let maxVisible = 0;
+    if (slides.length > 1) {
+      for (let offset = 1; offset <= slides.length + 2; offset += 1) {
+        const distance = geom.base + (offset - 1) * geom.step;
+        if (distance < halfReach - 0.5) maxVisible = offset;
+        else break;
+      }
+      maxVisible = Math.max(1, maxVisible);
+    }
+    return {
+      activeWidth: geom.activeWidth,
+      railWidth: geom.railWidth,
+      gap: geom.gap,
+      step: geom.step,
+      maxVisible,
+      buffer: maxVisible + 1,
+    };
+  }
+
+  // Lightweight midpoint rebase: updates logical selection attrs and ring
+  // offsets from the cached drag geometry without forcing layout or rebuilding
+  // comment lists mid-gesture. Full chrome/accessibility sync happens on settle.
+  function syncExpandedDragSelection(nextIndex: number): void {
+    if (nextIndex === selectedIndex) return;
+    selectedIndex = nextIndex;
+    root.dataset.selectedIndex = String(nextIndex);
+    cards.forEach((card, index) => {
+      const current = index === nextIndex;
+      if (current) card.dataset.current = 'true';
+      else delete card.dataset.current;
+      if (current) card.dataset.active = 'true';
+      else delete card.dataset.active;
+    });
+    const slide = slides[nextIndex];
+    if (slide) {
+      if (metaHandle) metaHandle.textContent = slide.authorHandle;
+      if (commentsToggle) {
+        const label = commentCountLabel(slide.comments.length);
+        if (commentsToggle.textContent !== label) commentsToggle.textContent = label;
+        commentsToggle.setAttribute('aria-label', `Story chat: ${label}`);
+      }
+    }
+    dots.forEach((dot) => {
+      if (Number(dot.dataset.carouselIndex) === nextIndex) dot.setAttribute('aria-current', 'true');
+      else dot.removeAttribute('aria-current');
+    });
+  }
+
+  function rebaseExpandedDragRing(nextSelected: number): void {
+    const geom = expandedPhysicsGeom;
+    if (!geom) return;
+    const count = slides.length;
+    const metrics = expandedPhysicsRingMetrics(geom);
+    ensureGhostCopies(count, ghostCopiesPerSlide(metrics, count));
+    ghostSlots.forEach((ghost) => {
+      ghost.el.hidden = true;
+    });
+    const nextOffsets = slots.map((_, index) =>
+      restOffsetForReal(index, nextSelected, count),
+    );
+    slotOffsets = nextOffsets;
+    if (count > 1) {
+      const offsetsBySlide = new Map<number, number[]>();
+      for (const offset of missingOffsetsForReal(count, metrics.buffer)) {
+        const slideIndex = wrapIndex(nextSelected + offset, count);
+        const offsets = offsetsBySlide.get(slideIndex) ?? [];
+        offsets.push(offset);
+        offsetsBySlide.set(slideIndex, offsets);
+      }
+      const usedBySlide = new Map<number, number>();
+      for (const ghost of ghostSlots) {
+        const offsets = offsetsBySlide.get(ghost.index) ?? [];
+        const used = usedBySlide.get(ghost.index) ?? 0;
+        const offset = offsets[used];
+        if (offset === undefined) continue;
+        usedBySlide.set(ghost.index, used + 1);
+        ghost.el.hidden = false;
+        ghost.offset = offset;
+        if (!culledExpandedSlots.has(ghost.el)) {
+          ghost.el.style.setProperty(
+            '--sc-offset-x',
+            `${offsetXFor(offset, metrics, 'expanded')}px`,
+          );
+        }
+        clearExpandedCardStyles(ghost.card);
+      }
+    }
+    slots.forEach((slot, index) => {
+      const offset = nextOffsets[index] ?? 0;
+      if (culledExpandedSlots.has(slot)) return;
+      slot.style.setProperty(
+        '--sc-offset-x',
+        `${offsetXFor(offset, metrics, 'expanded')}px`,
+      );
+    });
+  }
+
   function applyExpandedRailResidual(residual: number): void {
     if (state !== 'expanded' || !expandedPhysicsGeom) return;
     expandedResidual = residual;
     const geom = expandedPhysicsGeom;
     const phase = residual / geom.base;
     const focusReach = railFocusReach(geom.base);
+    const clipLimit =
+      geom.viewportWidth / 2 + geom.activeWidth / 2 + HORIZONTAL_CLIP_SHADOW_MARGIN;
     root.classList.add('is-expanded-dragging');
 
     const geometryFor = (offset: number) => {
@@ -2356,50 +2549,92 @@ function setupCarousel(root: HTMLElement): void {
       const x =
         Math.sign(d) *
         (geom.base * Math.min(distance, 1) + Math.max(0, distance - 1) * geom.step);
-      return { x, width, height };
+      return { x, width, height, mix };
+    };
+
+    const applyCardGeometry = (
+      card: HTMLElement,
+      width: number,
+      height: number,
+      mix: number,
+    ): void => {
+      if (mix <= 0.0005 || mix >= 0.9995) {
+        clearStyleIfSet(card, 'width');
+        clearStyleIfSet(card, 'height');
+      } else {
+        setStyleIfChanged(card, 'width', `${width}px`);
+        setStyleIfChanged(card, 'height', `${height}px`);
+      }
+    };
+
+    const setCulled = (slot: HTMLElement, x: number, offscreen: boolean): void => {
+      if (offscreen) {
+        if (culledExpandedSlots.has(slot)) return;
+        culledExpandedSlots.add(slot);
+        setStyleIfChanged(slot, '--sc-offset-x', `${x < 0 ? -99999 : 99999}px`);
+      } else {
+        culledExpandedSlots.delete(slot);
+      }
     };
 
     slots.forEach((slot, index) => {
       const card = cards[index];
       if (!card) return;
-      const offset = Number.parseFloat(slot.dataset.offset ?? '0') || 0;
-      const { x, width, height } = geometryFor(offset);
+      const offset = slotOffsets[index] ?? 0;
+      const { x, width, height, mix } = geometryFor(offset);
+      const offscreen = Math.abs(x) > clipLimit;
+      setCulled(slot, x, offscreen);
+      setDragFlag(slot, 'dragVisible', !offscreen);
+      if (offscreen) {
+        setDragFlag(card, 'dragChat', false);
+        return;
+      }
       applyRailFocusFade(card, x, focusReach);
+      const chatProgress =
+        state === 'expanded' && chatOpen
+          ? Math.max(0, Math.min(1, 1 - Math.abs(x) / focusReach))
+          : 0;
+      setDragFlag(card, 'dragChat', chatProgress > 0.0001);
       const absoluteActive =
         geom.fullChat && chatFull && card.dataset.active === 'true';
       if (absoluteActive) {
-        slot.style.removeProperty('--sc-offset-x');
-        card.style.width = `${width}px`;
-        card.style.height = `${height}px`;
-        card.style.left = '50%';
-        card.style.right = 'auto';
-        card.style.top = `${geom.bottom - height}px`;
-        card.style.bottom = 'auto';
-        card.style.transform = `translate3d(calc(-50% + ${x}px), 0, 0)`;
+        clearStyleIfSet(slot, '--sc-offset-x');
+        setStyleIfChanged(card, 'width', `${width}px`);
+        setStyleIfChanged(card, 'height', `${height}px`);
+        setStyleIfChanged(card, 'left', '50%');
+        setStyleIfChanged(card, 'right', 'auto');
+        setStyleIfChanged(card, 'top', `${geom.bottom - height}px`);
+        setStyleIfChanged(card, 'bottom', 'auto');
+        setStyleIfChanged(card, 'transform', `translate3d(calc(-50% + ${x}px), 0, 0)`);
       } else {
-        slot.style.setProperty('--sc-offset-x', `${x}px`);
-        card.style.removeProperty('transform');
-        card.style.removeProperty('top');
-        card.style.removeProperty('left');
-        card.style.removeProperty('right');
-        card.style.removeProperty('bottom');
-        card.style.width = `${width}px`;
-        card.style.height = `${height}px`;
+        setStyleIfChanged(slot, '--sc-offset-x', `${x}px`);
+        clearStyleIfSet(card, 'transform');
+        clearStyleIfSet(card, 'top');
+        clearStyleIfSet(card, 'left');
+        clearStyleIfSet(card, 'right');
+        clearStyleIfSet(card, 'bottom');
+        applyCardGeometry(card, width, height, mix);
       }
     });
 
     ghostSlots.forEach((ghost) => {
       if (ghost.el.hidden) return;
-      const { x, width, height } = geometryFor(ghost.offset);
+      const { x, width, height, mix } = geometryFor(ghost.offset);
+      const offscreen = Math.abs(x) > clipLimit;
+      setCulled(ghost.el, x, offscreen);
+      setDragFlag(ghost.el, 'dragVisible', !offscreen);
+      if (offscreen) {
+        setDragFlag(ghost.card, 'dragChat', false);
+        return;
+      }
       applyRailFocusFade(ghost.card, x, focusReach);
-      ghost.el.style.setProperty('--sc-offset-x', `${x}px`);
-      ghost.card.style.removeProperty('transform');
-      ghost.card.style.removeProperty('top');
-      ghost.card.style.removeProperty('left');
-      ghost.card.style.removeProperty('right');
-      ghost.card.style.removeProperty('bottom');
-      ghost.card.style.width = `${width}px`;
-      ghost.card.style.height = `${height}px`;
+      setStyleIfChanged(ghost.el, '--sc-offset-x', `${x}px`);
+      clearStyleIfSet(ghost.card, 'transform');
+      clearStyleIfSet(ghost.card, 'top');
+      clearStyleIfSet(ghost.card, 'left');
+      clearStyleIfSet(ghost.card, 'right');
+      clearStyleIfSet(ghost.card, 'bottom');
+      applyCardGeometry(ghost.card, width, height, mix);
     });
   }
 
@@ -2436,16 +2671,17 @@ function setupCarousel(root: HTMLElement): void {
 
   function applyExpandedRailDrag(startIndex: number, px: number): void {
     if (state !== 'expanded') return;
+    // Mark drag state before the first geometry read so the browser coalesces
+    // the gesture/drag style recalculation with the measurement.
+    root.classList.add('is-expanded-dragging');
     if (!expandedPhysicsGeom) {
       expandedPhysicsGeom = measureExpandedPhysicsGeometry();
     }
     if (!expandedPhysicsGeom) return;
     const { targetIndex, residual } = expandedScrollTarget(startIndex, px);
     if (targetIndex !== selectedIndex) {
-      selectedIndex = targetIndex;
-      syncStateChrome();
-      clearExpandedPhysicsOverrides();
-      applyRingLayout();
+      syncExpandedDragSelection(targetIndex);
+      rebaseExpandedDragRing(targetIndex);
     }
     applyExpandedRailResidual(residual);
   }

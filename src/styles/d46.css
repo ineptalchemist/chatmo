@@ -28,6 +28,54 @@
   initial-value: 0px;
 }
 
+@property --sc-offset-x {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --sc-card-focus-p {
+  syntax: '<number>';
+  inherits: false;
+  initial-value: 0;
+}
+
+@property --sc-card-chat-p {
+  syntax: '<number>';
+  inherits: false;
+  initial-value: 0;
+}
+
+@property --sc-focus-opacity {
+  syntax: '<number>';
+  inherits: false;
+  initial-value: 0;
+}
+
+@property --sc-focus-scale {
+  syntax: '<number>';
+  inherits: false;
+  initial-value: 1;
+}
+
+@property --sc-focus-wipe-start {
+  syntax: '<percentage>';
+  inherits: false;
+  initial-value: 0%;
+}
+
+@property --sc-focus-wipe-end {
+  syntax: '<percentage>';
+  inherits: false;
+  initial-value: 0%;
+}
+
+@property --sc-focus-wipe-angle {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 90deg;
+}
+
 :root {
   /* --- Borders --------------------------------------------------------- */
   --d46-border-card: 1px solid color-mix(in srgb, var(--line) 68%, transparent);

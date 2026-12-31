@@ -68,9 +68,15 @@ full stories screen spec is [`design-stories.md`](../design-stories.md).
 > offset back to zero; horizontal wheel/trackpad deltas drive the same
 > continuous offset and settle after a short idle. Rapid steps settle the
 > canonical ring offsets before the next step so spacing never drifts, and
-> expanded drags clear any pull transform before FLIP-stepping. Vertical wheel
-> browses the collapsed rail into expansion too; pointer drags can interrupt
-> in-flight steps. Responsive metrics match the
+> expanded drags clear any pull transform before FLIP-stepping. Horizontal
+> expanded swaps keep chat open across the midpoint, scope per-frame
+> geometry/focus updates to visible resizing cards, cull offscreen slots
+> without rebuilding the ring, and skip comment-list DOM rebuilds when the
+> selected slide's comment array has not changed. Registering `--sc-offset-x`,
+> `--sc-card-focus-p`, `--sc-card-chat-p` and `--sc-focus-*` as non-inheriting
+> in `d46.css` keeps those updates from reflowing whole card/chat subtrees.
+> Vertical wheel browses the collapsed rail into expansion too; pointer drags
+> can interrupt in-flight steps. Responsive metrics match the
 > `/dev/story-carousel` workshop frames: the live shell caps the rail card at
 > `306px` below `1024px` and allows the `350px` desktop card at `1024px+`, the
 > story topbar uses the same `20px` mobile / `56px` desktop gutters and
