@@ -48,6 +48,9 @@ export interface SafeOutboundFetchOptions {
 }
 
 export const SAFE_FETCH_TIMEOUT_MS = 10_000;
+// Fetch defines only these statuses as redirects; other 3xx responses (300,
+// 304, 305, ...) are ordinary responses and are returned as-is.
+export const REDIRECT_STATUSES: ReadonlySet<number> = new Set([301, 302, 303, 307, 308]);
 // 8 MiB: comfortably above MAX_AVATAR_BYTES (2 MiB) so the same fetch can serve
 // profile records (64 KiB callers cap tighter) and avatar bytes, while still
 // bounding a hostile public PDS.
@@ -127,19 +130,46 @@ export function abortError(): Error {
   return error;
 }
 
-export function withAbort<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
+// Rejects with AbortError when the signal fires, and always keeps the
+// underlying promise observed so a rejection after abort cannot surface as an
+// unhandledRejection. A value that resolves after abort is handed to
+// onLateValue (callers still own transport responses, so they destroy them).
+export function withAbort<T>(
+  promise: Promise<T>,
+  signal?: AbortSignal,
+  onLateValue?: (value: T) => void,
+): Promise<T> {
   if (!signal) return promise;
-  if (signal.aborted) return Promise.reject(abortError());
+  const consumeLate = (value: T) => {
+    try {
+      onLateValue?.(value);
+    } catch {
+      /* late cleanup must not throw into an unobserved handler */
+    }
+  };
+  if (signal.aborted) {
+    promise.then(consumeLate, () => {});
+    return Promise.reject(abortError());
+  }
   return new Promise<T>((resolve, reject) => {
-    const onAbort = () => reject(abortError());
+    let aborted = false;
+    const onAbort = () => {
+      aborted = true;
+      reject(abortError());
+    };
     signal.addEventListener('abort', onAbort, { once: true });
     promise.then(
       (value) => {
         signal.removeEventListener('abort', onAbort);
+        if (aborted) {
+          consumeLate(value);
+          return;
+        }
         resolve(value);
       },
       (error) => {
         signal.removeEventListener('abort', onAbort);
+        if (aborted) return;
         reject(error);
       },
     );
@@ -174,7 +204,12 @@ export function createBoundedLookup(
   lookup: LookupFn,
   maxConcurrent: number,
 ): (hostname: string, signal?: AbortSignal) => Promise<PinnedAddress[]> {
-  const limit = Number.isFinite(maxConcurrent) ? Math.max(1, Math.floor(maxConcurrent)) : 1;
+  const limit =
+    maxConcurrent === Infinity
+      ? Infinity
+      : Number.isFinite(maxConcurrent)
+        ? Math.max(1, Math.floor(maxConcurrent))
+        : 1;
   let active = 0;
   const queue: LookupWaiter[] = [];
   const pump = () => {
@@ -207,12 +242,6 @@ export function createBoundedLookup(
           reject(abortError());
         };
         signal.addEventListener('abort', waiter.onAbort, { once: true });
-        if (signal.aborted) {
-          queue.splice(queue.indexOf(waiter), 1);
-          signal.removeEventListener('abort', waiter.onAbort);
-          reject(abortError());
-          return;
-        }
       }
       queue.push(waiter);
     });
@@ -509,13 +538,18 @@ export function createSafeFetch(options: SafeOutboundFetchOptions = {}): SafeFet
         ...(signal ? { signal } : {}),
       }),
       signal,
+      (late) => late.body?.destroy(),
     );
-    if (response.status >= 300 && response.status < 400) {
+    if (REDIRECT_STATUSES.has(response.status)) {
       response.body?.destroy();
       throw new Error('outbound redirect blocked');
     }
 
-    const emptyBody = method === 'HEAD' || response.status === 204 || response.status === 304;
+    const emptyBody =
+      method === 'HEAD' ||
+      response.status === 204 ||
+      response.status === 205 ||
+      response.status === 304;
     try {
       if (!emptyBody) assertResponseSizeAllowed(response.headers, maxBytes);
     } catch (error) {
@@ -528,11 +562,23 @@ export function createSafeFetch(options: SafeOutboundFetchOptions = {}): SafeFet
     } else if (response.body) {
       body = capResponseBody(response.body, maxBytes);
     }
-    return new Response(body, {
-      status: response.status,
-      statusText: response.statusText ?? '',
-      headers: response.headers,
-    });
+    try {
+      return new Response(body, {
+        status: response.status,
+        statusText: response.statusText ?? '',
+        headers: response.headers,
+      });
+    } catch (error) {
+      if (body) {
+        try {
+          await body.cancel(error);
+        } catch {
+          /* stream already closed/errored */
+        }
+      }
+      response.body?.destroy();
+      throw error;
+    }
   };
 }
 

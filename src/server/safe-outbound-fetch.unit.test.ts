@@ -2,9 +2,13 @@ import { Readable } from 'node:stream';
 import { describe, expect, it, vi } from 'vitest';
 import {
   SAFE_FETCH_MAX_BYTES,
+  SAFE_FETCH_TIMEOUT_MS,
+  asBindableFetch,
+  createBoundedLookup,
   createPinnedLookup,
   createSafeFetch,
   isPublicIp,
+  withAbort,
   type PinnedAddress,
   type SafeFetchRequest,
   type SafeFetchResponse,
@@ -402,5 +406,180 @@ describe('safe outbound fetch', () => {
     expect(queuedLookup).toHaveBeenCalledTimes(1);
     queuedPending[0]!.resolve([{ address: '93.184.216.34', family: 4 }]);
     expect((await running).status).toBe(200);
+  });
+
+  it('rejects only redirect statuses and returns other 3xx responses normally', async () => {
+    expect(SAFE_FETCH_TIMEOUT_MS).toBe(10_000);
+    const notModified = harness(undefined, response(304, null, {}));
+    const result = await notModified.fetch('https://pds.example/x');
+    expect(result.status).toBe(304);
+    expect(result.body).toBeNull();
+
+    const choices = harness(undefined, response(300, 'pick', { 'content-type': 'text/plain' }));
+    const choiceResult = await choices.fetch('https://pds.example/x');
+    expect(choiceResult.status).toBe(300);
+    expect(await choiceResult.text()).toBe('pick');
+
+    const redirect = harness(
+      undefined,
+      response(302, 'moved', { location: 'https://other.example/' }),
+    );
+    await expect(redirect.fetch('https://pds.example/x')).rejects.toThrow(/redirect blocked/);
+  });
+
+  it('treats 205 as an empty-body response and destroys the underlying body', async () => {
+    const body = Readable.from([Buffer.from('ignored')]);
+    const destroy = vi.spyOn(body, 'destroy');
+    const { fetch } = harness(undefined, {
+      status: 205,
+      statusText: 'Reset Content',
+      headers: new Headers(),
+      body,
+    });
+    const result = await fetch('https://pds.example/x');
+    expect(result.status).toBe(205);
+    expect(result.body).toBeNull();
+    expect(destroy).toHaveBeenCalled();
+  });
+
+  it('withAbort consumes aborted promises and late responses without leaks', async () => {
+    const aborted = new AbortController();
+    aborted.abort();
+    const unhandled: unknown[] = [];
+    const onUnhandled = (reason: unknown) => {
+      unhandled.push(reason);
+    };
+    process.on('unhandledRejection', onUnhandled);
+    try {
+      await expect(
+        withAbort(Promise.reject(new Error('late failure')), aborted.signal),
+      ).rejects.toMatchObject({ name: 'AbortError' });
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(unhandled).toEqual([]);
+    } finally {
+      process.off('unhandledRejection', onUnhandled);
+    }
+
+    const lateBody = Readable.from([Buffer.from('late')]);
+    const lateDestroy = vi.spyOn(lateBody, 'destroy');
+    const lateResponse: SafeFetchResponse = {
+      status: 200,
+      statusText: 'OK',
+      headers: new Headers(),
+      body: lateBody,
+    };
+    await expect(
+      withAbort(Promise.resolve(lateResponse), aborted.signal, (value) => value.body?.destroy()),
+    ).rejects.toMatchObject({ name: 'AbortError' });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(lateDestroy).toHaveBeenCalled();
+  });
+
+  it('destroys a transport response that resolves after an abort', async () => {
+    let resolveTransport: ((value: SafeFetchResponse) => void) | undefined;
+    let markStarted!: () => void;
+    const started = new Promise<void>((resolve) => {
+      markStarted = resolve;
+    });
+    const fetcher = createSafeFetch({
+      timeoutMs: 0,
+      lookup: async () => [{ address: '93.184.216.34', family: 4 }],
+      transport: () => {
+        markStarted();
+        return new Promise<SafeFetchResponse>((resolve) => {
+          resolveTransport = resolve;
+        });
+      },
+    });
+    const controller = new AbortController();
+    const pending = fetcher('https://pds.example/x', { signal: controller.signal });
+    await started;
+    controller.abort();
+    await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+
+    const lateBody = Readable.from([Buffer.from('late')]);
+    const lateDestroy = vi.spyOn(lateBody, 'destroy');
+    resolveTransport!({
+      status: 200,
+      statusText: 'OK',
+      headers: new Headers(),
+      body: lateBody,
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(lateDestroy).toHaveBeenCalled();
+  });
+
+  it('releases a bounded lookup slot when a lookup rejects', async () => {
+    const lookup = vi.fn(async (host: string) => {
+      if (host === 'bad.example') throw new Error('dns failure');
+      return [{ address: '93.184.216.34', family: 4 } as PinnedAddress];
+    });
+    const fetcher = createSafeFetch({
+      lookup,
+      maxConcurrentLookups: 1,
+      timeoutMs: 0,
+      transport: async () => response(),
+    });
+    await expect(fetcher('https://bad.example/x')).rejects.toThrow(/dns failure/);
+    expect((await fetcher('https://good.example/x')).status).toBe(200);
+    expect(lookup).toHaveBeenCalledTimes(2);
+  });
+
+  it('createBoundedLookup treats Infinity as unbounded and clamps invalid limits to 1', async () => {
+    const pending: Array<() => void> = [];
+    const releaseAll = () => pending.splice(0).forEach((release) => release());
+    const makeLookup = () =>
+      vi.fn(
+        (_host: string) =>
+          new Promise<PinnedAddress[]>((resolve) => {
+            pending.push(() => resolve([{ address: '93.184.216.34', family: 4 }]));
+          }),
+      );
+    const tick = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+    const unboundedLookup = makeLookup();
+    const unbounded = createBoundedLookup(unboundedLookup, Infinity);
+    const a = unbounded('a.example');
+    const b = unbounded('b.example');
+    const c = unbounded('c.example');
+    await tick();
+    expect(unboundedLookup).toHaveBeenCalledTimes(3);
+    releaseAll();
+    await Promise.all([a, b, c]);
+
+    for (const limit of [0, -2, Number.NaN]) {
+      const edgeLookup = makeLookup();
+      const bounded = createBoundedLookup(edgeLookup, limit);
+      const first = bounded('a.example');
+      const second = bounded('b.example');
+      await tick();
+      expect(edgeLookup, String(limit)).toHaveBeenCalledTimes(1);
+      releaseAll();
+      await first;
+      await tick();
+      expect(edgeLookup, String(limit)).toHaveBeenCalledTimes(2);
+      releaseAll();
+      await second;
+    }
+  });
+
+  it('asBindableFetch forwards calls unbound and through bind()', async () => {
+    const impl = vi.fn(
+      async (_input: string | URL | Request, _init?: RequestInit) =>
+        new Response('ok', { status: 200 }),
+    );
+    const adapter = asBindableFetch(impl);
+    expect(typeof adapter).toBe('function');
+    const bound = adapter.bind(undefined);
+    expect(typeof bound).toBe('function');
+
+    const first = await adapter('https://pds.example/x');
+    expect(await first.text()).toBe('ok');
+    const second = await bound('https://pds.example/y', { method: 'GET' });
+    expect(await second.text()).toBe('ok');
+    expect(impl).toHaveBeenCalledTimes(2);
+    expect(impl.mock.calls[0]?.[0]).toBe('https://pds.example/x');
+    expect(impl.mock.calls[1]?.[0]).toBe('https://pds.example/y');
+    expect(impl.mock.calls[1]?.[1]).toEqual({ method: 'GET' });
   });
 });
