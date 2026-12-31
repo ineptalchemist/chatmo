@@ -124,6 +124,19 @@ interface GhostSlotEntry {
   offset: number;
 }
 
+interface FlipCardSpec {
+  card: HTMLElement;
+  before: DOMRect;
+  after: DOMRect;
+  dx: number;
+  dy: number;
+  sx: number;
+  sy: number;
+  useGeometry: boolean;
+  geometryDx: number;
+  geometryDy: number;
+}
+
 interface RingMetrics {
   activeWidth: number;
   railWidth: number;
@@ -452,6 +465,45 @@ function clearStyleIfSet(el: HTMLElement, prop: string): void {
 function setClassIfChanged(el: HTMLElement, name: string, on: boolean): void {
   if (el.classList.contains(name) === on) return;
   el.classList.toggle(name, on);
+}
+
+// Leave room for the card's outer shadow so culled cards are not merely
+// outside the box clip while their shadow is still visible at the edge.
+const HORIZONTAL_CLIP_SHADOW_MARGIN = 80;
+
+function isOutsideHorizontalClip(
+  before: DOMRect,
+  after: DOMRect,
+  clip: DOMRect | null,
+): boolean {
+  if (!clip) return false;
+  return (
+    (before.right + HORIZONTAL_CLIP_SHADOW_MARGIN <= clip.left &&
+      after.right + HORIZONTAL_CLIP_SHADOW_MARGIN <= clip.left) ||
+    (before.left >= clip.right + HORIZONTAL_CLIP_SHADOW_MARGIN &&
+      after.left >= clip.right + HORIZONTAL_CLIP_SHADOW_MARGIN)
+  );
+}
+
+// Apply all temporary geometry sizes before reading source rects so a
+// multi-card handoff only forces one layout pass instead of alternating
+// style writes and measurements per card.
+function resolveGeometryFlipOffsets(specs: FlipCardSpec[]): void {
+  const geometrySpecs = specs.filter((spec) => spec.useGeometry);
+  if (geometrySpecs.length === 0) return;
+  for (const spec of geometrySpecs) {
+    spec.card.style.width = `${spec.before.width}px`;
+    spec.card.style.height = `${spec.before.height}px`;
+  }
+  for (const spec of geometrySpecs) {
+    const sourceRect = spec.card.getBoundingClientRect();
+    spec.geometryDx = spec.before.left - sourceRect.left;
+    spec.geometryDy = spec.before.top - sourceRect.top;
+  }
+  for (const spec of geometrySpecs) {
+    spec.card.style.removeProperty('width');
+    spec.card.style.removeProperty('height');
+  }
 }
 
 function setupCarousel(root: HTMLElement): void {
@@ -1553,7 +1605,7 @@ function setupCarousel(root: HTMLElement): void {
       const beforeCards = cards.map((card) => card.getBoundingClientRect());
       const beforeGhosts = activeGhosts.map((ghost) => ({
         el: ghost.el,
-        left: ghost.el.getBoundingClientRect().left,
+        rect: ghost.el.getBoundingClientRect(),
       }));
       const oldRealOffsets = [...slotOffsets];
       const oldGhostOffsets = activeGhosts.map((ghost) => ghost.offset);
@@ -1595,6 +1647,7 @@ function setupCarousel(root: HTMLElement): void {
       railResidual = 0;
 
       const afterCards = cards.map((card) => card.getBoundingClientRect());
+      const clip = viewport?.getBoundingClientRect() ?? null;
       const focusAfter = captureFocusCenters(focusTargets);
       const focusReach = railFocusReach(currentFocusStep());
       const token = ringAnimationToken;
@@ -1609,52 +1662,61 @@ function setupCarousel(root: HTMLElement): void {
 
       const ghostSpecs = activeGhosts
         .map((ghost, index) => {
-          const before = beforeGhosts[index]?.left;
-          const after = ghost.el.getBoundingClientRect().left;
-          if (before === undefined || Math.abs(before - after) < 0.5) {
+          const before = beforeGhosts[index]?.rect;
+          const afterRect = ghost.el.getBoundingClientRect();
+          const after = afterRect.left;
+          if (!before || Math.abs(before.left - after) < 0.5) {
             finishOne();
             return null;
           }
-          return { ghost, before, after };
+          if (isOutsideHorizontalClip(before, afterRect, clip)) {
+            finishOne();
+            return null;
+          }
+          return { ghost, before: before.left, after };
         })
         .filter((spec): spec is NonNullable<typeof spec> => spec !== null);
 
-      const cardSpecs = cards
-        .map((card, index) => {
-          const before = beforeCards[index];
-          const after = afterCards[index];
-          if (!before || !after || after.width <= 0 || after.height <= 0) {
-            finishOne();
-            return null;
-          }
-          const dx = before.left - after.left;
-          const dy = before.top - after.top;
-          const sx = before.width / after.width;
-          const sy = before.height / after.height;
-          if (
-            Math.abs(dx) < 0.5 &&
-            Math.abs(dy) < 0.5 &&
-            Math.abs(sx - 1) < 0.005 &&
-            Math.abs(sy - 1) < 0.005
-          ) {
-            finishOne();
-            return null;
-          }
-          const useGeometry = Math.abs(sx - sy) > 0.01;
-          let geometryDx = dx;
-          let geometryDy = dy;
-          if (useGeometry) {
-            card.style.width = `${before.width}px`;
-            card.style.height = `${before.height}px`;
-            const sourceRect = card.getBoundingClientRect();
-            card.style.removeProperty('width');
-            card.style.removeProperty('height');
-            geometryDx = before.left - sourceRect.left;
-            geometryDy = before.top - sourceRect.top;
-          }
-          return { card, before, after, dx, dy, sx, sy, useGeometry, geometryDx, geometryDy };
-        })
-        .filter((spec): spec is NonNullable<typeof spec> => spec !== null);
+      const cardSpecs: FlipCardSpec[] = [];
+      cards.forEach((card, index) => {
+        const before = beforeCards[index];
+        const after = afterCards[index];
+        if (!before || !after || after.width <= 0 || after.height <= 0) {
+          finishOne();
+          return;
+        }
+        const dx = before.left - after.left;
+        const dy = before.top - after.top;
+        const sx = before.width / after.width;
+        const sy = before.height / after.height;
+        if (
+          Math.abs(dx) < 0.5 &&
+          Math.abs(dy) < 0.5 &&
+          Math.abs(sx - 1) < 0.005 &&
+          Math.abs(sy - 1) < 0.005
+        ) {
+          finishOne();
+          return;
+        }
+        if (isOutsideHorizontalClip(before, after, clip)) {
+          finishOne();
+          return;
+        }
+        const useGeometry = Math.abs(sx - sy) > 0.01;
+        cardSpecs.push({
+          card,
+          before,
+          after,
+          dx,
+          dy,
+          sx,
+          sy,
+          useGeometry,
+          geometryDx: dx,
+          geometryDy: dy,
+        });
+      });
+      resolveGeometryFlipOffsets(cardSpecs);
 
       const focusAnimations: Animation[] = [];
       ghostSpecs.forEach(({ ghost, before, after }) => {
@@ -1723,7 +1785,7 @@ function setupCarousel(root: HTMLElement): void {
           .map((ghost) => ({
             el: ghost.el,
             index: ghost.index,
-            left: ghost.el.getBoundingClientRect().left,
+            rect: ghost.el.getBoundingClientRect(),
           }))
       : null;
 
@@ -1759,14 +1821,16 @@ function setupCarousel(root: HTMLElement): void {
       if (pendingSettle <= 0) applyRingLayout();
     };
 
+    const clip = viewport?.getBoundingClientRect() ?? null;
     const ghostSpecs = beforeGhosts
       ? ghostSlots
           .filter((ghost) => !ghost.el.hidden)
           .map((ghost) => {
             const before = beforeGhosts.find((entry) => entry.el === ghost.el);
             if (!before || before.index !== ghost.index) return null;
-            const after = ghost.el.getBoundingClientRect();
-            const dx = before.left - after.left;
+            const afterRect = ghost.el.getBoundingClientRect();
+            if (isOutsideHorizontalClip(before.rect, afterRect, clip)) return null;
+            const dx = before.rect.left - afterRect.left;
             if (Math.abs(dx) < 0.5) return null;
             return { ghost, dx };
           })
@@ -1774,42 +1838,43 @@ function setupCarousel(root: HTMLElement): void {
       : [];
 
     const afterCards = cards.map((card) => card.getBoundingClientRect());
-    const cardSpecs = cards
-      .map((card, index) => {
-        const before = beforeCards[index];
-        const after = afterCards[index];
-        if (!before || !after) return null;
-        if (after.width <= 0 || after.height <= 0) return null;
-        // Cards whose cyclic slot wrapped to the far side are offscreen at both
-        // ends; snapping them avoids a visible cross-screen FLIP streak.
-        if (Math.abs((slotOffsets[index] ?? 0) - (beforeOffsets[index] ?? 0)) > 1) return null;
-        const dx = before.left - after.left;
-        const dy = before.top - after.top;
-        const sx = before.width / after.width;
-        const sy = before.height / after.height;
-        if (
-          Math.abs(dx) < 0.5 &&
-          Math.abs(dy) < 0.5 &&
-          Math.abs(sx - 1) < 0.005 &&
-          Math.abs(sy - 1) < 0.005
-        ) {
-          return null;
-        }
-        const useGeometry = Math.abs(sx - sy) > 0.01;
-        let geometryDx = dx;
-        let geometryDy = dy;
-        if (useGeometry) {
-          card.style.width = `${before.width}px`;
-          card.style.height = `${before.height}px`;
-          const sourceRect = card.getBoundingClientRect();
-          card.style.removeProperty('width');
-          card.style.removeProperty('height');
-          geometryDx = before.left - sourceRect.left;
-          geometryDy = before.top - sourceRect.top;
-        }
-        return { card, before, after, dx, dy, sx, sy, useGeometry, geometryDx, geometryDy };
-      })
-      .filter((spec): spec is NonNullable<typeof spec> => spec !== null);
+    const cardSpecs: FlipCardSpec[] = [];
+    cards.forEach((card, index) => {
+      const before = beforeCards[index];
+      const after = afterCards[index];
+      if (!before || !after) return;
+      if (after.width <= 0 || after.height <= 0) return;
+      // Cards whose cyclic slot wrapped to the far side are offscreen at both
+      // ends; snapping them avoids a visible cross-screen FLIP streak.
+      if (Math.abs((slotOffsets[index] ?? 0) - (beforeOffsets[index] ?? 0)) > 1) return;
+      const dx = before.left - after.left;
+      const dy = before.top - after.top;
+      const sx = before.width / after.width;
+      const sy = before.height / after.height;
+      if (
+        Math.abs(dx) < 0.5 &&
+        Math.abs(dy) < 0.5 &&
+        Math.abs(sx - 1) < 0.005 &&
+        Math.abs(sy - 1) < 0.005
+      ) {
+        return;
+      }
+      if (isOutsideHorizontalClip(before, after, clip)) return;
+      const useGeometry = Math.abs(sx - sy) > 0.01;
+      cardSpecs.push({
+        card,
+        before,
+        after,
+        dx,
+        dy,
+        sx,
+        sy,
+        useGeometry,
+        geometryDx: dx,
+        geometryDy: dy,
+      });
+    });
+    resolveGeometryFlipOffsets(cardSpecs);
 
     ghostSpecs.forEach(({ ghost, dx }) => {
       const x = Number.parseFloat(ghost.el.style.getPropertyValue('--sc-offset-x')) || 0;
