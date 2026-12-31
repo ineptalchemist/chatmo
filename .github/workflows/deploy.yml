@@ -51,8 +51,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           SHA: ${{ github.sha }}
+          EVENT_NAME: ${{ github.event_name }}
+          REF: ${{ github.ref }}
         run: |
           set -euo pipefail
+          if [ "$EVENT_NAME" = "workflow_dispatch" ] && [ "$REF" != "refs/heads/main" ]; then
+            echo "refusing workflow_dispatch deploy from $REF: only refs/heads/main may deploy"
+            exit 1
+          fi
           target="$SHA"
           # Push and workflow_dispatch deploys both require the ten exact
           # checks on the commit being deployed; there is no manual bypass.
@@ -65,8 +71,13 @@ jobs:
           )
           deadline=$((SECONDS + 900))
           while :; do
-            checks=$(gh api --paginate --jq '.check_runs[] | "\(.name)\t\(.conclusion // "pending")"' \
-              "repos/$REPO/commits/$target/check-runs?per_page=100")
+            # Select the newest check run per name deterministically by the
+            # highest check-run id across all pages, so a re-run supersedes the
+            # earlier attempt regardless of API ordering. (gh rejects --slurp
+            # with --jq, so collect id/name/conclusion rows and reduce in awk.)
+            checks=$(gh api --paginate --jq '.check_runs[] | "\(.id)\t\(.name)\t\(.conclusion // "pending")"' \
+              "repos/$REPO/commits/$target/check-runs?per_page=100" |
+              awk -F '\t' '{ id = $1 + 0; if (!($2 in best) || id > best[$2]) { best[$2] = id; latest[$2] = $3 } } END { for (name in latest) print name "\t" latest[name] }')
             pending=0
             for name in "${required[@]}"; do
               conclusion=$(printf '%s\n' "$checks" | awk -F '\t' -v n="$name" '$1 == n { c = $2 } END { print (c == "" ? "missing" : c) }')

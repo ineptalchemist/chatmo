@@ -112,9 +112,10 @@ callback or app session. A native handle resolver must not default to
   `chatmo-client-key-1` / `ES256`.
 - The OAuth callback stores the OAuth session in SQLite (`oauth_session`) and
   sets an opaque random `sid` cookie; only its SHA-256 hash is stored
-  (`app_session`, 30 days) (`src/server/session.ts`,
-  `src/pages/oauth/callback.ts`). The browser never supplies a trusted DID and
-  never receives an OAuth token, delegation token or space credential.
+  (`app_session`, 30 days absolute with a 7-day idle timeout)
+  (`src/server/session.ts`, `src/pages/oauth/callback.ts`). The browser never
+  supplies a trusted DID and never receives an OAuth token, delegation token or
+  space credential.
 - Restoring a session checks that its granted scope covers the currently
   configured scope list; otherwise the viewer is signed out and must re-consent
   (`src/server/config.ts`, `src/server/space-view.ts:337`).

@@ -297,6 +297,28 @@ describe('app sessions', () => {
     ).toEqual({ did: 'did:plc:other-session-owner' });
   });
 
+  it('counts no active sessions when only idle-expired rows remain after logout', async () => {
+    const createdAt = 1_700_000_000_000;
+    let now = createdAt;
+    const store = createAppSessionStore({ now: () => now });
+    const stale = await store.create(DID);
+    now = createdAt + 6 * 24 * 60 * 60 * 1000;
+    const current = await store.create(DID);
+    now = createdAt + 8 * 24 * 60 * 60 * 1000;
+
+    // Signing out the current browser leaves only the idle-expired row, so
+    // logout's count check must see zero and revoke the shared OAuth grant.
+    expect(await store.destroy(current.sid)).toBe(DID);
+    expect(
+      getDatabase().prepare('SELECT 1 FROM app_session WHERE id_hash = ?').get(hashSid(stale.sid)),
+    ).toBeDefined();
+    expect(await store.countForDid(DID)).toBe(0);
+    expect(await store.listForDid(DID, current.sid)).toEqual([]);
+    expect(
+      getDatabase().prepare('SELECT 1 FROM app_session WHERE id_hash = ?').get(hashSid(stale.sid)),
+    ).toBeUndefined();
+  });
+
   it('does not count expired sessions for a DID', async () => {
     let now = 1_700_000_000_000;
     const store = createAppSessionStore({ now: () => now });

@@ -5,11 +5,10 @@ import { createHash, randomBytes } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { loadConfig } from './config';
 import { getDatabase } from './db';
+import { SESSION_COOKIE_MAX_AGE, SESSION_IDLE_TTL_MS, SESSION_TTL_MS } from './session-ttl';
 
 export const SESSION_COOKIE = 'sid';
-export const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
-export const SESSION_IDLE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
-export const SESSION_COOKIE_MAX_AGE = 30 * 24 * 60 * 60; // seconds
+export { SESSION_COOKIE_MAX_AGE, SESSION_IDLE_TTL_MS, SESSION_TTL_MS };
 
 export function createSid(): string {
   return randomBytes(32).toString('base64url');

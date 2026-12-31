@@ -4,6 +4,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import { chmodSync, closeSync, mkdirSync, openSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
+import { SESSION_IDLE_TTL_MS } from './session-ttl';
 
 const SCHEMA = `
   CREATE TABLE IF NOT EXISTS app_session (
@@ -58,10 +59,15 @@ export function openDatabase(file: string = databaseFile()): DatabaseSync {
     db.exec('ALTER TABLE app_session ADD COLUMN last_used_at INTEGER');
   }
   db.exec('UPDATE app_session SET last_used_at = created_at WHERE last_used_at IS NULL');
-  // Prune expired OAuth state and app sessions on startup.
+  // Prune expired OAuth state and app sessions on startup, including rows
+  // whose 30-day absolute expiry is later but that have been idle past the
+  // 7-day session idle TTL.
   const now = Date.now();
   db.prepare('DELETE FROM oauth_state WHERE expires_at <= ?').run(now);
-  db.prepare('DELETE FROM app_session WHERE expires_at <= ?').run(now);
+  db.prepare('DELETE FROM app_session WHERE expires_at <= ? OR last_used_at <= ?').run(
+    now,
+    now - SESSION_IDLE_TTL_MS,
+  );
   return db;
 }
 

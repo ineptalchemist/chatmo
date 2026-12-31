@@ -2,6 +2,10 @@
 // SHA-256 digest of the client IP and normalized handle, so raw addresses and
 // handles are not retained; the map and each bucket are bounded. Single-process
 // state is intentional for the one-instance web app; a restart clears budgets.
+// At the key cap, least-recently-used buckets (including live counters) are
+// evicted to make room, so a distributed flood of new IP/handle keys can reset
+// active counters. Production runs behind the Cloudflare named tunnel, which
+// supplies CF-Connecting-IP for the per-IP key.
 // Tests: login.unit.test.ts and login-rate-limit.unit.test.ts.
 import { createHash } from 'node:crypto';
 
@@ -78,20 +82,30 @@ export class LoginRateLimiter {
       }
       bucket.timestamps = live;
       if (live.length >= bucket.limit) {
-        const oldest = live[0]!;
-        retryAfterMs = Math.max(retryAfterMs, oldest + this.windowMs - now);
+        // Use the minimum timestamp, not live[0]: a backward clock step (NTP)
+        // can leave timestamps out of chronological order. Clamp to the window
+        // so a future timestamp never advertises longer than one window.
+        let oldest = live[0]!;
+        for (const time of live) {
+          if (time < oldest) oldest = time;
+        }
+        const remaining = Math.min(this.windowMs, oldest + this.windowMs - now);
+        retryAfterMs = Math.max(retryAfterMs, remaining);
       }
     }
 
     if (retryAfterMs > 0) {
+      // Throttled requests return before recording, so neither bucket consumes
+      // a timestamp.
       return {
         allowed: false,
         retryAfterSeconds: Math.max(1, Math.ceil(retryAfterMs / 1000)),
       };
     }
 
-    // Only record after every bucket has room. Prune expired entries before
-    // adding new keys, then evict the least-recently-used keys if still over cap.
+    // Only record after every bucket has room. Refresh existing buckets and
+    // insert new keys after pruning expired entries, then evict the
+    // least-recently-used keys if the map is still over the cap.
     if (
       buckets.length > 0 &&
       buckets.some((bucket) => !this.buckets.has(bucket.key))
@@ -120,9 +134,10 @@ export class LoginRateLimiter {
     }
   }
 
+  // New keys have already been preceded by a full prune(cutoff) in consume(),
+  // so eviction here only removes least-recently-used live buckets when the
+  // cap is still exceeded.
   private enforceKeyCap(): void {
-    if (this.buckets.size <= this.maxKeys) return;
-    this.prune(this.now() - this.windowMs);
     while (this.buckets.size > this.maxKeys) {
       const oldest = this.buckets.keys().next().value;
       if (oldest === undefined) break;
