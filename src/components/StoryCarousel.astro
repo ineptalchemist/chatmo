@@ -661,13 +661,16 @@ function placeholderVariantFor(index: number): PlaceholderVariant {
     --sc-active-w: var(--sc-expanded-w);
   }
 
-  /* 4th state: full-width chat with the image card bottom still on screen. */
+  /* 4th state: full-width chat with the image card bottom still on screen.
+     Height follows the pinned layout viewport (not the shrinking visual
+     viewport) so opening the keyboard keeps the sheet anchored to the top
+     instead of squishing it toward the center. */
   .story-carousel[data-chat-full='true'] {
     position: absolute;
-    inset: 0;
+    inset: 0 0 auto;
     z-index: 12;
     width: 100%;
-    height: 100%;
+    height: var(--sc-viewport-h);
     margin-top: 0 !important;
   }
 

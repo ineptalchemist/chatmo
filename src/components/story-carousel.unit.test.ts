@@ -160,6 +160,8 @@ describe('D46 single-component StoryCarousel', () => {
     const component = await read('src/components/StoryCarousel.astro');
     expect(component).toContain('margin-top: calc(var(--sc-expanded-lift, 0px) * -1);');
     expect(component).toContain('min(408px, calc((var(--sc-viewport-h) - 160px) * 306 / 480))');
+    expect(component).toContain('height: var(--sc-viewport-h);');
+    expect(component).toContain('inset: 0 0 auto;');
     expect(component).toContain('.story-carousel__progress');
     expect(component).toContain('data-carousel-live=');
     expect(component).toContain('data-carousel-chat-alert');

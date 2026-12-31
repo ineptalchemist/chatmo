@@ -92,6 +92,53 @@ test('stories reply pins carousel/dock geometry and lifts the composer above the
   }
 });
 
+test('stories full chat stays pinned to the top when the keyboard opens', async ({ page }) => {
+  await signIn(page, 'alice');
+  await page.setViewportSize(MOBILE);
+  await page.goto('/stories');
+  await page.locator('.story-carousel__open').first().click();
+  const carousel = page.locator('.story-carousel');
+  await expect(carousel).toHaveAttribute('data-state', 'expanded');
+  await waitForSettled(page);
+  await page.locator('.story-carousel__comments-toggle').click();
+  await expect(carousel).toHaveAttribute('data-chat-open', 'true');
+  await page.keyboard.press('ArrowUp');
+  await expect(carousel).toHaveAttribute('data-chat-full', 'true');
+  await waitForSettled(page);
+  const reply = page.locator('#morph-reply');
+  await reply.focus();
+  await page.waitForTimeout(50);
+  const card = page.locator('.story-carousel__card[data-active="true"]');
+  const beforeCard = await card.boundingBox();
+  expect(beforeCard).not.toBeNull();
+
+  await shrinkForKeyboard(page);
+  const shell = page.locator('.stories-screen');
+  await expect(shell).toHaveAttribute('data-keyboard-open', 'true');
+  await expect
+    .poll(async () => {
+      const box = await reply.boundingBox();
+      return box ? box.y + box.height : Number.POSITIVE_INFINITY;
+    })
+    .toBeLessThanOrEqual(KEYBOARD.height);
+
+  const afterCard = await card.boundingBox();
+  expect(afterCard).not.toBeNull();
+  if (beforeCard && afterCard) {
+    expect(Math.abs(afterCard.width - beforeCard.width)).toBeLessThan(1);
+    expect(Math.abs(afterCard.height - beforeCard.height)).toBeLessThan(1);
+    expect(Math.abs(afterCard.y - beforeCard.y)).toBeLessThan(1);
+  }
+
+  await page.setViewportSize(MOBILE);
+  await expect(shell).toHaveAttribute('data-keyboard-open', 'false');
+  const restored = await card.boundingBox();
+  if (beforeCard && restored) {
+    expect(Math.abs(restored.height - beforeCard.height)).toBeLessThan(1);
+    expect(Math.abs(restored.y - beforeCard.y)).toBeLessThan(1);
+  }
+});
+
 test('story composer caption stays visible above the keyboard', async ({ page }) => {
   await signIn(page, 'alice');
   await page.setViewportSize(MOBILE);

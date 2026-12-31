@@ -87,8 +87,9 @@ full stories screen spec is [`design-stories.md`](../design-stories.md).
 > workshop `153×240` minimum and scroll the rail body without clipping the card
 > top. When the software keyboard opens, the live shell pins its pre-keyboard
 > layout height (`--stories-layout-h`, suppressed short-viewport rules) so the
-> expanded card and dock width stay fixed while only the reply dock lifts above
-> the keyboard; closing the keyboard restores the resting layout. The
+> expanded card/dock width and the fourth full-chat sheet height
+> (`--sc-viewport-h`) stay fixed while only the reply dock lifts above the
+> keyboard; closing the keyboard restores the resting layout. The
 > D45 `/dev/stories` `StoryViewerDialog` /
 > `StoryExpandedCarousel` and the detailed D18–D45 sections below remain the
 > legacy reference contract.
