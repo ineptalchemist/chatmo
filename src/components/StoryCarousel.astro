@@ -825,7 +825,6 @@ function placeholderVariantFor(index: number): PlaceholderVariant {
     border-radius: var(--sc-card-radius);
     background-color: color-mix(in srgb, var(--shell) 94%, var(--shell-2));
     background-image:
-      var(--grain),
       radial-gradient(
         circle at 12% 68%,
         color-mix(in srgb, var(--shell-atmosphere-a) 72%, transparent) 0%,
@@ -836,8 +835,6 @@ function placeholderVariantFor(index: number): PlaceholderVariant {
         color-mix(in srgb, var(--shell-atmosphere-b) 70%, transparent) 0%,
         transparent 58%
       );
-    background-blend-mode: soft-light, normal, normal;
-    background-size: var(--grain-tile), auto, auto;
     box-shadow: var(--sc-card-shadow);
     color: var(--ink-on-scene, var(--color-text));
     transform-origin: top left;
@@ -1085,9 +1082,7 @@ function placeholderVariantFor(index: number): PlaceholderVariant {
     display: block;
     overflow: hidden;
     background-color: var(--scene-a);
-    background-image: var(--grain), var(--sc-placeholder-dusk-sky);
-    background-blend-mode: soft-light, normal;
-    background-size: var(--grain-tile), auto;
+    background-image: var(--sc-placeholder-dusk-sky);
     pointer-events: none;
   }
 
@@ -1198,15 +1193,13 @@ function placeholderVariantFor(index: number): PlaceholderVariant {
 
   .story-carousel__placeholder[data-placeholder-variant='tide'] {
     background-image:
-      var(--grain),
       radial-gradient(
         ellipse at 73% 16%,
         color-mix(in srgb, var(--glow) 46%, transparent),
         transparent 25%
       ),
       var(--sc-placeholder-tide-sky);
-    background-blend-mode: soft-light, screen, normal;
-    background-size: var(--grain-tile), auto, auto;
+    background-blend-mode: screen, normal;
   }
 
   .story-carousel__placeholder-moon {
@@ -1334,15 +1327,13 @@ function placeholderVariantFor(index: number): PlaceholderVariant {
 
   .story-carousel__placeholder[data-placeholder-variant='bloom'] {
     background-image:
-      var(--grain),
       radial-gradient(
         circle at 24% 20%,
         color-mix(in srgb, var(--glow) 42%, transparent),
         transparent 24%
       ),
       var(--sc-placeholder-bloom-sky);
-    background-blend-mode: soft-light, screen, normal;
-    background-size: var(--grain-tile), auto, auto;
+    background-blend-mode: screen, normal;
   }
 
   .story-carousel__placeholder-stem {
@@ -1536,9 +1527,6 @@ function placeholderVariantFor(index: number): PlaceholderVariant {
     border: var(--sc-pill-border);
     border-radius: var(--sc-pill-radius);
     background: var(--pill-scrim, var(--glass-pill-time));
-    background-image: var(--grain);
-    background-blend-mode: soft-light;
-    background-size: 48px;
     color: var(--ink-on-scene, var(--color-text));
     font-size: 10px;
     font-weight: 500;
@@ -1549,9 +1537,6 @@ function placeholderVariantFor(index: number): PlaceholderVariant {
 
   .story-carousel__time-pill[data-urgent='true'] {
     background: var(--glass-pill-time-urgent);
-    background-image: var(--grain);
-    background-blend-mode: soft-light;
-    background-size: 48px;
   }
 
   .story-carousel__card[data-active='true'] .story-carousel__time-pill {
@@ -1613,9 +1598,6 @@ function placeholderVariantFor(index: number): PlaceholderVariant {
     border: var(--sc-close-surface-border);
     border-radius: var(--sc-pill-radius);
     background: var(--sc-close-surface-bg);
-    background-image: var(--grain);
-    background-blend-mode: soft-light;
-    background-size: 48px;
     box-shadow: none;
     color: var(--ink-on-scene, var(--color-text));
   }
@@ -1692,9 +1674,6 @@ function placeholderVariantFor(index: number): PlaceholderVariant {
     overflow: hidden;
     border-radius: 50%;
     background: var(--accent);
-    background-image: var(--grain);
-    background-blend-mode: soft-light;
-    background-size: 42px;
     color: var(--ink-on-accent);
     font-size: 14px;
     font-weight: 500;
@@ -2255,9 +2234,7 @@ function placeholderVariantFor(index: number): PlaceholderVariant {
     border: var(--sc-chat-bubble-border);
     border-radius: var(--sc-chat-bubble-radius);
     background-color: var(--sc-chat-bubble-bg);
-    background-image: var(--grain), var(--sc-chat-bubble-glow);
-    background-blend-mode: soft-light, normal;
-    background-size: var(--grain-tile), auto;
+    background-image: var(--sc-chat-bubble-glow);
     box-shadow: var(--sc-chat-bubble-shadow);
     backdrop-filter: blur(var(--blur-glass));
   }
@@ -2265,9 +2242,7 @@ function placeholderVariantFor(index: number): PlaceholderVariant {
   .story-carousel__chat-list :global(.story-carousel__chat-item[data-own='true'] .story-carousel__chat-item-copy) {
     border-color: var(--sc-room-own-border);
     background-color: var(--sc-room-own-bg);
-    background-image: var(--grain), var(--sc-room-own-glow);
-    background-blend-mode: soft-light, normal;
-    background-size: var(--grain-tile), auto;
+    background-image: var(--sc-room-own-glow);
   }
 
   .story-carousel__chat-list :global(.story-carousel__chat-item-head) {
