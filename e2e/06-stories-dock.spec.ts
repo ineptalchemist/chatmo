@@ -59,8 +59,10 @@ test.describe('D40 main-menu dock and camera chooser (mobile touch)', () => {
     await expect(chooser).toBeHidden();
     await cameraButton.click();
     await expect(chooser).toBeVisible();
-    await expect(chooser.getByText('take a photo')).toBeVisible();
-    await expect(chooser.getByText('choose from gallery')).toBeVisible();
+    await expect(chooser.locator('.chooser-row')).toHaveCount(2);
+    await expect(chooser.locator('.chooser-icon')).toHaveCount(2);
+    await expect(chooser.getByText('take a photo')).toHaveCount(1);
+    await expect(chooser.getByText('choose from gallery')).toHaveCount(1);
 
     // Native file inputs: capture on the camera row (all images so iOS opens
     // the camera directly), plain library row restricted to JPEG/PNG/WebP so
@@ -93,11 +95,11 @@ test.describe('D40 main-menu dock and camera chooser (mobile touch)', () => {
       page.evaluate(
         () => (window as unknown as { __composerInputClicks: string[] }).__composerInputClicks,
       );
-    await chooser.getByText('choose from gallery').click();
+    await chooser.locator('[data-composer-trigger="gallery"]').click();
     expect(await inputClicks()).toEqual(['story-image-library']);
     await expect(page.locator('.story-composer')).toBeHidden();
 
-    await chooser.getByText('take a photo').click();
+    await chooser.locator('[data-composer-trigger="camera"]').click();
     expect(await inputClicks()).toEqual(['story-image-library', 'story-image-camera']);
     await expect(page.locator('.story-composer')).toBeHidden();
 
@@ -151,7 +153,7 @@ test('desktop dock camera opens the chooser; both rows open the composer popup w
   await dock.getByRole('button', { name: 'Share a story' }).click();
   await expect(chooser).toBeVisible();
   const cameraChooserPromise = page.waitForEvent('filechooser');
-  await chooser.getByText('take a photo').click();
+  await chooser.locator('[data-composer-trigger="camera"]').click();
   const cameraChooser = await cameraChooserPromise;
   expect(await cameraChooser.element().getAttribute('id')).toBe('story-image');
   await expect(chooser).toBeHidden();
@@ -171,7 +173,7 @@ test('desktop dock camera opens the chooser; both rows open the composer popup w
   await dock.getByRole('button', { name: 'Share a story' }).click();
   await expect(chooser).toBeVisible();
   const galleryChooserPromise = page.waitForEvent('filechooser');
-  await chooser.getByText('choose from gallery').click();
+  await chooser.locator('[data-composer-trigger="gallery"]').click();
   const galleryChooser = await galleryChooserPromise;
   expect(await galleryChooser.element().getAttribute('id')).toBe('story-image');
   await expect(chooser).toBeHidden();

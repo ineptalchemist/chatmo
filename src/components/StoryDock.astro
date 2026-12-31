@@ -95,7 +95,12 @@ const resolvedRecipients = streamedRecipients === null ? (recipients as ComposeR
           data-composer-target={composerId}
           data-composer-camera
         />
-        <span class="chooser-row-text">take a photo</span>
+        <svg class="chooser-icon" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M4.5 8.5h2.2l1.3-2h8l1.3 2h2.2a1.5 1.5 0 0 1 1.5 1.5v8a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18v-8a1.5 1.5 0 0 1 1.5-1.5Z" />
+          <circle cx="12" cy="14" r="3.2" />
+          <circle cx="17.4" cy="11.2" r="0.7" fill="currentColor" stroke="none" />
+        </svg>
+        <span class="visually-hidden">take a photo</span>
       </label>
       <label
         class="chooser-row"
@@ -113,7 +118,12 @@ const resolvedRecipients = streamedRecipients === null ? (recipients as ComposeR
           data-composer-target={composerId}
           data-composer-library
         />
-        <span class="chooser-row-text">choose from gallery</span>
+        <svg class="chooser-icon" viewBox="0 0 24 24" aria-hidden="true">
+          <rect x="3.5" y="4.5" width="17" height="15" rx="2.5" />
+          <circle cx="8.4" cy="9.2" r="1.5" />
+          <path d="m5 17 4.3-4.1 3.2 3 2.7-2.5 3.8 3.6" />
+        </svg>
+        <span class="visually-hidden">choose from gallery</span>
       </label>
     </div>
   ) : (
@@ -289,14 +299,15 @@ const resolvedRecipients = streamedRecipients === null ? (recipients as ComposeR
   .story-dock {
     /* StoryDock design handles */
     --dock-border: 1px solid var(--line, var(--glass-border));
-    --dock-bg: color-mix(in srgb, var(--shell) 78%, transparent);
-    --dock-shadow: var(--shadow-dock), inset 0 1px rgba(255, 244, 232, 0.2);
+    --dock-bg: color-mix(in srgb, var(--shell) 92%, transparent);
+    --dock-shadow: var(--shadow-dock);
     --dock-blur: blur(var(--blur-glass-strong));
-    --dock-popover-border: 1px solid var(--line, var(--glass-border));
+    /* The dock pill and dock popovers share one subtle glass treatment. */
+    --dock-popover-border: var(--dock-border);
     --dock-popover-radius: var(--radius-card-md);
-    --dock-popover-bg: color-mix(in srgb, var(--shell) 92%, transparent);
-    --dock-popover-shadow: var(--shadow-dock);
-    --dock-popover-blur: blur(var(--blur-glass-strong));
+    --dock-popover-bg: var(--dock-bg);
+    --dock-popover-shadow: var(--dock-shadow);
+    --dock-popover-blur: var(--dock-blur);
     --dock-popover-max-h: min(22rem, 50dvh);
     position: relative;
     display: flex;
@@ -315,9 +326,6 @@ const resolvedRecipients = streamedRecipients === null ? (recipients as ComposeR
     border: var(--dock-border);
     border-radius: var(--radius-dock);
     background-color: var(--dock-bg);
-    background-image: var(--grain);
-    background-blend-mode: soft-light;
-    background-size: var(--grain-tile);
     box-shadow: var(--dock-shadow);
     backdrop-filter: var(--dock-blur);
     user-select: none;
@@ -450,7 +458,13 @@ const resolvedRecipients = streamedRecipients === null ? (recipients as ComposeR
   }
 
   .dock-chooser {
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    width: auto;
     padding: 6px;
+    border-radius: 999px;
   }
 
   .dock-chooser:popover-open,
@@ -468,30 +482,43 @@ const resolvedRecipients = streamedRecipients === null ? (recipients as ComposeR
 
   .chooser-row {
     position: relative;
-    display: flex;
-    align-items: center;
-    min-height: var(--size-hit-target);
-    padding: 0 10px;
-    border-radius: 12px;
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    min-height: 44px;
+    border-radius: 50%;
     color: var(--ink, var(--color-text));
-    font-size: 12px;
-    font-weight: 500;
-    line-height: var(--typography-line-height-tight);
     cursor: pointer;
-    transition: background var(--motion-hover) var(--motion-ease-out);
+    transition:
+      background var(--motion-hover) var(--motion-ease-out),
+      color var(--motion-hover) var(--motion-ease-out);
   }
 
-  .chooser-row-text {
-    min-width: 0;
+  .chooser-icon {
+    width: 18px;
+    height: 18px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.6;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    pointer-events: none;
+  }
+
+  .chooser-row[data-composer-trigger='camera'] {
+    color: var(--accent);
   }
 
   .chooser-row:has(.dock-file-input:active) {
-    background: color-mix(in srgb, var(--accent) 10%, transparent);
+    background: color-mix(in srgb, var(--accent) 12%, transparent);
+    color: var(--ink);
   }
 
   @media (hover: hover) and (pointer: fine) {
     .chooser-row:hover {
-      background: color-mix(in srgb, var(--ink) 7%, transparent);
+      background: color-mix(in srgb, var(--ink) 8%, transparent);
+      color: var(--ink);
     }
   }
 
@@ -587,10 +614,6 @@ const resolvedRecipients = streamedRecipients === null ? (recipients as ComposeR
   }
 
   @media (min-width: 1024px) {
-    .dock {
-      box-shadow: var(--shadow-dock), inset 0 1px rgba(255, 244, 232, 0.2);
-    }
-
     .camera-button {
       box-shadow:
         0 8px 22px -3px var(--action-shadow),
@@ -598,18 +621,10 @@ const resolvedRecipients = streamedRecipients === null ? (recipients as ComposeR
     }
   }
 
-  :global([data-frame='desktop']) .dock {
-    box-shadow: var(--shadow-dock), inset 0 1px rgba(255, 244, 232, 0.2);
-  }
-
   :global([data-frame='desktop']) .camera-button {
     box-shadow:
       0 8px 22px -3px var(--action-shadow),
       inset 0 1px rgba(255, 246, 231, 0.36);
-  }
-
-  :global([data-frame='mobile']) .dock {
-    box-shadow: var(--shadow-dock), inset 0 1px rgba(255, 244, 232, 0.2);
   }
 
   :global([data-frame='mobile']) .camera-button {

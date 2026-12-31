@@ -375,9 +375,13 @@ D35 popup geometry is kept on the `/dev/stories` previews at 390×844 and
   the card shows `your circle is empty` / `invite a friend to start
   messaging.` and an `invite friends` link to `/profile`.
 - **Camera chooser (D40):** the `/stories` centre camera button is a native
-  HTML popover trigger (`popover` / `popovertarget`) with a compact chooser
-  card above the dock (just the two text rows); the platform provides light
-  dismiss, Escape and focus return (no script). It is a page-owned sibling of the persisted nav on
+  HTML popover trigger (`popover` / `popovertarget`) with a compact centered
+  vertical pill above the dock holding two 44px icon buttons stacked top to
+  bottom (camera for `take a photo`, gallery icon for `choose from gallery`,
+  both with visually hidden accessible names); the platform provides light
+  dismiss, Escape and focus return (no script). The pill and the dock share
+  the same `--dock-bg`/`--dock-border`/`--dock-shadow`/`--dock-blur` glass
+  treatment. It is a page-owned sibling of the persisted nav on
   `/stories`. Two `<label>` rows wrap visually hidden native file inputs
   (`name="image"`, `form="<prefix>story-composer-form"`): `take a photo`
   carries `accept="image/*"` + `capture="environment"` so iOS honours capture

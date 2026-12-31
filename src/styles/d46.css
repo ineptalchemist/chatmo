@@ -36,11 +36,11 @@
   --d46-border-soft: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
 
   /* --- Floating dock / pill surface (StoryDock + morph dock) ----------- */
-  --d46-dock-bg: color-mix(in srgb, var(--shell) 78%, transparent);
+  --d46-dock-bg: color-mix(in srgb, var(--shell) 92%, transparent);
   --d46-dock-border: 1px solid var(--line);
   --d46-dock-border-open: 1px solid color-mix(in srgb, var(--line) 58%, var(--accent));
   --d46-dock-radius: var(--radius-dock);
-  --d46-dock-shadow: var(--shadow-dock), inset 0 1px rgba(255, 244, 232, 0.2);
+  --d46-dock-shadow: var(--shadow-dock);
   --d46-dock-blur: blur(var(--blur-glass-strong));
   --d46-dock-grain-size: var(--grain-tile);
 
