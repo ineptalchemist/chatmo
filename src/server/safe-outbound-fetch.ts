@@ -454,11 +454,14 @@ export function sendPinnedHttpsRequest({
 }: PinnedHttpsRequest): Promise<SafeFetchResponse> {
   return new Promise((resolve, reject) => {
     const lookup = createPinnedLookup(addresses);
-    const requestHeaders: Record<string, string> = {
-      'accept-encoding': 'identity',
-      ...headers,
-      host: url.host,
-    };
+    const requestHeaders: Record<string, string> = {};
+    for (const [name, value] of Object.entries(headers)) {
+      const lower = name.toLowerCase();
+      if (lower === 'accept-encoding' || lower === 'host') continue;
+      requestHeaders[name] = value;
+    }
+    requestHeaders['accept-encoding'] = 'identity';
+    requestHeaders.host = url.host;
     if (body && !Object.keys(requestHeaders).some((name) => name.toLowerCase() === 'content-length')) {
       requestHeaders['content-length'] = String(body.byteLength);
     }

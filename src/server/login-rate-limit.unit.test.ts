@@ -105,15 +105,25 @@ describe('login rate limiter', () => {
       maxPerIp: 100,
       maxKeys: 2,
     });
-    expect(limiter.consume({ handle: 'old.test' }).allowed).toBe(true);
-    now = 400;
+    expect(limiter.consume({ handle: 'expired.test' }).allowed).toBe(true);
+    now = 200;
     expect(limiter.consume({ handle: 'live.test' }).allowed).toBe(true);
     expect((limiter as unknown as { buckets: Map<string, unknown> }).buckets.size).toBe(2);
 
+    // A denied attempt refreshes expired.test's recency while its only
+    // timestamp (0) is still inside the 600 ms window, making the soon-to-be
+    // expired bucket the most-recently-used one.
+    now = 550;
+    expect(limiter.consume({ handle: 'expired.test' }).allowed).toBe(false);
+    expect((limiter as unknown as { buckets: Map<string, unknown> }).buckets.size).toBe(2);
+
+    // At 700 the cutoff is 100: expired.test's timestamp 0 is expired while
+    // live.test's timestamp 200 is still live.
     now = 700;
     expect(limiter.consume({ handle: 'new.test' }).allowed).toBe(true);
     expect((limiter as unknown as { buckets: Map<string, unknown> }).buckets.size).toBe(2);
-    // The live bucket was not evicted to make room for the new one.
+    // Without pruning, inserting new.test would evict the oldest bucket
+    // (live.test), so the live bucket must still block.
     expect(limiter.consume({ handle: 'live.test' }).allowed).toBe(false);
   });
 

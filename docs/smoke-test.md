@@ -177,9 +177,11 @@ build described above, so steps 1-4 below are still unverified.)
    pnpm exec astro dev --port 8080
    ```
 
-   - Unset `CHATMO_DEV_PLC_URL` so DID resolution goes to the real PLC
-     (`src/server/oauth.ts` only enables the fixture PLC and `allow:Http` when
-     it is set).
+   - Unset `CHATMO_DEV_PLC_URL` so DID resolution uses the real PLC. In
+     `astro dev` without it, the OAuth dev DID resolver in
+     `src/server/oauth.ts` still passes `allowHttp: true` (pointing at the real
+     PLC); setting the variable switches to the fixture PLC and the
+     public-profile/lex-space loopback resolver and default fetch.
    - Unset `CHATMO_DEV_CERT_DIR` so Vite serves plain HTTP locally; cloudflared
      terminates the public TLS. The netns is **not** needed here (see below).
    - `astro.config.mjs` pins port 443, so pass `--port 8080`.
