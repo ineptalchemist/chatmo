@@ -111,13 +111,16 @@ streaming shells, `private, no-store` and the no-JS path are unchanged.
   server, which is why the marker exists; rail card links and post/comment
   redirects use the canonical URL directly (D24).
 - Composer trigger (D35, D40): the dock's centre camera button opens a native
-  HTML popover chooser card above the dock with two rows, `take a photo`
-  (native file input with `capture="environment"`) and `choose from gallery`
-  (plain photo-library file input), both `accept="image/jpeg,image/png,image/webp"`.
-  Either row opens the composer popup over the rail with the image preview,
-  caption, `Post story` and `Cancel`; cancelling returns to the rail. On
-  desktop (`hover: hover` + fine pointer, where `capture` is ignored) the same
-  chooser opens the normal file dialog from either row. The separate
+  HTML popover chooser card above the dock with a `new story` eyebrow and two
+  icon rows, `take a photo` (native file input with `accept="image/*"` +
+  `capture="environment"` so iOS opens the camera directly; captures come back
+  as JPEG) and `choose from gallery` (plain photo-library file input with
+  `accept="image/jpeg,image/png,image/webp"` so Safari transcodes HEIC picks).
+  Either row opens the D46 photo-first composer sheet over the rail with the
+  image preview, caption, `Post story`, `Cancel` and header close; cancelling
+  returns to the rail. Touch taps always stay on the native input path; on
+  desktop (`hover: hover` + fine pointer, where `capture` is ignored) mouse
+  clicks open the normal file dialog from either row. The separate
   `?compose=1` page state is retired; keep a no-JS fallback.
 
 ### Presentation layer and streaming boundary (D37)
@@ -363,10 +366,15 @@ no
 
 ### Composer popup (D35)
 
-- **Trigger and open state.** On mobile the camera chooser's two rows
+- **Trigger and open state.** On mobile the camera chooser's two icon rows
   (`take a photo` / `choose from gallery`) wrap visually hidden native file
-  inputs (`name="image"`, `form` pointing at the composer form; `take a
-  photo` carries `capture="environment"`). Picking or capturing a file opens
+  inputs (`name="image"`, `form` pointing at the composer form). `take a
+  photo` carries `accept="image/*"` + `capture="environment"` so iOS honours
+  capture and opens the camera directly (camera captures return JPEG);
+  `choose from gallery` keeps `accept="image/jpeg,image/png,image/webp"` so
+  Safari transcodes HEIC picks. Touch taps always take the native-input path;
+  only mouse/fine-pointer clicks (not coarse-pointer or touch-capable devices)
+  use the desktop popup-first path. Picking or capturing a file opens
   `StoryComposer` over the rail as a `role="dialog"` `aria-modal="true"`
   popup labelled by its `Share a story` heading, with an object-URL preview.
   On desktop (`(hover: hover) and (pointer: fine)`) the same chooser opens
@@ -374,37 +382,40 @@ no
   (`#story-image`) stays visible; no script is needed for the chooser
   popover itself. Server-rendered open states (validation error, and the
   no-JS `?compose=1` fallback link in `<noscript>`) render the same popup with
-  `data-open="true"`; without JS the form still POSTs normally and Cancel is
-  a `/stories` link. Escape, a backdrop click (`event.target === root`) or
-  Cancel closes the JS popup, clears the inputs/preview and returns focus to
-  the originating control (Cancel keeps modifier/middle-click navigation
-  native).
-- **Geometry.** The overlay is `position: absolute; inset: 0` inside the
-  locked `.app-shell` (or the preview `.screen`) with
-  `z-index: 20`, `background: var(--glass-scrim-card)` (`rgba(25,23,36,0.63)`,
-  the AA floor scrim) and padding
-  `calc(var(--space-6) + var(--safe-top)) calc(var(--space-5) + var(--safe-right))
-  calc(var(--space-6) + var(--safe-bottom)) calc(var(--space-5) + var(--safe-left))`.
-  The panel is `width: min(var(--size-composer-w), 100%)` (**350×507.1 at
-  (20,168.5) on 390×844 with the preview**; **350×354.5 at (545,272.8)** on
-  1440×900 with the desktop file selector), `max-height: 100%`,
-  `overflow: hidden`, `border-radius: var(--radius-card)` 26px mobile /
-  `radius.cardDesktop` 30px desktop, `color.surface` fill,
-  `color.hairline` border and `elevation.dock`. Heading is 16px `color.text`
-  in a 47.2px padded head; the inner `.composer-scroll` owns scrolling
-  (`flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior:
-  contain; -webkit-overflow-scrolling: touch; scroll-padding-bottom:
-  var(--space-4)`; 458px client height with preview at 390×844, 305px desktop).
-  The preview image is 316×237 (4:3 `aspect-ratio`) with a hairline border and
-  `radius.panel`; the caption field is 316×44 (16px input floor mobile),
-  `Post story` 138×44 mobile / 126×44 desktop berry pill with `accent.ink`
-  text, `Cancel` 50.4×44 berry link (≥44px hit target), note copy 316×58.5
-  `color.muted` 13px. On mobile/touch once `data-has-file="true"` the file
-  field is hidden (the preview replaces it); on desktop it stays visible.
-  A validation error is `<p class="composer-error" role="alert">` inside the
-  panel and keeps the popup open (global `[role="alert"]` danger style:
-  `danger` on `danger-bg`, 5.71:1 light / 5.52:1 dark) with the hidden D32
-  `submissionId` preserved.
+  `data-open="true"`; without JS the form still POSTs normally and Cancel /
+  the header close link are `/stories` links. Escape, a backdrop click
+  (`event.target === root`), the header close link or Cancel closes the JS
+  popup, clears the inputs/preview and returns focus to the originating
+  control (Cancel/close keep modifier/middle-click navigation native).
+- **Geometry (D46 photo-first glass sheet).** The overlay is `position:
+  absolute; inset: 0` inside the locked `.app-shell` (or preview frame) with
+  `z-index: 20`, `background: var(--glass-scrim-card)` + 8px backdrop blur.
+  Mobile/touch renders a bottom sheet (12px/10px padding, grip handle, 28px
+  corners); desktop centers the panel with space-6/space-5 safe-area padding
+  and 32px corners. The panel is `width: min(var(--size-composer-w), 100%)`
+  (**350×602.8 at (20,229.2) on 390×844 with the preview**; **350×369.2 at
+  (20,462.8)** file-only; **350×711.2 at (545,94.4)** on 1440×900 with the
+  preview; **350×369.2 at (545,265.4)** file-only), `max-height: 100%`,
+  `overflow: hidden`, accent-mixed border, layered `--shell`/`--shell-2`
+  surface with radial `--brand-spark-one`/`--brand-spark-two` glows and dock
+  shadow. Header: `new story` accent eyebrow, Space Mono 20px `Share a story`
+  heading, 44px circular `Close composer` link. The inner `.composer-scroll`
+  owns scrolling (`flex: 1 1 auto; min-height: 0; overflow-y: auto;
+  overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
+  scroll-padding-bottom: var(--space-4)`). Preview stage uses
+  `clamp(210px, 42dvh, 330px)` desktop / `clamp(190px, 40dvh, 310px)` mobile
+  with 316px width, rounded 20px/18px corners, gradient vignette and glass
+  sparkle `preview` tag; desktop file selector is a dashed glass field with
+  gradient file-selector button and hides on mobile/touch once
+  `data-has-file="true"`; caption is a 48px rounded glass input with accent
+  sparkle icon and 16px mobile/touch floor (`maxlength="200"`,
+  `enterkeyhint="done"`); `Post story` is a gradient pill (`--action-a` →
+  `--action-b`, `--ink-on-accent`, arrow icon) paired with a ghost `Cancel`
+  pill (≥46/48px hit targets); the note is a glass callout with shield-check
+  icon and the mutuals/24h copy. A validation error is
+  `<p class="composer-error" role="alert">` inside the panel (danger-token
+  callout, 5.71:1 light / 5.52:1 dark) keeping the popup open with the hidden
+  D32 `submissionId` preserved.
 
 ## 3. Expanded view
 
@@ -1016,8 +1027,10 @@ inbox dock frames — the implementation slice refreshes baselines from CI).
   the normal file dialog from either row)
   an in-page composer popup opens over `/stories`: image preview, optional
   caption (200 graphemes/2000 bytes), `Post story` primary + `Cancel` back to
-  the rail. File rules unchanged (accept `image/jpeg,image/png,image/webp`,
-  10 MiB per D14); image-only, video capture is out (owner, 2026-12-21). The
+  the rail. Server file rules unchanged (JPEG/PNG/WebP magic bytes, 10 MiB per
+  D14); the camera input uses `image/*` + `capture` for direct capture while
+  the gallery input keeps the explicit JPEG/PNG/WebP list for HEIC transcode;
+  image-only, video capture is out (owner, 2026-12-21). The
   old `?compose=1` page state is retired; a `<noscript>` link (and the empty
   state's CTA) keeps the same popup usable without JS. A validation error
   re-renders the popup open with the `role="alert"` error copy inside it (and

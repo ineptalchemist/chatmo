@@ -62,12 +62,10 @@ test.describe('D40 main-menu dock and camera chooser (mobile touch)', () => {
     await expect(chooser.getByText('take a photo')).toBeVisible();
     await expect(chooser.getByText('choose from gallery')).toBeVisible();
 
-    // Native file inputs: capture on the camera row, plain library row, both
-    // JPEG/PNG/WebP only and both wired to the composer form.
-    await expect(page.locator('#story-image-camera')).toHaveAttribute(
-      'accept',
-      'image/jpeg,image/png,image/webp',
-    );
+    // Native file inputs: capture on the camera row (all images so iOS opens
+    // the camera directly), plain library row restricted to JPEG/PNG/WebP so
+    // iOS transcodes picks; both wired to the composer form.
+    await expect(page.locator('#story-image-camera')).toHaveAttribute('accept', 'image/*');
     await expect(page.locator('#story-image-camera')).toHaveAttribute('capture', 'environment');
     await expect(page.locator('#story-image-camera')).toHaveAttribute(
       'form',

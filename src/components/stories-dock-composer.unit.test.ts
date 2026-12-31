@@ -42,10 +42,16 @@ describe('D40 main-menu dock: tab bar, camera chooser and composer popup contrac
     expect(dock).toContain('recipients?: ComposeRecipientsView | Promise<ComposeRecipientsView>;');
     expect(dock).toContain('>take a photo</span>');
     expect(dock).toContain('>choose from gallery</span>');
+    expect(dock).toContain('chooser-eyebrow');
+    expect(dock).toContain('chooser-row-icon');
     expect(dock).toContain('data-composer-library');
     expect(dock).toContain('data-composer-camera');
     expect(dock).toContain('capture="environment"');
-    expect(dock.match(/accept="image\/jpeg,image\/png,image\/webp"/g)?.length).toBe(2);
+    // The camera input advertises all images so iOS honours capture and opens
+    // the camera directly; the gallery input keeps the exact server formats so
+    // Safari transcodes HEIC picks to JPEG.
+    expect(dock).toContain('accept="image/*"');
+    expect(dock.match(/accept="image\/jpeg,image\/png,image\/webp"/g)?.length).toBe(1);
     expect(dock).toContain('type="file"');
     expect(dock).toContain('name="image"');
     expect(dock).toContain('form={formId}');
@@ -173,7 +179,10 @@ describe('D40 main-menu dock: tab bar, camera chooser and composer popup contrac
     expect(composer).toContain('URL.createObjectURL(file)');
     expect(composer).toContain('URL.revokeObjectURL');
     expect(composer).toContain('finePointer.matches');
+    expect(composer).toContain('finePointerClick');
+    expect(composer).toContain('coarsePointer.matches');
     expect(composer).toContain("event.key !== 'Escape'");
+    expect(composer).toContain('data-composer-close');
 
     // D40: chooser popovers close themselves when a row picks a photo or the
     // fine-pointer trigger opens the popup over the dock.
@@ -190,7 +199,17 @@ describe('D40 main-menu dock: tab bar, camera chooser and composer popup contrac
     expect(composer).toContain('scroll-padding-bottom: var(--space-4);');
     expect(composer).toContain("width: min(var(--size-composer-w), 100%);");
     expect(composer).toContain('background: var(--glass-scrim-card);');
-    expect(composer).toContain('background: var(--color-surface);');
+    expect(composer).toContain('background-color: var(--composer-surface);');
+    expect(composer).toContain('--composer-border:');
+    expect(composer).toContain('--composer-field-bg:');
+    expect(composer).toContain('var(--brand-spark-one)');
+    expect(composer).toContain('var(--brand-spark-two)');
+    expect(composer).toContain('var(--brand-spark-three)');
+    expect(composer).toContain('.composer-eyebrow {');
+    expect(composer).toContain('.composer-close {');
+    expect(composer).toContain('.composer-submit {');
+    expect(composer).toContain('.composer-note-icon {');
+    expect(composer).toContain('@keyframes composer-panel-in');
     expect(composer).toContain("data-has-file='true'");
     expect(composer).toContain('var(--typography-size-input)');
   });

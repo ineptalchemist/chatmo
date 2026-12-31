@@ -375,48 +375,63 @@ D35 popup geometry is kept on the `/dev/stories` previews at 390×844 and
   the card shows `your circle is empty` / `invite a friend to start
   messaging.` and an `invite friends` link to `/profile`.
 - **Camera chooser (D40):** the `/stories` centre camera button is a native
-  HTML popover trigger (`popover` / `popovertarget`) with a CSS chooser card
-  above the dock; the platform provides light dismiss, Escape and focus
+  HTML popover trigger (`popover` / `popovertarget`) with a compact pastel
+  glass chooser card above the dock (`new story` eyebrow, two 34px icon tiles
+  and row labels); the platform provides light dismiss, Escape and focus
   return (no script). It is a page-owned sibling of the persisted nav on
-  `/stories`. Two rows, each a `<label>` wrapping a visually hidden native
-  file input (`name="image"`, `accept="image/jpeg,image/png,image/webp"`,
-  `form="<prefix>story-composer-form"`): `take a photo` carries
-  `capture="environment"` (device camera on mobile); `choose from gallery` is
-  the photo-library input without capture. On desktop
+  `/stories`. Two `<label>` rows wrap visually hidden native file inputs
+  (`name="image"`, `form="<prefix>story-composer-form"`): `take a photo`
+  carries `accept="image/*"` + `capture="environment"` so iOS honours capture
+  and opens the camera directly instead of showing its own photo-or-library
+  menu (camera captures return JPEG; `choose from gallery` keeps
+  `accept="image/jpeg,image/png,image/webp"` so Safari transcodes HEIC picks),
+  and `choose from gallery` has no capture. On desktop
   (`(hover: hover) and (pointer: fine)`) the same two-row chooser opens the
-  normal file dialog (`capture` is ignored). Either row feeds the existing
-  `StoryComposer` popup below. D43 narrows it to `/stories`: the inbox no
-  longer renders the chooser or the D41 S2 static `StoryComposer` root (story
-  posting returns to `/stories`).
-- **Composer popup (`StoryComposer`):** in-page `role="dialog"`
-  `aria-modal="true"` overlay (`position: absolute; inset: 0; z-index: 20`)
-  over the locked `.app-shell`, scrim `glass.scrim.card` 63% ink; outer
-  padding `calc(space-6 24px + safe-top) calc(space-5 20px + safe-right)
-  calc(space-6 24px + safe-bottom) calc(space-5 20px + safe-left)`. Panel
-  `width: min(var(--size-composer-w), 100%)` with new
-  `size.composerW` **350px**, `max-height: 100%`, overflow hidden,
-  `radius.card` 26px mobile / `radius.cardDesktop` 30px desktop,
-  `color.surface`, `color.hairline` border, `elevation.dock` (desktop keeps
-  the same dock shadow). Measured with preview: **350×507.1 at (20,168.5)**
-  at 390×844, inner `.composer-scroll` client 458px; desktop (file selector,
-  no preview): **350×354.5 at (545,272.8)** at 1440×900, inner scroll 305px.
-  Content: 47.2px heading (`Share a story`, 16px bold `color.text`), 4:3
-  preview image 316×237 (hairline, `radius.panel`, object-URL, mobile/touch
-  hides the file field when `data-has-file="true"`; desktop keeps the normal
-  selector visible), caption input 316×44 (16px mobile/touch, 14px desktop,
-  `maxlength="200"`, `enterkeyhint="done"`), `Post story` 138×44 mobile /
-  126×44 desktop berry pill (`color.accentInk` on berry), `Cancel` 50.4×44
-  berry link, note 316×58.5 `color.muted` 13px. Hidden D32 `submissionId`
-  stays on the form; submit locks via `data-submitting`, `aria-busy`,
-  disabled button (0.6 opacity, progress cursor) and clears on bfcache
-  `pageshow`; validation errors keep the popup open with the error copy as a
-  `role="alert"` child (global danger tokens), preserving the posted id.
+  normal file dialog (`capture` is ignored). Touch taps always take the
+  native input path; only mouse/fine-pointer clicks (and not coarse-pointer
+  or touch-capable devices) take the popup-first desktop path. Either row
+  feeds the existing `StoryComposer` popup below. D43 narrows it to `/stories`:
+  the inbox no longer renders the chooser or the D41 S2 static
+  `StoryComposer` root (story posting returns to `/stories`).
+- **Composer popup (`StoryComposer`):** D46 photo-first glass sheet in-page
+  `role="dialog"` `aria-modal="true"` overlay (`position: absolute; inset: 0;
+  z-index: 20`) over the locked `.app-shell`, scrim `--glass-scrim-card` with
+  an 8px backdrop blur. On mobile/touch it is a bottom sheet (`align-items:
+  end`, 12px/10px outer padding, grip handle visible) with a gentle
+  `composer-panel-in` 220ms rise (reduced-motion collapses it); desktop
+  centers it with the space-6/space-5 safe-area padding. Panel
+  `width: min(var(--size-composer-w), 100%)` (350px), `max-height: 100%`,
+  overflow hidden, radius 28px mobile / 32px desktop, accent-mixed hairline
+  border and layered `--shell`/`--shell-2` surface with radial
+  `--brand-spark-one/two` pastel glows and dock shadow. Measured: mobile
+  **350×602.8 at (20,229.2)** with preview / **350×369.2 at (20,462.8)**
+  file-only on 390×844; desktop **350×711.2 at (545,94.4)** with preview /
+  **350×369.2 at (545,265.4)** file-only on 1440×900. Header: `new story`
+  accent eyebrow, Space Mono 20px `Share a story` heading, 44px circular
+  `Close composer` link (`data-composer-close`, same close/clear/focus-return
+  as Cancel; navigates to `cancelHref` without JS). Content: preview stage
+  `clamp(210px, 42dvh, 330px)` desktop / `clamp(190px, 40dvh, 310px)`
+  mobile, 20px/18px radius, gradient vignette and glass sparkle `preview`
+  tag; desktop file selector styled as a dashed glass field with gradient
+  file-selector button (hidden on mobile/touch once `data-has-file="true"`);
+  caption field 48px rounded glass input with accent sparkle icon, 16px
+  mobile/touch floor, `maxlength="200"`, `enterkeyhint="done"`; primary
+  `Post story` gradient pill (`--action-a` → `--action-b`, `--ink-on-accent`,
+  arrow icon) paired with a ghost `Cancel` pill (both ≥46/48px); glass note
+  callout with shield-check icon and the mutuals/24h copy. Hidden D32
+  `submissionId` stays on the form; submit locks via `data-submitting`,
+  `aria-busy`, disabled button (0.6 opacity, progress cursor) and clears on
+  bfcache `pageshow`; validation errors keep the popup open with the error
+  copy as a `role="alert"` child (danger-token glass callout), preserving the
+  posted id.
 - **Progressive script (inline, vanilla, no framework/fetch/external URL):**
   change on chooser/popup file inputs previews the first file (revoking old
-  object URLs), clears sibling inputs and opens the popup; fine-pointer
-  desktops open the chooser popover and the normal file dialog from either
-  row; Cancel/Escape/backdrop close, clear inputs/preview and restore focus;
-  Cancel keeps modifier/middle-click navigation native. Under D41 its
+  object URLs), clears sibling inputs and opens the popup; mouse/fine-pointer
+  clicks on desktops open the chooser popover and the normal file dialog from
+  either row (touch taps always stay on the native input path); Cancel,
+  the header close link, Escape or backdrop close, clear inputs/preview and
+  restore focus; Cancel/close keep modifier/middle-click navigation native.
+  Under D41 its
   initialization runs idempotently on `astro:page-load`: it resolves the
   current `.story-composer` root/form at event time (delegation or
   current-root lookup); D43 keeps the chooser page-owned on `/stories` (so its
@@ -429,16 +444,14 @@ D35 popup geometry is kept on the `/dev/stories` previews at 390×844 and
   normally; the separate `?compose=1` composer page body is retired.
   Posting success still redirects to the new story's expanded URL; comment
   and expanded flows are untouched.
-- **AA measurements on the popup panel (`color.surface` #FFFAF3 light /
-  #1F1D2E dark):** primary heading/labels/input text `color.text` 7.00:1
-  light / 12.50:1 dark; note `color.muted` 4.96:1 / 5.12:1; Cancel berry
-  6.41:1 / 7.00:1; `Post story` accent ink on berry 6.41:1 / 7.00:1 (inverse
-  of the same pair); input boundary border `color.boundary` 3.53:1 / 4.03:1
-  (documented token ratios); validation error `color.danger` on
-  `color.dangerBg` 5.71:1 / 5.52:1 (global `[role="alert"]`). The scrim is
-  decorative; the opaque surface panel carries all text. File selector
-  button text berry on surface 6.41:1 / 7.00:1. All ≥ 4.5:1 normal text and
-  ≥ 3:1 control boundaries.
+- **AA / theming on the popup panel:** D46 uses the D45 palette tokens
+  directly: `--shell`/`--shell-2` surface with `--ink` text, `--muted` hints/
+  note; primary `Post story` and the file selector button use
+  `--ink-on-accent` on the `--action-a` → `--action-b` gradient; validation
+  errors use `--danger` on `--danger-bg` (5.71:1 light / 5.52:1 dark). All four
+  palettes (pearl-dark/light, sunfade-dark/light) keep the D45 contrast floor
+  for text and control boundaries. The scrim is decorative; the opaque glass
+  panel carries all text.
 - **Tokens (D40, implemented; D43):** D40 replaces the fixed dock values with rem/fluid geometry in `design/tokens.json` and the generated `src/styles/tokens.css`: label `0.875rem` (`typography.sizeBody`), `size.dockH`
   `4rem`, `size.cameraButton` `3.5rem`, `radius.dock` `2rem`, active tab
   dot `size.dockActiveDot` `0.25rem`, dock width `size.dockW`
