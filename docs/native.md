@@ -190,10 +190,12 @@ does not touch the root web package.
 - **Native CI and dependency hygiene:** `.github/workflows/ci.yml` has a fast
   `native` job (`pnpm --dir native install --frozen-lockfile`, `test`, `build`)
   with no Android SDK/Gradle. `native/pnpm-workspace.yaml` overrides
-  `minimatch@<11.0.8` to `^11.0.8` and documents/ignores the zod
-  `GHSA-mrhx-c7xc-m3w5` advisory (review by 2027-03-17); the lockfile is
-  regenerated and `pnpm --dir native audit --prod` passes. `security.yml` now
-  audits the native package too and Dependabot watches `/native` npm updates.
+  `minimatch@<11.0.25` to `^11.0.31` and
+  `@isaacs/nonrecursive-glob-match@<1.1.11` to `^1.1.14` and documents/ignores
+  the zod `GHSA-mrhx-c7xc-m3w5` advisory (review by 2027-03-17); the lockfile
+  is regenerated and `pnpm --dir native audit --prod` passes. `security.yml`
+  now audits the native package too and Dependabot watches `/native` npm
+  updates.
 
 ## Implementation status (slice E, D38)
 
