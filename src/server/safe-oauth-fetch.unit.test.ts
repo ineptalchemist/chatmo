@@ -3,11 +3,16 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   SAFE_OAUTH_FETCH_MAX_BYTES,
   SAFE_OAUTH_FETCH_MAX_REDIRECTS,
+  SAFE_OAUTH_FETCH_TIMEOUT_MS,
   createSafeOAuthFetch,
   type SafeOAuthFetchOptions,
   type SafeOAuthFetchRequest,
 } from './safe-oauth-fetch';
-import type { PinnedAddress, SafeFetchResponse } from './safe-outbound-fetch';
+import {
+  SAFE_FETCH_TIMEOUT_MS,
+  type PinnedAddress,
+  type SafeFetchResponse,
+} from './safe-outbound-fetch';
 
 const PUBLIC_ADDRESSES: PinnedAddress[] = [
   { address: '93.184.216.34', family: 4 },
@@ -127,6 +132,7 @@ describe('safe OAuth fetch', () => {
       [new TextEncoder().encode('bytes-body'), 'bytes-body'],
       [arrayBody, 'array'],
       [new URLSearchParams({ a: '1', b: 'two' }), 'a=1&b=two'],
+      [new Blob(['blob-body'], { type: 'text/plain' }), 'blob-body'],
     ];
     for (const [body, expected] of cases) {
       const { seen, fetch } = harness();
@@ -326,5 +332,117 @@ describe('safe OAuth fetch', () => {
     controller.abort();
     await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
     resolveLookup(PUBLIC_ADDRESSES);
+  });
+
+  it('defaults URLSearchParams content-type and rejects unsupported bodies', async () => {
+    const search = harness();
+    await search.fetch('https://pds.example/xrpc', {
+      method: 'POST',
+      body: new URLSearchParams({ a: '1', b: 'two' }),
+    });
+    expect(search.seen[0]?.headers['content-type']).toBe(
+      'application/x-www-form-urlencoded;charset=UTF-8',
+    );
+
+    const explicit = harness();
+    await explicit.fetch('https://pds.example/xrpc', {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ a: '1' }),
+    });
+    expect(explicit.seen[0]?.headers['content-type']).toBe('application/x-www-form-urlencoded');
+
+    for (const body of [new FormData(), new ReadableStream<Uint8Array>()]) {
+      const unsupported = harness();
+      await expect(
+        unsupported.fetch('https://pds.example/xrpc', { method: 'POST', body: body as BodyInit }),
+      ).rejects.toThrow(/unsupported outbound request body/);
+      expect(unsupported.lookup).not.toHaveBeenCalled();
+      expect(unsupported.transport).not.toHaveBeenCalled();
+    }
+  });
+
+  it('returns non-redirect 3xx statuses as normal responses in follow and error modes', async () => {
+    for (const status of [300, 304]) {
+      for (const mode of ['follow', 'error'] as const) {
+        const { fetch, transport } = harness(
+          response(
+            status,
+            status === 304 ? null : 'body',
+            status === 304 ? {} : { 'content-type': 'text/plain' },
+          ),
+        );
+        const result = await fetch('https://pds.example/x', { redirect: mode });
+        expect(result.status, `${status} ${mode}`).toBe(status);
+        if (status === 304) {
+          expect(result.body).toBeNull();
+        } else {
+          expect(await result.text()).toBe('body');
+        }
+        expect(transport).toHaveBeenCalledTimes(1);
+      }
+    }
+  });
+
+  it('treats 205 as an empty-body response and destroys the underlying body', async () => {
+    const body = Readable.from([Buffer.from('ignored')]);
+    const destroy = vi.spyOn(body, 'destroy');
+    const { fetch } = harness({
+      status: 205,
+      statusText: 'Reset Content',
+      headers: new Headers(),
+      body,
+    });
+    const result = await fetch('https://pds.example/x');
+    expect(result.status).toBe(205);
+    expect(result.body).toBeNull();
+    expect(destroy).toHaveBeenCalled();
+  });
+
+  it('destroys a late OAuth transport response after abort', async () => {
+    let resolveTransport: ((value: SafeFetchResponse) => void) | undefined;
+    let markStarted!: () => void;
+    const started = new Promise<void>((resolve) => {
+      markStarted = resolve;
+    });
+    const fetch = createSafeOAuthFetch({
+      timeoutMs: 0,
+      lookup: async () => PUBLIC_ADDRESSES,
+      transport: () => {
+        markStarted();
+        return new Promise<SafeFetchResponse>((resolve) => {
+          resolveTransport = resolve;
+        });
+      },
+    });
+    const controller = new AbortController();
+    const pending = fetch('https://pds.example/x', { signal: controller.signal });
+    await started;
+    controller.abort();
+    await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+
+    const lateBody = Readable.from([Buffer.from('late')]);
+    const lateDestroy = vi.spyOn(lateBody, 'destroy');
+    resolveTransport!({
+      status: 200,
+      statusText: 'OK',
+      headers: new Headers(),
+      body: lateBody,
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(lateDestroy).toHaveBeenCalled();
+  });
+
+  it('uses a separate 30 s default deadline for authenticated OAuth traffic', async () => {
+    expect(SAFE_OAUTH_FETCH_TIMEOUT_MS).toBe(30_000);
+    expect(SAFE_FETCH_TIMEOUT_MS).toBe(10_000);
+    const timeoutSpy = vi.spyOn(AbortSignal, 'timeout');
+    try {
+      const { fetch } = harness();
+      await fetch('https://pds.example/x');
+      expect(timeoutSpy).toHaveBeenCalledWith(30_000);
+    } finally {
+      timeoutSpy.mockRestore();
+    }
   });
 });

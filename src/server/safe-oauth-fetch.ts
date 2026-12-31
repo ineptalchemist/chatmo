@@ -6,8 +6,8 @@
 // bodies and a bounded cross-origin-aware redirect policy.
 // Tests: safe-oauth-fetch.unit.test.ts.
 import {
+  REDIRECT_STATUSES,
   SAFE_FETCH_MAX_CONCURRENT_LOOKUPS,
-  SAFE_FETCH_TIMEOUT_MS,
   abortError,
   assertResponseSizeAllowed,
   capResponseBody,
@@ -51,7 +51,10 @@ export interface SafeOAuthFetchOptions {
   maxRedirects?: number;
 }
 
-export const SAFE_OAUTH_FETCH_TIMEOUT_MS = SAFE_FETCH_TIMEOUT_MS;
+// 30 s: authenticated XRPC blob uploads/downloads up to MAX_MEDIA_BLOB_BYTES
+// (10 MiB) run through this fetch and share one DNS+connect+upload+download
+// deadline. Public lookups keep the tighter 10 s SAFE_FETCH_TIMEOUT_MS.
+export const SAFE_OAUTH_FETCH_TIMEOUT_MS = 30_000;
 // 16 MiB: generous enough for authenticated XRPC blob uploads/downloads that
 // run through the OAuth session fetch, while still bounding an untrusted
 // endpoint (metadata/token documents are much smaller).
@@ -72,7 +75,6 @@ const SENSITIVE_REDIRECT_HEADERS = [
   'cookie',
   'proxy-authorization',
 ] as const;
-const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 
 function sanitizeHeaders(
   headers: HeadersInit | undefined,
@@ -108,6 +110,9 @@ async function readBody(
   if (raw === undefined || raw === null) return undefined;
   if (typeof raw === 'string') return new TextEncoder().encode(raw);
   if (raw instanceof URLSearchParams) return new TextEncoder().encode(raw.toString());
+  if (raw instanceof Blob) {
+    return new Uint8Array(await withAbort(raw.arrayBuffer(), signal));
+  }
   if (raw instanceof ArrayBuffer) return new Uint8Array(raw);
   if (ArrayBuffer.isView(raw)) {
     return new Uint8Array(raw.buffer, raw.byteOffset, raw.byteLength);
@@ -130,7 +135,11 @@ function buildResponse(
     destruct(response);
     throw new Error('invalid outbound HTTP response');
   }
-  const emptyBody = method === 'HEAD' || response.status === 204 || response.status === 304;
+  const emptyBody =
+    method === 'HEAD' ||
+    response.status === 204 ||
+    response.status === 205 ||
+    response.status === 304;
   try {
     if (!emptyBody) assertResponseSizeAllowed(response.headers, maxBytes);
   } catch (error) {
@@ -143,11 +152,22 @@ function buildResponse(
   } else if (response.body) {
     body = capResponseBody(response.body, maxBytes);
   }
-  const result = new Response(body, {
-    status: response.status,
-    statusText: response.statusText ?? '',
-    headers: response.headers,
-  });
+  let result: Response;
+  try {
+    result = new Response(body, {
+      status: response.status,
+      statusText: response.statusText ?? '',
+      headers: response.headers,
+    });
+  } catch (error) {
+    destruct(response);
+    if (body) {
+      void body.cancel(error).catch(() => {
+        /* stream already closed/errored */
+      });
+    }
+    throw error;
+  }
   // The SDK checks response.redirected/origin after redirects (e.g. to decide
   // whether a 401 came from the token's resource server); keep fetch semantics.
   Object.defineProperty(result, 'url', { value: url.href, configurable: true });
@@ -191,6 +211,12 @@ export function createSafeOAuthFetch(options: SafeOAuthFetchOptions = {}): SafeO
       throw new Error('body not allowed for outbound GET/HEAD');
     }
     let currentHeaders = sanitizeHeaders(headersInput, currentUrl);
+    if (
+      init?.body instanceof URLSearchParams &&
+      currentHeaders['content-type'] === undefined
+    ) {
+      currentHeaders['content-type'] = 'application/x-www-form-urlencoded;charset=UTF-8';
+    }
     const redirectMode =
       init?.redirect ?? (input instanceof Request ? input.redirect : 'follow');
 
@@ -209,12 +235,13 @@ export function createSafeOAuthFetch(options: SafeOAuthFetchOptions = {}): SafeO
           ...(signal ? { signal } : {}),
         }),
         signal,
+        destruct,
       );
       if (response.status < 200 || response.status > 599) {
         destruct(response);
         throw new Error('invalid outbound HTTP response');
       }
-      if (response.status >= 300 && response.status < 400) {
+      if (REDIRECT_STATUSES.has(response.status)) {
         if (redirectMode === 'manual') {
           return buildResponse(response, currentUrl, redirected, maxBytes, outboundMethod);
         }
@@ -225,10 +252,6 @@ export function createSafeOAuthFetch(options: SafeOAuthFetchOptions = {}): SafeO
         if (outboundMethod !== 'GET' && outboundMethod !== 'HEAD') {
           destruct(response);
           throw new Error('outbound redirect blocked for non-GET/HEAD request');
-        }
-        if (!REDIRECT_STATUSES.has(response.status)) {
-          destruct(response);
-          throw new Error('outbound redirect blocked');
         }
         const location = response.headers.get('location');
         if (!location) {

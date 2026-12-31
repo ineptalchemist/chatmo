@@ -286,21 +286,26 @@ answers only (loopback/private/CGNAT/link-local/documentation/benchmarking/
 multicast/reserved IPv4; IPv6 loopback, ULA, link-local, site-local,
 IPv4-mapped and IPv4-translated, NAT64 and local-use NAT64, Teredo, 6to4,
 ORCHID, benchmarking and documentation prefixes), validated addresses pinned
-for the socket lookup so a second DNS answer cannot rebind, a 10-second hard
-deadline composed with any caller signal, `Accept-Encoding: identity` with no
-compressed-body decoding, and a bounded DNS lookup gate (default 8 concurrent
-lookups because the default lookup runs on libuv's `getaddrinfo` thread pool;
-queued lookups honor abort immediately, and a running lookup releases its slot
-when it settles).
+for the socket lookup so a second DNS answer cannot rebind, a hard deadline
+composed with any caller signal (10 s for public lookups via
+`SAFE_FETCH_TIMEOUT_MS`; 30 s for OAuth traffic via `SAFE_OAUTH_FETCH_TIMEOUT_MS`
+so authenticated XRPC blob transfers up to 10 MiB fit in one
+DNS+connect+upload+download window), `Accept-Encoding: identity` with no
+compressed-body decoding, and a bounded DNS lookup gate per fetch instance
+(default 8 concurrent lookups each, so up to 16 across both, because the default
+lookup runs on libuv's `getaddrinfo` thread pool; queued lookups honor abort
+immediately, and a running lookup releases its slot when it settles).
 
 - `safeFetch` (`src/server/safe-outbound-fetch.ts`) backs public
   handle/profile/avatar lookups (`src/server/public-profiles.ts`), the
   service-auth issuer resolver (`src/server/service-auth.ts`), and production
   public-profile and OAuth DID resolution (`src/server/space.ts`,
   `src/server/oauth.ts`, including `did:web`). It allows `GET`/`HEAD` only,
-  accepts no request body, rejects every redirect, forwards only `accept` and
+  accepts no request body, forwards only `accept` and
   `user-agent` from the caller (Host and accept-encoding are fixed by the
-  transport), and caps response bodies at 8 MiB by default
+  transport), rejects redirect statuses (301/302/303/307/308; other 3xx such as
+  300 or 304 return as ordinary responses), treats `HEAD`/204/205/304 as
+  empty-body responses, and caps response bodies at 8 MiB by default
   (`SAFE_FETCH_MAX_BYTES`, above `MAX_AVATAR_BYTES` 2 MiB). Both declared
   `Content-Length` and streamed chunks are enforced, cancelling the stream when
   exceeded; callers keep their tighter caps (64 KiB profile records, 2 MiB
@@ -310,28 +315,37 @@ when it settles).
   discovery, PAR, token/revocation, session XRPC requests and the default
   handle resolver fetch (the SDK's `safeFetchWrap` still wraps that fetch for
   handles). It allows `GET`/`HEAD`/`POST` with string, `Uint8Array`,
-  `ArrayBuffer`, `URLSearchParams` or `Request` bodies, forwards caller headers
-  except `host`/`connection`/`content-length`/`transfer-encoding` (always
-  setting `Host` from the URL and `accept-encoding: identity`), honors
-  `Request` signal/headers, and caps responses at 16 MiB
-  (`SAFE_OAUTH_FETCH_MAX_BYTES`, for authenticated XRPC blob transfers).
-  Redirects are never auto-followed by Node: `redirect: 'manual'` returns 3xx
-  as-is, `'error'` throws, and the default policy follows only `GET`/`HEAD`
-  redirects (301/302/303/307/308) up to 5 hops, re-validating and DNS-pinning
-  every hop, resolving relative `Location` values, refusing non-HTTPS
-  downgrades, rejecting redirects on `POST` (no body or credential replay), and
-  stripping `authorization`, `dpop`, `cookie` and `proxy-authorization` when
-  crossing origin.
+  `ArrayBuffer`, `URLSearchParams`, `Blob` (read via `arrayBuffer`) or `Request`
+  bodies; `URLSearchParams` gets the fetch default
+  `content-type: application/x-www-form-urlencoded;charset=UTF-8` when the caller
+  supplies none, while `FormData` and `ReadableStream` bodies are rejected (not
+  used by this app). It forwards caller headers except
+  `host`/`connection`/`content-length`/`transfer-encoding` (always setting `Host`
+  from the URL and `accept-encoding: identity`), honors `Request`
+  signal/headers, treats `HEAD`/204/205/304 as empty-body responses, and caps
+  responses at 16 MiB (`SAFE_OAUTH_FETCH_MAX_BYTES`, covering authenticated XRPC
+  blob uploads/downloads up to 10 MiB). Only 301/302/303/307/308 are redirects;
+  other 3xx statuses (e.g. 300, 304) return as normal responses in every redirect
+  mode. Redirects are never auto-followed by Node: `redirect: 'manual'` returns
+  them as-is, `'error'` throws, and the default policy follows only `GET`/`HEAD`
+  redirects up to 5 hops, re-validating and DNS-pinning every hop, resolving
+  relative `Location` values, refusing non-HTTPS downgrades, rejecting redirects
+  on `POST` (no body or credential replay), and stripping `authorization`,
+  `dpop`, `cookie` and `proxy-authorization` when crossing origin.
 - `POST /login` rejects scheme-prefixed non-DID input (absolute URLs such as
   `https://attacker.example`) with the existing `?error=handle` redirect
   before loading the OAuth client or calling `authorize()`; handles and DIDs
   remain accepted.
 
 The public-lookup policy intentionally accepts only HTTPS on port 443 and
-`safeFetch` follows no redirects, so a PDS or issuer reachable only over HTTP,
-another port, or a redirect is not fetched. The explicit local PDS/PLC fixture
-(`CHATMO_DEV_PLC_URL` / `allowHttp`) is the only development path that bypasses
-these restrictions, and production builds reject that variable at config load.
+`safeFetch` never follows redirects, so a production server will not fetch a
+PDS or issuer reachable only over HTTP, another port, or a redirect. Hardening
+is tied to production builds: a development build (`astro dev`) uses the dev
+DID resolver, the default OAuth client fetch and `allowHttp`, bypassing these
+restrictions so local loopback fixtures work. `CHATMO_DEV_PLC_URL` is
+additionally only allowed in development builds and enables the local PDS/PLC
+fixture (loopback HTTP PDS/PLC and the login-throttle bypass); production builds
+reject that variable at config load.
 
 ## Request body limits
 
