@@ -38,6 +38,7 @@ describe('shared D46 StoriesShell contract', () => {
     expect(shell).toContain('class="stories-dock"');
     expect(shell).toContain('class="morph-dock d46-dock-surface"');
     expect(shell).toContain('data-morph-dock');
+    expect(shell).toContain('class="morph-dock__surface d46-dock-surface"');
     expect(shell).toContain('class="morph-dock__reply d46-morph-panel"');
     expect(shell).toContain('<MorphComposer');
     expect(shell).toContain('kind="reply"');
@@ -58,7 +59,11 @@ describe('shared D46 StoriesShell contract', () => {
       '.stories-screen > :global(.rail-body)',
       '.stories-dock {',
       '.morph-dock {',
+      '.morph-dock__surface {',
       '.morph-dock__reply {',
+      '--sc-dock-scale:',
+      '--sc-dock-delta,',
+      'scaleX(var(--sc-dock-scale))',
       ':global(.story-carousel[data-state=\'expanded\'])',
       ':global(.story-carousel.is-rail-dragging)',
     ]) {

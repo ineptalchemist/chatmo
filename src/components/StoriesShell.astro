@@ -51,6 +51,7 @@ const {
 
   <div class="stories-dock">
     <div class="morph-dock d46-dock-surface" data-morph-dock>
+      <span class="morph-dock__surface d46-dock-surface" aria-hidden="true"></span>
       <div class="morph-dock__reply d46-morph-panel">
         <MorphComposer
           kind="reply"
@@ -175,6 +176,10 @@ const {
     border: var(--d46-dock-border-open);
   }
 
+  .morph-dock__surface {
+    display: none;
+  }
+
   .morph-dock :global(.story-dock) {
     position: absolute;
     z-index: 1;
@@ -238,15 +243,43 @@ const {
 
   .stories-screen:has(:global(.story-carousel.is-rail-dragging)) .morph-dock {
     transition: none;
-    width: calc(
-      var(--size-dock-w) +
-        (var(--story-morph-open-w) - var(--size-dock-w)) * var(--sc-rail-drag-p, 0)
-    );
+    width: var(--story-morph-open-w);
+    border-color: transparent;
+    background: none;
+    box-shadow: none;
+    backdrop-filter: none;
   }
 
-  .stories-screen:has(:global(.story-carousel.is-rail-dragging))
-    .morph-dock
-    :global(.story-dock .dock-tab),
+  .stories-screen:has(:global(.story-carousel.is-rail-dragging)) .morph-dock__surface {
+    --sc-dock-scale: calc(
+      var(--sc-dock-scale-min, 0.6) +
+        var(--sc-dock-scale-span, 0.4) * var(--sc-rail-drag-p, 0)
+    );
+    position: absolute;
+    top: -1px;
+    bottom: -1px;
+    left: 50%;
+    z-index: 0;
+    display: block;
+    width: calc(100% + 2px);
+    border-radius: calc(var(--d46-dock-radius) / var(--sc-dock-scale)) /
+      var(--d46-dock-radius);
+    border-left-width: calc(1px / var(--sc-dock-scale));
+    border-right-width: calc(1px / var(--sc-dock-scale));
+    transform: translateX(-50%) scaleX(var(--sc-dock-scale));
+    transform-origin: center;
+    will-change: transform;
+    pointer-events: none;
+    transition: none;
+  }
+
+  .stories-screen:has(:global(.story-carousel[data-state='expanded'].is-rail-dragging))
+    .morph-dock__surface {
+    border: var(--d46-dock-border-open);
+    border-left-width: calc(1px / var(--sc-dock-scale));
+    border-right-width: calc(1px / var(--sc-dock-scale));
+  }
+
   .stories-screen:has(:global(.story-carousel.is-rail-dragging))
     .morph-dock
     :global(.story-dock .dock-camera) {
@@ -257,12 +290,68 @@ const {
     transform: scale(calc(1 - 0.1 * var(--sc-rail-drag-p, 0)));
   }
 
+  .stories-screen:has(:global(.story-carousel.is-rail-dragging))
+    .morph-dock
+    :global(.story-dock .dock-tab) {
+    transition: none;
+    opacity: clamp(0, calc(1 - var(--sc-rail-drag-p, 0) * 2.5), 1);
+    visibility: visible;
+    pointer-events: none;
+    transform: scale(calc(1 - 0.1 * var(--sc-rail-drag-p, 0)));
+  }
+
+  .stories-screen:has(:global(.story-carousel.is-rail-dragging))
+    .morph-dock
+    :global(.story-dock .dock-tab:first-child) {
+    transform: translateX(
+        calc(var(--sc-dock-delta, 0px) * (1 - var(--sc-rail-drag-p, 0)) / 4)
+      )
+      scale(calc(1 - 0.1 * var(--sc-rail-drag-p, 0)));
+  }
+
+  .stories-screen:has(:global(.story-carousel.is-rail-dragging))
+    .morph-dock
+    :global(.story-dock .dock-tab:last-child) {
+    transform: translateX(
+        calc(var(--sc-dock-delta, 0px) * (1 - var(--sc-rail-drag-p, 0)) / -4)
+      )
+      scale(calc(1 - 0.1 * var(--sc-rail-drag-p, 0)));
+  }
+
   .stories-screen:has(:global(.story-carousel.is-rail-dragging)) .morph-dock__reply {
     transition: none;
     opacity: clamp(0, calc(var(--sc-rail-drag-p, 0) * 2.5 - 1), 1);
     visibility: visible;
     pointer-events: none;
     transform: translateY(0);
+  }
+
+  .stories-screen:has(:global(.story-carousel.is-rail-dragging))
+    .morph-dock__reply
+    :global(.morph-form__input) {
+    transition: none;
+    transform: translateX(
+      calc(var(--sc-dock-delta, 0px) * (1 - var(--sc-rail-drag-p, 0)) / 2)
+    );
+    /* Match the shrinking input's clipping edge: its 4px right padding sits
+       inside MorphComposer's `--morph-input-pad: 0 4px`. */
+    clip-path: inset(
+      0
+        calc(
+          var(--sc-dock-delta, 0px) * (1 - var(--sc-rail-drag-p, 0)) + 4px
+        )
+        0
+        0
+    );
+  }
+
+  .stories-screen:has(:global(.story-carousel.is-rail-dragging))
+    .morph-dock__reply
+    :global(.morph-form__send) {
+    transition: none;
+    transform: translateX(
+      calc(var(--sc-dock-delta, 0px) * (1 - var(--sc-rail-drag-p, 0)) / -2)
+    );
   }
 
   /* Preview frames pin their own card cap and stage height independently of

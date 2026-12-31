@@ -68,6 +68,9 @@ interface RailDragGeometry {
   fullDistance: number;
   railWidth: number;
   gap: number;
+  dockDelta: number;
+  dockScaleMin: number;
+  dockScaleSpan: number;
 }
 
 interface GestureState {
@@ -569,18 +572,14 @@ function setupCarousel(root: HTMLElement): void {
   const controlsEl = root.querySelector<HTMLElement>('.story-carousel__controls');
   const activeHandleEl = root.querySelector<HTMLElement>('.story-carousel__active-handle');
   const shellHost = root.closest<HTMLElement>('.stories-screen, .app-shell, .frame, .screen');
-  const shellDockEls: HTMLElement[] = [];
-  if (shellHost) {
-    const dock = shellHost.querySelector<HTMLElement>('.morph-dock');
-    if (dock) {
-      shellDockEls.push(dock);
-      shellDockEls.push(
-        ...Array.from(
-          dock.querySelectorAll<HTMLElement>('.dock-tab, .dock-camera, .morph-dock__reply'),
+  const shellMorphDock = shellHost?.querySelector<HTMLElement>('.morph-dock') ?? null;
+  const shellDockEls: HTMLElement[] = shellMorphDock
+    ? Array.from(
+        shellMorphDock.querySelectorAll<HTMLElement>(
+          '.morph-dock__surface, .dock-tab, .dock-camera, .morph-dock__reply, .morph-form__input, .morph-form__send',
         ),
-      );
-    }
-  }
+      )
+    : [];
 
   const live = root.dataset.carouselLive === 'true';
   const viewerDid = root.dataset.viewerDid || '';
@@ -2192,6 +2191,11 @@ function setupCarousel(root: HTMLElement): void {
       clearStyleIfSet(slot, 'transform');
     }
     if (activeHandleEl) clearStyleIfSet(activeHandleEl, '--sc-rail-drag-p');
+    if (shellMorphDock) {
+      clearStyleIfSet(shellMorphDock, '--sc-dock-delta');
+      clearStyleIfSet(shellMorphDock, '--sc-dock-scale-min');
+      clearStyleIfSet(shellMorphDock, '--sc-dock-scale-span');
+    }
     for (const el of shellDockEls) clearStyleIfSet(el, '--sc-rail-drag-p');
     for (const surface of surfaces) {
       if (surface) clearStyleIfSet(surface, 'transform');
@@ -2956,6 +2960,46 @@ function setupCarousel(root: HTMLElement): void {
     startRailMomentum(startIndex, offsetPx, velocityX, flickVelocityX);
   }
 
+  // Shell dock closed/open widths are constant for a given shell size; cache
+  // them outside the gesture loop so measuring them never forces a layout at
+  // the first drag move. `--story-morph-open-w` uses percentages that resolve
+  // against `.stories-dock`, so the measured pixel widths feed the surface
+  // scale and child offsets as plain numbers.
+  let shellDockMorphCache:
+    | { key: string; delta: number; scaleMin: number; scaleSpan: number }
+    | null = null;
+
+  function shellDockMorphMetrics(
+    hostWidth: number,
+    hostHeight: number,
+  ): { delta: number; scaleMin: number; scaleSpan: number } {
+    const key = `${hostWidth.toFixed(1)}x${hostHeight.toFixed(1)}`;
+    if (shellDockMorphCache?.key === key) return shellDockMorphCache;
+    let delta = 0;
+    let scaleMin = 1;
+    let scaleSpan = 0;
+    if (shellMorphDock) {
+      const prevTransition = shellMorphDock.style.transition;
+      const prevWidth = shellMorphDock.style.width;
+      shellMorphDock.style.transition = 'none';
+      shellMorphDock.style.width = 'var(--size-dock-w)';
+      const closedWidth = shellMorphDock.getBoundingClientRect().width;
+      shellMorphDock.style.width = 'var(--story-morph-open-w)';
+      const openWidth = shellMorphDock.getBoundingClientRect().width;
+      if (prevWidth) shellMorphDock.style.width = prevWidth;
+      else shellMorphDock.style.removeProperty('width');
+      if (prevTransition) shellMorphDock.style.transition = prevTransition;
+      else shellMorphDock.style.removeProperty('transition');
+      if (openWidth > 0) {
+        delta = Math.max(0, openWidth - closedWidth);
+        scaleMin = Math.min(1, closedWidth / openWidth);
+        scaleSpan = scaleMin === 1 ? 0 : (openWidth - closedWidth) / openWidth;
+      }
+    }
+    shellDockMorphCache = { key, delta, scaleMin, scaleSpan };
+    return shellDockMorphCache;
+  }
+
   // Measure the rail and expanded boxes so a vertical drag can interpolate
   // the live card geometry 1:1 with the finger (one continuous detent axis).
   function measureRailDragGeometry(): RailDragGeometry | null {
@@ -3018,6 +3062,7 @@ function setupCarousel(root: HTMLElement): void {
       topDistance > 4 ? topDistance : Math.abs(E.height - S.height),
     );
     const railWidth = sibling?.offsetWidth ?? S.width;
+    const dockMetrics = shellDockMorphMetrics(hostRect.width, hostRect.height);
     return {
       S,
       E,
@@ -3034,6 +3079,9 @@ function setupCarousel(root: HTMLElement): void {
       fullDistance: Math.min(220, Math.max(132, hostRect.height * 0.18)),
       railWidth,
       gap,
+      dockDelta: dockMetrics.delta,
+      dockScaleMin: dockMetrics.scaleMin,
+      dockScaleSpan: dockMetrics.scaleSpan,
     };
   }
 
@@ -3070,6 +3118,23 @@ function setupCarousel(root: HTMLElement): void {
       setStyleIfChanged(ghost.card, '--sc-rail-drag-p', pStr);
     });
     if (activeHandleEl) setStyleIfChanged(activeHandleEl, '--sc-rail-drag-p', pStr);
+    if (shellMorphDock) {
+      setStyleIfChanged(
+        shellMorphDock,
+        '--sc-dock-delta',
+        `${geom.dockDelta.toFixed(2)}px`,
+      );
+      setStyleIfChanged(
+        shellMorphDock,
+        '--sc-dock-scale-min',
+        geom.dockScaleMin.toFixed(5),
+      );
+      setStyleIfChanged(
+        shellMorphDock,
+        '--sc-dock-scale-span',
+        geom.dockScaleSpan.toFixed(5),
+      );
+    }
     for (const el of shellDockEls) setStyleIfChanged(el, '--sc-rail-drag-p', pStr);
 
     const baseW = geom.S.width + (geom.E.width - geom.S.width) * p;
@@ -3384,6 +3449,31 @@ function setupCarousel(root: HTMLElement): void {
     resetDragVisuals();
   }
 
+  // The dock morph runs on a fixed open-width layout with a scaled surface.
+  // On release, hand the visual width back to the base dock's CSS width
+  // transition so the settle to closed/open matches the pre-morph handoff.
+  function prepareDockHandoff(): boolean {
+    if (prefersReducedMotion() || !shellMorphDock) return false;
+    if (!root.classList.contains('is-rail-dragging')) return false;
+    const surface = shellMorphDock.querySelector<HTMLElement>(
+      '.morph-dock__surface',
+    );
+    if (!surface) return false;
+    const visualWidth = surface.getBoundingClientRect().width;
+    if (!(visualWidth > 0)) return false;
+    shellMorphDock.style.width = `${visualWidth.toFixed(2)}px`;
+    return true;
+  }
+
+  function releaseDockHandoff(prepared: boolean): void {
+    if (!prepared || !shellMorphDock) return;
+    // Commit the handoff width before removing the inline override so the
+    // base width transition starts from the visual dock width, not the
+    // fixed open layout width used during the drag.
+    void shellMorphDock.getBoundingClientRect().width;
+    shellMorphDock.style.removeProperty('width');
+  }
+
   function finishVerticalDrag(
     geom: RailDragGeometry | null,
     pos: number,
@@ -3392,8 +3482,10 @@ function setupCarousel(root: HTMLElement): void {
     cancelled: boolean,
   ): void {
     if (cancelled || !geom) {
+      const dockHandoff = prepareDockHandoff();
       cancelVerticalMotion();
       applyRingLayout();
+      releaseDockHandoff(dockHandoff);
       return;
     }
     const detents = verticalDetents(geom);
@@ -3419,11 +3511,13 @@ function setupCarousel(root: HTMLElement): void {
     }
     // Keep the dragged frame as the FLIP start; applyState() resets the drag
     // visuals itself after capturing the before-rects.
+    const dockHandoff = prepareDockHandoff();
     verticalActive = false;
     verticalGeom = null;
     verticalPos = 0;
     cancelPendingVerticalDraw();
     applyState(nextState, selectedIndex, { animate: true, ...options });
+    releaseDockHandoff(dockHandoff);
   }
 
   // Controls
@@ -4038,9 +4132,11 @@ function setupCarousel(root: HTMLElement): void {
     if (endedAxis === 'vertical') {
       const geom = finished.railGeom;
       if (cancelled || !geom) {
+        const dockHandoff = prepareDockHandoff();
         if (verticalActive || verticalGeom) cancelVerticalMotion();
         else resetDragVisuals();
         applyRingLayout();
+        releaseDockHandoff(dockHandoff);
         return;
       }
       flushPendingVerticalDraw();
@@ -4258,6 +4354,10 @@ function setupCarousel(root: HTMLElement): void {
     if (state === 'expanded' && chatOpen) {
       syncChatListScrollability(chatLists[selectedIndex]);
     }
+    if (shellHost) {
+      const hostRect = shellHost.getBoundingClientRect();
+      shellDockMorphMetrics(hostRect.width, hostRect.height);
+    }
   };
 
   const scheduleResize = (width?: number, height?: number): void => {
@@ -4312,6 +4412,10 @@ function setupCarousel(root: HTMLElement): void {
   );
   applyChatMode();
   applyState(state, selectedIndex, { animate: false, openChat: chatOpen, fullChat: chatFull });
+  if (shellHost) {
+    const hostRect = shellHost.getBoundingClientRect();
+    shellDockMorphMetrics(hostRect.width, hostRect.height);
+  }
   if (state === 'expanded' && chatOpen) {
     if (initialCommentLanding) scrollChatToBottom(selectedIndex);
     else scrollChatToModeEdge(selectedIndex);

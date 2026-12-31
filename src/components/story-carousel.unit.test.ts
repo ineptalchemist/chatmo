@@ -141,6 +141,9 @@ describe('D46 single-component StoryCarousel', () => {
     expect(runtime).toContain('wheelLockedUntil');
     expect(runtime).not.toContain('function pushVerticalWheel(');
     expect(runtime).toContain('--sc-rail-drag-p');
+    expect(runtime).toContain('--sc-dock-scale-min');
+    expect(runtime).toContain('prepareDockHandoff');
+    expect(runtime).toContain('releaseDockHandoff');
     expect(runtime).toContain("expand(index, state === 'collapsed' ? { openChat: false } : { openChat: chatOpen })");
     expect(runtime).toContain("'is-rail-dragging'");
     expect(runtime).toContain("applyState('collapsed', selectedIndex, { animate: true })");
