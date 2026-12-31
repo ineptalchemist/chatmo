@@ -8,7 +8,7 @@ Sign-in / landing at `/` (§8). Part of the [design index](../design.md).
 
 `src/pages/index.astro` is the signed-out landing and sign-in screen, built from
 the approved `08 Login` handoff in `chatmo-design` commit
-[`1fc4ec9`](https://github.com/ineptalchemist/chatmo-design/commit/1fc4ec9cb9e059ede55136c047c06069ccab2bd0)
+[`1fc4ec9`](https://github.com/liminal-assembly/chatmo-design/commit/1fc4ec9cb9e059ede55136c047c06069ccab2bd0)
 (`design/exports/html/login/`, read-only). It is a bare `Base` shell (its own
 top bar, no shared `Nav` in Base) — mobile-first for the 390×844 frame with desktop composed
 from the same CSS at ≥1100px, light/dark by `prefers-color-scheme`, self-hosted

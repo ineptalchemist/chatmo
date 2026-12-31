@@ -5,7 +5,7 @@ Slice 2a #157; Slice 2b #158; Slice 3 #159; Slice 4 #160; Slice 5 #161).
 Slice 6 was settled on 2026-12-27 on Option 1: keep Astro SSR/BFF with
 framework-free progressive JSON mutations.** The measurement gate is `main`
 `c7ddde48` / report commit `b176909263e6` (see the post-Slice-5 numbers below).
-Evidence issue: [#154](https://github.com/ineptalchemist/chatmo/issues/154).
+Evidence issue: [#154](https://github.com/liminal-assembly/chatmo/issues/154).
 
 ## Intent
 

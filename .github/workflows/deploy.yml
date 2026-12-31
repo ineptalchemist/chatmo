@@ -109,6 +109,7 @@ jobs:
           DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
           DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
           TARGET: ${{ steps.target.outputs.target }}
+          REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
           install -d -m 700 "$HOME/.ssh"
@@ -119,6 +120,7 @@ jobs:
             "$DEPLOY_USER@$DEPLOY_HOST" \
             "set -eu
              cd /srv/chatmo
+             git remote set-url origin \"https://github.com/$REPO.git\"
              git fetch --quiet origin main
              git reset --hard --quiet $TARGET
              PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 pnpm install --frozen-lockfile --reporter=silent

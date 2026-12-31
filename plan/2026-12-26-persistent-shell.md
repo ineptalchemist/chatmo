@@ -555,7 +555,7 @@ Slices landed since (implementation workspaces):
 
 ## Checks
 
-- `gh issue view 136 -R ineptalchemist/chatmo --json title,body,comments`
+- `gh issue view 136 -R liminal-assembly/chatmo --json title,body,comments`
   read the issue body.
 - `npm pack astro@7.5.3` and `npm pack @astrojs/runtime@0.1.5` in `/tmp`
   inspected the installed-version router/swap/prefetch sources (workspace has
