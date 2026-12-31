@@ -352,8 +352,8 @@ to 15 minutes for the ten required checks on that commit, then SSHes as
 `deploy` with the `production` environment secrets and runs `git fetch`/`git reset --hard`,
 `pnpm install --frozen-lockfile`, `pnpm build`, `systemctl restart chatmo`,
 waits for the service to be active and checks `/client-metadata.json` on the
-server. Manual dispatch runs the same check wait on the dispatched `main`
-commit; there is no bypass.
+server. Manual dispatch is accepted only for `refs/heads/main` (other refs fail
+before waiting) and runs the same check wait on that commit; there is no bypass.
 
 To restore a backup: `sqlite3 <file> 'PRAGMA integrity_check;'`, `systemctl
 stop chatmo`, replace `/var/lib/chatmo/data/chatmo.sqlite` with the chosen

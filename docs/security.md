@@ -48,10 +48,13 @@ coverage.
 `deploy.yml` uses the same router. Documentation, native-only and CI-only pushes
 finish green without SSH or service restart; production-affecting pushes wait for
 all ten exact-commit required checks, including `native`, to report `success`
-before using the existing SSH/health-check path. A manual dispatch runs the same
-wait on the dispatched `main` commit; it has no check-wait bypass, so missing or
+before using the existing SSH/health-check path. A manual dispatch deploys only
+from `refs/heads/main` (any other ref fails before waiting) and runs the same
+wait on the dispatched commit; it has no check-wait bypass, so missing or
 pending checks keep it waiting up to 15 minutes and a failed check fails the job
-before SSH.
+before SSH. When a check name has multiple runs on the target commit (re-runs),
+the newest run is selected deterministically by the highest check-run id across
+all API pages.
 
 Branch protection on `main` requires all ten check contexts on an
 up-to-date branch: the six `ci.yml` jobs (`check`, `test`, `native`, `e2e`,
@@ -247,14 +250,19 @@ which the server rejects. No device name, user agent or IP metadata is added.
 budget before resolving the handle or creating OAuth state
 (`src/server/login-rate-limit.ts`). Defaults are 20 attempts per IP and 10 per
 handle in ten minutes; over-limit requests get a plain `429` with `Retry-After`
-and the fixed message “Too many sign-in attempts. Try again later.” Every
-non-empty attempt, successful or failed, consumes both buckets. The handle
-bucket is global across IPs, so ten attempts can temporarily lock a known handle
-for everyone for up to ten minutes; this is the deliberate trade-off for a
-narrow alpha. The limiter
-is an in-memory map of SHA-256 bucket keys on the single web process (bounded
-to 10,000 keys; no raw IP or handle stored; a restart resets it). Empty-handle
-requests take the existing `?error=handle` redirect and do not consume budget.
+(the longest remaining delay across the blocked buckets) and the fixed message
+“Too many sign-in attempts. Try again later.” Every processed (non-throttled)
+non-empty attempt, successful or failed, consumes both buckets; throttled
+requests return before recording and consume neither. The handle bucket is
+global across IPs, so ten attempts can temporarily lock a known handle for
+everyone for up to ten minutes; this is the deliberate trade-off for a narrow
+alpha. The limiter is single-process in-memory state: a map of SHA-256 bucket
+keys on the single web process, bounded to 10,000 keys with no raw IP or handle
+stored, and a restart clears all budgets. At the 10,000-key cap,
+least-recently-used buckets are evicted to make room, including live counters,
+so a distributed flood of new keys can reset active counters (accepted for the
+alpha). Empty-handle requests take the existing `?error=handle` redirect and do
+not consume budget.
 The local PDS/PLC fixture (`CHATMO_DEV_PLC_URL`, used by `pnpm dev:seeded` and
 e2e) bypasses this in-memory throttle in a development build so the same seeded
 accounts can sign in repeatedly; a production build rejects that variable at
