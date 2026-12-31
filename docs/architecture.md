@@ -102,8 +102,9 @@ callback or app session. A native handle resolver must not default to
   (ES256) with `/jwks.json`, tokens are DPoP-bound, and the private JWK comes
   from `CHATMO_CLIENT_KEY` (development writes `.dev-keys/client-key.json`)
   (`src/server/oauth.ts`, `src/server/config.ts`). Development is explicitly
-  `astro dev` (`import.meta.env.DEV`) or the local fixture
-  (`CHATMO_DEV_PLC_URL`); a built server is production and requires a valid
+  `astro dev` (`import.meta.env.DEV`); the local fixture (`CHATMO_DEV_PLC_URL`)
+  is honored only in a development build, and production builds reject it at
+  config load. A built server is production and requires a valid
   `CHATMO_CLIENT_KEY` and a portless `https` `CHATMO_ORIGIN`, failing fast
   with no key material printed (`scripts/start.mjs` preflights `pnpm start`;
   starting `dist/server/entry.mjs` directly skips the preflight and validates

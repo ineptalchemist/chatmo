@@ -6,7 +6,7 @@
 // Tests: service-auth.unit.test.ts, rendezvous-xrpc.unit.test.ts.
 import { parseMultikey, verifySignatureUtf8 } from '@atproto/crypto';
 import { createDidResolver } from '@atproto-labs/did-resolver';
-import { safeFetch, isPublicIp } from './safe-outbound-fetch';
+import { safeFetch, asBindableFetch, isPublicIp } from './safe-outbound-fetch';
 import { CHATMO_SERVICE_AUDIENCE } from './well-known';
 import { isRendezvousDid } from './rendezvous';
 
@@ -84,7 +84,7 @@ let defaultResolver: ReturnType<typeof createDidResolver> | undefined;
 
 function getDefaultResolver(): ReturnType<typeof createDidResolver> {
   defaultResolver ??= createDidResolver({
-    fetch: safeFetch as never,
+    fetch: asBindableFetch(safeFetch),
     allowHttp: false,
   });
   return defaultResolver;

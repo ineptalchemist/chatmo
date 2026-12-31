@@ -256,8 +256,9 @@ is an in-memory map of SHA-256 bucket keys on the single web process (bounded
 to 10,000 keys; no raw IP or handle stored; a restart resets it). Empty-handle
 requests take the existing `?error=handle` redirect and do not consume budget.
 The local PDS/PLC fixture (`CHATMO_DEV_PLC_URL`, used by `pnpm dev:seeded` and
-e2e) bypasses this in-memory throttle so the same seeded accounts can sign in
-repeatedly; production never sets that variable.
+e2e) bypasses this in-memory throttle in a development build so the same seeded
+accounts can sign in repeatedly; a production build rejects that variable at
+config load.
 
 The client IP is resolved by `clientIp` (`src/server/client-ip.ts`): a literal
 `CF-Connecting-IP` header wins, otherwise the adapter's socket address;
@@ -268,31 +269,61 @@ client-supplied `CF-Connecting-IP` before the app, otherwise the per-IP login
 and invite buckets can be rotated by the caller (the per-handle login bucket
 and per-DID invite caps still apply).
 
-## Outbound public lookups (SSRF)
+## Outbound requests (SSRF)
 
-Public handle/profile/avatar lookups fetch URLs derived from member-controlled
-DID documents (`src/server/public-profiles.ts`). In production every such
-lookup goes through `src/server/safe-outbound-fetch.ts`: HTTPS on port 443
-only, no credentials in the URL, `GET`/`HEAD` only, no redirects followed, and
-no caller cookies or authorization headers (only `accept` and `user-agent` may
-be forwarded). IP literals and every DNS
-answer must be public (the same loopback/private/CGNAT/link-local/documentation
-block list covers IPv4, IPv6, mapped IPv6, NAT64, local-use NAT64, Teredo and
-6to4/relay space). The validated addresses are pinned for the socket lookup, so
-a second DNS answer cannot rebind the connection to a private address. A
-10-second hard deadline applies even when a caller passes no signal (the OAuth
-DID-resolution path does not), composed with any caller signal; requests use
-`Accept-Encoding: identity` and the transport does not decode compressed bodies.
+Two hardened fetches cover outbound server requests to member- or
+OAuth-derived URLs. Both share the policy in `src/server/safe-outbound-fetch.ts`:
+HTTPS on port 443 only, no credentials in the URL, public IP literals and DNS
+answers only (loopback/private/CGNAT/link-local/documentation/benchmarking/
+multicast/reserved IPv4; IPv6 loopback, ULA, link-local, site-local,
+IPv4-mapped and IPv4-translated, NAT64 and local-use NAT64, Teredo, 6to4,
+ORCHID, benchmarking and documentation prefixes), validated addresses pinned
+for the socket lookup so a second DNS answer cannot rebind, a 10-second hard
+deadline composed with any caller signal, `Accept-Encoding: identity` with no
+compressed-body decoding, and a bounded DNS lookup gate (default 8 concurrent
+lookups because the default lookup runs on libuv's `getaddrinfo` thread pool;
+queued lookups honor abort immediately, and a running lookup releases its slot
+when it settles).
 
-The same helper backs the service-auth issuer resolver
-(`src/server/service-auth.ts`), the production public-profile DID resolver in
-`src/server/space.ts` (including `did:web`), and the production OAuth DID
-resolver in `src/server/oauth.ts`; the OAuth handle resolver already uses the
-SDK's `safeFetchWrap`. The explicit local PDS/PLC fixture (`CHATMO_DEV_PLC_URL`
-/ `allowHttp`) is the only path that bypasses these restrictions. Residual:
-the OAuth client's own protected-resource/authorization-server metadata and
-token requests still use its SDK fetch and are not routed through this
-GET/HEAD helper.
+- `safeFetch` (`src/server/safe-outbound-fetch.ts`) backs public
+  handle/profile/avatar lookups (`src/server/public-profiles.ts`), the
+  service-auth issuer resolver (`src/server/service-auth.ts`), and production
+  public-profile and OAuth DID resolution (`src/server/space.ts`,
+  `src/server/oauth.ts`, including `did:web`). It allows `GET`/`HEAD` only,
+  accepts no request body, rejects every redirect, forwards only `accept` and
+  `user-agent` from the caller (Host and accept-encoding are fixed by the
+  transport), and caps response bodies at 8 MiB by default
+  (`SAFE_FETCH_MAX_BYTES`, above `MAX_AVATAR_BYTES` 2 MiB). Both declared
+  `Content-Length` and streamed chunks are enforced, cancelling the stream when
+  exceeded; callers keep their tighter caps (64 KiB profile records, 2 MiB
+  avatars).
+- `safeOAuthFetch` (`src/server/safe-oauth-fetch.ts`) is passed to the
+  production `NodeOAuthClient` in `src/server/oauth.ts`, covering metadata
+  discovery, PAR, token/revocation, session XRPC requests and the default
+  handle resolver fetch (the SDK's `safeFetchWrap` still wraps that fetch for
+  handles). It allows `GET`/`HEAD`/`POST` with string, `Uint8Array`,
+  `ArrayBuffer`, `URLSearchParams` or `Request` bodies, forwards caller headers
+  except `host`/`connection`/`content-length`/`transfer-encoding` (always
+  setting `Host` from the URL and `accept-encoding: identity`), honors
+  `Request` signal/headers, and caps responses at 16 MiB
+  (`SAFE_OAUTH_FETCH_MAX_BYTES`, for authenticated XRPC blob transfers).
+  Redirects are never auto-followed by Node: `redirect: 'manual'` returns 3xx
+  as-is, `'error'` throws, and the default policy follows only `GET`/`HEAD`
+  redirects (301/302/303/307/308) up to 5 hops, re-validating and DNS-pinning
+  every hop, resolving relative `Location` values, refusing non-HTTPS
+  downgrades, rejecting redirects on `POST` (no body or credential replay), and
+  stripping `authorization`, `dpop`, `cookie` and `proxy-authorization` when
+  crossing origin.
+- `POST /login` rejects scheme-prefixed non-DID input (absolute URLs such as
+  `https://attacker.example`) with the existing `?error=handle` redirect
+  before loading the OAuth client or calling `authorize()`; handles and DIDs
+  remain accepted.
+
+The public-lookup policy intentionally accepts only HTTPS on port 443 and
+`safeFetch` follows no redirects, so a PDS or issuer reachable only over HTTP,
+another port, or a redirect is not fetched. The explicit local PDS/PLC fixture
+(`CHATMO_DEV_PLC_URL` / `allowHttp`) is the only development path that bypasses
+these restrictions, and production builds reject that variable at config load.
 
 ## Request body limits
 
@@ -327,13 +358,16 @@ POSTs are rejected before route handlers run.
 
 ## Production configuration
 
-"Development" is explicit: `astro dev` (`import.meta.env.DEV`) or the local
-PDS/PLC fixture (`CHATMO_DEV_PLC_URL` set). Anything else, including a built
-server started with `pnpm start` or `node dist/server/entry.mjs`, is
-production: `loadConfig()` requires `CHATMO_ORIGIN` to be an `https` origin
-with no port, path, query or credentials, and requires `CHATMO_CLIENT_KEY` to
-be a valid ES256 private JWK whose `kid` and `alg` fields, when present, match
-`chatmo-client-key-1` / `ES256` (`src/server/config.ts`). `pnpm start`
+"Development" is explicit: `astro dev` (`import.meta.env.DEV`). The local
+PDS/PLC fixture flag (`CHATMO_DEV_PLC_URL` set) is honored only in a development
+build; a production build fails fast in `loadConfig()` when it is set (it would
+otherwise allow loopback HTTP, the global fetch and the login-throttle bypass).
+Anything else, including a built server started with `pnpm start` or
+`node dist/server/entry.mjs`, is production: `loadConfig()` requires
+`CHATMO_ORIGIN` to be an `https` origin with no port, path, query or
+credentials, and requires `CHATMO_CLIENT_KEY` to be a valid ES256 private JWK
+whose `kid` and `alg` fields, when present, match `chatmo-client-key-1` /
+`ES256` (`src/server/config.ts`). `pnpm start`
 preflights this in `scripts/start.mjs` before the server listens; starting
 `node dist/server/entry.mjs` directly skips the up-front preflight and runs
 the same validation on first config use. Errors name the variable and never

@@ -1,6 +1,7 @@
 import { Readable } from 'node:stream';
 import { describe, expect, it, vi } from 'vitest';
 import {
+  SAFE_FETCH_MAX_BYTES,
   createPinnedLookup,
   createSafeFetch,
   isPublicIp,
@@ -9,6 +10,7 @@ import {
   type SafeFetchResponse,
   type SafeFetchTransport,
 } from './safe-outbound-fetch';
+import { MAX_AVATAR_BYTES } from './media-limits';
 
 function response(
   status = 200,
@@ -57,9 +59,17 @@ describe('safe outbound fetch', () => {
       '2001:0::1',
       '192.88.99.1',
       '2002:7f00:1::',
+      '::ffff:0:7f00:1',
+      'fec0::1',
+      '2001:2::1',
+      '2001:10::1',
+      '3fff::1',
     ]) {
       expect(isPublicIp(address), address).toBe(false);
     }
+    expect(isPublicIp('::ffff:0:808:808')).toBe(false);
+    expect(isPublicIp('8.8.4.4')).toBe(true);
+    expect(isPublicIp('2606:4700:4700::1111')).toBe(true);
   });
 
   it('rejects unsafe URLs, methods and bodies before DNS or transport', async () => {
@@ -195,5 +205,202 @@ describe('safe outbound fetch', () => {
     const result = await fetch('https://pds.example/xrpc', { method: 'HEAD' });
     expect(result.status).toBe(204);
     expect(result.body).toBeNull();
+  });
+
+  it('rejects canonicalized IP literals, schemes, zones and new blocked IPv6 ranges', async () => {
+    const { lookup, transport, fetch } = harness();
+    for (const url of [
+      'https://2130706433/',
+      'https://0177.0.0.1/',
+      'https://0x7f000001/',
+      'https://127.1/',
+      'https://localhost./',
+      'https://[::ffff:7f00:1]/',
+      'https://[::ffff:0:7f00:1]/',
+      'https://[fe80::1%25eth0]/',
+      'https://[fec0::1]/',
+      'https://[2001:2::1]/',
+      'https://[2001:10::1]/',
+      'https://[3fff::1]/',
+      'file:///etc/passwd',
+      'data:text/plain,hello',
+      'ftp://pds.example/xrpc',
+    ]) {
+      await expect(fetch(url), url).rejects.toThrow();
+    }
+    expect(lookup).not.toHaveBeenCalled();
+    expect(transport).not.toHaveBeenCalled();
+
+    // An explicit default :443 is accepted and follows the pinned path.
+    const allowed = harness();
+    const result = await allowed.fetch('https://pds.example:443/xrpc');
+    expect(result.status).toBe(200);
+    expect(allowed.lookup).toHaveBeenCalledWith('pds.example');
+    expect(allowed.transport).toHaveBeenCalledTimes(1);
+  });
+
+  it('never lets callers override Host or accept-encoding and passes non-2xx through', async () => {
+    const { seen, fetch } = harness();
+    const result = await fetch('https://pds.example/xrpc', {
+      headers: {
+        accept: 'application/json',
+        host: 'evil.example',
+        'accept-encoding': 'gzip',
+      },
+    });
+    expect(result.status).toBe(200);
+    expect(seen[0]?.headers).toEqual({ accept: 'application/json' });
+
+    const notFound = harness(undefined, response(404, 'missing', { 'content-type': 'text/plain' }));
+    const missing = await notFound.fetch('https://pds.example/missing');
+    expect(missing.status).toBe(404);
+    expect(await missing.text()).toBe('missing');
+  });
+
+  it('honours Request input URL, method, headers and signal', async () => {
+    const first = harness();
+    const request = new Request('https://pds.example/xrpc', {
+      headers: { accept: 'application/json', 'user-agent': 'chatmo-request' },
+    });
+    const result = await first.fetch(request);
+    expect(await result.text()).toBe('{"ok":true}');
+    expect(first.seen[0]?.url.href).toBe('https://pds.example/xrpc');
+    expect(first.seen[0]?.headers).toEqual({
+      accept: 'application/json',
+      'user-agent': 'chatmo-request',
+    });
+
+    // init.headers replaces Request.headers per fetch semantics.
+    const override = harness();
+    await override.fetch(request, { headers: { accept: 'application/did+json' } });
+    expect(override.seen[0]?.headers).toEqual({ accept: 'application/did+json' });
+
+    // Request method is still validated (POST rejected before lookup).
+    const postRequest = new Request('https://pds.example/xrpc', {
+      method: 'POST',
+      body: 'x',
+    });
+    const rejected = harness();
+    await expect(rejected.fetch(postRequest)).rejects.toThrow(/method not allowed/);
+    expect(rejected.lookup).not.toHaveBeenCalled();
+
+    // A Request's own signal aborts a pending lookup.
+    let resolveLookup!: (addresses: PinnedAddress[]) => void;
+    let markStarted!: () => void;
+    const started = new Promise<void>((resolve) => {
+      markStarted = resolve;
+    });
+    const slow = createSafeFetch({
+      timeoutMs: 0,
+      lookup: () =>
+        new Promise<PinnedAddress[]>((resolve) => {
+          resolveLookup = resolve;
+          markStarted();
+        }),
+      transport: async () => response(),
+    });
+    const controller = new AbortController();
+    const abortable = new Request('https://pds.example/xrpc', { signal: controller.signal });
+    const pending = slow(abortable);
+    await started;
+    controller.abort();
+    await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+    resolveLookup([{ address: '93.184.216.34', family: 4 }]);
+  });
+
+  it('enforces a response byte cap on declared length and streamed chunks', async () => {
+    expect(SAFE_FETCH_MAX_BYTES).toBeGreaterThanOrEqual(MAX_AVATAR_BYTES);
+    const lookup = async (): Promise<PinnedAddress[]> => [
+      { address: '93.184.216.34', family: 4 },
+    ];
+
+    const under = createSafeFetch({
+      lookup,
+      maxBytes: 5,
+      transport: async () => response(200, 'hello', { 'content-type': 'text/plain' }),
+    });
+    const allowed = await under('https://pds.example/x');
+    expect(await allowed.text()).toBe('hello');
+
+    const declared = createSafeFetch({
+      lookup,
+      maxBytes: 8,
+      transport: async () => response(200, 'hi', { 'content-length': '9' }),
+    });
+    await expect(declared('https://pds.example/x')).rejects.toThrow(/exceeds byte limit/);
+
+    const chunked = createSafeFetch({
+      lookup,
+      maxBytes: 5,
+      transport: async () => ({
+        status: 200,
+        statusText: 'OK',
+        headers: new Headers(),
+        body: Readable.from([Buffer.from('abc'), Buffer.from('def')]),
+      }),
+    });
+    const streamed = await chunked('https://pds.example/x');
+    await expect(streamed.text()).rejects.toThrow(/exceeds byte limit/);
+  });
+
+  it('bounds concurrent DNS lookups and rejects queued lookups on abort', async () => {
+    const pending: Array<{ host: string; resolve: (addresses: PinnedAddress[]) => void }> = [];
+    const lookup = vi.fn(
+      (host: string) =>
+        new Promise<PinnedAddress[]>((resolve) => {
+          pending.push({ host, resolve });
+        }),
+    );
+    const tick = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+    const fetcher = createSafeFetch({
+      lookup,
+      maxConcurrentLookups: 2,
+      timeoutMs: 0,
+      transport: async () => response(),
+    });
+
+    const first = fetcher('https://a.example/x');
+    const second = fetcher('https://b.example/x');
+    const third = fetcher('https://c.example/x');
+    await tick();
+    expect(lookup).toHaveBeenCalledTimes(2);
+    expect(pending.map((entry) => entry.host)).toEqual(['a.example', 'b.example']);
+
+    pending[0]!.resolve([{ address: '93.184.216.34', family: 4 }]);
+    await tick();
+    expect(lookup).toHaveBeenCalledTimes(3);
+    expect(pending.map((entry) => entry.host)).toEqual(['a.example', 'b.example', 'c.example']);
+
+    pending[1]!.resolve([{ address: '93.184.216.34', family: 4 }]);
+    pending[2]!.resolve([{ address: '93.184.216.34', family: 4 }]);
+    expect((await Promise.all([first, second, third])).map((res) => res.status)).toEqual([
+      200, 200, 200,
+    ]);
+
+    // Queued (never started) lookups reject immediately when aborted.
+    const queuedPending: Array<{ host: string; resolve: (addresses: PinnedAddress[]) => void }> = [];
+    const queuedLookup = vi.fn(
+      (host: string) =>
+        new Promise<PinnedAddress[]>((resolve) => {
+          queuedPending.push({ host, resolve });
+        }),
+    );
+    const limited = createSafeFetch({
+      lookup: queuedLookup,
+      maxConcurrentLookups: 1,
+      timeoutMs: 0,
+      transport: async () => response(),
+    });
+    const running = limited('https://one.example/x');
+    await tick();
+    expect(queuedLookup).toHaveBeenCalledTimes(1);
+    const controller = new AbortController();
+    const queued = limited('https://two.example/x', { signal: controller.signal });
+    await tick();
+    controller.abort();
+    await expect(queued).rejects.toMatchObject({ name: 'AbortError' });
+    expect(queuedLookup).toHaveBeenCalledTimes(1);
+    queuedPending[0]!.resolve([{ address: '93.184.216.34', family: 4 }]);
+    expect((await running).status).toBe(200);
   });
 });

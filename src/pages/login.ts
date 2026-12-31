@@ -34,9 +34,17 @@ export const POST: APIRoute = async ({ request, cookies, clientAddress }) => {
   const handle = String(form.get('handle') ?? '').trim();
   if (!handle) return backToSignIn(SIGN_IN_PATHS.error('handle'));
 
+  // The OAuth SDK treats a URL-like authorize() input as a service URL, so
+  // reject absolute URL/scheme input (anything like https://attacker.example)
+  // here; handles and DIDs remain valid identifiers.
+  if (/^[a-z][a-z0-9+.-]*:/i.test(handle) && !/^did:/i.test(handle)) {
+    return backToSignIn(SIGN_IN_PATHS.error('handle'));
+  }
+
   // The local PDS/PLC fixture signs the same seeded accounts in repeatedly
-  // across e2e specs; production never sets CHATMO_DEV_PLC_URL.
-  if (!process.env.CHATMO_DEV_PLC_URL) {
+  // across e2e specs; loadConfig rejects the fixture flag in production builds.
+  const config = loadConfig();
+  if (!(config.isDevelopment && config.devPlcUrl)) {
     const limit = consumeLoginAttempt({ ip: clientIp(request.headers, clientAddress), handle });
     if (!limit.allowed) {
       return new Response('Too many sign-in attempts. Try again later.', {
