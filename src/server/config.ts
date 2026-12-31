@@ -102,8 +102,9 @@ export interface AppConfig {
 }
 
 // Development is explicit: `astro dev` (`import.meta.env.DEV`, replaced at
-// build time) or the local PDS/PLC fixture (`CHATMO_DEV_PLC_URL`). A built
-// server without the fixture is production and validates its key and origin.
+// build time). The local PDS/PLC fixture (`CHATMO_DEV_PLC_URL`) is only
+// allowed in a development build; a production build fails fast if it is set.
+// A built server validates its key and origin.
 function isDevBuild(): boolean {
   // Vite/Astro replaces `import.meta.env.DEV` with a literal at build time.
   // The try/catch keeps this module importable from plain Node (the
@@ -119,7 +120,8 @@ export function isDevelopmentMode(
   env: NodeJS.ProcessEnv = process.env,
   devBuild: boolean = isDevBuild(),
 ): boolean {
-  return devBuild || Boolean(env.CHATMO_DEV_PLC_URL);
+  void env;
+  return devBuild;
 }
 
 function validateProductionOrigin(raw: string | undefined): string {
@@ -204,8 +206,15 @@ export function loadConfig(
   devBuild: boolean = isDevBuild(),
 ): AppConfig {
   // Development only: the local PDS+PLC fixture (scripts/local-pds.mjs).
+  // A production build must never run with the fixture gate enabled: it would
+  // allow loopback HTTP, the global fetch and the login-throttle bypass.
   const devPlcUrl = env.CHATMO_DEV_PLC_URL || undefined;
-  const development = devBuild || Boolean(devPlcUrl);
+  if (devPlcUrl && !devBuild) {
+    throw new Error(
+      'CHATMO_DEV_PLC_URL is only allowed in development (astro dev); unset it for a production build.',
+    );
+  }
+  const development = devBuild;
   const origin = development
     ? (env.CHATMO_ORIGIN ?? 'https://chatmo.localtest.me').replace(/\/$/, '')
     : validateProductionOrigin(env.CHATMO_ORIGIN);
@@ -330,7 +339,7 @@ export function loadClientJwk(
   devBuild: boolean = isDevBuild(),
 ): Record<string, unknown> | null {
   if (env.CHATMO_CLIENT_KEY) return parseClientJwk(env.CHATMO_CLIENT_KEY, 'CHATMO_CLIENT_KEY');
-  const development = devBuild || Boolean(env.CHATMO_DEV_PLC_URL);
+  const development = devBuild;
   if (!development) {
     throw new Error(
       'CHATMO_CLIENT_KEY is required in production: set it to the confidential client private JWK JSON (value not shown).',

@@ -23,7 +23,7 @@ import {
   type SpaceCredentialProvider,
 } from '@atproto/lex-space';
 import { createDidResolver, type AtprotoDidResolver } from '@atproto-labs/did-resolver';
-import { safeFetch } from './safe-outbound-fetch';
+import { safeFetch, asBindableFetch } from './safe-outbound-fetch';
 import { isExpectedSessionError, type NodeOAuthClient } from '@atproto/oauth-client-node';
 import { oauthClient } from './oauth';
 import {
@@ -457,7 +457,7 @@ export function createSpaceService(
     // private-IP-blocking fetch; the dev fixture keeps its loopback resolver.
     const resolver =
       getDidResolver() ??
-      (didResolver = createDidResolver({ fetch: safeFetch as never, allowHttp: false }));
+      (didResolver = createDidResolver({ fetch: asBindableFetch(safeFetch), allowHttp: false }));
     publicProfiles = createPublicProfileService({
       resolveDid: (subjectDid, options) => resolver.resolve(subjectDid as never, options),
       allowHttp: Boolean(devPlcUrl),

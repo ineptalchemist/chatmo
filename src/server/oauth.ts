@@ -11,7 +11,8 @@ import {
   type AppConfig,
 } from './config';
 import { createSqliteSessionStore, sessionStore, stateStore, type Store } from './stores';
-import { safeFetch } from './safe-outbound-fetch';
+import { safeFetch, asBindableFetch } from './safe-outbound-fetch';
+import { safeOAuthFetch } from './safe-oauth-fetch';
 import { SessionCipher } from './session-cipher';
 import type { NodeSavedSession, NodeSavedState } from '@atproto/oauth-client-node';
 
@@ -51,9 +52,11 @@ async function keyset(config: AppConfig): Promise<JoseKey[]> {
 export async function createOAuthClient(deps: OAuthClientDeps = {}): Promise<NodeOAuthClient> {
   const config = deps.config ?? loadConfig();
   // Production DID resolution (PLC and did:web documents) uses the hardened
-  // fetch; the dev fixture keeps its loopback HTTP resolver. The OAuth client's
-  // handle resolver already applies safeFetchWrap, and PDS endpoint metadata
-  // calls still use the client's own fetch (not part of the public-lookup path).
+  // GET/HEAD fetch; the dev fixture keeps its loopback HTTP resolver. In
+  // production the OAuth client itself (metadata discovery, PAR, token/session
+  // requests and the default handle resolver) also uses a hardened fetch with
+  // POST support and bounded redirects; tests may inject deps.fetch, and the
+  // dev fixture keeps the default fetch for its loopback HTTP PDS/PLC.
   const didResolver = deps.didResolver
     ?? (config.isDevelopment
       ? createDidResolver(
@@ -61,7 +64,8 @@ export async function createOAuthClient(deps: OAuthClientDeps = {}): Promise<Nod
             ? { plcDirectoryUrl: config.devPlcUrl, allowHttp: true }
             : { allowHttp: true },
         )
-      : createDidResolver({ fetch: safeFetch as never, allowHttp: false }));
+      : createDidResolver({ fetch: asBindableFetch(safeFetch), allowHttp: false }));
+  const clientFetch = deps.fetch ?? (config.isDevelopment ? undefined : safeOAuthFetch);
   return new NodeOAuthClient({
     clientMetadata: {
       client_id: config.clientId,
@@ -83,7 +87,7 @@ export async function createOAuthClient(deps: OAuthClientDeps = {}): Promise<Nod
       ? createSqliteSessionStore({ cipher: new SessionCipher(config.sessionCipher) })
       : sessionStore),
     requestLock: requestLocalLock,
-    ...(deps.fetch ? { fetch: deps.fetch } : {}),
+    ...(clientFetch ? { fetch: clientFetch } : {}),
     didResolver,
     ...(config.devPlcUrl
       ? {

@@ -160,3 +160,53 @@ describe('POST /login rate limit', () => {
     expect(authorize).toHaveBeenCalledTimes(12);
   });
 });
+
+describe('POST /login identifier restriction', () => {
+  let authorize: ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    vi.stubEnv('CHATMO_ORIGIN', 'https://chatmo.example');
+    vi.stubEnv('CHATMO_DEV_PLC_URL', '');
+    mockedOAuthClient.mockReset();
+    authorize = vi.fn(async () => new URL('https://pds.example/authorize'));
+    mockedOAuthClient.mockResolvedValue({ authorize } as never);
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it('rejects absolute URL and other scheme input before authorize or client loading', async () => {
+    for (const input of [
+      'https://attacker.example',
+      'http://attacker.example/path',
+      'HTTPS://attacker.example',
+      'ftp://attacker.example',
+      'file:///etc/passwd',
+      'javascript:alert(1)',
+      'data:text/plain,hi',
+      'at://attacker.example/x',
+    ]) {
+      const response = await callLogin(input);
+      expect(response.status, input).toBe(303);
+      expect(response.headers.get('location'), input).toBe(
+        'https://chatmo.example/?error=handle',
+      );
+    }
+    expect(mockedOAuthClient).not.toHaveBeenCalled();
+    expect(authorize).not.toHaveBeenCalled();
+  });
+
+  it('still accepts handles and DIDs', async () => {
+    const handleResponse = await callLogin('alice.test');
+    expect(handleResponse.status).toBe(302);
+    expect(authorize).toHaveBeenCalledWith('alice.test', expect.any(Object));
+
+    const didResponse = await callLogin('did:plc:abcdefghijklmnopqrstuvwx');
+    expect(didResponse.status).toBe(302);
+    expect(authorize).toHaveBeenCalledWith(
+      'did:plc:abcdefghijklmnopqrstuvwx',
+      expect.any(Object),
+    );
+  });
+});

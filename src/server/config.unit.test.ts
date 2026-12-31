@@ -388,10 +388,10 @@ describe('production configuration (#65)', () => {
     }
   });
 
-  it('defines development explicitly as astro dev or the local PDS fixture', () => {
+  it('defines development explicitly as astro dev and rejects the fixture flag in production builds', () => {
     expect(isDevelopmentMode({}, true)).toBe(true);
     expect(isDevelopmentMode({}, false)).toBe(false);
-    expect(isDevelopmentMode({ CHATMO_DEV_PLC_URL: 'http://127.0.0.1:1' }, false)).toBe(true);
+    expect(isDevelopmentMode({ CHATMO_DEV_PLC_URL: 'http://127.0.0.1:1' }, false)).toBe(false);
 
     const dev = loadConfig({ CHATMO_SESSION_KEY: sessionKey }, true);
     expect(dev.origin).toBe('https://chatmo.localtest.me');
@@ -399,9 +399,26 @@ describe('production configuration (#65)', () => {
 
     const fixtureDev = loadConfig(
       { CHATMO_DEV_PLC_URL: 'http://127.0.0.1:1', CHATMO_SESSION_KEY: sessionKey },
-      false,
+      true,
     );
     expect(fixtureDev.isDevelopment).toBe(true);
     expect(fixtureDev.devPlcUrl).toBe('http://127.0.0.1:1');
+
+    expect(() =>
+      loadConfig({ CHATMO_DEV_PLC_URL: 'http://127.0.0.1:1' }, false),
+    ).toThrow(/CHATMO_DEV_PLC_URL.*development/);
+
+    // Even a fully valid production config must fail fast on the fixture flag.
+    expect(() =>
+      loadConfig(
+        {
+          CHATMO_DEV_PLC_URL: 'http://127.0.0.1:1',
+          CHATMO_ORIGIN: origin,
+          CHATMO_CLIENT_KEY: JSON.stringify(validEs256Jwk()),
+          CHATMO_SESSION_KEY: sessionKey,
+        },
+        false,
+      ),
+    ).toThrow(/CHATMO_DEV_PLC_URL.*development/);
   });
 });

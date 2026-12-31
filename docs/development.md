@@ -297,10 +297,11 @@ restores from `sessionStorage` on `astro:page-load` (`.rail-track`
 
 ## Production vs development configuration
 
-"Development" is explicit: `astro dev` (`import.meta.env.DEV`) or the local
-PDS/PLC fixture (`CHATMO_DEV_PLC_URL` set). A built server started with
-`pnpm start` (or `node dist/server/entry.mjs`) without the fixture is
-production:
+"Development" is explicit: `astro dev` (`import.meta.env.DEV`). The local
+PDS/PLC fixture flag (`CHATMO_DEV_PLC_URL` set) is honored only in a
+development build; a production build started with `pnpm start` (or
+`node dist/server/entry.mjs`) fails fast if the variable is still set. A built
+server without the fixture is production:
 
 - `CHATMO_ORIGIN` is required and must be an `https` origin with no port, path,
   query or credentials (for example `https://chatmo.example`).
@@ -323,7 +324,9 @@ production:
   so they use a one-hour cache rather than the one-year immutable policy
   reserved for Vite-hashed `/_astro/` files (#108).
 - Development (`astro dev`, `pnpm dev`, `pnpm e2e`, the cloudflared smoke run)
-  keeps the dev default origin and may generate/read `.dev-keys/client-key.json`.
+  keeps the dev default origin, may set `CHATMO_DEV_PLC_URL` for the local
+  PDS/PLC fixture (e2e runs `astro dev`), and may generate/read
+  `.dev-keys/client-key.json`.
 
 ## Production deployment
 
