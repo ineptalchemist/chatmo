@@ -7,6 +7,7 @@
 // `messages-hub:send`. Bundled via MessagesHub.astro; ClientRouter-safe with
 // AbortController teardown.
 import { registerPageRuntime } from '../layouts/page-runtime';
+import { prefersReducedMotion } from '../layouts/smooth-scroll';
 import { newSubmissionId } from '../../shared/story-submission';
 import { matchesRecipientQuery, normalizeSearchText } from './compose-recipient-search';
 import { submitMutation } from './mutation-client';
@@ -103,10 +104,14 @@ function hubRuntime(): HubRuntime {
   return (win.__chatmoMessagesHubRuntime ??= { roots: new Map() });
 }
 
-function prefersReducedMotion(): boolean {
-  if (document.documentElement.dataset.reducedMotion === 'true') return true;
-  return Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
-}
+const ABSOLUTE_TIME_FORMAT = new Intl.DateTimeFormat('en-US', {
+  month: 'short',
+  day: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+  hour12: false,
+  timeZone: 'UTC',
+});
 
 function bubbleEase(t: number): number {
   // Critically-damped spring step response, normalized to settle at t=1:
@@ -134,14 +139,7 @@ function clamp01(value: number): number {
 function absoluteTime(stamp: string): string {
   const date = new Date(stamp);
   if (Number.isNaN(date.valueOf())) return stamp;
-  return new Intl.DateTimeFormat('en-US', {
-    month: 'short',
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-    timeZone: 'UTC',
-  }).format(date);
+  return ABSOLUTE_TIME_FORMAT.format(date);
 }
 
 function relativeTime(stamp: string): string {
@@ -1162,6 +1160,13 @@ function setupHub(root: HTMLElement): void {
     resizeObserver.observe(root);
     signal.addEventListener('abort', () => resizeObserver.disconnect());
   }
+  signal.addEventListener('abort', () => {
+    cancelMorph();
+    if (viewportFrame) {
+      cancelAnimationFrame(viewportFrame);
+      viewportFrame = 0;
+    }
+  });
   window.addEventListener('resize', scheduleExpandedSync, { passive: true, signal });
   window.visualViewport?.addEventListener('resize', scheduleExpandedSync, { passive: true, signal });
   window.visualViewport?.addEventListener('scroll', scheduleExpandedSync, { passive: true, signal });
