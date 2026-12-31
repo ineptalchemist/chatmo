@@ -14,7 +14,6 @@ import {
   type SafeFetchResponse,
   type SafeFetchTransport,
 } from './safe-outbound-fetch';
-import { MAX_AVATAR_BYTES } from './media-limits';
 
 function response(
   status = 200,
@@ -313,7 +312,7 @@ describe('safe outbound fetch', () => {
   });
 
   it('enforces a response byte cap on declared length and streamed chunks', async () => {
-    expect(SAFE_FETCH_MAX_BYTES).toBeGreaterThanOrEqual(MAX_AVATAR_BYTES);
+    expect(SAFE_FETCH_MAX_BYTES).toBe(8 * 1024 * 1024);
     const lookup = async (): Promise<PinnedAddress[]> => [
       { address: '93.184.216.34', family: 4 },
     ];
@@ -326,13 +325,18 @@ describe('safe outbound fetch', () => {
     const allowed = await under('https://pds.example/x');
     expect(await allowed.text()).toBe('hello');
 
+    const declaredReply = response(200, 'hi', { 'content-length': '9' });
+    const declaredDestroy = vi.spyOn(declaredReply.body!, 'destroy');
     const declared = createSafeFetch({
       lookup,
       maxBytes: 8,
-      transport: async () => response(200, 'hi', { 'content-length': '9' }),
+      transport: async () => declaredReply,
     });
     await expect(declared('https://pds.example/x')).rejects.toThrow(/exceeds byte limit/);
+    expect(declaredDestroy).toHaveBeenCalled();
 
+    const chunkedBody = Readable.from([Buffer.from('abc'), Buffer.from('def')]);
+    const chunkedDestroy = vi.spyOn(chunkedBody, 'destroy');
     const chunked = createSafeFetch({
       lookup,
       maxBytes: 5,
@@ -340,11 +344,12 @@ describe('safe outbound fetch', () => {
         status: 200,
         statusText: 'OK',
         headers: new Headers(),
-        body: Readable.from([Buffer.from('abc'), Buffer.from('def')]),
+        body: chunkedBody,
       }),
     });
     const streamed = await chunked('https://pds.example/x');
     await expect(streamed.text()).rejects.toThrow(/exceeds byte limit/);
+    expect(chunkedDestroy).toHaveBeenCalled();
   });
 
   it('bounds concurrent DNS lookups and rejects queued lookups on abort', async () => {

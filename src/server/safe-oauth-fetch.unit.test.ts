@@ -269,7 +269,7 @@ describe('safe OAuth fetch', () => {
   });
 
   it('enforces response byte caps on declared and streamed bodies', async () => {
-    expect(SAFE_OAUTH_FETCH_MAX_BYTES).toBeGreaterThanOrEqual(8 * 1024 * 1024);
+    expect(SAFE_OAUTH_FETCH_MAX_BYTES).toBe(16 * 1024 * 1024);
     const lookup = async (): Promise<PinnedAddress[]> => PUBLIC_ADDRESSES;
 
     const under = createSafeOAuthFetch({
@@ -279,13 +279,18 @@ describe('safe OAuth fetch', () => {
     });
     expect(await (await under('https://pds.example/x')).text()).toBe('hello');
 
+    const declaredReply = response(200, 'hi', { 'content-length': '9' });
+    const declaredDestroy = vi.spyOn(declaredReply.body!, 'destroy');
     const declared = createSafeOAuthFetch({
       lookup,
       maxBytes: 8,
-      transport: async () => response(200, 'hi', { 'content-length': '9' }),
+      transport: async () => declaredReply,
     });
     await expect(declared('https://pds.example/x')).rejects.toThrow(/exceeds byte limit/);
+    expect(declaredDestroy).toHaveBeenCalled();
 
+    const chunkedBody = Readable.from([Buffer.from('abc'), Buffer.from('def')]);
+    const chunkedDestroy = vi.spyOn(chunkedBody, 'destroy');
     const chunked = createSafeOAuthFetch({
       lookup,
       maxBytes: 5,
@@ -293,11 +298,12 @@ describe('safe OAuth fetch', () => {
         status: 200,
         statusText: 'OK',
         headers: new Headers(),
-        body: Readable.from([Buffer.from('abc'), Buffer.from('def')]),
+        body: chunkedBody,
       }),
     });
     const streamed = await chunked('https://pds.example/x');
     await expect(streamed.text()).rejects.toThrow(/exceeds byte limit/);
+    expect(chunkedDestroy).toHaveBeenCalled();
   });
 
   it('honours Request input headers and signal', async () => {
@@ -433,14 +439,14 @@ describe('safe OAuth fetch', () => {
     expect(lateDestroy).toHaveBeenCalled();
   });
 
-  it('uses a separate 30 s default deadline for authenticated OAuth traffic', async () => {
-    expect(SAFE_OAUTH_FETCH_TIMEOUT_MS).toBe(30_000);
+  it('uses a separate 120 s default hard deadline for authenticated OAuth traffic', async () => {
+    expect(SAFE_OAUTH_FETCH_TIMEOUT_MS).toBe(120_000);
     expect(SAFE_FETCH_TIMEOUT_MS).toBe(10_000);
     const timeoutSpy = vi.spyOn(AbortSignal, 'timeout');
     try {
       const { fetch } = harness();
       await fetch('https://pds.example/x');
-      expect(timeoutSpy).toHaveBeenCalledWith(30_000);
+      expect(timeoutSpy).toHaveBeenCalledWith(120_000);
     } finally {
       timeoutSpy.mockRestore();
     }

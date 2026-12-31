@@ -299,9 +299,10 @@ restores from `sessionStorage` on `astro:page-load` (`.rail-track`
 
 "Development" is explicit: `astro dev` (`import.meta.env.DEV`). The local
 PDS/PLC fixture flag (`CHATMO_DEV_PLC_URL` set) is honored only in a
-development build; a production build started with `pnpm start` (or
-`node dist/server/entry.mjs`) fails fast if the variable is still set. A built
-server without the fixture is production:
+development build. `pnpm start` rejects it in the up-front preflight; a built
+server started directly with `node dist/server/entry.mjs` skips that preflight
+but `loadConfig()` throws on first config read if it is set. A built server is
+production:
 
 - `CHATMO_ORIGIN` is required and must be an `https` origin with no port, path,
   query or credentials (for example `https://chatmo.example`).

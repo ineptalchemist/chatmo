@@ -24,6 +24,7 @@ import {
 } from '@atproto/lex-space';
 import { createDidResolver, type AtprotoDidResolver } from '@atproto-labs/did-resolver';
 import { safeFetch, asBindableFetch } from './safe-outbound-fetch';
+import { safeOAuthFetch } from './safe-oauth-fetch';
 import { isExpectedSessionError, type NodeOAuthClient } from '@atproto/oauth-client-node';
 import { oauthClient } from './oauth';
 import {
@@ -186,6 +187,8 @@ export async function restoreVerifiedOAuthSession(
       if (!(await sessionHasCurrentScope(session))) {
         return { status: 'scope-miss', restored: null };
       }
+      // lex-client builds its agent around the OAuth session; requests use
+      // session.fetchHandler (the hardened OAuth fetch in production).
       return { status: 'ok', restored: { session, lexClient: new Client(session as never) } };
     }),
   );
@@ -435,13 +438,44 @@ export function createSpaceService(
   const getLegacyFriends = (): LegacyFriendsStore =>
     (legacyFriendsStore ??= getLegacyFriendsStore());
   const clock = deps.now ?? Date.now;
-  let didResolver: AtprotoDidResolver | undefined;
+  let devDidResolver: AtprotoDidResolver | undefined;
+  let hardenedDidResolver: AtprotoDidResolver | undefined;
+  function devPlcFixtureUrl(): string | undefined {
+    return deps.devPlcUrl ?? loadConfig().devPlcUrl;
+  }
   function getDidResolver(): AtprotoDidResolver | undefined {
     if (deps.didResolver) return deps.didResolver;
-    const devPlcUrl = deps.devPlcUrl ?? loadConfig().devPlcUrl;
+    const devPlcUrl = devPlcFixtureUrl();
     if (!devPlcUrl) return undefined;
-    didResolver ??= createDidResolver({ plcDirectoryUrl: devPlcUrl, allowHttp: true });
-    return didResolver;
+    devDidResolver ??= createDidResolver({ plcDirectoryUrl: devPlcUrl, allowHttp: true });
+    return devDidResolver;
+  }
+  // Production DID resolution (PLC and did:web) uses the pinned,
+  // private-IP-blocking fetch; the dev fixture keeps its loopback resolver.
+  function getHardenedDidResolver(): AtprotoDidResolver {
+    hardenedDidResolver ??= createDidResolver({
+      fetch: asBindableFetch(safeFetch),
+      allowHttp: false,
+    });
+    return hardenedDidResolver;
+  }
+  function spaceDidResolver(): AtprotoDidResolver {
+    return getDidResolver() ?? getHardenedDidResolver();
+  }
+  // Space clients resolve member/space-authority DIDs and send credential and
+  // cross-repo XRPC requests to hosts named by those DID documents. Production
+  // and plain dev use the hardened resolver plus safeOAuthFetch (POST support,
+  // bounded redirects); the explicit dev PLC fixture needs its loopback HTTP
+  // resolver and the SDK default global fetch.
+  function spaceClientTransport(): {
+    didResolver: AtprotoDidResolver;
+    fetch?: typeof globalThis.fetch;
+  } {
+    const devPlcUrl = devPlcFixtureUrl();
+    return {
+      didResolver: spaceDidResolver(),
+      ...(devPlcUrl ? {} : { fetch: safeOAuthFetch as unknown as typeof globalThis.fetch }),
+    };
   }
 
   // Public handle + Bluesky profile lookup (issue #76). Bounded TTL cache in
@@ -452,14 +486,10 @@ export function createSpaceService(
   function getPublicProfiles(): PublicProfileService {
     if (deps.publicProfiles) return deps.publicProfiles;
     if (publicProfiles) return publicProfiles;
-    const devPlcUrl = deps.devPlcUrl ?? loadConfig().devPlcUrl;
-    // Production resolves did:web and PLC documents through the pinned,
-    // private-IP-blocking fetch; the dev fixture keeps its loopback resolver.
-    const resolver =
-      getDidResolver() ??
-      (didResolver = createDidResolver({ fetch: asBindableFetch(safeFetch), allowHttp: false }));
+    const devPlcUrl = devPlcFixtureUrl();
     publicProfiles = createPublicProfileService({
-      resolveDid: (subjectDid, options) => resolver.resolve(subjectDid as never, options),
+      resolveDid: (subjectDid, options) =>
+        spaceDidResolver().resolve(subjectDid as never, options),
       allowHttp: Boolean(devPlcUrl),
     });
     return publicProfiles;
@@ -622,7 +652,7 @@ export function createSpaceService(
     if (!target) return null;
     const space = SpaceClient.openSpace(communitySpace, target, {
       agent: lexClient.agent,
-      didResolver: getDidResolver(),
+      ...spaceClientTransport(),
       credentialProvider: credentialProviderFor(lexClient.agent),
     });
     return { space, lexClient };
@@ -1623,7 +1653,7 @@ export function createSpaceService(
       const renew = Boolean(options.renew || current.credential?.needsRenewal);
       perfCounter(renew ? 'credential.renew' : 'credential.mint');
       const mint = buildSpaceCredentialProvider({
-        didResolver: getDidResolver(),
+        ...spaceClientTransport(),
         delegationTokenProvider: delegationTokenProviderFor(agent),
       });
       const promise = perfSpan('external.space.credential', () => mint(space, { ...options, renew })).then(
@@ -1651,7 +1681,7 @@ export function createSpaceService(
       personalSpaceUriFor(ownerDid) as SpaceRefString,
       {
         agent: lexClient.agent,
-        didResolver: getDidResolver(),
+        ...spaceClientTransport(),
         credentialProvider: credentialProviderFor(lexClient.agent),
       },
     );
@@ -1777,6 +1807,8 @@ export function createSpaceService(
     }
     try {
       const uri = opened?.uri ?? personalSpaceUriFor(viewerDid);
+      // SpaceManager only takes an agent and routes through the same
+      // lexClient/session fetchHandler.
       const manager = await SpaceManager.open(restored.lexClient.agent, uri as SpaceRefString, {
         policies: [MemberspacePolicyManager],
       });
@@ -1892,7 +1924,7 @@ export function createSpaceService(
       lexClient.agent,
       communitySpace,
       { policy: memberspace.policy.$build({}) },
-      { didResolver: getDidResolver(), credentialProvider: credentialProviderFor(lexClient.agent) },
+      { ...spaceClientTransport(), credentialProvider: credentialProviderFor(lexClient.agent) },
     );
     invalidateOwnHalfRequestState(did);
     return { uri: created.uri, space: created as SpaceClient<typeof communitySpace> };
@@ -2122,7 +2154,7 @@ export function createSpaceService(
       if (!ownUri) return;
       const space = SpaceClient.openSpace(communitySpace, ownUri, {
         agent: restored.lexClient.agent,
-        didResolver: getDidResolver(),
+        ...spaceClientTransport(),
         credentialProvider: credentialProviderFor(restored.lexClient.agent),
       });
       await space.authorize();
@@ -2181,7 +2213,7 @@ export function createSpaceService(
       if (!own) return result;
       space = SpaceClient.openSpace(communitySpace, own, {
         agent: restored.lexClient.agent,
-        didResolver: getDidResolver(),
+        ...spaceClientTransport(),
         credentialProvider: credentialProviderFor(restored.lexClient.agent),
       });
       await space.authorize();
@@ -2612,7 +2644,7 @@ export function createSpaceService(
   ): SpaceClient<typeof directSpace> {
     return SpaceClient.openSpace(directSpace, spaceUri as SpaceRefString, {
       agent: lexClient.agent,
-      didResolver: getDidResolver(),
+      ...spaceClientTransport(),
       credentialProvider: credentialProviderFor(lexClient.agent),
     });
   }
@@ -2741,7 +2773,7 @@ export function createSpaceService(
           skey: pairDirectKey(did, peerDid) as never,
         },
         {
-          didResolver: getDidResolver(),
+          ...spaceClientTransport(),
           credentialProvider: credentialProviderFor(lexClient.agent),
         },
       );

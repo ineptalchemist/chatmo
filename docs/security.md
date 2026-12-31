@@ -236,7 +236,7 @@ therefore cannot be signed into the attacker's account.
 
 Web app sessions keep the 30-day absolute lifetime and additionally expire
 after 7 days without activity (`SESSION_IDLE_TTL_MS` in
-`src/server/session.ts`). A successful resolve updates `last_used_at`; a request
+`src/server/session-ttl.ts`, re-exported by `src/server/session.ts`). A successful resolve updates `last_used_at`; a request
 whose row has been idle for exactly 7 days (or reached its absolute expiry) is
 treated as signed out, and the row is deleted. `/settings/sessions` deletes and
 omits idle rows, and active-session counts ignore them, so signing out revokes
@@ -251,18 +251,19 @@ budget before resolving the handle or creating OAuth state
 (`src/server/login-rate-limit.ts`). Defaults are 20 attempts per IP and 10 per
 handle in ten minutes; over-limit requests get a plain `429` with `Retry-After`
 (the longest remaining delay across the blocked buckets) and the fixed message
-“Too many sign-in attempts. Try again later.” Every processed (non-throttled)
-non-empty attempt, successful or failed, consumes both buckets; throttled
-requests return before recording and consume neither. The handle bucket is
-global across IPs, so ten attempts can temporarily lock a known handle for
-everyone for up to ten minutes; this is the deliberate trade-off for a narrow
-alpha. The limiter is single-process in-memory state: a map of SHA-256 bucket
-keys on the single web process, bounded to 10,000 keys with no raw IP or handle
-stored, and a restart clears all budgets. At the 10,000-key cap,
-least-recently-used buckets are evicted to make room, including live counters,
-so a distributed flood of new keys can reset active counters (accepted for the
-alpha). Empty-handle requests take the existing `?error=handle` redirect and do
-not consume budget.
+“Too many sign-in attempts. Try again later.” Empty-handle requests and
+scheme-prefixed non-DID handles (such as `https://attacker.example`) redirect to
+`?error=handle` before `consumeLoginAttempt`, so they consume no budget. Every
+processed non-throttled non-empty attempt that reaches the limiter, successful
+or failed, consumes both buckets; throttled requests return before recording
+and consume neither. The handle bucket is global across IPs, so ten attempts
+can temporarily lock a known handle for everyone for up to ten minutes; this is
+the deliberate trade-off for a narrow alpha. The limiter is single-process
+in-memory state: a map of SHA-256 bucket keys on the single web process, bounded
+to 10,000 keys with no raw IP or handle stored, and a restart clears all
+budgets. At the 10,000-key cap, least-recently-used buckets are evicted to make
+room, including live counters, so a distributed flood of new keys can reset
+active counters (accepted for the alpha).
 The local PDS/PLC fixture (`CHATMO_DEV_PLC_URL`, used by `pnpm dev:seeded` and
 e2e) bypasses this in-memory throttle in a development build so the same seeded
 accounts can sign in repeatedly; a production build rejects that variable at
@@ -279,8 +280,14 @@ and per-DID invite caps still apply).
 
 ## Outbound requests (SSRF)
 
-Two hardened fetches cover outbound server requests to member- or
-OAuth-derived URLs. Both share the policy in `src/server/safe-outbound-fetch.ts`:
+Two hardened fetches cover server outbound requests to member- or OAuth-derived
+URLs in production: public lookups, service-auth issuer documents, production
+OAuth and public-profile DID resolution, the production OAuth client/session
+and default handle resolver, and production lex-space space-client and
+credential DID resolution plus cross-repo/credential XRPC requests
+(`SpaceClient.openSpace`, `SpaceClient.createSpace` and
+`buildSpaceCredentialProvider` in `src/server/space.ts`). Both share the policy
+in `src/server/safe-outbound-fetch.ts`:
 HTTPS on port 443 only, no credentials in the URL, public IP literals and DNS
 answers only (loopback/private/CGNAT/link-local/documentation/benchmarking/
 multicast/reserved IPv4; IPv6 loopback, ULA, link-local, site-local,
@@ -288,9 +295,10 @@ IPv4-mapped and IPv4-translated, NAT64 and local-use NAT64, Teredo, 6to4,
 ORCHID, benchmarking and documentation prefixes), validated addresses pinned
 for the socket lookup so a second DNS answer cannot rebind, a hard deadline
 composed with any caller signal (10 s for public lookups via
-`SAFE_FETCH_TIMEOUT_MS`; 30 s for OAuth traffic via `SAFE_OAUTH_FETCH_TIMEOUT_MS`
-so authenticated XRPC blob transfers up to 10 MiB fit in one
-DNS+connect+upload+download window), `Accept-Encoding: identity` with no
+`SAFE_FETCH_TIMEOUT_MS`; 120 s for OAuth traffic via `SAFE_OAUTH_FETCH_TIMEOUT_MS`,
+covering an authenticated 10 MiB XRPC blob transfer at roughly 0.7 Mbps while
+remaining a hard deadline for one DNS+connect+upload+download window),
+`Accept-Encoding: identity` with no
 compressed-body decoding, and a bounded DNS lookup gate per fetch instance
 (default 8 concurrent lookups each, so up to 16 across both, because the default
 lookup runs on libuv's `getaddrinfo` thread pool; queued lookups honor abort
@@ -298,9 +306,10 @@ immediately, and a running lookup releases its slot when it settles).
 
 - `safeFetch` (`src/server/safe-outbound-fetch.ts`) backs public
   handle/profile/avatar lookups (`src/server/public-profiles.ts`), the
-  service-auth issuer resolver (`src/server/service-auth.ts`), and production
-  public-profile and OAuth DID resolution (`src/server/space.ts`,
-  `src/server/oauth.ts`, including `did:web`). It allows `GET`/`HEAD` only,
+  service-auth issuer resolver (`src/server/service-auth.ts`), production
+  public-profile, OAuth and lex-space space-client/credential DID resolution
+  (`src/server/space.ts`, `src/server/oauth.ts`, including `did:web`). It allows
+  `GET`/`HEAD` only,
   accepts no request body, forwards only `accept` and
   `user-agent` from the caller (Host and accept-encoding are fixed by the
   transport), rejects redirect statuses (301/302/303/307/308; other 3xx such as
@@ -314,14 +323,20 @@ immediately, and a running lookup releases its slot when it settles).
   production `NodeOAuthClient` in `src/server/oauth.ts`, covering metadata
   discovery, PAR, token/revocation, session XRPC requests and the default
   handle resolver fetch (the SDK's `safeFetchWrap` still wraps that fetch for
-  handles). It allows `GET`/`HEAD`/`POST` with string, `Uint8Array`,
+  handles), and to production lex-space `SpaceClient.openSpace`,
+  `SpaceClient.createSpace` and `buildSpaceCredentialProvider` calls in
+  `src/server/space.ts` for space credential exchanges and cross-repo/target-PDS
+  XRPC requests. `SpaceManager.open` and other lex-client calls use the OAuth
+  session's fetch handler, which is `safeOAuthFetch` in production. It allows
+  `GET`/`HEAD`/`POST` with string, `Uint8Array`,
   `ArrayBuffer`, `URLSearchParams`, `Blob` (read via `arrayBuffer`) or `Request`
   bodies; `URLSearchParams` gets the fetch default
   `content-type: application/x-www-form-urlencoded;charset=UTF-8` when the caller
   supplies none, while `FormData` and `ReadableStream` bodies are rejected (not
   used by this app). It forwards caller headers except
-  `host`/`connection`/`content-length`/`transfer-encoding` (always setting `Host`
-  from the URL and `accept-encoding: identity`), honors `Request`
+  `host`/`connection`/`content-length`/`transfer-encoding`/`accept-encoding`
+  (stripping the caller's value and always setting `Host` from the URL and
+  `accept-encoding: identity`), honors `Request`
   signal/headers, treats `HEAD`/204/205/304 as empty-body responses, and caps
   responses at 16 MiB (`SAFE_OAUTH_FETCH_MAX_BYTES`, covering authenticated XRPC
   blob uploads/downloads up to 10 MiB). Only 301/302/303/307/308 are redirects;
@@ -341,11 +356,16 @@ The public-lookup policy intentionally accepts only HTTPS on port 443 and
 `safeFetch` never follows redirects, so a production server will not fetch a
 PDS or issuer reachable only over HTTP, another port, or a redirect. Hardening
 is tied to production builds: a development build (`astro dev`) uses the dev
-DID resolver, the default OAuth client fetch and `allowHttp`, bypassing these
-restrictions so local loopback fixtures work. `CHATMO_DEV_PLC_URL` is
-additionally only allowed in development builds and enables the local PDS/PLC
-fixture (loopback HTTP PDS/PLC and the login-throttle bypass); production builds
-reject that variable at config load.
+OAuth DID resolver (`allowHttp: true`, pointing at the real PLC unless the
+fixture is set) and the default OAuth client fetch and `allowHttp`, so local
+loopback sign-in works. Public-profile and lex-space outbound requests still use
+the hardened DID resolver and `safeOAuthFetch` in plain `astro dev` without the
+fixture; setting `CHATMO_DEV_PLC_URL` switches public profiles and lex-space to
+the dev PLC/loopback resolver (`plcDirectoryUrl: CHATMO_DEV_PLC_URL`,
+`allowHttp: true`) and the default global fetch so the loopback HTTP fixture
+works. `CHATMO_DEV_PLC_URL` is only allowed in development builds and also
+enables the local PDS/PLC fixture (loopback HTTP PDS/PLC and the login-throttle
+bypass); production builds reject that variable at config load.
 
 ## Request body limits
 

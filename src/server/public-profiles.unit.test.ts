@@ -496,10 +496,12 @@ describe('public profile service', () => {
 
   it('does not follow a redirecting PDS response', async () => {
     const calls: string[] = [];
+    const inits: Array<RequestInit | undefined> = [];
     const service = createPublicProfileService({
       resolveDid: async (did) => didDoc(did, 'redirect.test'),
-      fetch: async (url) => {
+      fetch: async (url, init) => {
         calls.push(url);
+        inits.push(init);
         return new Response(null, {
           status: 302,
           headers: { location: 'https://127.0.0.1/private' },
@@ -508,5 +510,7 @@ describe('public profile service', () => {
     });
     expect(await service.lookup(DID)).toEqual({ handle: 'redirect.test' });
     expect(calls).toHaveLength(1);
+    expect(inits).toHaveLength(1);
+    expect(inits[0]?.redirect).toBeUndefined();
   });
 });

@@ -51,10 +51,11 @@ export interface SafeOAuthFetchOptions {
   maxRedirects?: number;
 }
 
-// 30 s: authenticated XRPC blob uploads/downloads up to MAX_MEDIA_BLOB_BYTES
+// 120 s: authenticated XRPC blob uploads/downloads up to MAX_MEDIA_BLOB_BYTES
 // (10 MiB) run through this fetch and share one DNS+connect+upload+download
-// deadline. Public lookups keep the tighter 10 s SAFE_FETCH_TIMEOUT_MS.
-export const SAFE_OAUTH_FETCH_TIMEOUT_MS = 30_000;
+// deadline; 120 s covers a 10 MiB transfer at roughly 0.7 Mbps while remaining
+// a hard deadline. Public lookups keep the tighter 10 s SAFE_FETCH_TIMEOUT_MS.
+export const SAFE_OAUTH_FETCH_TIMEOUT_MS = 120_000;
 // 16 MiB: generous enough for authenticated XRPC blob uploads/downloads that
 // run through the OAuth session fetch, while still bounding an untrusted
 // endpoint (metadata/token documents are much smaller).

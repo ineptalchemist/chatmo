@@ -60,7 +60,8 @@ and D34 in [decisions.md](decisions.md) / [decisions/foundations.md](decisions/f
   shared web OAuth grant while the current session remains; **Sign out
   everywhere** deletes every web app-session row, clears this browser and revokes
   the web grant. The rows have a 30-day absolute lifetime and a 7-day idle
-  timeout; idle rows are deleted and no longer counted as active. If local
+  timeout; idle rows are ignored for active counts and are deleted on resolve,
+  list or startup (not immediately at timeout). If local
   deletion fails, the browser keeps its session and
   the page shows fixed error copy; if the remote revoke call fails after local
   deletion, the rows stay removed and this browser stays signed out. You can still revoke access in your PDS's connected-app settings. The
