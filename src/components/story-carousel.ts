@@ -137,6 +137,21 @@ interface FlipCardSpec {
   geometryDy: number;
 }
 
+interface ExpandPreviewLayers {
+  overlay: HTMLElement;
+  baseRadius: number;
+  authorLayer: HTMLElement | null;
+  captionLayer: HTMLElement | null;
+  timeLayer: HTMLElement | null;
+  closeLayer: HTMLElement | null;
+  chatModeLayer: HTMLElement | null;
+  hiddenSlotIndices: Set<number>;
+  hiddenGhosts: Set<HTMLElement>;
+  progressLineEl: HTMLElement | null;
+  pipEls: HTMLElement[];
+  progressFixedWidth: number;
+}
+
 interface RingMetrics {
   activeWidth: number;
   railWidth: number;
@@ -599,6 +614,8 @@ function setupCarousel(root: HTMLElement): void {
   let verticalDrawFrame = 0;
   let verticalPendingGeom: RailDragGeometry | null = null;
   let verticalPendingPos = 0;
+  let expandPreviewActive = false;
+  let expandPreview: ExpandPreviewLayers | null = null;
   let railFocusStep = 0;
   const cardFocusCache = new WeakMap<HTMLElement, string>();
   let suppressClick = false;
@@ -1981,8 +1998,168 @@ function setupCarousel(root: HTMLElement): void {
     }
   }
 
+  function clonePreviewChrome(source: Element | null): HTMLElement | null {
+    if (!source) return null;
+    const clone = source.cloneNode(true) as HTMLElement;
+    clone.removeAttribute('id');
+    clone.querySelectorAll('[id]').forEach((node) => node.removeAttribute('id'));
+    clone.querySelectorAll('a, button, input, select, textarea').forEach((node) => {
+      node.removeAttribute('href');
+      node.setAttribute('tabindex', '-1');
+      node.setAttribute('aria-hidden', 'true');
+    });
+    return clone;
+  }
+
+  function createExpandPreview(
+    card: HTMLElement,
+    geom: RailDragGeometry,
+  ): ExpandPreviewLayers | null {
+    const overlay = document.createElement('div');
+    overlay.className = 'story-carousel__card story-carousel__drag-preview';
+    overlay.setAttribute('aria-hidden', 'true');
+    for (const attr of Array.from(card.attributes)) {
+      if (attr.name.startsWith('data-astro-cid')) {
+        overlay.setAttribute(attr.name, attr.value);
+      }
+    }
+    for (const name of ['data-current', 'data-active']) {
+      const value = card.getAttribute(name);
+      if (value !== null) overlay.setAttribute(name, value);
+    }
+    overlay.dataset.focusRevealed = 'true';
+
+    // Hidden marker nodes preserve :has() state selectors used by the cloned
+    // chrome without painting or affecting layout.
+    const markerImage = document.createElement('span');
+    markerImage.className = 'story-carousel__image is-image-ready';
+    markerImage.hidden = true;
+    markerImage.style.display = 'none';
+    overlay.appendChild(markerImage);
+    const sourceChat = card.querySelector<HTMLElement>('.story-carousel__chat');
+    const markerChat = document.createElement('span');
+    markerChat.className = 'story-carousel__chat';
+    markerChat.dataset.chatMode = sourceChat?.dataset.chatMode || 'comments';
+    markerChat.hidden = true;
+    markerChat.style.display = 'none';
+    overlay.appendChild(markerChat);
+
+    const makeLayer = (selector: string, zIndex: number): HTMLElement | null => {
+      const clone = clonePreviewChrome(card.querySelector(selector));
+      if (!clone) return null;
+      const layer = document.createElement('div');
+      layer.className = 'story-carousel__drag-preview-layer';
+      layer.style.zIndex = String(zIndex);
+      layer.appendChild(clone);
+      overlay.appendChild(layer);
+      return layer;
+    };
+
+    const authorLayer = makeLayer('.story-carousel__author', 4);
+    const captionLayer = makeLayer('.story-carousel__caption', 2);
+    const timeLayer = makeLayer('.story-carousel__time-pill', 3);
+    const closeLayer = makeLayer('.story-carousel__close', 6);
+    const chatModeLayer = makeLayer('.story-carousel__chat-mode', 3);
+    root.appendChild(overlay);
+    const baseRadius = Number.parseFloat(getComputedStyle(card).borderRadius) || 27;
+
+    if (controlsEl) {
+      setStyleIfChanged(controlsEl, 'width', `${geom.E.width}px`);
+    }
+    const progressEl =
+      controlsEl?.querySelector<HTMLElement>('.story-carousel__progress') ?? null;
+    const progressLineEl =
+      controlsEl?.querySelector<HTMLElement>('.story-carousel__progress-line') ?? null;
+    const pipEls = Array.from(
+      controlsEl?.querySelectorAll<HTMLElement>('.story-carousel__pip') ?? [],
+    );
+    const progressFixedWidth = progressEl
+      ? progressEl.getBoundingClientRect().width
+      : geom.E.width;
+
+    const hiddenSlotIndices = new Set<number>();
+    const hiddenGhosts = new Set<HTMLElement>();
+    const clip = viewport!.getBoundingClientRect();
+    const half = (clip.right - clip.left) / 2;
+    const cardHalf = geom.S.width / 2 + 80;
+    const collapsedStep = geom.railWidth + geom.gap;
+    const expandedBase = (geom.E.width + geom.railWidth) / 2 + geom.gap;
+    const isOutsideAcrossDrag = (offset: number): boolean => {
+      if (offset === 0) return false;
+      const collapsedX = offset * collapsedStep;
+      const expandedX =
+        Math.sign(offset) * (expandedBase + (Math.abs(offset) - 1) * collapsedStep);
+      const left0 = collapsedX - cardHalf;
+      const right0 = collapsedX + cardHalf;
+      const left1 = expandedX - cardHalf;
+      const right1 = expandedX + cardHalf;
+      return (
+        (right0 <= -half && right1 <= -half) ||
+        (left0 >= half && left1 >= half)
+      );
+    };
+    slotOffsets.forEach((offset, index) => {
+      if (index === selectedIndex) return;
+      if (isOutsideAcrossDrag(offset)) hiddenSlotIndices.add(index);
+    });
+    ghostSlots.forEach((ghost) => {
+      if (!ghost.el.hidden && isOutsideAcrossDrag(ghost.offset)) {
+        hiddenGhosts.add(ghost.el);
+      }
+    });
+
+    return {
+      overlay,
+      baseRadius,
+      authorLayer,
+      captionLayer,
+      timeLayer,
+      closeLayer,
+      chatModeLayer,
+      hiddenSlotIndices,
+      hiddenGhosts,
+      progressLineEl,
+      pipEls,
+      progressFixedWidth,
+    };
+  }
+
+  function enterExpandPreview(
+    card: HTMLElement,
+    geom: RailDragGeometry,
+  ): ExpandPreviewLayers | null {
+    if (!expandPreview) expandPreview = createExpandPreview(card, geom);
+    if (!expandPreview) return null;
+    expandPreviewActive = true;
+    setClassIfChanged(root, 'is-expand-preview', true);
+    return expandPreview;
+  }
+
+  function exitExpandPreview(): void {
+    if (expandPreview) {
+      expandPreview.overlay.remove();
+      expandPreview = null;
+    }
+    if (!expandPreviewActive) return;
+    expandPreviewActive = false;
+    const card = cards[selectedIndex];
+    if (card) {
+      clearStyleIfSet(card, 'border-radius');
+      clearStyleIfSet(card, 'transform');
+    }
+    if (controlsEl) clearStyleIfSet(controlsEl, 'transform');
+    if (activeHandleEl) clearStyleIfSet(activeHandleEl, 'transform');
+    if (commentsToggle) clearStyleIfSet(commentsToggle, 'transform');
+    const pips = controlsEl?.querySelectorAll<HTMLElement>('.story-carousel__pip');
+    pips?.forEach((pip) => clearStyleIfSet(pip, 'transform'));
+    const line = controlsEl?.querySelector<HTMLElement>('.story-carousel__progress-line');
+    if (line) clearStyleIfSet(line, 'transform');
+    setClassIfChanged(root, 'is-expand-preview', false);
+  }
+
   function resetDragVisuals(): void {
     stopRailMomentum();
+    exitExpandPreview();
     railResidual = 0;
     track!.style.transform = 'translate3d(0, 0, 0)';
     for (const card of cards) {
@@ -1993,6 +2170,7 @@ function setupCarousel(root: HTMLElement): void {
       clearStyleIfSet(card, '--sc-card-chat-p');
       clearStyleIfSet(card, '--sc-chat-full-p');
       clearStyleIfSet(card, '--sc-rail-drag-p');
+      clearStyleIfSet(card, 'border-radius');
       clearStyleIfSet(card, 'transform');
       clearStyleIfSet(card, 'width');
       clearStyleIfSet(card, 'height');
@@ -2027,6 +2205,7 @@ function setupCarousel(root: HTMLElement): void {
     if (controlsEl) {
       clearStyleIfSet(controlsEl, 'width');
       clearStyleIfSet(controlsEl, 'opacity');
+      clearStyleIfSet(controlsEl, 'transform');
       clearStyleIfSet(controlsEl, '--sc-full-chat-controls-lift');
     }
     clearStyleIfSet(root, 'margin-top');
@@ -2882,10 +3061,13 @@ function setupCarousel(root: HTMLElement): void {
     // the whole carousel/shell subtree.
     cards.forEach((sibling, index) => {
       if (index === selectedIndex) return;
+      if (expandPreviewActive && expandPreview?.hiddenSlotIndices.has(index)) return;
       setStyleIfChanged(sibling, '--sc-rail-drag-p', pStr);
     });
     ghostSlots.forEach((ghost) => {
-      if (!ghost.el.hidden) setStyleIfChanged(ghost.card, '--sc-rail-drag-p', pStr);
+      if (ghost.el.hidden) return;
+      if (expandPreviewActive && expandPreview?.hiddenGhosts.has(ghost.el)) return;
+      setStyleIfChanged(ghost.card, '--sc-rail-drag-p', pStr);
     });
     if (activeHandleEl) setStyleIfChanged(activeHandleEl, '--sc-rail-drag-p', pStr);
     for (const el of shellDockEls) setStyleIfChanged(el, '--sc-rail-drag-p', pStr);
@@ -2896,8 +3078,141 @@ function setupCarousel(root: HTMLElement): void {
     const fullH = geom.host.height - geom.topInset - FULL_CHAT_BOTTOM_GAP;
     const width = baseW + (fullW - baseW) * f;
     const height = baseH + (fullH - baseH) * f;
+    const useExpandPreview = f === 0 && cp === 0 && p > 0 && p < 1;
+    if (useExpandPreview) {
+      const preview = enterExpandPreview(card, geom);
+      if (preview) {
+        const s = baseW / geom.E.width;
+        const dx = (geom.E.width - baseW) / 2;
+        const dy = geom.lift * (1 - p);
+        const bottomShift = dy - (geom.E.height - baseH);
+        setClassIfChanged(card, 'is-gesturing', true);
+        // Keep the layout footprint fixed at the expanded stage and scale the
+        // card frame inside it; chrome/text live on unscaled overlay layers.
+        setStyleIfChanged(card, 'width', `${geom.E.width}px`);
+        setStyleIfChanged(card, 'height', `${geom.E.height}px`);
+        setStyleIfChanged(
+          card,
+          'transform',
+          `translate3d(${dx}px, ${dy}px, 0) scale(${s})`,
+        );
+        setStyleIfChanged(card, 'border-radius', `${preview.baseRadius / s}px`);
+        setStyleIfChanged(root, 'margin-top', `${-geom.lift}px`);
+        const originActive = card.dataset.active === 'true';
+        const originChatOpen =
+          originActive && root.dataset.chatOpen === 'true';
+        if (controlsEl) {
+          setStyleIfChanged(controlsEl, 'width', `${geom.E.width}px`);
+          setStyleIfChanged(
+            controlsEl,
+            'transform',
+            `translate3d(0, ${bottomShift}px, 0)`,
+          );
+          clearStyleIfSet(controlsEl, '--sc-full-chat-controls-lift');
+          const delta = geom.E.width - baseW;
+          if (!originActive && activeHandleEl) {
+            setStyleIfChanged(
+              activeHandleEl,
+              'transform',
+              `translate3d(${delta / 2}px, 0, 0)`,
+            );
+          }
+          if (commentsToggle) {
+            setStyleIfChanged(
+              commentsToggle,
+              'transform',
+              `translate3d(${-delta / 2}px, 0, 0)`,
+            );
+          }
+          const pipCount = preview.pipEls.length;
+          if (pipCount > 0) {
+            const pipStep = delta / pipCount;
+            preview.pipEls.forEach((pip, index) => {
+              const shift = delta * 0.5 - (index + 0.5) * pipStep;
+              setStyleIfChanged(
+                pip,
+                'transform',
+                `translate3d(${shift}px, 0, 0)`,
+              );
+            });
+          }
+          if (preview.progressLineEl && preview.progressFixedWidth > 12) {
+            const lineLength = preview.progressFixedWidth - 12;
+            const scale = Math.max(0, (lineLength - delta) / lineLength);
+            setStyleIfChanged(
+              preview.progressLineEl,
+              'transform',
+              `scaleX(${scale})`,
+            );
+          }
+        }
+        const activeChat = chats[selectedIndex];
+        if (activeChat) {
+          clearStyleIfSet(activeChat, 'height');
+          clearStyleIfSet(activeChat, 'padding');
+          setStyleIfChanged(activeChat, 'opacity', '0.0000');
+        }
+        const activeSurface = surfaces[selectedIndex];
+        if (activeSurface) {
+          const chatBaseOpen = state === 'expanded' && chatOpen;
+          const localY = chatBaseOpen ? (2 * CHAT_REVEAL_FRACTION) / s : 0;
+          setStyleIfChanged(
+            activeSurface,
+            'transform',
+            `translate3d(0, ${localY}px, 0)`,
+          );
+        }
+        const collapsedStep = geom.railWidth + geom.gap;
+        const expandedBase = (geom.E.width + geom.railWidth) / 2 + geom.gap;
+        const offsetAt = (offset: number): number => {
+          if (offset === 0) return 0;
+          const collapsedX = offset * collapsedStep;
+          const expandedX =
+            Math.sign(offset) * (expandedBase + (Math.abs(offset) - 1) * collapsedStep);
+          return collapsedX + (expandedX - collapsedX) * p;
+        };
+        slots.forEach((slot, index) => {
+          if (preview.hiddenSlotIndices.has(index)) return;
+          const offset = slotOffsets[index] ?? 0;
+          const y = index === selectedIndex ? 0 : bottomShift;
+          setStyleIfChanged(slot, 'height', `${geom.E.height}px`);
+          setStyleIfChanged(
+            slot,
+            'transform',
+            `translate3d(${offsetAt(offset)}px, ${y}px, 0)`,
+          );
+        });
+        ghostSlots.forEach((ghost) => {
+          if (ghost.el.hidden || preview.hiddenGhosts.has(ghost.el)) return;
+          setStyleIfChanged(ghost.el, 'height', `${geom.E.height}px`);
+          setStyleIfChanged(
+            ghost.el,
+            'transform',
+            `translate3d(${offsetAt(ghost.offset)}px, ${bottomShift}px, 0)`,
+          );
+        });
+        const setLayer = (layer: HTMLElement | null, x: number, y: number): void => {
+          if (!layer) return;
+          setStyleIfChanged(layer, 'transform', `translate3d(${x}px, ${y}px, 0)`);
+        };
+        setLayer(preview.authorLayer, dx, dy);
+        setLayer(preview.captionLayer, dx, bottomShift);
+        const clipRight = dx > 0.01 ? `inset(0 ${2 * dx}px 0 0)` : '';
+        for (const layer of [preview.authorLayer, preview.captionLayer]) {
+          if (!layer) continue;
+          if (clipRight) setStyleIfChanged(layer, 'clip-path', clipRight);
+          else clearStyleIfSet(layer, 'clip-path');
+        }
+        if (!originActive) setLayer(preview.timeLayer, -dx, dy);
+        if (originActive) setLayer(preview.closeLayer, -dx, dy);
+        if (originChatOpen) setLayer(preview.chatModeLayer, -dx, bottomShift);
+        return;
+      }
+    }
+    if (expandPreviewActive) exitExpandPreview();
     setClassIfChanged(card, 'is-gesturing', true);
     clearStyleIfSet(card, 'transform');
+    clearStyleIfSet(card, 'border-radius');
     setStyleIfChanged(card, 'width', `${width}px`);
     setStyleIfChanged(card, 'height', `${height}px`);
     const fullLift = Math.max(0, fullH - geom.E.height);
@@ -3984,6 +4299,7 @@ function setupCarousel(root: HTMLElement): void {
     stopRailMomentum();
     stopExpandedMomentum();
     cancelPendingVerticalDraw();
+    exitExpandPreview();
     if (resizeFrame) {
       cancelAnimationFrame(resizeFrame);
       resizeFrame = 0;

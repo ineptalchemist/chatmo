@@ -459,6 +459,7 @@ function placeholderVariantFor(index: number): PlaceholderVariant {
         role="group"
         aria-label={`Story ${safeSelected + 1} of ${serializedSlides.length}`}
       >
+        <span class="story-carousel__progress-line" aria-hidden="true"></span>
         {serializedSlides.map((slide, index) => (
           <button
             type="button"
@@ -1005,6 +1006,72 @@ function placeholderVariantFor(index: number): PlaceholderVariant {
   .story-carousel.is-rail-dragging .story-carousel__card,
   .story-carousel.is-rail-dragging .story-carousel__ghost {
     transition: none;
+  }
+
+  /* Stage B0 expand preview: the card frame scales inside a fixed expanded
+     footprint while chrome/text live on unscaled overlay layers. */
+  :global(.story-carousel .story-carousel__card.story-carousel__drag-preview) {
+    position: absolute !important;
+    top: 0 !important;
+    left: 50% !important;
+    width: var(--sc-expanded-w) !important;
+    height: var(--sc-expanded-h) !important;
+    margin: 0 !important;
+    margin-left: calc(var(--sc-expanded-w) * -0.5) !important;
+    border: 1px solid transparent !important;
+    border-radius: 0 !important;
+    background: none !important;
+    background-image: none !important;
+    box-shadow: none !important;
+    overflow: visible !important;
+    contain: none !important;
+    will-change: auto !important;
+    isolation: isolate !important;
+    pointer-events: none !important;
+    z-index: 5 !important;
+    transform-origin: top left !important;
+  }
+
+  :global(.story-carousel__drag-preview-layer) {
+    position: absolute !important;
+    inset: 0 !important;
+    pointer-events: none !important;
+  }
+
+  .story-carousel.is-expand-preview
+    .story-carousel__slot
+    .story-carousel__card[data-current='true']
+    .story-carousel__author,
+  .story-carousel.is-expand-preview
+    .story-carousel__slot
+    .story-carousel__card[data-current='true']
+    .story-carousel__caption,
+  .story-carousel.is-expand-preview
+    .story-carousel__slot
+    .story-carousel__card[data-current='true']
+    .story-carousel__time-pill,
+  .story-carousel.is-expand-preview
+    .story-carousel__slot
+    .story-carousel__card[data-current='true']
+    .story-carousel__close,
+  .story-carousel.is-expand-preview
+    .story-carousel__slot
+    .story-carousel__card[data-current='true']
+    .story-carousel__chat-mode,
+  .story-carousel.is-expand-preview
+    .story-carousel__slot
+    .story-carousel__card[data-current='true']
+    .story-carousel__chat {
+    visibility: hidden !important;
+  }
+
+  /* Focus masks are only needed during reveal/handoff transitions; while a
+     vertical drag is active the focused image/caption is already fully
+     revealed and sibling copies are hidden. */
+  .story-carousel.is-rail-dragging .story-carousel__image,
+  .story-carousel.is-rail-dragging .story-carousel__caption {
+    -webkit-mask-image: none !important;
+    mask-image: none !important;
   }
 
   /* Three token-driven placeholder scenes cycle per card: `dusk` matches the
@@ -2373,14 +2440,14 @@ function placeholderVariantFor(index: number): PlaceholderVariant {
     margin-inline: 0;
   }
 
-  .story-carousel__progress::before {
+  .story-carousel__progress-line {
     position: absolute;
     right: 6px;
     left: 6px;
     height: 1px;
     background: var(--sc-pip-line);
     pointer-events: none;
-    content: '';
+    transform-origin: center;
   }
 
   .story-carousel__pip {
