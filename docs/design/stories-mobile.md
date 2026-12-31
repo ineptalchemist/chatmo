@@ -66,8 +66,10 @@ full stories screen spec is [`design-stories.md`](../design-stories.md).
 > client runtime keeps them in sync afterward. Collapsed-rail horizontal drags translate the ring 1:1 with the pointer
 > across cards, re-center on the nearest midpoint, and FLIP-snap the residual
 > offset back to zero; horizontal wheel/trackpad deltas drive the same
-> continuous offset and settle after a short idle. Rapid steps settle the
-> canonical ring offsets before the next step so spacing never drifts, and
+> continuous offset with wheel-specific heavier velocity smoothing, lower
+> speed caps and a touch more friction, then settle after a short idle. Rapid
+> steps settle the canonical ring offsets before the next step so spacing
+> never drifts, and
 > expanded drags clear any pull transform before FLIP-stepping. Horizontal
 > expanded swaps keep chat open across the midpoint, scope per-frame
 > geometry/focus updates to visible resizing cards, cull offscreen slots

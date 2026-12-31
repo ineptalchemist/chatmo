@@ -195,6 +195,13 @@ const RAIL_FLICK_MIN_DISTANCE_PX = 18;
 const RAIL_MAX_SAMPLE_VELOCITY = 4;
 const RAIL_MAX_VELOCITY = 2.4;
 const RAIL_FRICTION = 0.0018;
+// Horizontal trackpad/wheel scrolling gets its own heavier tuning: slower
+// velocity buildup, a lower speed ceiling, and more friction for a weightier
+// glide than pointer flick releases.
+const RAIL_WHEEL_VELOCITY_SMOOTHING_MS = 320;
+const RAIL_WHEEL_MAX_SAMPLE_VELOCITY = 2.6;
+const RAIL_WHEEL_MAX_VELOCITY = 1.75;
+const RAIL_WHEEL_FRICTION = 0.0021;
 // Expanded cards are large, reflow-heavy panels. Give each card more weight:
 // heavier velocity filtering, a lower speed cap, stronger friction, and a
 // one-card momentum budget so flings settle instead of flying through cards.
@@ -205,6 +212,10 @@ const EXPANDED_FLICK_MIN_VELOCITY = 0.24;
 const EXPANDED_MAX_SAMPLE_VELOCITY = 1.5;
 const EXPANDED_MAX_VELOCITY = 1.35;
 const EXPANDED_FRICTION = 0.0026;
+const EXPANDED_WHEEL_VELOCITY_SMOOTHING_MS = 520;
+const EXPANDED_WHEEL_MAX_SAMPLE_VELOCITY = 1.05;
+const EXPANDED_WHEEL_MAX_VELOCITY = 1;
+const EXPANDED_WHEEL_FRICTION = 0.0031;
 const RAIL_NOTCH_CAPTURE_SPEED = 0.04;
 const RAIL_NOTCH_SPRING_OMEGA = 0.02;
 const RAIL_NOTCH_DAMPING_RATIO = 0.8;
@@ -215,7 +226,7 @@ const RAIL_NOTCH_SNAP_EPSILON_SPEED = 0.012;
 const VERTICAL_FLICK_SMOOTHING_MS = 110;
 const VERTICAL_FLICK_RELEASE_DECAY_MS = 160;
 const VERTICAL_FLICK_MIN_VELOCITY = 0.25;
-const VERTICAL_FLICK_MAX_DURATION_MS = 240;
+const VERTICAL_FLICK_MAX_DURATION_MS = 360;
 const VERTICAL_MAX_SAMPLE_VELOCITY = 1.5;
 const RAIL_WHEEL_NOTCH_IDLE_MS = 90;
 const RAIL_MOMENTUM_MAX_FRAME_MS = 40;
@@ -3001,7 +3012,7 @@ function setupCarousel(root: HTMLElement): void {
               wheel.px,
               wheel.velocity,
               dt,
-              EXPANDED_FRICTION,
+              EXPANDED_WHEEL_FRICTION,
             );
             wheel.px = next.px;
             wheel.velocity = next.velocity;
@@ -3265,7 +3276,12 @@ function setupCarousel(root: HTMLElement): void {
           }
         } else {
           if (wheel.velocity !== 0) {
-            const next = advanceRailGlide(wheel.px, wheel.velocity, dt);
+            const next = advanceRailGlide(
+              wheel.px,
+              wheel.velocity,
+              dt,
+              RAIL_WHEEL_FRICTION,
+            );
             wheel.px = next.px;
             wheel.velocity = next.velocity;
             applyCollapsedRailDrag(wheel.startIndex, wheel.px);
@@ -4223,10 +4239,18 @@ function setupCarousel(root: HTMLElement): void {
           applyRingLayout();
           return;
         }
-        current.velocity = smoothRailVelocity(
-          current.velocity,
-          deltaPx / dt,
-          dt,
+        current.velocity = Math.max(
+          -RAIL_WHEEL_MAX_VELOCITY,
+          Math.min(
+            RAIL_WHEEL_MAX_VELOCITY,
+            smoothRailVelocity(
+              current.velocity,
+              deltaPx / dt,
+              dt,
+              RAIL_WHEEL_VELOCITY_SMOOTHING_MS,
+              RAIL_WHEEL_MAX_SAMPLE_VELOCITY,
+            ),
+          ),
         );
         current.px += deltaPx;
         current.lastTime = wheelTime;
@@ -4279,15 +4303,15 @@ function setupCarousel(root: HTMLElement): void {
         return;
       }
       current.velocity = Math.max(
-        -EXPANDED_MAX_VELOCITY,
+        -EXPANDED_WHEEL_MAX_VELOCITY,
         Math.min(
-          EXPANDED_MAX_VELOCITY,
+          EXPANDED_WHEEL_MAX_VELOCITY,
           smoothRailVelocity(
             current.velocity,
             deltaPx / dt,
             dt,
-            EXPANDED_VELOCITY_SMOOTHING_MS,
-            EXPANDED_MAX_SAMPLE_VELOCITY,
+            EXPANDED_WHEEL_VELOCITY_SMOOTHING_MS,
+            EXPANDED_WHEEL_MAX_SAMPLE_VELOCITY,
           ),
         ),
       );
