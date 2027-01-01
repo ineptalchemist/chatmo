@@ -91,13 +91,13 @@ const PALETTE_DOTS = [
 
                 <div class="postcard-overlay">
                   <div class="postcard-circle" aria-hidden="true">
-                    <span class="circle-chip circle-chip--one">M</span>
-                    <span class="circle-chip circle-chip--two">S</span>
-                    <span class="circle-chip circle-chip--three">N</span>
+                    <span class="circle-chip circle-chip--one avatar-placeholder" data-avatar-tint="rose">M</span>
+                    <span class="circle-chip circle-chip--two avatar-placeholder" data-avatar-tint="foam">S</span>
+                    <span class="circle-chip circle-chip--three avatar-placeholder" data-avatar-tint="iris">N</span>
                     <span class="postcard-circle__label">today from your circle</span>
                   </div>
                   <div class="showcase-author">
-                    <span class="showcase-avatar" id="showcase-avatar">M</span>
+                    <span class="showcase-avatar avatar-placeholder" id="showcase-avatar" data-avatar-tint="rose">M</span>
                     <span class="showcase-copy">
                       <strong id="showcase-author">maya</strong>
                       <span id="showcase-title">golden hour walk</span>
@@ -491,18 +491,6 @@ const PALETTE_DOTS = [
     margin-left: -6px;
   }
 
-  .circle-chip--one {
-    background: var(--brand-spark-one);
-  }
-
-  .circle-chip--two {
-    background: var(--brand-spark-three);
-  }
-
-  .circle-chip--three {
-    background: var(--brand-spark-two);
-  }
-
   .postcard-circle__label {
     margin-left: 8px;
     color: rgba(255, 250, 243, 0.84);
@@ -524,9 +512,6 @@ const PALETTE_DOTS = [
     height: 34px;
     border: 1px solid rgba(255, 250, 243, 0.25);
     border-radius: 50%;
-    background-color: var(--accent);
-    background-image: var(--grain);
-    background-blend-mode: soft-light;
     color: var(--ink-on-accent);
     font-size: 13px;
     font-weight: 700;

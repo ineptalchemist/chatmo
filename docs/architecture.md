@@ -340,7 +340,7 @@ members' repos (`src/server/public-profiles.ts`, issue #76).
   `space.chatmo.profile` wins over the public Bluesky profile on chatmo
   surfaces: displayName = space displayName → Bluesky displayName → `@handle`
   → shortened DID (rendered in the UI), avatar = space profile avatar →
-  Bluesky avatar → initial chip; bio stays from the space profile. The avatar
+  Bluesky avatar → rich placeholder chip; bio stays from the space profile. The avatar
   proxy (`getAvatar`) resolves the space profile avatar for the owner or a
   verified mutual first, falling back to the public Bluesky avatar. Identity
   failures never fail a page render.
@@ -360,7 +360,7 @@ members' repos (`src/server/public-profiles.ts`, issue #76).
   space profile display name/avatar win, the public profile is the fallback,
   bio is space-only), returning the fields that resolved or `null` (never
   throwing into page rendering). `/profile` renders the
-  read-only identity header (avatar via `/avatar/<did>` or initials chip,
+  read-only identity header (avatar via `/avatar/<did>` or rich placeholder chip,
   display name, `@handle`, short DID), the friends list/invites (the former
   `/friends` screen) and Settings with `Sign out` (POST `/logout`); the
   top-bar `ProfileButton` on `/stories` and `/profile` uses the same source.

@@ -31,7 +31,7 @@ gets the default identity view instead.
   1. optional full-bleed **banner** (`aspect-ratio: 3/1`, capped at 180px,
      `object-fit: cover`, decorative `alt=""`),
   2. **identity header** — 64px (`size.profileIdentityAvatar`) proxied
-     `/avatar/<did>` image or deterministic pastel initials chip, display name
+     `/avatar/<did>` image or deterministic rich placeholder chip, display name
      (`typography.sizeNameplate` 20px mobile / `sizeWordmark` 24px desktop,
      Space Mono Bold, wraps anywhere), `@handle` (`sizeCaption`/`sizeBody`,
      `color.muted`), short DID `did:plc:xxxx…last4` (`sizeHint`, `color.muted`,

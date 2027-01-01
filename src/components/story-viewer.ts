@@ -143,8 +143,9 @@ function renderCommentList(listEl: HTMLElement, comments: ViewerCommentData[]): 
     li.dataset.own = item.own ? 'true' : 'false';
 
     const avatar = document.createElement('span');
-    avatar.className = 'story-viewer__chat-avatar';
-    avatar.dataset.tone = item.tone || commentToneFor(item.authorName);
+    const tone = item.tone || commentToneFor(item.authorName);
+    avatar.className = `story-viewer__chat-avatar${item.avatarSrc ? '' : ' avatar-placeholder'}`;
+    avatar.dataset.tone = tone;
     avatar.setAttribute('aria-hidden', 'true');
     if (item.avatarSrc) {
       const img = document.createElement('img');
@@ -155,6 +156,7 @@ function renderCommentList(listEl: HTMLElement, comments: ViewerCommentData[]): 
       img.className = 'story-viewer__chat-avatar-img';
       avatar.appendChild(img);
     } else {
+      avatar.dataset.avatarTint = tone;
       avatar.textContent = item.initial;
     }
 
@@ -205,7 +207,9 @@ function populateCard(root: HTMLElement, slide: ViewerSlideData): void {
   const avatar = root.querySelector<HTMLElement>('.story-viewer__avatar');
   if (avatar) {
     avatar.innerHTML = '';
+    avatar.classList.toggle('avatar-placeholder', !slide.avatarSrc);
     if (slide.avatarSrc) {
+      avatar.removeAttribute('data-avatar-tint');
       const avatarImg = document.createElement('img');
       avatarImg.src = slide.avatarSrc;
       avatarImg.alt = '';
@@ -214,6 +218,7 @@ function populateCard(root: HTMLElement, slide: ViewerSlideData): void {
       avatarImg.className = 'story-viewer__avatar-img';
       avatar.appendChild(avatarImg);
     } else {
+      avatar.dataset.avatarTint = slide.tone || 'rose';
       avatar.textContent = slide.initial;
     }
   }

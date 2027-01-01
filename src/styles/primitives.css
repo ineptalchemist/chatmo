@@ -172,6 +172,128 @@
   background: var(--brand-spark-three);
 }
 
+/* 4b. Deterministic no-avatar placeholder: layered pastel gradients + sparkle
+   motif shared by every initials placeholder consumer. Palette tint stops live
+   in theme.css (--avatar-tint-*); the initial stays legible ink (AA), and the
+   placeholder is static (no animation) with decorative aria-hidden semantics. */
+.avatar-placeholder {
+  --avatar-tint-a: var(--avatar-tint-rose-a);
+  --avatar-tint-b: var(--avatar-tint-rose-b);
+  --avatar-gradient-angle: 138deg;
+  --avatar-pattern-angle: 116deg;
+  --avatar-glow-x: 20%;
+  --avatar-glow-y: 16%;
+  --avatar-pop-x: 82%;
+  --avatar-pop-y: 80%;
+  --avatar-spark-rot: 10deg;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background-color: var(--avatar-tint-a);
+  background-image:
+    radial-gradient(
+      ellipse 56% 56% at var(--avatar-glow-x) var(--avatar-glow-y),
+      rgba(255, 255, 255, 0.52),
+      transparent 72%
+    ),
+    radial-gradient(
+      circle at var(--avatar-pop-x) var(--avatar-pop-y),
+      color-mix(in srgb, var(--avatar-tint-a) 30%, #fff) 0 18%,
+      transparent 48%
+    ),
+    repeating-linear-gradient(
+      var(--avatar-pattern-angle),
+      transparent 0 18%,
+      rgba(255, 255, 255, 0.14) 18% 22%,
+      transparent 22% 40%
+    ),
+    linear-gradient(
+      var(--avatar-gradient-angle),
+      var(--avatar-tint-a) 0%,
+      var(--avatar-tint-b) 100%
+    );
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
+  color: var(--ink-on-accent, #191724);
+}
+
+.avatar-placeholder::before,
+.avatar-placeholder::after {
+  position: absolute;
+  z-index: -1;
+  display: block;
+  background: rgba(255, 255, 255, 0.72);
+  clip-path: polygon(
+    50% 0,
+    59% 41%,
+    100% 50%,
+    59% 59%,
+    50% 100%,
+    41% 59%,
+    0 50%,
+    41% 41%
+  );
+  content: '';
+  pointer-events: none;
+}
+
+.avatar-placeholder::before {
+  top: 8%;
+  right: 9%;
+  width: 30%;
+  height: 30%;
+  opacity: 0.8;
+  transform: rotate(var(--avatar-spark-rot));
+}
+
+.avatar-placeholder::after {
+  bottom: 7%;
+  left: 8%;
+  width: 18%;
+  height: 18%;
+  opacity: 0.58;
+  transform: rotate(calc(var(--avatar-spark-rot) * -0.75));
+}
+
+.avatar-placeholder[data-avatar-tint='iris'],
+.avatar-placeholder[data-tone='iris'] {
+  --avatar-tint-a: var(--avatar-tint-iris-a);
+  --avatar-tint-b: var(--avatar-tint-iris-b);
+  --avatar-gradient-angle: 152deg;
+  --avatar-pattern-angle: 132deg;
+  --avatar-glow-x: 76%;
+  --avatar-glow-y: 18%;
+  --avatar-pop-x: 22%;
+  --avatar-pop-y: 80%;
+  --avatar-spark-rot: -14deg;
+}
+
+.avatar-placeholder[data-avatar-tint='foam'],
+.avatar-placeholder[data-tone='foam'] {
+  --avatar-tint-a: var(--avatar-tint-foam-a);
+  --avatar-tint-b: var(--avatar-tint-foam-b);
+  --avatar-gradient-angle: 124deg;
+  --avatar-pattern-angle: 104deg;
+  --avatar-glow-x: 24%;
+  --avatar-glow-y: 18%;
+  --avatar-pop-x: 78%;
+  --avatar-pop-y: 82%;
+  --avatar-spark-rot: 18deg;
+}
+
+.avatar-placeholder[data-avatar-tint='gold'],
+.avatar-placeholder[data-tone='gold'] {
+  --avatar-tint-a: var(--avatar-tint-gold-a);
+  --avatar-tint-b: var(--avatar-tint-gold-b);
+  --avatar-gradient-angle: 146deg;
+  --avatar-pattern-angle: 124deg;
+  --avatar-glow-x: 78%;
+  --avatar-glow-y: 16%;
+  --avatar-pop-x: 24%;
+  --avatar-pop-y: 82%;
+  --avatar-spark-rot: -8deg;
+}
+
 /* 5. Grainy glass popover menu (native [popover]) */
 .d45-menu {
   margin: 0;

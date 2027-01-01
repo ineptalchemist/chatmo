@@ -151,7 +151,8 @@ const collapseHref = photoAnchorId ? `#${photoAnchorId}` : '#';
                   />
                 ) : (
                   <span
-                    class:list={['comment-avatar', `comment-avatar--${row.tone}`]}
+                    class:list={['comment-avatar', `comment-avatar--${row.tone}`, 'avatar-placeholder']}
+                    data-avatar-tint={row.tone}
                     aria-hidden="true"
                   >
                     {row.initial}
@@ -405,18 +406,6 @@ const collapseHref = photoAnchorId ? `#${photoAnchorId}` : '#';
   .comment-author-link:focus-visible {
     outline: var(--border-width-strong) solid var(--color-focus);
     outline-offset: var(--focus-offset);
-  }
-
-  .comment-avatar--rose {
-    background: var(--color-rose);
-  }
-
-  .comment-avatar--iris {
-    background: var(--color-iris);
-  }
-
-  .comment-avatar--foam {
-    background: var(--color-foam);
   }
 
   .comment-avatar--img {

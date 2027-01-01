@@ -724,7 +724,6 @@ const showEmpty = view.kind === 'ready' && view.showEmpty;
     overflow: hidden;
     border-radius: var(--friends-avatar-radius);
     color: var(--friends-avatar-color);
-    background: var(--friends-avatar-bg);
     font-family: var(--font-ui);
     font-size: var(--friends-avatar-font-size);
     font-weight: var(--friends-avatar-font-weight);
@@ -734,22 +733,6 @@ const showEmpty = view.kind === 'ready' && view.showEmpty;
   :global(.friend-avatar--img) {
     display: block;
     object-fit: cover;
-  }
-
-  :global(.friend-avatar--gold) {
-    background: var(--friends-avatar-gold);
-  }
-
-  :global(.friend-avatar--foam) {
-    background: var(--friends-avatar-foam);
-  }
-
-  :global(.friend-avatar--rose) {
-    background: var(--friends-avatar-rose);
-  }
-
-  :global(.friend-avatar--iris) {
-    background: var(--friends-avatar-iris);
   }
 
   .friend-avatar--link {

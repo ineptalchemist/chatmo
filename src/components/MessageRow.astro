@@ -42,7 +42,8 @@ const deleteLabel = `Delete message: ${excerpt}`;
       />
     ) : (
       <span
-        class:list={['message-avatar', `message-avatar--${row.tone}`]}
+        class:list={['message-avatar', `message-avatar--${row.tone}`, 'avatar-placeholder']}
+        data-avatar-tint={row.tone}
         aria-hidden="true"
       >
         {row.initial}
@@ -114,18 +115,6 @@ const deleteLabel = `Delete message: ${excerpt}`;
     font-size: var(--typography-size-hint);
     font-weight: var(--typography-weight-bold);
     line-height: 1;
-  }
-
-  .message-avatar--rose {
-    background: var(--color-rose);
-  }
-
-  .message-avatar--iris {
-    background: var(--color-iris);
-  }
-
-  .message-avatar--foam {
-    background: var(--color-foam);
   }
 
   .message-avatar--img {

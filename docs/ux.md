@@ -104,7 +104,7 @@ out." The visual contract, geometry, tokens and contrast ratios are in
   (falling back to `@handle`, then a shortened DID) and an `@handle` meta line
   when known (full DID in the tooltip otherwise); avatars come from the
   member's space profile avatar when set, falling back to the Bluesky profile, through the chatmo
-  `/avatar/{did}` proxy, with the initials chip when no image is available.
+  `/avatar/{did}` proxy, with the deterministic rich placeholder chip when no image is available.
   Each `Mutuals` row also carries a `Message` link into that person's direct
   thread. Below the circle, a `Your home` card previews your own home page —
   banner, headline, status and a clamped description, or `no home page yet —
@@ -209,14 +209,23 @@ out." The visual contract, geometry, tokens and contrast ratios are in
   raw server errors are never shown. Builder screenshots and `/dev/gallery`
   specimens cover the editors; the visual contract is in `docs/design/home.md`
   section 10.4.
-- Story cards (rail and expanded mobile/desktop author rows) and comments
-  show the author's display name with a secondary `@handle` when known (the
+- Story cards (rail and expanded mobile/desktop author rows), comments, direct
+  messages, the profile/messages/home surfaces and the top-bar profile button
+  show the member's display name with a secondary `@handle` when known (the
   handle itself when no display name, short DID otherwise) and their avatar
-  when one is available, proxied through `/avatar/{did}`; the pastel initial
-  chip remains the fallback. A set `space.chatmo.profile` (edited in the
-  builder's `Your profile` section) wins for display name/avatar on chatmo
-  surfaces, with the member's public Bluesky profile or existing space profile
-  as fallback.
+  when one is available, proxied through `/avatar/{did}`. With no avatar image,
+  every surface renders the same deterministic rich placeholder: a layered
+  pastel gradient across two palette stops plus a subtle sparkle/pattern motif
+  keyed by the member's deterministic tint (`rose`/`iris`/`foam`/`gold` from
+  `avatarTint()` for profile surfaces; the shared `avatarToneFor()` rose/iris/foam
+  tones for comments and direct messages), with the initial in legible ink and
+  `aria-hidden="true"` decorative semantics. It is CSS-only (no external
+  images, fonts, network calls or dependencies), adapts to all four light/dark
+  palettes through `--avatar-tint-*` tokens, passes AA contrast for the initial,
+  and stays static (no animation, so reduced motion needs no override). A set
+  `space.chatmo.profile` (edited in the builder's `Your profile` section) wins
+  for display name/avatar on chatmo surfaces, with the member's public Bluesky
+  profile or existing space profile as fallback.
 - The legacy shared-space surfaces (feed, posting, media, the members roster)
   are removed: `/feed`, `/post` and `/members` no longer exist, and the
   stories MVP lists only stories and comments.

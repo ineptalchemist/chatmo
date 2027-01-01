@@ -19,6 +19,7 @@ interface PreviewStory {
   html: string;
   time: string;
   avatar: string;
+  tone: 'rose' | 'iris' | 'foam' | 'gold';
   author: string;
   title: string;
   comments: PreviewComment[];
@@ -30,6 +31,7 @@ const PREVIEWS: readonly PreviewStory[] = [
     html: '<span class="sun"></span><span class="monolith"></span><span class="hill hill--back"></span><span class="hill hill--front"></span><span class="star star--one"></span><span class="star star--two"></span>',
     time: '3h',
     avatar: 'M',
+    tone: 'rose',
     author: 'maya',
     title: 'golden hour walk',
     comments: [
@@ -43,6 +45,7 @@ const PREVIEWS: readonly PreviewStory[] = [
     html: '<span class="tide-moon tide-moon--large"></span><span class="tide-moon tide-moon--small"></span><span class="orbital-craft"></span><span class="craft-trail"></span><span class="tide-horizon"></span><span class="tide-water"></span><span class="tide-band tide-band--one"></span><span class="tide-band tide-band--two"></span><span class="tide-band tide-band--three"></span><span class="tide-reflection tide-reflection--wide"></span><span class="tide-reflection tide-reflection--narrow"></span><span class="star star--one"></span>',
     time: '8h',
     avatar: 'K',
+    tone: 'gold',
     author: 'kit',
     title: 'twin-moon tide',
     comments: [
@@ -56,6 +59,7 @@ const PREVIEWS: readonly PreviewStory[] = [
     html: '<span class="moon"></span><span class="stem stem--one"></span><span class="stem stem--two"></span><span class="leaf leaf--one"></span><span class="leaf leaf--two"></span><span class="spark sparkle--one"></span>',
     time: '6h',
     avatar: 'N',
+    tone: 'iris',
     author: 'noor',
     title: 'tiny greenhouse bloom',
     comments: [
@@ -111,6 +115,8 @@ function mountShowcase(doc: Document): void {
     };
     setText('showcase-time', p.time);
     setText('showcase-avatar', p.avatar);
+    const showcaseAvatar = doc.getElementById('showcase-avatar');
+    if (showcaseAvatar) showcaseAvatar.dataset.avatarTint = p.tone;
     setText('showcase-author', p.author);
     setText('showcase-title', p.title);
     setText('showcase-chat-meta', `${p.comments.length} comments`);

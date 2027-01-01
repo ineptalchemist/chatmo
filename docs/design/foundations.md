@@ -195,6 +195,17 @@ mode.
   hairline under the comments eyebrow and the panel border use the decorative
   `glass.scrim.overlayHairline`.
 
+- **No-avatar placeholders:** the deterministic initials placeholder is a
+  layered pastel gradient with a subtle 4-point sparkle motif (two clipped
+  stars plus radial glints and a diagonal sheen), keyed by the member's fixed
+  tint (`rose`/`iris`/`foam`/`gold`). Palette stops live in `theme.css` as
+  `--avatar-tint-<tint>-a/b` per palette (light stops stay pastel and dark
+  stops stay brighter), and the shared `.avatar-placeholder` primitive in
+  `primitives.css` paints them with the initial in `--ink-on-accent` at AA
+  contrast (lowest stop 5.33:1 light, 7.23:1 dark). It is CSS-only, static
+  (no animation), and keeps the decorative `aria-hidden` span with the existing
+  surface/tint class hooks; images keep the existing `/avatar` rendering path.
+
 ### Contrast (WCAG 2.1 AA)
 
 Computed with the WCAG relative-luminance formula (scripted check,
@@ -227,6 +238,7 @@ Computed with the WCAG relative-luminance formula (scripted check,
 | fixed light surface on postcard badge (`glass.scrim.card`, worst case, white art) | 4.92:1 | 4.92:1 | Pass AA (10.06:1 over the actual badge sky) |
 | fixed light surface on dusk postcard copy / mobile caption art | 9.14:1 | 9.14:1 | Pass AA (desktop copy block worst case; 10.33:1 mobile caption) |
 | ink on fixed avatar pastels (gold / foam / rose) | 10.77 / 10.37 / 10.45 | 10.77 / 10.37 / 10.45 | Pass AA (decorative `aria-hidden` row) |
+| ink on rich avatar placeholder gradient stops (all four tints) | ≥ 5.33:1 | ≥ 7.23:1 | Pass AA (decorative `aria-hidden` placeholder) |
 
 **Adjusted values (original mockup → shipped token):**
 
