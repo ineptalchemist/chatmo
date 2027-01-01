@@ -399,9 +399,10 @@ function renderLoadedComments(slide: HTMLElement, comments: StoryCommentItem[]):
           const avatar = appendTextElement(
             avatarLink,
             'span',
-            `comment-avatar comment-avatar--${row.tone}`,
+            `comment-avatar comment-avatar--${row.tone} avatar-placeholder`,
             row.initial,
           );
+          avatar.dataset.avatarTint = row.tone;
           avatar.setAttribute('aria-hidden', 'true');
         }
         item.appendChild(avatarLink);

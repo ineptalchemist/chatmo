@@ -273,7 +273,7 @@ block; overflow: hidden; isolation: isolate`) carries `data-detent="photo|commen
   photo-close/handle and mobile sheet/gestures never render visibly on
   desktop (`display: none`). The same shared `StoriesComments` chat room
   fills the desktop panel: `story chat` + count header, 24px avatars
-  (proxied `/avatar/<did>` image when available, pastel initial chip
+  (proxied `/avatar/<did>` image when available, rich deterministic placeholder chip
   otherwise), 11.5px name + `@handle` when known + text, relative times,
   10-minute same-author grouping into continuation bubbles, empty copy and inner scroll (`overflow-y: auto`
   on `.chat-scroll`, panel `overflow: hidden`). Desktop bubbles keep a
@@ -380,7 +380,7 @@ D35 popup geometry is kept on the `/dev/stories` previews at 390×844 and
   verified mutuals only: existing threads first by most recent activity (the
   inbox order), then remaining mutuals without a thread by display name
   (case-insensitive, handle/short-DID fallback). Row language matches the
-  inbox rows - 40px proxied `/avatar/<did>` or pastel initials chip, display
+  inbox rows - 40px proxied `/avatar/<did>` or rich deterministic placeholder chip, display
   name plus `@handle`/short DID - each row one link to
   `/messages/<did>?compose=1` (≥44px hit target, visible focus ring). Long
   lists scroll inside a capped card (`max-height: min(22rem, 50dvh)`,

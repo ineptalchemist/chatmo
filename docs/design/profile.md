@@ -91,7 +91,8 @@ profile navigation entry.
   pill clip (`overflow: hidden`): proxied `/avatar/<did>` image (`object-fit:
   cover`) when
   the viewer has an avatar, otherwise the deterministic rose/iris/foam/gold
-  initials chip (ink `#191724` initials, 24px bold) from the shared
+  rich placeholder chip (shared `.avatar-placeholder` layered pastel gradient +
+  sparkle motif, ink `#191724` initials, 24px bold) from the shared
   `profile-display` helpers. Text stack: display name in Space Mono Bold
   `sizeNameplate` 20px mobile / `sizeWordmark` 24px desktop (`color.text`,
   wraps anywhere), `@handle` line `sizeCaption` 13px mobile / `sizeBody` 14px
@@ -315,7 +316,7 @@ profile navigation entry.
   `createdAt` (short month + day in UTC, lower-case, desktop only). When an
   `avatar` is present the row renders `<img src="/avatar/<did>">` (the
   privacy-preserving proxy; invites use the same public lookup when
-  available); otherwise the row shows the initial chip on a deterministic
+  available); otherwise the row shows the rich placeholder chip on a deterministic
   rose/iris/foam/gold fixed pastel fill with ink initials.
 - **Theme, tokens and type scale (no new colour tokens):** background
   `color.bg`; cards `color.surface` with decorative `color.hairline` edge;
@@ -377,7 +378,7 @@ profile navigation entry.
     the Settings section ([section 10.1](#101-profile-hub-spec-and-geometry-d35-101)); the 404 page keeps its own top-right
     sign-out pill.
   - **Profile/handle fallback:** displayName → `@handle` → short-DID name,
-    `@handle` or truncated-DID meta, desktop dates and avatar-image/initial-chip
+    `@handle` or truncated-DID meta, desktop dates and avatar-image/rich-placeholder-chip
     fallback as described above (profile editing landed with the D42 builder
     at `/profile/home`; the set `space.chatmo.profile` wins with the public
     Bluesky profile as fallback and `bio` space-only).

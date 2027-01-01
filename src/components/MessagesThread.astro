@@ -56,7 +56,10 @@ const viewer = view.viewer;
           aria-label={`Open ${view.peer.name}'s home`}
         >
           <span class="d45-avatar-spark" aria-hidden="true">
-            <span class="d45-avatar-spark__circle">
+            <span
+              class:list={['d45-avatar-spark__circle', !view.peer.hasAvatar && 'avatar-placeholder']}
+              data-avatar-tint={view.peer.hasAvatar ? undefined : view.peer.tint}
+            >
               {view.peer.hasAvatar ? (
                 <img
                   class="d45-avatar-spark__img"

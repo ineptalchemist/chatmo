@@ -41,7 +41,8 @@ const home = view.kind === 'home' ? view.home : null;
           />
         ) : (
           <span
-            class:list={['home-avatar', `home-avatar--${identity.tint}`]}
+            class:list={['home-avatar', `home-avatar--${identity.tint}`, 'avatar-placeholder']}
+            data-avatar-tint={identity.tint}
             aria-hidden="true"
           >
             {identity.initials}
@@ -155,22 +156,6 @@ const home = view.kind === 'home' ? view.home : null;
   .home-avatar--img {
     display: block;
     object-fit: cover;
-  }
-
-  .home-avatar--gold {
-    background: var(--palette-dark-gold);
-  }
-
-  .home-avatar--foam {
-    background: var(--palette-dark-foam);
-  }
-
-  .home-avatar--rose {
-    background: var(--palette-dark-rose);
-  }
-
-  .home-avatar--iris {
-    background: var(--palette-dark-iris);
   }
 
   .home-identity__text {

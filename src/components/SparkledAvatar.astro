@@ -85,7 +85,6 @@ const sparkleClasses = ['sparkled-avatar__sparkles', ...(sparkleClass ? [sparkle
     overflow: hidden;
     border: var(--sparkled-avatar-border);
     border-radius: var(--sparkled-avatar-radius);
-    background: var(--sparkled-avatar-bg);
     color: var(--sparkled-avatar-color);
     font-size: var(--sparkled-avatar-font-size);
     font-weight: var(--sparkled-avatar-font-weight);
@@ -98,16 +97,6 @@ const sparkleClasses = ['sparkled-avatar__sparkles', ...(sparkleClass ? [sparkle
     background: var(--sparkled-avatar-img-bg);
   }
 
-  :global(.sparkled-avatar__avatar--gold),
-  :global(.sparkled-avatar__avatar--foam) {
-    background: var(--sparkled-avatar-tint-neutral);
-  }
-
-  :global(.sparkled-avatar__avatar--rose) {
-    background: var(--sparkled-avatar-tint-rose);
-  }
-
-  :global(.sparkled-avatar__avatar--iris) {
-    background: var(--sparkled-avatar-tint-iris);
-  }
+  /* Placeholder fills come from the shared .avatar-placeholder primitive in
+     primitives.css; the tint classes above remain as surface hooks. */
 </style>

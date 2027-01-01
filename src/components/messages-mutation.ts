@@ -189,7 +189,7 @@ function genericPresentation(row: HTMLElement, thread?: HTMLElement): Presentati
   const tone = thread?.dataset.viewerTone ?? 'iris';
   const hasAvatar = thread?.dataset.viewerHasAvatar === 'true' && did !== '';
   const avatar = document.createElement(hasAvatar ? 'img' : 'span');
-  avatar.className = `message-avatar message-avatar--${tone}${hasAvatar ? ' message-avatar--img' : ''}`;
+  avatar.className = `message-avatar message-avatar--${tone}${hasAvatar ? ' message-avatar--img' : ' avatar-placeholder'}`;
   avatar.setAttribute('aria-hidden', 'true');
   if (hasAvatar && avatar instanceof HTMLImageElement) {
     avatar.src = `/avatar/${did}`;
@@ -197,6 +197,7 @@ function genericPresentation(row: HTMLElement, thread?: HTMLElement): Presentati
     avatar.width = 28;
     avatar.height = 28;
   } else {
+    avatar.dataset.avatarTint = tone;
     avatar.textContent = thread?.dataset.viewerInitial || 'Y';
   }
   const meta = document.createElement('div');

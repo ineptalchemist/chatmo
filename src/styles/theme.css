@@ -79,6 +79,15 @@ html[data-palette="pearl-dark"] {
   --action-shadow: rgba(77, 47, 92, 0.42);
   --action-ring: rgba(45, 37, 55, 0.58);
   --chip: #a6cec1;
+  /* Deterministic no-avatar placeholder tint stops (ink #191724 >= 7.23:1) */
+  --avatar-tint-rose-a: #f3b8cb;
+  --avatar-tint-rose-b: #e3a4bd;
+  --avatar-tint-iris-a: #cbb6e8;
+  --avatar-tint-iris-b: #b29cd4;
+  --avatar-tint-foam-a: #b2dfd5;
+  --avatar-tint-foam-b: #9bd0c4;
+  --avatar-tint-gold-a: #f8d395;
+  --avatar-tint-gold-b: #f0bd76;
   --shadow-panel: 0 20px 50px rgba(49, 35, 66, 0.11);
   --shadow-selection: 0 6px 18px rgba(49, 35, 66, 0.14);
   --shadow-card:
@@ -153,6 +162,15 @@ html[data-palette="pearl-light"] {
   --action-shadow: rgba(98, 71, 115, 0.28);
   --action-ring: rgba(255, 250, 243, 0.72);
   --chip: #a6d7cc;
+  /* Deterministic no-avatar placeholder tint stops (ink #191724 >= 5.33:1) */
+  --avatar-tint-rose-a: #f0b5bd;
+  --avatar-tint-rose-b: #d7827e;
+  --avatar-tint-iris-a: #c9b4df;
+  --avatar-tint-iris-b: #9a84b4;
+  --avatar-tint-foam-a: #a7d0d2;
+  --avatar-tint-foam-b: #5d9aa4;
+  --avatar-tint-gold-a: #f6c987;
+  --avatar-tint-gold-b: #ea9d34;
   --shadow-panel: 0 20px 50px rgba(76, 57, 98, 0.1);
   --shadow-selection: 0 6px 18px rgba(76, 57, 98, 0.14);
   --shadow-card:
@@ -197,6 +215,15 @@ html[data-palette="sunfade-dark"] {
   --action-shadow: rgba(82, 35, 40, 0.4);
   --action-ring: rgba(43, 35, 32, 0.58);
   --chip: #73b3a7;
+  /* Deterministic no-avatar placeholder tint stops (ink #191724 >= 7.51:1) */
+  --avatar-tint-rose-a: #f4b7ac;
+  --avatar-tint-rose-b: #e69f9a;
+  --avatar-tint-iris-a: #d0b9e3;
+  --avatar-tint-iris-b: #b99fd0;
+  --avatar-tint-foam-a: #a8d6c8;
+  --avatar-tint-foam-b: #7fbcae;
+  --avatar-tint-gold-a: #f5dd9f;
+  --avatar-tint-gold-b: #efc27a;
   --shadow-panel: 0 20px 50px rgba(47, 39, 31, 0.12);
   --shadow-selection: 0 6px 18px rgba(53, 37, 31, 0.16);
   --shadow-card:
@@ -241,6 +268,15 @@ html[data-palette="sunfade-light"] {
   --action-shadow: rgba(129, 60, 59, 0.25);
   --action-ring: rgba(255, 247, 234, 0.72);
   --chip: #78b2a7;
+  /* Deterministic no-avatar placeholder tint stops (ink #191724 >= 5.97:1) */
+  --avatar-tint-rose-a: #efc0bd;
+  --avatar-tint-rose-b: #d98f8a;
+  --avatar-tint-iris-a: #cfc4e4;
+  --avatar-tint-iris-b: #9d8cd0;
+  --avatar-tint-foam-a: #b9dbcf;
+  --avatar-tint-foam-b: #78b2a7;
+  --avatar-tint-gold-a: #f5d39a;
+  --avatar-tint-gold-b: #e29a67;
   --shadow-panel: 0 20px 50px rgba(55, 57, 46, 0.12);
   --shadow-selection: 0 6px 18px rgba(52, 65, 54, 0.15);
   --shadow-card:

@@ -419,8 +419,9 @@ function renderCommentList(listEl: HTMLElement, comments: CarouselCommentData[])
     }
 
     const avatar = document.createElement('span');
-    avatar.className = 'story-carousel__chat-avatar';
-    avatar.dataset.tone = item.tone || commentToneFor(item.authorName);
+    const tone = item.tone || commentToneFor(item.authorName);
+    avatar.className = `story-carousel__chat-avatar${item.avatarSrc ? '' : ' avatar-placeholder'}`;
+    avatar.dataset.tone = tone;
     avatar.setAttribute('aria-hidden', 'true');
     if (item.avatarSrc) {
       const img = document.createElement('img');
@@ -431,6 +432,7 @@ function renderCommentList(listEl: HTMLElement, comments: CarouselCommentData[])
       img.className = 'story-carousel__chat-avatar-img';
       avatar.appendChild(img);
     } else {
+      avatar.dataset.avatarTint = tone;
       avatar.textContent = item.initial;
     }
 

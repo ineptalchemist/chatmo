@@ -243,8 +243,12 @@ const submissionId = newStorySubmissionId();
                   active.comments.map((c) => (
                     <li class="story-viewer__chat-item" data-own={c.own ? 'true' : 'false'}>
                       <span
-                        class="story-viewer__chat-avatar"
+                        class:list={[
+                          'story-viewer__chat-avatar',
+                          !c.avatarSrc && 'avatar-placeholder',
+                        ]}
                         data-tone={c.tone}
+                        data-avatar-tint={c.avatarSrc ? undefined : c.tone}
                         aria-hidden="true"
                       >
                         {c.avatarSrc ? (
@@ -303,7 +307,12 @@ const submissionId = newStorySubmissionId();
                 aria-hidden="true"
               ></span>
               <div class="story-viewer__author" id="expanded-story-author-wrap">
-                <span class="story-viewer__avatar" id="expanded-story-avatar" aria-hidden="true">
+                <span
+                  class:list={['story-viewer__avatar', !active.avatarSrc && 'avatar-placeholder']}
+                  data-avatar-tint={active.avatarSrc ? undefined : active.tone}
+                  id="expanded-story-avatar"
+                  aria-hidden="true"
+                >
                   {active.avatarSrc ? (
                     <img
                       src={active.avatarSrc}
@@ -928,7 +937,6 @@ const submissionId = newStorySubmissionId();
     border: 1px solid color-mix(in srgb, var(--accent) 36%, var(--line));
     border-radius: 50%;
     color: var(--ink-on-accent);
-    background: color-mix(in srgb, var(--brand-spark-one) 78%, var(--shell));
     box-shadow: inset 0 1px rgba(255, 250, 243, 0.24);
     font-size: 11px;
     font-weight: 500;
@@ -937,17 +945,14 @@ const submissionId = newStorySubmissionId();
 
   .story-viewer__chat-list :global(.story-viewer__chat-avatar[data-tone="iris"]) {
     border-color: color-mix(in srgb, var(--brand-spark-two) 42%, var(--line));
-    background: color-mix(in srgb, var(--brand-spark-two) 78%, var(--shell));
   }
 
   .story-viewer__chat-list :global(.story-viewer__chat-avatar[data-tone="foam"]) {
     border-color: color-mix(in srgb, var(--brand-spark-three) 42%, var(--line));
-    background: color-mix(in srgb, var(--brand-spark-three) 78%, var(--shell));
   }
 
   .story-viewer__chat-list :global(.story-viewer__chat-avatar[data-tone="gold"]) {
     border-color: color-mix(in srgb, var(--chip) 42%, var(--line));
-    background: color-mix(in srgb, var(--chip) 78%, var(--shell));
   }
 
   .story-viewer__chat-list :global(.story-viewer__chat-avatar-img) {
@@ -1178,10 +1183,6 @@ const submissionId = newStorySubmissionId();
     overflow: hidden;
     border-radius: 50%;
     color: var(--ink-on-accent);
-    background: var(--accent);
-    background-image: var(--grain);
-    background-blend-mode: soft-light;
-    background-size: 42px;
     font-size: 15px;
     font-weight: 500;
     box-shadow: inset 0 1px rgba(255, 255, 255, 0.35);

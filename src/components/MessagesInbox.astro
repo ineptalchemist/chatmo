@@ -100,7 +100,10 @@ function cardTintFor(peerDid: string): [string, string] {
               data-slot="messages.card"
             >
               <span class="d45-avatar-spark" aria-hidden="true">
-                <span class="d45-avatar-spark__circle">
+                <span
+                  class:list={['d45-avatar-spark__circle', !row.hasAvatar && 'avatar-placeholder']}
+                  data-avatar-tint={row.hasAvatar ? undefined : row.tint}
+                >
                   {row.hasAvatar ? (
                     <img
                       class="d45-avatar-spark__img"

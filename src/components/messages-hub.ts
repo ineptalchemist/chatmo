@@ -197,8 +197,9 @@ function renderMessageItem(
   }
 
   if (message.groupStart) {
+    const tone = message.tone || 'rose';
     const avatar = document.createElement('span');
-    avatar.className = `chat-msg__avatar chat-msg__avatar--${message.tone || 'rose'}`;
+    avatar.className = `chat-msg__avatar chat-msg__avatar--${tone}${message.hasAvatar ? '' : ' avatar-placeholder'}`;
     avatar.setAttribute('aria-hidden', 'true');
     if (message.hasAvatar) {
       const img = document.createElement('img');
@@ -207,6 +208,7 @@ function renderMessageItem(
       img.className = 'chat-msg__avatar-img';
       avatar.appendChild(img);
     } else {
+      avatar.dataset.avatarTint = tone;
       avatar.textContent = message.initial;
     }
     li.appendChild(avatar);

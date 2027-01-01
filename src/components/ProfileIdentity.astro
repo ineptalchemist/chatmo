@@ -89,7 +89,6 @@ const { identity } = Astro.props;
     border: 1px solid color-mix(in srgb, var(--brand-spark-two) 35%, transparent);
     border-radius: 50%;
     color: var(--ink-on-accent);
-    background: var(--chip);
     font-size: 24px;
     font-weight: 500;
     line-height: 1;
@@ -98,22 +97,6 @@ const { identity } = Astro.props;
   :global(.identity__avatar--img) {
     display: block;
     object-fit: cover;
-  }
-
-  :global(.identity__avatar--gold) {
-    background: var(--brand-spark-three);
-  }
-
-  :global(.identity__avatar--foam) {
-    background: var(--chip);
-  }
-
-  :global(.identity__avatar--rose) {
-    background: var(--brand-spark-one);
-  }
-
-  :global(.identity__avatar--iris) {
-    background: var(--brand-spark-two);
   }
 
   .identity__sparkles {

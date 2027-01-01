@@ -257,7 +257,15 @@ function placeholderVariantFor(index: number): PlaceholderVariant {
                                 href={c.authorHref}
                                 aria-label={`Open ${c.authorName}'s home`}
                               >
-                                <span class="story-carousel__chat-avatar" data-tone={c.tone} aria-hidden="true">
+                                <span
+                                  class:list={[
+                                    'story-carousel__chat-avatar',
+                                    !c.avatarSrc && 'avatar-placeholder',
+                                  ]}
+                                  data-tone={c.tone}
+                                  data-avatar-tint={c.avatarSrc ? undefined : c.tone}
+                                  aria-hidden="true"
+                                >
                                   {c.avatarSrc ? (
                                     <img
                                       src={c.avatarSrc}
@@ -272,7 +280,15 @@ function placeholderVariantFor(index: number): PlaceholderVariant {
                                 </span>
                               </a>
                             ) : (
-                              <span class="story-carousel__chat-avatar" data-tone={c.tone} aria-hidden="true">
+                              <span
+                                class:list={[
+                                  'story-carousel__chat-avatar',
+                                  !c.avatarSrc && 'avatar-placeholder',
+                                ]}
+                                data-tone={c.tone}
+                                data-avatar-tint={c.avatarSrc ? undefined : c.tone}
+                                aria-hidden="true"
+                              >
                                 {c.avatarSrc ? (
                                   <img
                                     src={c.avatarSrc}
@@ -1757,27 +1773,11 @@ function placeholderVariantFor(index: number): PlaceholderVariant {
     height: 36px;
     overflow: hidden;
     border-radius: 50%;
-    background: var(--accent);
     color: var(--ink-on-accent);
     font-size: 14px;
     font-weight: 500;
     line-height: 1;
     box-shadow: inset 0 1px rgba(255, 255, 255, 0.35);
-  }
-
-  .story-carousel__card :global(.story-carousel__avatar--rose),
-  .story-carousel__ghost :global(.story-carousel__avatar--rose) {
-    background-color: var(--color-rose);
-  }
-
-  .story-carousel__card :global(.story-carousel__avatar--iris),
-  .story-carousel__ghost :global(.story-carousel__avatar--iris) {
-    background-color: var(--color-iris);
-  }
-
-  .story-carousel__card :global(.story-carousel__avatar--foam),
-  .story-carousel__ghost :global(.story-carousel__avatar--foam) {
-    background-color: var(--color-foam);
   }
 
   .story-carousel__card :global(.story-carousel__avatar-img),
@@ -2278,7 +2278,6 @@ function placeholderVariantFor(index: number): PlaceholderVariant {
     border: var(--sc-chat-avatar-border);
     border-radius: var(--sc-chat-avatar-radius);
     color: var(--ink-on-accent);
-    background: var(--sc-chat-avatar-bg);
     box-shadow: var(--sc-chat-avatar-shadow);
     font-size: 11px;
     font-weight: 500;
@@ -2291,17 +2290,14 @@ function placeholderVariantFor(index: number): PlaceholderVariant {
 
   .story-carousel__chat-list :global(.story-carousel__chat-avatar[data-tone='iris']) {
     border-color: color-mix(in srgb, var(--brand-spark-two) 42%, var(--line));
-    background: color-mix(in srgb, var(--brand-spark-two) 78%, var(--shell));
   }
 
   .story-carousel__chat-list :global(.story-carousel__chat-avatar[data-tone='foam']) {
     border-color: color-mix(in srgb, var(--brand-spark-three) 42%, var(--line));
-    background: color-mix(in srgb, var(--brand-spark-three) 78%, var(--shell));
   }
 
   .story-carousel__chat-list :global(.story-carousel__chat-avatar[data-tone='gold']) {
     border-color: color-mix(in srgb, var(--chip) 42%, var(--line));
-    background: color-mix(in srgb, var(--chip) 78%, var(--shell));
   }
 
   .story-carousel__chat-list :global(.story-carousel__chat-avatar-img) {

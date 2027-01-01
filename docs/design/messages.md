@@ -90,7 +90,7 @@ only new token is `gradient.compose`.
   inbox list order, newest last message first), then remaining mutuals
   without a thread by display name (case-insensitive, handle/short-DID
   fallback). Row language matches the inbox rows - 40px proxied
-  `/avatar/<did>` or pastel initials chip, display name and `@handle`/short
+  `/avatar/<did>` or rich deterministic placeholder chip, display name and `@handle`/short
   DID - each row one link to `/messages/<did>?compose=1` with a ≥44px hit
   target and `:focus-visible` ring. Long lists scroll inside the card
   (`max-height: min(22rem, 50dvh)`, `overscroll-behavior: contain`). No search
@@ -123,7 +123,7 @@ only new token is `gradient.compose`.
   `1:1 conversations with your mutuals. members-only.` Thread rows are a
   `color.surface` card list (`radius.card`, `elevation.friends.row`, hairline
   inset edge, 4px vertical padding, 72px minimum rows) with 40px proxied
-  `/avatar/<did>` or fixed-pastel initials chip, display-name/`@handle`/short
+  `/avatar/<did>` or fixed-rich deterministic placeholder chip, display-name/`@handle`/short
   DID fallback, single-line `color.muted` last-message preview and a right
   `<time>` relative label. Threads are verified mutuals with at least one
   message, sorted newest last-message first. Empty, no-mutuals and error cards
@@ -164,7 +164,7 @@ only new token is `gradient.compose`.
   compose entries.
 - **Deterministic preview:** `/dev/messages` renders the inbox and thread at
   390×844 and 1440×900 from the real view models/components with a fixed NOW
-  and local fixture profiles (initials chips, no `/avatar` requests), and is
+  and local fixture profiles (placeholder chips, no `/avatar` requests), and is
   the source for the `e2e/messages.spec.ts` screenshot baselines (Linux CI
   only). D43 adds the open recipient popover (`mobile-compose`,
   `desktop-compose`), the empty inbox card with its `new message` CTA

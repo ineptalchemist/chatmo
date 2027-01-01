@@ -1,7 +1,9 @@
 ---
 // Shared avatar image/initials renderer. Keeps the caller's exact classes and
-// dimensions while centralizing the image-vs-initials DOM contract.
-// Props: hasAvatar, src, initial, tint, class, imageClass, size.
+// dimensions while centralizing the image-vs-initials DOM contract. No-avatar
+// placeholders carry the shared .avatar-placeholder + data-avatar-tint hooks
+// (rich deterministic CSS gradients/sparkle from theme.css tokens).
+// Props: hasAvatar, src, initial, tint, class, imageClass, tintClass, size.
 // Tests: avatar/component render consumers via existing visual and unit suites.
 interface Props {
   hasAvatar: boolean;
@@ -28,7 +30,11 @@ const imageClasses = Array.isArray(imageClass) ? imageClass : imageClass ? [imag
     height={size}
   />
 ) : (
-  <span class:list={[...baseClasses, tintClass ?? `${baseClasses[0]}--${tint}`]} aria-hidden="true">
+  <span
+    class:list={[...baseClasses, tintClass ?? `${baseClasses[0]}--${tint}`, 'avatar-placeholder']}
+    data-avatar-tint={tint}
+    aria-hidden="true"
+  >
     {initial}
   </span>
 )}
