@@ -31,16 +31,19 @@ default copy. D42 S5 (#143) adds the "Your profile" section
 (`ProfileEditor.astro`, from the pure `profile-edit-view.ts`) to the
 `/profile/home` builder: it edits the member's own `space.chatmo.profile`
 display name (required, 1–64 characters), bio (optional, 256) and avatar
-(preview + replace upload JPEG/PNG/WebP up to 2 MB, or remove), saving with a
-native multipart `intent=profile` POST; the saved chatmo profile then takes
-precedence over the public Bluesky profile for display name/avatar on the
-surfaces above (`bio` is space-only). It is a bare `Base` shell (its own
+(preview + replace upload JPEG/PNG/WebP up to 2 MB, with the progressive
+`profile-editor.ts` browser runtime auto-resizing larger photos under 2 MB, or
+remove), saving with a native multipart `intent=profile` POST; the saved
+chatmo profile then takes precedence over the public Bluesky profile for
+display name/avatar on the surfaces above (`bio` is space-only). It is a bare
+`Base` shell (its own
 top bar with the wordmark `SparkleGroup` and the D35 profile button; Base
 renders no shared nav) wrapped in `.app-shell` with the inner-scrolling
 `.page` filling the shell — mobile-first for the 390×844 frame with desktop
 composed from the same CSS at ≥1100px, light/dark by `prefers-color-scheme`,
-self-hosted fonts, native form POSTs only (no page-specific script, no
-external request; Base mounts the D41 ClientRouter, `/profile` POSTs redirect
+self-hosted fonts, native form POSTs with only the small bundled
+`profile-editor.ts` progressive resize script (no external request; Base
+mounts the D41 ClientRouter, `/profile` POSTs redirect
 without fragments so they swap inline, and the D41 scroll memory restores
 `.page`). D41 S3 (implemented) uses the shared persisted `AppTopBar`
 (`variant="profile"`, `transition:persist="topbar"`), so the same top-bar DOM

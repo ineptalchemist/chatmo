@@ -333,7 +333,7 @@ describe('D42 profile builder form parser', () => {
       path.join(here, '../../components/ProfileEditor.astro'),
       'utf8',
     );
-    expect(component).not.toMatch(/<script/i);
+    expect(component).toContain("import { initProfileEditor } from './profile-editor';");
     expect(component).not.toContain('set:html');
     expect(component).not.toMatch(/\b(private|confidential)\b/i);
   });

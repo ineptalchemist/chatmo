@@ -191,11 +191,16 @@ out." The visual contract, geometry, tokens and contrast ratios are in
   to `/`). A `Your profile` section first edits your chatmo identity — display
   name (required, 1–64 characters), bio (optional, 256) and avatar (current
   preview via `/avatar/<did>`, JPEG/PNG/WebP replace up to 2 MB, or a remove
-  checkbox while the space profile holds an avatar); `Save profile` stores
-  `space.chatmo.profile` (the edited name/avatar then win over the public
-  Bluesky profile on chatmo surfaces) and returns to `/profile`; invalid,
-  non-image or oversize uploads and a conflicting replace+remove show fixed
-  friendly errors and keep your typed values. One native multipart form then
+  checkbox while the space profile holds an avatar). Bigger JPEG/PNG/WebP
+  avatar picks are auto-resized in the browser (EXIF-aware square center-crop,
+  at most 1024px, WebP then JPEG — or WebP then PNG to preserve alpha — until
+  under 2 MB), replacing the file input with a polite `aria-live` status
+  while submit is blocked; picks already under 2 MB stay untouched, and
+  undecodable picks fall through to the server's fixed errors. `Save profile`
+  stores `space.chatmo.profile` (the edited name/avatar then win over the
+  public Bluesky profile on chatmo surfaces) and returns to `/profile`;
+  invalid, non-image or oversize uploads and a conflicting replace+remove show
+  fixed friendly errors and keep your typed values. One native multipart form then
   edits the headline (64 chars max), status
   (64), description (256), up to six links (title 40 chars + `https://` web
   address 512, empty rows ignored), the banner (preview, JPEG/PNG/WebP up to
