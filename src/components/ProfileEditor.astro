@@ -4,8 +4,11 @@
 // input (jpeg/png/webp, 2 MB) and remove checkbox, Save profile. Native
 // multipart POST with `data-astro-reload` (D41) and `intent=profile`; renders
 // only the pure ProfileEditorView (Astro escapes text) and preserves typed
-// values on error. Props: view (ProfileEditorView), action?, idPrefix?.
-// Tests: profile-edit-view/home-builder units; e2e/19-profile-edit.
+// values on error. The bundled ProfileEditor script progressively resizes
+// oversized picks in-browser to fit the 2 MB server/lexicon limit, with a
+// polite status note; the server remains the authority. Props: view
+// (ProfileEditorView), action?, idPrefix?.
+// Tests: profile-edit-view/home-builder/profile-editor units; e2e/19-profile-edit.
 import type { ProfileEditorView } from '../server/views/profile-edit-view';
 
 interface Props {
@@ -105,10 +108,19 @@ const id = (suffix: string) => `${idPrefix}-${suffix}`;
           type="file"
           accept="image/jpeg,image/png,image/webp"
           aria-describedby={id('avatar-hint')}
+          data-avatar-input
         />
         <p class="field__hint" id={id('avatar-hint')}>
-          JPEG, PNG or WebP, up to 2 MB.
+          JPEG, PNG or WebP, up to 2 MB. Larger photos are resized automatically before upload.
         </p>
+        <p
+          class="field__hint profile-editor__status"
+          id={id('avatar-status')}
+          data-avatar-status
+          role="status"
+          aria-live="polite"
+          hidden
+        ></p>
         {view.canRemoveAvatar && (
           <label class="check" for={id('avatar-remove')}>
             <input
@@ -130,6 +142,12 @@ const id = (suffix: string) => `${idPrefix}-${suffix}`;
     </div>
   </form>
 </section>
+
+<script>
+  import { initProfileEditor } from './profile-editor';
+
+  initProfileEditor();
+</script>
 
 <style>
   .profile-editor {

@@ -198,7 +198,9 @@ chatmo/
 │   │                    chatmo-theme home body: identity/default + content,
 │   │                    safe links, proxied images), ProfileEditor (D42
 │   │                    `/profile/home` "Your profile" form: display name,
-│   │                    bio, avatar preview + replace/remove, Save profile),
+│   │                    bio, avatar preview + replace/remove, Save profile;
+│   │                    progressive `profile-editor.ts` auto-resizes >2 MB
+│   │                    picks in-browser to fit the 2 MB server limit),
 │   │                    HomeEditor (D42
 │   │                    `/profile/home` builder form: words, links, banner,
 │   │                    photos + alt, Save/Reset home), ErrorScreen (shared 404/500 card
@@ -643,7 +645,7 @@ pure view models own the data work. `now` is always an explicit `TimeInput`.
 | `ProfileHomeCard.astro` | `view` (`HomeView`) | `views/home-view.ts` `buildHomeView` for the viewer's own home; compact banner/headline/status/description preview or default copy, `Edit home` → `/profile/home`, `View` → `/home/<did>` | `home-builder`, `profile-hub`, `home`; `e2e/04`, `16-builder`, `profile.spec.ts` screenshots |
 | `HomePage.astro` | `view` (`HomeView`) | `views/home-view.ts` `buildHomeView`; chatmo-theme identity + default state, fixed-order home content, safe `rel="nofollow noopener noreferrer ugc"` links, `/media` images | `home-view`, `home`; `e2e/15-home`, `home.spec.ts` screenshots |
 | `HomeEditor.astro` | `view` (`HomeEditorView`), `action?`, `idPrefix?` | `views/home-edit-view.ts` builder state/field errors; words, 6 link rows, banner replace/remove, existing photo keep + alt and 4 new photo slots (jpeg/png/webp, limits shown), Save and separate Reset home form, both native multipart POST with `data-astro-reload` | `home-edit-view`, `home-builder`, `gallery`; `e2e/16-builder`, `home.spec.ts` screenshots |
-| `ProfileEditor.astro` | `view` (`ProfileEditorView`), `action?`, `idPrefix?` | `views/profile-edit-view.ts` Your profile state/field errors; display name (1–64 characters), bio (256), avatar preview + replace upload (jpeg/png/webp, 2 MB) + Remove current avatar checkbox, Save profile; native multipart `intent=profile` POST with `data-astro-reload` | `profile-edit-view`, `home-builder`, `gallery`; `e2e/19-profile-edit`, `home.spec.ts` screenshots |
+| `ProfileEditor.astro` + `profile-editor.ts` | `view` (`ProfileEditorView`), `action?`, `idPrefix?` | `views/profile-edit-view.ts` Your profile state/field errors; display name (1–64 characters), bio (256), avatar preview + replace upload (jpeg/png/webp, 2 MB, hint explains automatic resize) + Remove current avatar checkbox, Save profile; native multipart `intent=profile` POST with `data-astro-reload`. `profile-editor.ts` (`registerPageRuntime('profile-editor')`, re-sync on `astro:page-load`) progressively decodes oversized JPEG/PNG/WebP picks (EXIF orientation), center-crops square ≤1024px and iterates WebP/JPEG (or WebP/PNG for alpha) quality/dimensions until ≤2 MB, replaces `input.files` via DataTransfer, shows an aria-live status and disables/blocks submit while resizing; <=2 MB or undecodable files stay untouched for server validation | `profile-edit-view`, `home-builder`, `profile-editor`, `gallery`; `e2e/19-profile-edit`, `home.spec.ts` screenshots |
 | `Alert.astro` | `message` | server action error / fixed notice copy | `e2e/01`, `04`, `05` |
 | `ErrorScreen.astro` | `statusCode`, `title`, `body`, `ctaLabel`, `ctaHref`, `signedIn`, `wordmarkHref`, `headingId` | 404/500 page props + viewer sign-in flag | `shell`, `view-transitions`, `mobile-polish`; `e2e/03-shell` |
 | `SparkleGroup.astro` | `variant` (`wordmark`/`empty`/`cluster`), `tone`, `class`, `framed` | decorative D28 motif; never rendered alone | `profile-hub`; `e2e/03`, `04` |

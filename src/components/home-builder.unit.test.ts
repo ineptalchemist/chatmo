@@ -59,7 +59,10 @@ describe('D42 home builder and profile hub home card', () => {
     expect(editor).toContain('role="alert"');
     expect(editor).toContain('aria-labelledby');
     expect(editor).not.toContain('set:html');
-    expect(editor).not.toMatch(/<script/i);
+    expect(editor).toContain("import { initProfileEditor } from './profile-editor';");
+    expect(editor).toContain('initProfileEditor();');
+    expect(editor).toContain('data-avatar-input');
+    expect(editor).toContain('data-avatar-status');
     expect(editor).not.toMatch(/\b(private|confidential)\b/i);
   });
 

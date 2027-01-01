@@ -126,7 +126,13 @@ bio, avatar) and `space.chatmo.home` records.
   `Remove current avatar` checkbox shown only while the space profile holds
   an avatar; a public-only fallback avatar previews but is not removable
   because chatmo never writes the public record). Limits are shown under the
-  fields; `Save profile` is the submit button.
+  fields; `Save profile` is the submit button. The progressive
+  `profile-editor.ts` runtime auto-resizes larger JPEG/PNG/WebP picks in the
+  browser (EXIF-aware square center-crop ≤1024px, WebP/JPEG or WebP/PNG to
+  preserve alpha, quality/dimension steps until ≤2 MB), replaces the file via
+  DataTransfer, announces progress/result in a polite status line and blocks
+  submit while resizing; the 2 MB server/lexicon limit and validation stay
+  authoritative and undecodable or <=2 MB files are untouched.
 - **Fields and limits (matching D42 payload v1):** headline (`64` chars max),
   status (`64`), description (`256`); up to 6 link rows of title
   (`40` chars / `https://` web address `512`), empty rows ignored, partial or

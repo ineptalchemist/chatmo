@@ -1,11 +1,13 @@
 // D42 profile editing flows on /profile/home: signed-out redirect, the builder
 // "Your profile" section, validation errors preserving typed values (empty
-// display name, long bio, non-image and oversize avatar), text-only save
-// keeping the avatar, avatar upload/replace and remove -> fallback, and the
-// edited identity showing for a mutual on /home/<did>, /profile rows, the
-// message thread header and comment authors. Uses Carol (seeded mutual with
-// both Alice and Bob across the earlier specs) with Bob as the mutual viewer,
-// and resets Carol's identity first so retries are deterministic.
+// display name, long bio, non-image and undecodable oversize avatar), text-only
+// save keeping the avatar, avatar upload/replace and remove -> fallback,
+// progressive browser auto-resizing of a valid >2 MiB photo down to the 2 MB
+// limit, and the edited identity showing for a mutual on /home/<did>,
+// /profile rows, the message thread header and comment authors. Uses Carol
+// (seeded mutual with both Alice and Bob across the earlier specs) with Bob as
+// the mutual viewer, and resets Carol's identity first so retries are
+// deterministic.
 import { test, expect, type Page } from '@playwright/test';
 import {
   ORIGIN,
@@ -26,12 +28,13 @@ const TEAL_PNG = Buffer.from(
 async function avatarState(
   page: Page,
   did: string,
-): Promise<{ status: number; etag: string | null; bytes: number }> {
+): Promise<{ status: number; etag: string | null; bytes: number; contentType: string | null }> {
   return page.evaluate(async (subject) => {
     const response = await fetch(`/avatar/${subject}`);
     const etag = response.headers.get('etag');
+    const contentType = response.headers.get('content-type');
     const bytes = response.ok ? (await response.arrayBuffer()).byteLength : 0;
-    return { status: response.status, etag, bytes };
+    return { status: response.status, etag, bytes, contentType };
   }, did);
 }
 
@@ -123,15 +126,19 @@ test('profile editing: builder section, validation, avatar keep/replace/remove a
   );
   await expect(page.locator('#profile-displayName')).toHaveValue('Carol Typed');
 
-  // Oversize avatar (just over 2 MiB): friendly copy, no save.
+  // Oversize undecodable avatar (just over 2 MiB): the browser resizer leaves
+  // it untouched, so the server still rejects it with friendly copy, no save.
   await page.goto('/profile/home');
   const oversize = Buffer.alloc(2 * 1024 * 1024 + 1);
-  TEAL_PNG.copy(oversize, 0);
+  TEAL_PNG.copy(oversize, 0, 0, 8);
   await page.locator('#profile-avatar-file').setInputFiles({
     name: 'huge.png',
     mimeType: 'image/png',
     buffer: oversize,
   });
+  await expect(page.locator('#profile-avatar-status')).toContainText(
+    "That image couldn't be read for resizing.",
+  );
   await page.getByRole('button', { name: 'Save profile' }).click();
   await expect(page).toHaveURL(`${ORIGIN}/profile/home`);
   await expect(page.getByRole('alert')).toContainText(
@@ -151,14 +158,21 @@ test('profile editing: builder section, validation, avatar keep/replace/remove a
   await expect(page.locator('.home-bio')).toHaveText('Garden club and soup.');
   expect((await avatarState(page, carolDid)).status).toBe(404);
 
-  // Avatar replace: the uploaded PNG is proxied and shown; the preview and
-  // remove checkbox appear in the builder.
+  // Avatar replace: a normal under-2 MB PNG is left byte-for-byte untouched
+  // (no resize note), proxied and shown; the preview and remove checkbox
+  // appear in the builder.
   await page.goto('/profile/home');
   await page.locator('#profile-avatar-file').setInputFiles({
     name: 'teal.png',
     mimeType: 'image/png',
     buffer: TEAL_PNG,
   });
+  await expect(page.locator('#profile-avatar-status')).toBeHidden();
+  const untouched = await page.locator('#profile-avatar-file').evaluate((input) => {
+    const file = (input as HTMLInputElement).files?.[0];
+    return file ? { name: file.name, type: file.type, size: file.size } : null;
+  });
+  expect(untouched).toEqual({ name: 'teal.png', type: 'image/png', size: TEAL_PNG.length });
   await page.getByRole('button', { name: 'Save profile' }).click();
   await expect(page).toHaveURL(`${ORIGIN}/profile`);
   const uploaded = await avatarState(page, carolDid);
@@ -257,5 +271,98 @@ test('profile editing: builder section, validation, avatar keep/replace/remove a
   await page.getByRole('button', { name: 'Save profile' }).click();
   await expect(page).toHaveURL(`${ORIGIN}/profile`);
   await expect(page.locator('.home-identity__name')).toHaveText('Carol');
+  await signOut(page);
+});
+
+test('profile editing: a valid >2 MiB photo is auto-resized in the browser and saves', async ({
+  page,
+}) => {
+  test.setTimeout(300_000);
+  const members = fixtureMembers();
+  const carolDid = members.carol.did;
+
+  await signIn(page, 'carol');
+  await page.goto('/profile/home');
+
+  // Generate a noisy 1400×1000 PNG (~4 MB, valid and decodable). Noise keeps
+  // PNG compression from shrinking it below the 2 MiB limit.
+  const largePngBase64 = await page.evaluate(async () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 1400;
+    canvas.height = 1000;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('2d canvas unavailable');
+    const image = ctx.createImageData(canvas.width, canvas.height);
+    let seed = 0x9e3779b9;
+    for (let i = 0; i < image.data.length; i += 4) {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      image.data[i] = seed & 0xff;
+      image.data[i + 1] = (seed >>> 8) & 0xff;
+      image.data[i + 2] = (seed >>> 16) & 0xff;
+      image.data[i + 3] = 255;
+    }
+    ctx.putImageData(image, 0, 0);
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
+    if (!blob) throw new Error('could not encode PNG noise');
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    let binary = '';
+    for (let i = 0; i < bytes.length; i += 0x4000) {
+      binary += String.fromCharCode(...bytes.subarray(i, i + 0x4000));
+    }
+    return btoa(binary);
+  });
+  const largePng = Buffer.from(largePngBase64, 'base64');
+  expect(largePng.length).toBeGreaterThan(2 * 1024 * 1024);
+
+  const fileInput = page.locator('#profile-avatar-file');
+  await fileInput.setInputFiles({
+    name: 'phone-photo.png',
+    mimeType: 'image/png',
+    buffer: largePng,
+  });
+
+  const status = page.locator('#profile-avatar-status');
+  await expect(status).toBeVisible({ timeout: 30_000 });
+  await expect(status).toContainText('Photo resized automatically', { timeout: 30_000 });
+  await expect(page.locator('form.profile-editor__form')).toHaveAttribute(
+    'data-avatar-resizing',
+    'false',
+  );
+  const resized = await fileInput.evaluate((input) => {
+    const file = (input as HTMLInputElement).files?.[0];
+    return file ? { name: file.name, type: file.type, size: file.size } : null;
+  });
+  expect(resized).not.toBeNull();
+  if (!resized) return;
+  expect(resized.size).toBeGreaterThan(0);
+  expect(resized.size).toBeLessThanOrEqual(2 * 1024 * 1024);
+  expect(resized.size).toBeLessThan(largePng.length);
+  expect(['image/webp', 'image/jpeg', 'image/png']).toContain(resized.type);
+  const expectedExt =
+    resized.type === 'image/webp' ? '.webp' : resized.type === 'image/png' ? '.png' : '.jpg';
+  expect(resized.name).toBe(`phone-photo${expectedExt}`);
+
+  await page.getByRole('button', { name: 'Save profile' }).click();
+  await expect(page).toHaveURL(`${ORIGIN}/profile`);
+  const uploaded = await avatarState(page, carolDid);
+  expect(uploaded.status).toBe(200);
+  expect(uploaded.bytes).toBe(resized.size);
+  expect(uploaded.bytes).toBeLessThanOrEqual(2 * 1024 * 1024);
+  expect(uploaded.contentType?.split(';')[0]?.trim()).toBe(resized.type);
+  const hubAvatar = page.locator('img.home-avatar--img');
+  await expect(hubAvatar).toHaveAttribute('src', `/avatar/${carolDid}`);
+  await expect
+    .poll(() => hubAvatar.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0))
+    .toBe(true);
+
+  // Restore Carol's seeded baseline (name/bio, no avatar) for later specs.
+  await page.goto('/profile/home');
+  await page.locator('#profile-displayName').fill('Carol');
+  await page.locator('#profile-bio').fill('Repair club organiser.');
+  const removeBox = page.locator('#profile-avatar-remove');
+  if (await removeBox.count()) await removeBox.check();
+  await page.getByRole('button', { name: 'Save profile' }).click();
+  await expect(page).toHaveURL(`${ORIGIN}/profile`);
+  expect((await avatarState(page, carolDid)).status).toBe(404);
   await signOut(page);
 });
