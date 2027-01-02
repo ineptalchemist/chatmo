@@ -8,7 +8,7 @@ Profile hub and friends at `/profile` (§10, §10.1). Part of the [design index]
 
 `src/pages/profile.astro` is the signed-in profile hub at `/profile`, built
 from the approved `09 Friends` handoff in `chatmo-design` commit
-[`fa76bbc`](https://github.com/liminal-assembly/chatmo-design/commit/fa76bbc)
+[`fa76bbc`](https://github.com/liminal-digital/chatmo-design/commit/fa76bbc)
 (`design/exports/html/friends/`, read-only) and extended by D35 (#101,
 2026-12-25). D37 (#106) splits the page into a thin orchestrator plus
 `ProfileIdentity`, `ProfileFriendsIntro`, `ProfileCircleLists` and
