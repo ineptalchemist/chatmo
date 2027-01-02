@@ -14,8 +14,8 @@ security issue publicly.
 
 | Workflow | Job | What it catches |
 |---|---|---|
-| `ci.yml` | check | typecheck (`astro check`) - the app must compile clean |
-| `ci.yml` | test | unit (Vitest), protocol (in-process dev-env PDS) and node (lexicon/payload) suites |
+| `ci.yml` | check | typecheck (`astro check`), design manifest check, routing tests, secretless `pnpm build` and `node --check` on the Cloudflare deploy scripts - the app must compile clean |
+| `ci.yml` | test | unit (Vitest), protocol (in-process dev-env PDS) and node (lexicon/payload, Cloudflare deploy and Worker) suites |
 | `ci.yml` | native | root frozen-lockfile install (the generated `src/lexicons/` import `@atproto/lex`) and the `native/` package: frozen-lockfile install, Vitest (`pnpm --dir native test`) and production build (`pnpm --dir native build`); no Android SDK/Gradle |
 | `ci.yml` | e2e | Playwright browser flow against the seeded local PDS fixture |
 | `ci.yml` | screenshots | stories visual screenshots compared with the Linux CI baselines |
@@ -24,7 +24,7 @@ security issue publicly.
 | `security.yml` | dependencies | **pnpm audit --prod** for the root web package and `native/` (frozen install + `pnpm --dir native audit --prod`) |
 | `security.yml` | actions | **actionlint**: malformed or unsafe workflow syntax |
 | `codeql.yml` | analyze | GitHub **CodeQL** (javascript-typescript, security-and-quality) |
-| `deploy.yml` | deploy | after a push to `main` or a manual dispatch and all required checks are green on the target commit, SSH-deploys that commit to the production VPS (repository secrets `DEPLOY_*`; no runner checkout) |
+| `deploy.yml` | deploy | after a push to `main` or a manual dispatch and all required checks are green on the target commit, checks out that exact SHA, builds it without production app secrets, deploys the Cloudflare edge assets/Worker/routes with the production environment `CLOUDFLARE_*` secret/vars on that step only, then SSH-deploys that commit to the production VPS (production secrets `DEPLOY_*`) |
 | `dependabot.yml` | - | weekly grouped PRs for npm (root and `/native`) and GitHub Actions |
 
 Code scanning comes from `codeql.yml` on push, pull requests and a weekly
@@ -56,6 +56,25 @@ before SSH. When a check name has multiple runs on the target commit (re-runs),
 the newest run is selected deterministically by the highest check-run id across
 all API pages.
 
+After the check wait, `deploy.yml` checks out the exact target SHA with
+`persist-credentials: false` and runs `pnpm install --frozen-lockfile` (with
+`PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1`) and `pnpm build` without production
+application secrets. It then runs `node scripts/cf-assets.mjs` with
+`CLOUDFLARE_API_TOKEN` (production environment secret) and
+`CLOUDFLARE_ACCOUNT_ID`/`CLOUDFLARE_ZONE_ID` (production environment
+variables) supplied only in that step's environment, before the existing SSH
+step. Every new step is gated on `needs.routes.outputs.deploy == 'true'` and
+the check wait, so a non-deploy push stays a green no-op. The Cloudflare token
+is scoped to Account Workers Scripts Edit, Zone Workers Routes Edit and Zone
+Read for the chatmo account and zone only; Cloudflare cannot scope a token to
+one script, so this token has write access to Workers in that account and must
+be rotated if leaked. The script prints only counts, route patterns and
+sanitized Cloudflare error messages, never the token, upload JWTs, headers,
+response bodies or base64 asset content. Because the Cloudflare step runs
+before SSH, a token outage or Cloudflare API failure blocks the production
+deploy while the origin remains unchanged; manual rollback deletes the five
+`chatmo-assets` routes and Worker script (see `docs/development.md`).
+
 Branch protection on `main` requires all ten check contexts on an
 up-to-date branch: the six `ci.yml` jobs (`check`, `test`, `native`, `e2e`,
 `screenshots`, `docs`), the three `security.yml` jobs (`secret scanning
@@ -67,9 +86,12 @@ Dependabot alerts and security updates, private vulnerability reporting for
 `SECURITY.md`, `sha_pinning_required` for actions, delete-branch-on-merge, and
 the GitHub `production` environment (deployment branch policy limited to
 `main`, with `deploy.yml` environment secrets `DEPLOY_HOST`, `DEPLOY_USER`,
-`DEPLOY_SSH_KEY`, `DEPLOY_KNOWN_HOSTS`; the deploy key is only trusted by the
-VPS `deploy` user, with passwordless sudo limited to `systemctl` for
-`chatmo`).
+`DEPLOY_SSH_KEY`, `DEPLOY_KNOWN_HOSTS` and `CLOUDFLARE_API_TOKEN`, plus
+environment variables `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_ZONE_ID`; the
+deploy key is only trusted by the VPS `deploy` user, with passwordless sudo
+limited to `systemctl` for `chatmo`). The static edge Worker source lives in
+`cloudflare/chatmo-assets-worker.mjs` with the upload script in
+`scripts/cf-assets.mjs`; neither contains credentials.
 
 `ci.yml` runs `step-security/harden-runner` (egress monitoring). Every workflow
 declares minimal `permissions:` (`contents: read` unless a job needs more),

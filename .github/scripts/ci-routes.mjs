@@ -53,6 +53,10 @@ const POLICY = Object.freeze([
     routes: ['native', 'dependencies', 'codeql'],
   },
   {
+    matches: (path) => path.startsWith('cloudflare/'),
+    routes: ['check', 'test', 'codeql', 'deploy'],
+  },
+  {
     matches: (path) =>
       path.startsWith('.github/workflows/') ||
       path === '.github/scripts/ci-routes.mjs' ||

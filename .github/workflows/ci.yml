@@ -64,6 +64,14 @@ jobs:
       - name: CI routing tests
         if: needs.routes.outputs.check == 'true'
         run: node --test .github/scripts/ci-routes.test.mjs
+      - name: Build without production secrets
+        if: needs.routes.outputs.check == 'true'
+        run: pnpm build
+      - name: Check Cloudflare deploy scripts
+        if: needs.routes.outputs.check == 'true'
+        run: |
+          node --check cloudflare/chatmo-assets-worker.mjs
+          node --check scripts/cf-assets.mjs
 
   test:
     needs: routes
