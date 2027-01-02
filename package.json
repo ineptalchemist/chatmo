@@ -19,7 +19,7 @@
     "test": "pnpm test:unit && pnpm test:protocol && pnpm test:node",
     "test:unit": "vitest run",
     "test:protocol": "vitest run --config vitest.protocol.config.ts",
-    "test:node": "node --test src/server/lexicons.test.ts src/server/payload.test.ts",
+    "test:node": "node --test src/server/lexicons.test.ts src/server/payload.test.ts scripts/cf-assets.test.mjs cloudflare/chatmo-assets-worker.test.mjs",
     "test:lex": "node --test src/server/lexicons.test.ts",
     "live:check": "node scripts/live-check.mjs",
     "live:state": "node scripts/live-state.mjs",

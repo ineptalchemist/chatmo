@@ -417,6 +417,17 @@ members' repos (`src/server/public-profiles.ts`, issue #76).
   licences) by extension without matching HTML, JSON, extension-less routes or
   `/media`/`/avatar`. Starting `dist/server/entry.mjs` directly keeps the
   adapter default (`public, max-age=0` for public files).
+- **Cloudflare edge assets:** the `chatmo-assets` Worker
+  (`cloudflare/chatmo-assets-worker.mjs`) sits on five routes
+  (`chatmo.space/_astro/*`, `/fonts/*`, `/icons/*`, `/login/*`, `/og.png`)
+  and serves `dist/client` GET/HEAD from Workers assets with one-year
+  immutable caching for `/_astro/*`, one-hour caching for other assets, a
+  UTF-8 charset appended to text types, `nosniff`/`same-origin` referrer
+  policy, and 405 for other methods. Missing or non-OK assets fall back to the
+  origin so a new hashed asset never 404s before upload. `scripts/cf-assets.mjs`
+  (run by `deploy.yml`) uploads the manifest and Worker source and reconciles
+  the five routes after an ownership preflight; the origin static handling and
+  cache policy above remain as the fallback.
 - Development substitutes a local PDS fixture and mkcert certificates inside a
   private network namespace (`docs/development.md`); `CHATMO_DATA=fake` renders
   fixtures with no PDS.

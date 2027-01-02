@@ -37,6 +37,20 @@ test('web runtime path class: web source runs web CI, CodeQL, and production dep
   );
 });
 
+test('cloudflare worker path class: edge Worker runs checks, tests, CodeQL, and deploy', () => {
+  assert.deepEqual(
+    routesForPaths(['cloudflare/chatmo-assets-worker.mjs', 'cloudflare/chatmo-assets-worker.test.mjs']),
+    expected('check', 'test', 'codeql', 'deploy'),
+  );
+});
+
+test('cloudflare deploy script path class: cf-assets script routes checks, tests, and deploy', () => {
+  assert.deepEqual(
+    routesForPaths(['scripts/cf-assets.mjs']),
+    expected('check', 'test', 'e2e', 'screenshots', 'codeql', 'deploy'),
+  );
+});
+
 test('shared and generated lexicon path class: shared web and native validation runs', () => {
   assert.deepEqual(
     routesForPaths(['shared/payload.ts', 'lexicons/space/chatmo/story.json']),

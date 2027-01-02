@@ -31,7 +31,7 @@ pnpm check                      # astro check (types + templates)
 pnpm test                       # unit + protocol + node tests
 pnpm test:unit                  # vitest unit tests (src/**/*.unit.test.ts)
 pnpm test:protocol              # in-process dev-env PDS protocol tests (test/protocol/)
-pnpm test:node                  # node:test suites (lexicons + payload)
+pnpm test:node                  # node:test suites (lexicons, payload, cf-assets, Worker)
 pnpm test:lex                   # lexicon validation/type tests only
 pnpm design:check               # design manifest, baselines, preview screens, specs and tokens
 ```
@@ -360,6 +360,65 @@ To restore a backup: `sqlite3 <file> 'PRAGMA integrity_check;'`, `systemctl
 stop chatmo`, replace `/var/lib/chatmo/data/chatmo.sqlite` with the chosen
 snapshot (remove any `-wal`/`-shm` files), `chown chatmo:chatmo` it, then
 `systemctl start chatmo`.
+
+### Cloudflare edge assets
+
+Static files from each build's `dist/client` (Vite-hashed `/_astro/*`,
+`fonts/*`, `icons/*`, `login/*`, `og.png`) are served at the edge by the
+`chatmo-assets` Worker. Its source of truth is
+`cloudflare/chatmo-assets-worker.mjs`: it serves GET/HEAD from the Workers
+assets store, appends a UTF-8 charset to text types lacking one, sets
+`X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin` and
+`Cache-Control` (`public, max-age=31536000, immutable` for `/_astro/*`, else
+`public, max-age=3600`), falls back to the origin for a missing or non-OK
+asset, and answers other methods with 405. `scripts/cf-assets.mjs` builds the
+manifest from `dist/client`, uploads assets and the Worker module using the
+captured live settings (`compatibility_date` `2027-01-02`, the `ASSETS`
+binding, `html_handling`/`not_found_handling` `none`, `run_worker_first:
+true`), and reconciles the five routes (`chatmo.space/_astro/*`,
+`chatmo.space/fonts/*`, `chatmo.space/icons/*`, `chatmo.space/login/*`,
+`chatmo.space/og.png`) to `chatmo-assets`.
+
+Required settings in the GitHub `production` environment (branch policy
+limited to `main`):
+
+- secret `CLOUDFLARE_API_TOKEN` - a scoped token with Account Workers Scripts
+  Edit, Zone Workers Routes Edit and Zone Read, limited to account
+  `7ec36ccf18b56d64fdc21bc3bf5a2d13` and zone `chatmo.space`
+  (`f1e14d5554adc8b4eba811f9b1222fad`); no DNS, mail or media permissions;
+- variables `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_ZONE_ID`.
+
+Check the manifest summary and desired routes offline, with no credentials and
+no network requests:
+
+```sh
+pnpm build
+node scripts/cf-assets.mjs --dry-run
+```
+
+A real run needs `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` and
+`CLOUDFLARE_ZONE_ID` in the environment (`node scripts/cf-assets.mjs`). It
+prints only counts, route patterns and sanitized Cloudflare error messages -
+never the token, upload/completion JWTs, Authorization headers, response
+bodies or base64 asset content.
+
+The deploy workflow waits for the ten required checks, checks out the exact
+target SHA, installs with `PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1`, runs
+`pnpm build`, and then runs `cf-assets` with the Cloudflare credentials on that
+step only - **before** the SSH deploy. Routing preflight happens before any
+Cloudflare write: if a desired pattern is owned by another script or exists
+twice, the script aborts with zero Cloudflare changes and the origin stays
+untouched. A missing/expired token or Cloudflare outage therefore blocks the
+production deploy until it is fixed; an SSH failure after the Cloudflare step
+leaves the new Worker assets live with origin fallback until a rerun succeeds.
+Re-runs are idempotent: unchanged routes are left alone and unrelated routes
+are never deleted.
+
+To roll back static traffic manually to the origin, delete the five
+`chatmo-assets` routes and the `chatmo-assets` Worker script in Cloudflare;
+the origin serves the same static assets. Deleting the Worker script can
+break the next automated deploy (the upload session is opened against an
+existing script), so recreate `chatmo-assets` before deploying again.
 
 ## Publishing lexicons
 

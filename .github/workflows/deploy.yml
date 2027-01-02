@@ -101,6 +101,32 @@ jobs:
             sleep 15
           done
           echo "target=$target" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: needs.routes.outputs.deploy == 'true'
+        with:
+          ref: ${{ steps.target.outputs.target }}
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        if: needs.routes.outputs.deploy == 'true'
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: needs.routes.outputs.deploy == 'true'
+        with: { node-version: 24, cache: pnpm }
+      - name: Install dependencies for Cloudflare assets
+        if: needs.routes.outputs.deploy == 'true'
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+        run: pnpm install --frozen-lockfile
+      - name: Build Cloudflare assets
+        if: needs.routes.outputs.deploy == 'true'
+        run: pnpm build
+      - name: Deploy Cloudflare assets
+        if: needs.routes.outputs.deploy == 'true'
+        timeout-minutes: 10
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_ZONE_ID: ${{ vars.CLOUDFLARE_ZONE_ID }}
+        run: node scripts/cf-assets.mjs
       - name: Deploy over SSH
         if: needs.routes.outputs.deploy == 'true'
         env:
