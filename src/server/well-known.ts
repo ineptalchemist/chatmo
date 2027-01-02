@@ -35,9 +35,9 @@ export function didWebResponse(method = 'GET'): Response {
 // under one year ahead (renew by 2027-12-31).
 export const SECURITY_TXT_EXPIRES = '2027-12-31T00:00:00.000Z';
 export const SECURITY_TXT_CONTACT =
-  'https://github.com/liminal-assembly/chatmo/security/advisories/new';
+  'https://github.com/liminal-digital/chatmo/security/advisories/new';
 export const SECURITY_TXT_POLICY =
-  'https://github.com/liminal-assembly/chatmo/blob/main/SECURITY.md';
+  'https://github.com/liminal-digital/chatmo/blob/main/SECURITY.md';
 export const SECURITY_TXT_BODY = [
   `Contact: ${SECURITY_TXT_CONTACT}`,
   `Expires: ${SECURITY_TXT_EXPIRES}`,

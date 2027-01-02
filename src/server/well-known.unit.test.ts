@@ -45,7 +45,7 @@ describe('did:web:chatmo.space document', () => {
 
 describe('security.txt (RFC 9116)', () => {
   it('publishes a private vulnerability contact with an unexpired date', () => {
-    expect(SECURITY_TXT_CONTACT).toMatch(/^https:\/\/github\.com\/liminal-assembly\/chatmo\/security\//);
+    expect(SECURITY_TXT_CONTACT).toMatch(/^https:\/\/github\.com\/liminal-digital\/chatmo\/security\//);
     expect(new Date(SECURITY_TXT_EXPIRES).getTime()).toBeGreaterThan(Date.now());
     expect(SECURITY_TXT_BODY).toContain(`Contact: ${SECURITY_TXT_CONTACT}`);
     expect(SECURITY_TXT_BODY).toContain(`Expires: ${SECURITY_TXT_EXPIRES}`);

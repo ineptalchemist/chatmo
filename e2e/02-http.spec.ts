@@ -357,7 +357,7 @@ test('public privacy and terms pages load signed out, carry baseline headers, an
   expect(security.status()).toBe(200);
   expect(security.headers()['content-type']).toBe('text/plain; charset=utf-8');
   const securityBody = await security.text();
-  expect(securityBody).toContain('Contact: https://github.com/liminal-assembly/chatmo/security/advisories/new');
+  expect(securityBody).toContain('Contact: https://github.com/liminal-digital/chatmo/security/advisories/new');
   expect(securityBody).toMatch(/^Expires: /m);
   const postSecurity = await page.request.post('/.well-known/security.txt', { data: 'x' });
   expect(postSecurity.status()).toBe(405);
