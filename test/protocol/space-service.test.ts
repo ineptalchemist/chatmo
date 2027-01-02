@@ -251,6 +251,16 @@ function countBlobFiles(dir: string | undefined = blobstoreDir): number {
   return count;
 }
 
+async function readActorDb<T>(did: string, fn: (db: DatabaseSync) => T): Promise<T> {
+  const { dbLocation } = await network.pds.ctx.actorStore.getLocation(did);
+  const db = new DatabaseSync(dbLocation, { readOnly: true });
+  try {
+    return fn(db);
+  } finally {
+    db.close();
+  }
+}
+
 interface CommunityFixture {
   service: SpaceView;
   alice: TestAccount;
@@ -984,6 +994,73 @@ describe('real space service against the dev-env PDS', () => {
       if (r.valid) bobAfter.push(r.value.subject);
     }
     expect(bobAfter).toEqual([carol.did]);
+  });
+
+  it('owner self-comment keeps the own space profile avatar while friend comment copies still land', async () => {
+    const { service, people, spaceUris } = await setupPersonal(['alice', 'bob']);
+    const { alice, bob } = people;
+    await makeMutuals(service, alice, bob);
+
+    await service.putProfile(alice.did, 'Alice Photo', 'alice bio', {
+      data: PNG_BYTES,
+      mime: 'image/png',
+    });
+    const before = await service.getProfile(alice.did, alice.did);
+    expect(before?.avatar).toMatchObject({ mimeType: 'image/png', size: PNG_BYTES.byteLength });
+
+    const story = await service.createOwnStory(
+      alice.did,
+      PNG_BYTES_2,
+      'image/png',
+      'self comment target',
+    );
+    const ref = { uri: story.uri, cid: story.cid };
+    const comment = await service.createStoryComment(alice.did, ref, 'my own comment');
+    expect(comment.repo).toBe(alice.did);
+
+    const after = await service.getProfile(alice.did, alice.did);
+    expect(after).toMatchObject({
+      displayName: 'Alice Photo',
+      bio: 'alice bio',
+      avatar: {
+        cid: before?.avatar?.cid,
+        mimeType: 'image/png',
+        size: PNG_BYTES.byteLength,
+      },
+    });
+    expect(Array.from((await service.getBlob(alice.did, alice.did, after?.avatar?.cid ?? ''))?.data ?? [])).toEqual(
+      Array.from(PNG_BYTES),
+    );
+    expect((await service.getAvatar(alice.did, alice.did))?.data).toEqual(PNG_BYTES);
+
+    // The commenter's profile copy into a friend's space still happens for
+    // comments on someone else's story (text fields only, no avatar) and does
+    // not touch the owner's own profile.
+    const bobInAlice = openRawSpace(bob, spaceUris.get(alice.did)!);
+    await bobInAlice.delete(profile.$type, { rkey: 'self' });
+    const missingBefore: string[] = [];
+    for await (const r of openRawSpace(alice, spaceUris.get(alice.did)!).listAll(profile.$type, {
+      repo: bob.did,
+    })) {
+      if (r.valid && r.rkey === 'self') missingBefore.push(r.rkey);
+    }
+    expect(missingBefore).toEqual([]);
+
+    await service.createStoryComment(bob.did, ref, 'nice shot');
+    const copied: { payload: string; avatar?: unknown }[] = [];
+    for await (const r of openRawSpace(alice, spaceUris.get(alice.did)!).listAll(profile.$type, {
+      repo: bob.did,
+    })) {
+      if (r.valid && r.rkey === 'self') copied.push(r.value);
+    }
+    expect(copied).toHaveLength(1);
+    expect(JSON.parse(copied[0]!.payload)).toMatchObject({
+      v: 1,
+      displayName: 'Bob',
+      bio: 'bob bio',
+    });
+    expect(copied[0]?.avatar).toBeUndefined();
+    expect((await service.getProfile(alice.did, alice.did))?.avatar?.cid).toBe(before?.avatar?.cid);
   });
 
   it('D92 author-only story deletion hides the story, comments, and own comment records idempotently', async () => {
@@ -2481,6 +2558,48 @@ describe('real space service against the dev-env PDS', () => {
     const member = await service.getMemberProfile(bob.did, alice.did);
     expect(member).toMatchObject({ displayName: 'Alice Solo', bio: 'solo bio' });
     expect(member?.avatar).toMatchObject({ mimeType: 'image/png', size: PNG_BYTES_2.byteLength });
+  });
+
+  it('D42 profile avatar and home banner/photos are pinned permanent space blobs', async () => {
+    const { service, people } = await setupPersonal(['alice']);
+    const { alice } = people;
+
+    await service.putProfile(alice.did, 'Alice Photo', 'bio', {
+      data: PNG_BYTES,
+      mime: 'image/png',
+    });
+    const avatarCid = (await service.getProfile(alice.did, alice.did))?.avatar?.cid;
+    expect(avatarCid).toBeTruthy();
+
+    await service.putHome(alice.did, {
+      headline: 'Photos',
+      banner: { data: PNG_BYTES, mime: 'image/png' },
+      photos: [{ data: JPEG_BYTES, mime: 'image/jpeg' }],
+      photosAlt: ['one'],
+    });
+    const written = await service.getHome(alice.did, alice.did);
+    const bannerCid = written?.banner?.cid;
+    const photoCid = written?.photos?.[0]?.cid;
+    expect(bannerCid).toBeTruthy();
+    expect(photoCid).toBeTruthy();
+
+    const expected: [label: string, cid: string, collection: string][] = [
+      ['avatar', avatarCid!, profile.$type],
+      ['banner', bannerCid!, home.$type],
+      ['photo', photoCid!, home.$type],
+    ];
+    await readActorDb(alice.did, (db) => {
+      const blobRow = db.prepare('SELECT cid, tempKey FROM blob WHERE cid = ?');
+      const pinRows = db.prepare('SELECT blobCid, recordUri FROM space_record_blob WHERE blobCid = ?');
+      for (const [label, cid, collection] of expected) {
+        expect(blobRow.get(cid), `${label} blob row`).toMatchObject({ cid, tempKey: null });
+        const pins = pinRows.all(cid) as { blobCid: string; recordUri: string }[];
+        expect(
+          pins.some((row) => row.recordUri.includes(`/${collection}/self`)),
+          `${label} pinned to ${collection}/self`,
+        ).toBe(true);
+      }
+    });
   });
 
   it('D42 avatar resolution prefers a set space profile avatar and falls back to the public Bluesky avatar', async () => {

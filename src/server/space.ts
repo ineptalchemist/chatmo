@@ -2335,14 +2335,17 @@ export function createSpaceService(
   }
 
   // D18 profile sync: copy the member's own-space profile text into their repo
-  // inside the space where they interact. Avatars are omitted in the copy.
-  // Returns whether the copy was written; failures warn and never throw.
+  // inside the space where they interact. Avatars are omitted in the copy, so
+  // the target must never be the member's own personal space (that would drop
+  // their avatar). Returns whether the copy was written; failures warn and
+  // never throw.
   async function ensureProfileInSpace(
     lexClient: Client,
     viewerDid: string,
     targetSpace: SpaceClient<typeof communitySpace>,
   ): Promise<boolean> {
     try {
+      if (targetSpace.uri === personalSpaceUriFor(viewerDid)) return false;
       const ownSpace = spaceFromLexClient(lexClient, viewerDid);
       const ownProfile = await readProfile(ownSpace, viewerDid as Did);
       if (!ownProfile) return false;
@@ -2605,7 +2608,9 @@ export function createSpaceService(
         if (!isRecordNotFoundError(error) && !isSpaceMissingError(error)) throw error;
       }
     }
-    await ensureProfileInSpace(restored.lexClient, did, space);
+    // Only copy into the story owner's space when the commenter is someone else;
+    // a self-comment must not touch the owner's own profile copy.
+    if (did !== owner) await ensureProfileInSpace(restored.lexClient, did, space);
     const record = storyComment.build({
       story: { uri: target.uri, cid: target.cid } as never,
       createdAt: new Date().toISOString() as never,
